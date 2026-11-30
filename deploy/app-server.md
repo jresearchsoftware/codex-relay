@@ -48,6 +48,11 @@ The service exposes the same public system configuration as the CLI route:
 resolver, hosts, account lookup, dynamic linker cache, certificate stores,
 native administrator requirements and public Debian `cc`, `c++` and `awk`
 aliases. Its private `/etc` view excludes host and consumer private settings.
+Installation resolves only `cc`, `c++` and `awk` to their selected public `/usr`
+targets and projects real symlinks in a root-owned directory. Mounting that
+directory preserves compiler installation paths and plugins; unrelated host
+alternatives stay outside the service. Missing or non-public aliases remain
+absent, matching the CLI route.
 Native `relay-developer` permissions provide minimal public reads, read access
 to the verified complete Codex payload and Rust toolchain, network access and
 task-owned workspace writes including `.git`, `.agents`, `.codex` and `.aws`.

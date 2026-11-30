@@ -5,6 +5,7 @@ import subprocess
 import re
 import unittest
 
+from ansible.plugins.filter.core import get_hash
 from jinja2 import Environment, StrictUndefined, UndefinedError
 import yaml
 
@@ -19,6 +20,7 @@ ROLE = ROOT / 'roles/relay_runner'
 ENV = Environment(undefined=StrictUndefined)
 ENV.tests['match'] = lambda value, pattern: re.match(pattern, value) is not None
 ENV.filters['bool'] = lambda value: value is True or str(value).lower() in ('true', '1', 'yes')
+ENV.filters['hash'] = get_hash
 
 
 def instance(general=False, scope='repository'):

@@ -24,12 +24,13 @@ PrivateTmp=true
 # mounts this service-visible /etc once; private host/consumer configuration
 # never enters its minimal read view. Debian command aliases resolve entirely
 # to public OS executables, rather than exposing unrelated host alternatives.
+# Preserve symlinks so GCC resolves its actual installation prefix and plugins.
 TemporaryFileSystem=/etc:ro
 BindReadOnlyPaths=-/etc/resolv.conf -/etc/hosts -/etc/nsswitch.conf -/etc/passwd -/etc/group -/etc/ld.so.cache
 BindReadOnlyPaths=-/etc/ssl/certs -/etc/ca-certificates
 BindReadOnlyPaths={{ relay_app_server_requirements_file }}:/etc/codex/requirements.toml
 BindReadOnlyPaths=-/etc/codex/managed_config.toml
-BindReadOnlyPaths=-/usr/bin/cc:/etc/alternatives/cc -/usr/bin/c++:/etc/alternatives/c++ -/usr/bin/awk:/etc/alternatives/awk
+BindReadOnlyPaths={{ relay_app_server_alternatives_root }}:/etc/alternatives
 InaccessiblePaths=-{{ relay_codex_home }}
 # Native turn-scoped interruption belongs to Relay. A deliberate whole-server
 # stop/restart follows drain and affects every thread on this dedicated server.

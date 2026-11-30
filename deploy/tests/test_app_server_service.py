@@ -126,7 +126,8 @@ def test_native_profile_grants_normal_development_without_private_home_or_host_e
     assert 'Environment=CODEX_HOME=/var/lib/example-relay/app-server/codex-home' in service
     assert 'TemporaryFileSystem=/etc:ro' in service
     assert '/etc/ssl/certs' in service and '/etc/resolv.conf' in service
-    assert '/usr/bin/cc:/etc/alternatives/cc' in service
+    assert 'BindReadOnlyPaths=/etc/example-relay/app-server/alternatives:/etc/alternatives' in service
+    assert '/usr/bin/cc:/etc/alternatives/cc' not in service
     assert 'BindReadOnlyPaths=/etc\n' not in service
     assert 'PrivateNetwork' not in service
 
@@ -245,3 +246,46 @@ def test_rendered_native_daemon_proxy_units_are_accepted_by_systemd(tmp_path):
     assert 'ListenStream=/run/example-relay-app-server/control.sock' in listener
     assert 'SocketUser=root' in listener and 'SocketMode=0660' in listener
     assert 'SocketGroup=' + value['environment']['generalRunner']['user'] in listener
+
+
+def test_public_alias_projection_preserves_selected_compiler_prefix(tmp_path):
+    if os.geteuid() != 0 or not shutil.which('ansible-playbook'):
+        pytest.skip('root-owned public alias projection through Ansible')
+    tasks = yaml.safe_load((ROOT / 'deploy/ansible/roles/relay_codex_runtime/tasks/app-server.yml').read_text())
+    selected = [copy.deepcopy(task) for task in tasks if task['name'] in [
+        'Resolve only the public Debian development command selections',
+        'Project only selected public development aliases as real symlinks']]
+    assert len(selected) == 2
+    for task in selected:
+        task.pop('when', None)
+    projection = tmp_path / 'alternatives'
+    projection.mkdir()
+    play = tmp_path / 'public-aliases.yml'
+    play.write_text(yaml.safe_dump([{'hosts': 'localhost', 'gather_facts': False,
+        'vars': {'relay_app_server_alternatives_root': str(projection)}, 'tasks': selected}]))
+    completed = subprocess.run(['ansible-playbook', '-i', 'localhost,', '-c', 'local', str(play)],
+                               capture_output=True, text=True, timeout=30)
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    expected = {}
+    for name in ['cc', 'c++', 'awk']:
+        original = Path('/usr/bin') / name
+        if original.exists() and str(original.resolve()).startswith('/usr/'):
+            expected[name] = original.resolve()
+    assert set(path.name for path in projection.iterdir()) == set(expected)
+    for name, target in expected.items():
+        assert (projection / name).is_symlink()
+        assert (projection / name).readlink() == target
+    if 'cc' in expected:
+        # GCC locates liblto_plugin.so relative to its real compiler prefix.
+        # A regular file bind at /etc/alternatives/cc loses that prefix.
+        environment = {'PATH': '/usr/bin:/bin', 'HOME': str(tmp_path), 'TMPDIR': str(tmp_path),
+                       'LANG': 'C.UTF-8'}
+        ordinary = subprocess.check_output(['/usr/bin/cc', '-print-file-name=liblto_plugin.so'],
+                                           text=True, env=environment).strip()
+        projected = subprocess.check_output([str(projection / 'cc'), '-print-file-name=liblto_plugin.so'],
+                                            text=True, env=environment).strip()
+        assert projected == ordinary
+        source = tmp_path / 'main.c'
+        source.write_text('int main(void) { return 0; }\n')
+        subprocess.run([str(projection / 'cc'), str(source), '-o', str(tmp_path / 'program')],
+                       check=True, capture_output=True, env=environment)

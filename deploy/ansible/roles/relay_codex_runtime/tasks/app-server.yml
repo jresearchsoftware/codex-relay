@@ -87,6 +87,7 @@
     - '{{ relay_app_server_workspace_root }}'
     - '{{ relay_app_server_work_root }}'
     - '{{ relay_app_server_config_root }}'
+    - '{{ relay_app_server_alternatives_root }}'
   register: relay_app_server_namespace_paths
 
 - name: Preserve real directories for the separate App Server namespaces
@@ -114,6 +115,29 @@
     - {path: '{{ relay_app_server_work_root }}', owner: '{{ relay_dispatch_user }}', group: '{{ relay_app_server_group }}', mode: '0750'}
     - {path: '{{ relay_app_server_workspace_root }}', owner: '{{ relay_dispatch_user }}', group: '{{ relay_codex_work_group }}', mode: '2750'}
     - {path: '{{ relay_app_server_config_root }}', owner: root, group: root, mode: '0700'}
+    - {path: '{{ relay_app_server_alternatives_root }}', owner: root, group: root, mode: '0755'}
+  when: not ansible_check_mode | bool or relay_app_server_identity_materialized | bool
+
+- name: Resolve only the public Debian development command selections
+  ansible.builtin.command:
+    argv: [/usr/bin/readlink, -e, '/usr/bin/{{ item }}']
+  loop: [cc, 'c++', awk]
+  register: relay_app_server_public_commands
+  changed_when: false
+  failed_when: relay_app_server_public_commands.rc not in [0, 1]
+  check_mode: false
+
+- name: Project only selected public development aliases as real symlinks
+  ansible.builtin.file:
+    path: '{{ relay_app_server_alternatives_root }}/{{ item.item }}'
+    state: '{{ "link" if item.rc == 0 and item.stdout.startswith("/usr/") else "absent" }}'
+    src: '{{ item.stdout if item.rc == 0 and item.stdout.startswith("/usr/") else omit }}'
+    owner: root
+    group: root
+    follow: false
+  loop: '{{ relay_app_server_public_commands.results }}'
+  loop_control:
+    label: '{{ item.item }}'
   when: not ansible_check_mode | bool or relay_app_server_identity_materialized | bool
 
 - name: Retain the App Server control endpoint directory across host boots
