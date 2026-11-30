@@ -66,6 +66,21 @@ def test_same_product_config_change_selects_reconciliation():
     assert planned(observed(TARGET))['strategy'] == 'reconcile'
 
 
+def test_same_product_app_server_opt_in_cannot_skip_the_install_recipe(invocation):
+    _, configuration, receipt, _ = invocation
+    desired_config = copy.deepcopy(configuration)
+    desired_config['environment']['appServer'] = True
+    assert desired_config['consumer'] == configuration['consumer']
+    desired = {**receipt, 'config_sha': 'e' * 40, 'config_blob_sha': 'f' * 40,
+               'config_sha256': hashlib.sha256(json.dumps(desired_config).encode()).hexdigest()}
+    report = observed(TARGET, CONTRACT)
+    # Even consumer-only equivalence cannot erase the full deployment change.
+    report['configuration']['status'] = 'equivalent'
+    report['installed']['gitConfigReceipt'] = receipt
+    result = install.plan(report, TARGET, CONTRACT, root=ROOT, repository='example/product', receipt=desired)
+    assert result == {'strategy': 'reconcile', 'phase': 'apply', 'installed': TARGET}
+
+
 @pytest.mark.parametrize('configuration', ['different', 'invalid', 'consumer-equivalent', 'unavailable'])
 def test_effective_drift_or_missing_historical_snapshot_selects_reconcile(invocation, configuration):
     _, _, receipt, _ = invocation

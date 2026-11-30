@@ -234,9 +234,10 @@ Use a qualified Relay installation and routing workflow that support
 `codex-ready-app-server`. The deployment owner can enable the route for an
 individual configured repository with
 [`consumer.repositoryAppServerTargets`](https://github.com/jresearchsoftware/codex-relay/blob/main/deploy/README.md#app-server-execution-targets).
-It supplies the intended instance's private Unix socket and the parent
-directory for task checkouts. Relay creates the checkout there for the App
-Server Developer. The launch uses the exact admitted repository. If its
+The binding supplies the dedicated Relay App Server’s private control socket
+and the parent directory for task checkouts. The persistent service runs
+under a non-root identity with its own Codex home, login and Remote Control
+pairing. Relay creates one checkout and one Developer thread per attempt. The launch uses the exact admitted repository. If its
 target is absent, `APP_SERVER_TARGET_NOT_CONFIGURED` stops the launch
 before model execution. Install the target binding before submitting a new
 App Server launch. Manual and CLI remain available through their own commands.

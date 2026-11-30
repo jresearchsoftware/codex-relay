@@ -1,0 +1,39 @@
+[Unit]
+Description=Relay dedicated persistent Codex App Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User={{ relay_app_server_user }}
+Group={{ relay_app_server_group }}
+SupplementaryGroups={{ relay_codex_work_group }}
+UMask=0077
+WorkingDirectory={{ relay_app_server_home }}
+Environment=HOME={{ relay_app_server_home }}
+Environment=CODEX_HOME={{ relay_app_server_codex_home }}
+Environment=CODEX_NON_INTERACTIVE=1
+Environment=PATH={{ relay_codex_install_dir }}:{{ relay_rust_toolchain_root }}/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart={{ relay_codex_binary_path }} app-server --listen unix:// --remote-control
+Restart=on-failure
+RestartSec=5s
+# The native alias points into /tmp/codex-daemon-<uid>. Only the fixed proxy
+# joins this private /tmp; ordinary CLI workers and the runner cannot use it.
+PrivateTmp=true
+# Match the CLI route's ordinary public system configuration. Native Codex
+# mounts this service-visible /etc once; private host/consumer configuration
+# never enters its minimal read view. Debian command aliases resolve entirely
+# to public OS executables, rather than exposing unrelated host alternatives.
+TemporaryFileSystem=/etc:ro
+BindReadOnlyPaths=-/etc/resolv.conf -/etc/hosts -/etc/nsswitch.conf -/etc/passwd -/etc/group -/etc/ld.so.cache
+BindReadOnlyPaths=-/etc/ssl/certs -/etc/ca-certificates
+BindReadOnlyPaths={{ relay_app_server_requirements_file }}:/etc/codex/requirements.toml
+BindReadOnlyPaths=-/etc/codex/managed_config.toml
+BindReadOnlyPaths=-/usr/bin/cc:/etc/alternatives/cc -/usr/bin/c++:/etc/alternatives/c++ -/usr/bin/awk:/etc/alternatives/awk
+InaccessiblePaths=-{{ relay_codex_home }}
+# Native turn-scoped interruption belongs to Relay. A deliberate whole-server
+# stop/restart follows drain and affects every thread on this dedicated server.
+TimeoutStopSec=30s
+
+[Install]
+WantedBy=multi-user.target

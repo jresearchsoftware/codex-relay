@@ -1,0 +1,171 @@
+---
+# This is one installation-owned native daemon, never one daemon per Task.
+# Native Unix sockets are 0600 aliases into the daemon's private /tmp. The
+# standard systemd proxy shares that /tmp and exposes only a separate socket
+# to the trusted General Runner; it grants no access to daemon authentication.
+- name: Inspect an existing App Server account before dedicated identity reconciliation
+  ansible.builtin.getent:
+    database: passwd
+    key: '{{ relay_app_server_user }}'
+    fail_key: false
+  register: relay_app_server_existing_account
+
+- name: Inspect identities that must remain separate from the App Server
+  ansible.builtin.getent:
+    database: passwd
+    key: '{{ item }}'
+    fail_key: false
+  loop: '{{ ([relay_codex_user, relay_dispatch_user, relay_user, relay_reviewer_user, relay_runner_user] + (relay_additional_runtime_users | default([]))) | unique | list }}'
+  register: relay_app_server_other_accounts
+
+- name: Preserve existing identity ownership and reject runtime UID aliases
+  ansible.builtin.assert:
+    that:
+      - not current or (current[1] | int > 0 and current[4] == relay_app_server_home and current[5] == '/usr/sbin/nologin')
+      - not current or current[1] not in other_uids
+    fail_msg: APP_SERVER_DEDICATED_IDENTITY_CONFLICT
+  vars:
+    current: '{{ relay_app_server_existing_account.ansible_facts.getent_passwd.get(relay_app_server_user) | default([], true) }}'
+    other_uids: '{{ relay_app_server_other_accounts.results | map(attribute="ansible_facts.getent_passwd") | map("dict2items") | flatten | map(attribute="value") | reject("equalto", none) | map(attribute=1) | list }}'
+
+- name: Record whether service-owned metadata can be planned against an existing identity
+  ansible.builtin.set_fact:
+    relay_app_server_identity_materialized: '{{ (relay_app_server_existing_account.ansible_facts.getent_passwd.get(relay_app_server_user) | default([], true)) | length > 0 }}'
+
+- name: Create the dedicated App Server primary group
+  ansible.builtin.group:
+    name: '{{ relay_app_server_group }}'
+    system: true
+
+- name: Inspect the dedicated and legacy work group IDs before account mutation
+  ansible.builtin.getent:
+    database: group
+    key: '{{ item }}'
+    fail_key: false
+  loop: ['{{ relay_app_server_group }}', '{{ relay_codex_work_group }}']
+  register: relay_app_server_group_ids
+  when: not ansible_check_mode | bool or relay_app_server_identity_materialized | bool
+
+- name: Reject root or legacy group aliases for the dedicated App Server
+  ansible.builtin.assert:
+    that:
+      - app_server_group_numbers | length == 2
+      - app_server_group_numbers | unique | length == 2
+      - '"0" not in app_server_group_numbers'
+    fail_msg: APP_SERVER_DEDICATED_GROUP_CONFLICT
+  vars:
+    app_server_group_numbers: '{{ relay_app_server_group_ids.results | map(attribute="ansible_facts.getent_group") | map("dict2items") | flatten | map(attribute="value") | reject("equalto", none) | map(attribute=1) | list }}'
+  when: not ansible_check_mode | bool or relay_app_server_identity_materialized | bool
+
+- name: Create the dedicated non-login App Server identity
+  ansible.builtin.user:
+    name: '{{ relay_app_server_user }}'
+    group: '{{ relay_app_server_group }}'
+    groups: ['{{ relay_codex_work_group }}']
+    append: false
+    system: true
+    create_home: false
+    home: '{{ relay_app_server_home }}'
+    shell: /usr/sbin/nologin
+  when: not ansible_check_mode | bool or relay_app_server_identity_materialized | bool
+
+- name: Plan a missing dedicated App Server identity without resolving an absent group
+  ansible.builtin.debug:
+    msg: 'APP_SERVER_IDENTITY_PLANNED={{ relay_app_server_user }}; mutation=none'
+  changed_when: true
+  when: ansible_check_mode | bool and not relay_app_server_identity_materialized | bool
+
+- name: Inspect the separate App Server namespaces without following aliases
+  ansible.builtin.stat:
+    path: '{{ item }}'
+    follow: false
+  loop:
+    - '{{ relay_app_server_state_root }}'
+    - '{{ relay_app_server_home }}'
+    - '{{ relay_app_server_codex_home }}'
+    - '{{ relay_app_server_control_root }}'
+    - '{{ relay_app_server_workspace_root }}'
+    - '{{ relay_app_server_work_root }}'
+    - '{{ relay_app_server_config_root }}'
+  register: relay_app_server_namespace_paths
+
+- name: Preserve real directories for the separate App Server namespaces
+  ansible.builtin.assert:
+    that:
+      - not item.stat.exists or (item.stat.isdir and not item.stat.islnk)
+    fail_msg: APP_SERVER_NAMESPACE_UNSAFE
+  loop: '{{ relay_app_server_namespace_paths.results }}'
+  loop_control:
+    label: '{{ item.item }}'
+
+- name: Reconcile private App Server state and the bounded shared checkout namespaces
+  ansible.builtin.file:
+    path: '{{ item.path }}'
+    state: directory
+    owner: '{{ item.owner }}'
+    group: '{{ item.group }}'
+    mode: '{{ item.mode }}'
+    follow: false
+  loop:
+    - {path: '{{ relay_app_server_state_root }}', owner: '{{ relay_app_server_user }}', group: '{{ relay_app_server_group }}', mode: '0700'}
+    - {path: '{{ relay_app_server_home }}', owner: '{{ relay_app_server_user }}', group: '{{ relay_app_server_group }}', mode: '0700'}
+    - {path: '{{ relay_app_server_codex_home }}', owner: '{{ relay_app_server_user }}', group: '{{ relay_app_server_group }}', mode: '0700'}
+    - {path: '{{ relay_app_server_control_root }}', owner: root, group: '{{ relay_general_runner_user }}', mode: '0750'}
+    - {path: '{{ relay_app_server_work_root }}', owner: '{{ relay_dispatch_user }}', group: '{{ relay_app_server_group }}', mode: '0750'}
+    - {path: '{{ relay_app_server_workspace_root }}', owner: '{{ relay_dispatch_user }}', group: '{{ relay_codex_work_group }}', mode: '2750'}
+    - {path: '{{ relay_app_server_config_root }}', owner: root, group: root, mode: '0700'}
+  when: not ansible_check_mode | bool or relay_app_server_identity_materialized | bool
+
+- name: Retain the App Server control endpoint directory across host boots
+  ansible.builtin.template:
+    src: relay-app-server.tmpfiles.j2
+    dest: '/etc/tmpfiles.d/{{ relay_namespace }}-app-server.conf'
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Select the managed native permissions profile in the separate Codex home
+  ansible.builtin.template:
+    src: relay-app-server-config.toml.j2
+    dest: '{{ relay_app_server_codex_home }}/config.toml'
+    owner: root
+    group: '{{ relay_app_server_group }}'
+    mode: '0640'
+  when: not ansible_check_mode | bool or relay_app_server_identity_materialized | bool
+
+- name: Compose service-local native requirements while retaining host policy
+  ansible.builtin.command:
+    argv: [/usr/bin/python3, -I, -c, '{{ lookup("file", role_path + "/files/relay-app-server-requirements.py") }}',
+           /etc/codex/requirements.toml, '{{ relay_app_server_requirements_file }}',
+           '{{ "check" if ansible_check_mode | bool else "install" }}']
+    stdin: '{{ lookup("template", "relay-app-server-requirements.toml.j2") }}'
+  register: relay_app_server_requirements_install
+  changed_when: relay_app_server_requirements_install.stdout in ['APP_SERVER_REQUIREMENTS_UPDATED', 'APP_SERVER_REQUIREMENTS_CHANGE_REQUIRED']
+  check_mode: false
+  when: not ansible_check_mode | bool or relay_app_server_identity_materialized | bool
+
+- name: Install only the selected second App Server units without service mutation
+  ansible.builtin.template:
+    src: '{{ item.source }}'
+    dest: '/etc/systemd/system/{{ item.unit }}'
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - {source: relay-app-server.service.j2, unit: '{{ relay_app_server_service_name }}'}
+    - {source: relay-app-server-control.service.j2, unit: '{{ relay_app_server_proxy_service_name }}'}
+    - {source: relay-app-server-control.socket.j2, unit: '{{ relay_app_server_proxy_socket_name }}'}
+  # Deliberately no handler: rewriting an active unit must not interrupt a
+  # native turn. The existing Relay drain precedes an owner-controlled restart.
+
+- name: Report the separate App Server installation and explicit activation boundary
+  ansible.builtin.debug:
+    msg: >-
+      APP_SERVER_SETUP=unit={{ relay_app_server_service_name }};
+      socket={{ relay_app_server_control_socket }};
+      home={{ relay_app_server_home }};
+      codex_home={{ relay_app_server_codex_home }};
+      authentication=independent-owner-login;
+      activation=owner-controlled;
+      check_mode={{ ansible_check_mode | bool }};
+      personal_daemon=unchanged

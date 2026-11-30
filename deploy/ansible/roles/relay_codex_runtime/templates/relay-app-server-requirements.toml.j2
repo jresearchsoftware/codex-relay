@@ -1,0 +1,24 @@
+# Managed native policy, composed with existing host requirements at install.
+# The empty native allowlist retains the automatic route's no-inherited-MCP
+# boundary, including project configuration loaded later by native Codex.
+default_permissions = "relay-developer"
+
+[allowed_permission_profiles]
+relay-developer = true
+
+[mcp_servers]
+
+[permissions.relay-developer.filesystem]
+":minimal" = "read"
+"{{ relay_rust_toolchain_root }}" = "read"
+"{{ relay_codex_package_home }}/packages" = "read"
+
+[permissions.relay-developer.filesystem.":workspace_roots"]
+"." = "write"
+".git" = "write"
+".agents" = "write"
+".codex" = "write"
+".aws" = "write"
+
+[permissions.relay-developer.network]
+enabled = true

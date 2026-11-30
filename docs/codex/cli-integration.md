@@ -360,8 +360,9 @@ their own actual evidence; see [Task 164 qualification](../qualification/task-16
 uses [Task #42](https://github.com/jresearchsoftware/codex-relay/issues/42)'s
 research to add an optional [App Server route](../../runtime/README.md#app-server-execution).
 Relay owns the admitted checkout, Developer turn and Writer handoff for that
-route. The configured daemon retains its own lifecycle and can serve unrelated
-sessions. General resume/fork continuation, native worktree ownership, owner
+route. The dedicated non-root daemon serves concurrent admitted Relay tasks. Each
+task has its own workspace and Developer thread. Its authentication and
+session history belong to that instance. General resume/fork continuation, native worktree ownership, owner
 steering and arbitrary changes to persistent configuration or state remain
 deferred. The CLI route and legacy adapter compatibility remain available.
 

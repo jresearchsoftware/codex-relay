@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { chmod, lstat, mkdir, readdir, realpath, symlink, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { chmod, mkdir, realpath, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CODEX_RESULT_SCHEMA, normalizeCodexSemanticResult } from '../../runtime/src/codex-result-schema.mjs';
 import { connectAppServer } from './app-server-connection.mjs';
@@ -8,6 +8,8 @@ import { normalizeCodexUsage } from './codex-usage.mjs';
 
 const NATIVE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TERMINAL = new Set(['completed', 'interrupted', 'failed']);
+// Provisioned by the dedicated Relay App Server, never injected into a personal server.
+const DEVELOPER_PERMISSIONS = 'relay-developer';
 const POLL_MS = 2000;
 const RECOVERY_MS = 60_000;
 // Match the automatic CLI worker budget. Reconciliation has its own window.
@@ -18,44 +20,18 @@ const THREAD_NAME_WARNINGS = new Set([
 const hash = value => createHash('sha256').update(value).digest('hex');
 const failure = (code, message = code) => Object.assign(new Error(message), { code });
 
-async function helperReads(serverHome) {
-  // Narrow read access to Codex's arg0 helper links and their binaries.
-  // Never grant the sandbox access to the server HOME, sessions or auth files.
-  const helperRoot = join(serverHome, 'tmp', 'arg0-linux');
-  const root = await lstat(helperRoot);
-  if (!root.isDirectory() || root.mode & 0o022 || await realpath(helperRoot) !== helperRoot) {
-    throw failure('APP_SERVER_RUNTIME_UNQUALIFIED', 'App Server Linux sandbox helpers require a protected native runtime directory');
+async function verifyManagedTarget(connection) {
+  const requirements = (await connection.request('configRequirements/read', {}))?.requirements;
+  // The protected dedicated service provisions the complete profile and MCP
+  // policy. A user/project profile with this name on an older target is not it.
+  if (requirements?.defaultPermissions !== DEVELOPER_PERMISSIONS ||
+      requirements.allowedPermissionProfiles?.[DEVELOPER_PERMISSIONS] !== true) {
+    throw failure('APP_SERVER_TARGET_UNQUALIFIED',
+      'Configure the dedicated Relay App Server with its managed relay-developer permissions before launching this route');
   }
-  const entries = (await readdir(helperRoot, { withFileTypes: true }))
-    .filter(entry => entry.isDirectory() && entry.name.startsWith('codex-arg0'));
-  if (!entries.length) throw failure('APP_SERVER_RUNTIME_UNQUALIFIED', 'App Server Linux sandbox helper is missing');
-  const readable = { [helperRoot]: 'read' };
-  for (const entry of entries) {
-    const path = join(helperRoot, entry.name, 'codex-linux-sandbox');
-    const directory = await lstat(dirname(path));
-    const binary = await realpath(path);
-    const info = await lstat(binary);
-    if (!directory.isDirectory() || directory.mode & 0o022 || !info.isFile() ||
-        !['codex', 'codex-linux-sandbox'].includes(basename(binary)) ||
-        !(info.mode & 0o111) || info.mode & 0o022) {
-      throw failure('APP_SERVER_RUNTIME_UNQUALIFIED', 'App Server Linux sandbox helper executable is unqualified');
-    }
-    readable[binary] = 'read';
-  }
-  return readable;
 }
 
-async function threadConfiguration(connection, cwd, profile, subagentsAllowed, permissionId, socketPath, toolchainRoot) {
-  const effective = (await connection.request('config/read', { cwd, includeLayers: false }))?.config;
-  const configuredMcp = effective?.mcp_servers ?? {};
-  if (!effective || typeof effective !== 'object' || Array.isArray(effective) ||
-      typeof configuredMcp !== 'object' || Array.isArray(configuredMcp)) {
-    throw failure('APP_SERVER_CONFIG_UNQUALIFIED', 'App Server did not return effective configuration for isolating inherited tools');
-  }
-  const filesystem = await helperReads(connection.codexHome).catch(error => {
-    if (error.code === 'APP_SERVER_RUNTIME_UNQUALIFIED') throw error;
-    throw failure('APP_SERVER_RUNTIME_UNQUALIFIED', 'Relay cannot read the protected App Server Linux sandbox helper paths');
-  });
+async function threadConfiguration(cwd, profile, subagentsAllowed, toolchainRoot) {
   const scratch = join(cwd, '.git', 'relay-runtime');
   // The controller may run with umask 077. The admitted model identity needs
   // the inherited checkout group to create its own sandbox runtime files.
@@ -66,23 +42,9 @@ async function threadConfiguration(connection, cwd, profile, subagentsAllowed, p
   await writeFile(opensslConfig, '[req]\ndistinguished_name = req_distinguished_name\n[req_distinguished_name]\n',
     { mode: 0o640, flag: 'wx' });
   await chmod(opensslConfig, 0o640);
-  // Debian resolves these public tool names through /etc/alternatives. Use
-  // the same /usr targets as the CLI launcher without exposing host /etc.
-  const bin = join(scratch, 'bin');
-  await mkdir(bin, { mode: 0o750 });
-  for (const name of ['cc', 'c++', 'awk']) {
-    let target;
-    try { target = await realpath(join('/usr/bin', name)); }
-    catch (error) {
-      if (error.code === 'ENOENT') continue;
-      throw error;
-    }
-    if (target.startsWith('/usr/')) await symlink(target, join(bin, name));
-  }
-  await chmod(bin, 0o750);
   await chmod(scratch, 0o2770);
   const environment = {
-    PATH: [...(toolchainRoot ? [join(toolchainRoot, 'bin')] : []), bin, '/usr/local/bin', '/usr/bin', '/bin'].join(':'),
+    PATH: [...(toolchainRoot ? [join(toolchainRoot, 'bin')] : []), '/usr/local/bin', '/usr/bin', '/bin'].join(':'),
     HOME: scratch, USERPROFILE: scratch, CODEX_HOME: scratch,
     XDG_CONFIG_HOME: join(scratch, 'config'), XDG_CACHE_HOME: join(scratch, 'cache'),
     XDG_DATA_HOME: join(scratch, 'data'), XDG_STATE_HOME: join(scratch, 'state'),
@@ -93,25 +55,7 @@ async function threadConfiguration(connection, cwd, profile, subagentsAllowed, p
     GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never', GIT_OPTIONAL_LOCKS: '0', GIT_SSH_COMMAND: 'false'
   };
   const environmentNames = Object.keys(environment);
-  const clearedEnvironment = Object.fromEntries(Object.keys(effective.shell_environment_policy?.set ?? {})
-    .map(name => [name, '']));
   return {
-    // Keep literal server keys and a valid transport even for servers defined
-    // exclusively in the daemon's CLI layer. Never copy credentials or commands.
-    mcp_servers: Object.fromEntries(Object.entries(configuredMcp).map(([name, server]) => [
-      name, { enabled: false, ...(server?.url ? { url: 'https://disabled.invalid' } : { command: '/usr/bin/false' }) }
-    ])),
-    permissions: {
-      [permissionId]: {
-        filesystem: {
-          ':minimal': 'read', '/etc': 'none',
-          ':workspace_roots': { '.': 'write', '.git': 'write' },
-          ...filesystem, ...(toolchainRoot ? { [toolchainRoot]: 'read' } : {}), [socketPath]: 'none'
-        },
-        network: { enabled: true }
-      }
-    },
-    default_permissions: permissionId,
     model_reasoning_effort: profile.effort,
     allow_login_shell: false,
     // Legacy notify is independent of the hooks feature and also runs in the host.
@@ -140,9 +84,9 @@ async function threadConfiguration(connection, cwd, profile, subagentsAllowed, p
     shell_environment_policy: {
       inherit: 'none',
       experimental_use_profile: false,
-      // Native config merges set entries, then applies a case-insensitive include_only.
+      // Native include_only filters merged set entries, including project config.
       include_only: environmentNames,
-      set: { ...clearedEnvironment, ...environment }
+      set: environment
     }
   };
 }
@@ -151,6 +95,7 @@ function verifyStart(started, cwd, profile, permissionId) {
   const t = started?.thread;
   const s = started?.sandbox;
   const [environment, other] = t?.environments ?? [];
+  const metadataRoots = ['.git', '.agents', '.codex', '.aws'].map(name => join(cwd, name));
   if (!NATIVE_ID.test(t?.id ?? '') || t.ephemeral !== false || t.historyMode !== 'paginated' ||
       t.parentThreadId !== null || t.sessionId !== t.id || t.status?.type !== 'idle' || t.cwd !== cwd ||
       started.cwd !== cwd || started.runtimeWorkspaceRoots?.join('\0') !== cwd ||
@@ -161,7 +106,8 @@ function verifyStart(started, cwd, profile, permissionId) {
       started.activePermissionProfile?.extends !== null ||
       s?.type !== 'workspaceWrite' || s.excludeSlashTmp !== true ||
       s.excludeTmpdirEnvVar !== true || !Array.isArray(s.writableRoots) ||
-      !s.writableRoots.includes(join(cwd, '.git')) || s.writableRoots.some(path => path !== cwd && path !== join(cwd, '.git'))) {
+      metadataRoots.some(path => !s.writableRoots.includes(path)) ||
+      s.writableRoots.some(path => path !== cwd && !metadataRoots.includes(path))) {
     throw failure('APP_SERVER_THREAD_POLICY_UNVERIFIED', 'App Server did not confirm the admitted local workspace, profile and permissions');
   }
 }
@@ -182,16 +128,6 @@ async function* pages(connection, method, parameters, code) {
     if (cursor) seen.add(cursor);
     yield page.data;
   } while (cursor);
-}
-
-async function verifyNoMcp(connection, threadId) {
-  for await (const servers of pages(connection, 'mcpServerStatus/list', {
-    threadId, limit: 100, detail: 'toolsAndAuthOnly'
-  }, 'APP_SERVER_MCP_UNVERIFIED')) {
-    if (servers.some(server => server?.runtimeStatus !== 'disabled')) {
-      throw failure('APP_SERVER_MCP_UNVERIFIED', 'App Server did not confirm that inherited MCP tools were disabled for this thread');
-    }
-  }
 }
 
 async function readThread(connection, state) {
@@ -342,9 +278,10 @@ export async function executeAppServer(
       if (signal?.aborted) throw failure('APP_SERVER_TURN_NOT_DISPATCHED');
       if (await realpath(cwd) !== cwd || resolve(cwd) !== cwd) throw failure('APP_SERVER_WORKSPACE_UNQUALIFIED');
       connection = await open();
+      await verifyManagedTarget(connection);
       const messageId = randomUUID();
-      const permissionId = `relay_${messageId.replaceAll('-', '')}`;
-      const config = await threadConfiguration(connection, cwd, profile, subagentsAllowed, permissionId, target.socketPath, toolchainRoot);
+      const permissionId = DEVELOPER_PERMISSIONS;
+      const config = await threadConfiguration(cwd, profile, subagentsAllowed, toolchainRoot);
       await makeCheckpoint({ attemptId, socketPath: target.socketPath, serverHome: connection.codexHome, cwd,
         messageId, inputSha256: hash(inputText), phase: 'thread-starting', taskTitle,
         model: profile.cliModelId, effort: profile.effort, subagentsAllowed });
@@ -358,7 +295,6 @@ export async function executeAppServer(
         await makeCheckpoint({ phase: 'thread-created', threadId: started.thread.id, permissionId });
       }
       verifyStart(started, cwd, profile, permissionId);
-      await verifyNoMcp(connection, state.threadId);
       await makeCheckpoint({ policyVerified: true });
     }
     if (state.phase === 'thread-created') {

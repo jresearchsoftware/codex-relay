@@ -1,0 +1,247 @@
+"""Opt-in persistent server configuration, native profile and systemd units."""
+import copy
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+import yaml
+from ansible.parsing.dataloader import DataLoader
+from ansible.template import Templar
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'deploy'))
+import config
+from test_managed_pool import inputs
+
+TEMPLATES = ROOT / 'deploy/ansible/roles/relay_codex_runtime/templates'
+SPEC = importlib.util.spec_from_file_location('app_server_requirements',
+    ROOT / 'deploy/ansible/roles/relay_codex_runtime/files/relay-app-server-requirements.py')
+REQUIREMENTS = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(REQUIREMENTS)
+
+
+def variables(value):
+    return {**yaml.safe_load((ROOT / 'deploy/ansible/group_vars/all.yml').read_text()),
+            **config.compile_inputs(value)}
+
+
+def render(name, values):
+    return Templar(loader=DataLoader(), variables=values).template(
+        (TEMPLATES / name).read_text(), convert_data=False)
+
+
+def test_second_server_is_opt_in_and_keeps_existing_repository_bindings():
+    value = inputs()
+    before = copy.deepcopy(value['consumer'])
+    assert config.compile_inputs(value)['relay_app_server_manage'] is False
+    value['environment']['appServer'] = True
+    target = {'socketPath': '/run/external-codex/control.sock', 'workspaceRoot': '/srv/task-checkouts'}
+    value['consumer']['repositoryAppServerTargets'] = {value['consumer']['repository']: target}
+    config.validate(value, ROOT)
+    compiled = config.compile_inputs(value)
+    assert compiled['relay_app_server_manage'] is True
+    assert compiled['relay_repository_app_server_targets'] == {value['consumer']['repository']: target}
+    assert {key: entry for key, entry in value['consumer'].items()
+            if key != 'repositoryAppServerTargets'} == before
+    for invalid in [{}, 'true', 1, None]:
+        value['environment']['appServer'] = invalid
+        with pytest.raises(config.InvalidConfig, match='environment.appServer'):
+            config.validate(value, ROOT)
+
+
+def test_app_server_uses_a_distinct_bounded_namespaced_system_identity():
+    for namespace in ['example-relay', 'a' * 31]:
+        value = inputs(namespace=namespace)
+        value['environment']['appServer'] = True
+        config.validate(value, ROOT)
+        compiled = config.compile_inputs(value)
+        user = config.app_server_identity(namespace)
+        assert len(user) <= 31 and compiled['relay_app_server_user'] == user
+        assert compiled['relay_app_server_group'] == user
+        assert user != value['consumer']['runtimeUser']
+        assert user != value['environment']['generalRunner']['user']
+        assert render('relay-app-server.service.j2', variables(value)).find('User=' + user) >= 0
+        value['environment']['serviceUser'] = user
+        with pytest.raises(config.InvalidConfig, match='appServer.isolated-identities'):
+            config.validate(value, ROOT)
+
+
+def test_account_and_group_guards_reject_aliases_without_resetting_foreign_accounts():
+    from ansible.playbook.conditional import Conditional
+    tasks = yaml.safe_load((ROOT / 'deploy/ansible/roles/relay_codex_runtime/tasks/app-server.yml').read_text())
+    guarded = {task['name']: task for task in tasks if 'ansible.builtin.assert' in task}
+    account = guarded['Preserve existing identity ownership and reject runtime UID aliases']
+    home = '/var/lib/example-relay/app-server/home'
+    service = ['x', '501', '601', '', home, '/usr/sbin/nologin']
+    values = {'relay_app_server_user': 'example-server', 'relay_app_server_home': home,
+              'relay_app_server_existing_account': {'ansible_facts': {'getent_passwd': {'example-server': service}}},
+              'relay_app_server_other_accounts': {'results': [
+                  {'ansible_facts': {'getent_passwd': {'other': ['x', '502', '602', '', '/other', '/usr/sbin/nologin']}}}]}}
+
+    def passes(task, context):
+        conditional = Conditional(loader=DataLoader())
+        conditional.when = task['ansible.builtin.assert']['that']
+        context = {**context, **Templar(loader=DataLoader(), variables=context).template(task['vars'])}
+        return conditional.evaluate_conditional(Templar(loader=DataLoader(), variables=context), context)
+
+    assert passes(account, values)
+    service[1] = '502'
+    assert not passes(account, values)
+    service[1], service[4] = '501', '/foreign-home'
+    assert not passes(account, values)
+    values['relay_app_server_existing_account']['ansible_facts']['getent_passwd']['example-server'] = None
+    assert passes(account, values)
+
+    group = guarded['Reject root or legacy group aliases for the dedicated App Server']
+    groups = {'relay_app_server_group_ids': {'results': [
+        {'ansible_facts': {'getent_group': {'server': ['x', '601', '']}}},
+        {'ansible_facts': {'getent_group': {'legacy': ['x', '602', '']}}}]}}
+    assert passes(group, groups)
+    groups['relay_app_server_group_ids']['results'][1]['ansible_facts']['getent_group']['legacy'][1] = '601'
+    assert not passes(group, groups)
+
+
+def test_native_profile_grants_normal_development_without_private_home_or_host_etc():
+    value = inputs(namespace='example-relay')
+    defaults = tomllib.loads(render('relay-app-server-config.toml.j2', variables(value)))
+    assert defaults == {'default_permissions': 'relay-developer'}
+    profile = tomllib.loads(render('relay-app-server-requirements.toml.j2', variables(value)))
+    permissions = profile['permissions']['relay-developer']
+    assert permissions['filesystem'] == {
+        ':minimal': 'read',
+        '/var/lib/example-relay/toolchains/rust-1.90.0-x86_64-unknown-linux-gnu': 'read',
+        '/opt/example-relay/codex-runtime/package-home/packages': 'read',
+        ':workspace_roots': {'.': 'write', '.git': 'write', '.agents': 'write',
+                             '.codex': 'write', '.aws': 'write'}}
+    assert permissions['network'] == {'enabled': True}
+    assert profile['mcp_servers'] == {}
+    service = render('relay-app-server.service.j2', variables(value))
+    assert 'User=' + config.app_server_identity(value['environment']['namespace']) in service
+    assert 'Environment=HOME=/var/lib/example-relay/app-server/home' in service
+    assert 'Environment=CODEX_HOME=/var/lib/example-relay/app-server/codex-home' in service
+    assert 'TemporaryFileSystem=/etc:ro' in service
+    assert '/etc/ssl/certs' in service and '/etc/resolv.conf' in service
+    assert '/usr/bin/cc:/etc/alternatives/cc' in service
+    assert 'BindReadOnlyPaths=/etc\n' not in service
+    assert 'PrivateNetwork' not in service
+
+
+def test_checkout_traversal_keeps_legacy_cli_uid_out_without_runner_group_changes():
+    value = inputs(namespace='example-relay')
+    values = variables(value)
+    tasks = yaml.safe_load((ROOT / 'deploy/ansible/roles/relay_codex_runtime/tasks/app-server.yml').read_text())
+    task = next(task for task in tasks if task['name'] ==
+                'Reconcile private App Server state and the bounded shared checkout namespaces')
+    paths = {entry['path']: entry for entry in Templar(loader=DataLoader(), variables=values).template(task['loop'])}
+    outer = paths['/var/lib/example-relay/app-server-work']
+    inner = paths['/var/lib/example-relay/app-server-work/checkouts']
+    assert outer == {'path': outer['path'], 'owner': value['environment']['generalRunner']['user'],
+                     'group': config.app_server_identity('example-relay'), 'mode': '0750'}
+    assert inner == {'path': inner['path'], 'owner': outer['owner'],
+                     'group': value['environment']['codexWorkGroup'], 'mode': '2750'}
+    managed_users = [task['ansible.builtin.user']['name'] for task in tasks if 'ansible.builtin.user' in task]
+    assert managed_users == ['{{ relay_app_server_user }}']
+
+
+def test_managed_requirements_compose_without_loosening_host_restrictions():
+    addition = render('relay-app-server-requirements.toml.j2', variables(inputs(namespace='example-relay')))
+    fresh = tomllib.loads(REQUIREMENTS.compose('', addition))
+    assert fresh == tomllib.loads(addition)
+    existing = '''allowed_approval_policies = ["never"]
+[allowed_permission_profiles]
+relay-developer = true
+corporate = true
+[features]
+required_integration = false
+[permissions.corporate.network]
+enabled = false
+[mcp_servers.corporate]
+identity = { command = "existing-command" }
+'''
+    previous = tomllib.loads(existing)
+    composed = tomllib.loads(REQUIREMENTS.compose(existing, addition))
+    assert composed['allowed_approval_policies'] == previous['allowed_approval_policies']
+    assert composed['allowed_permission_profiles'] == previous['allowed_permission_profiles']
+    assert composed['features'] == previous['features']
+    assert composed['permissions']['corporate'] == previous['permissions']['corporate']
+    assert composed['permissions']['relay-developer'] == fresh['permissions']['relay-developer']
+    assert composed['mcp_servers'] == {}
+    # Composition is stable and preserves every retained clause on another install.
+    rendered = REQUIREMENTS.compose(existing, addition)
+    assert REQUIREMENTS.compose(rendered, addition) == rendered
+    conflicting = '[permissions.relay-developer.network]\nenabled = false\n'
+    with pytest.raises(ValueError, match='APP_SERVER_REQUIREMENTS_PROFILE_CONFLICT'):
+        REQUIREMENTS.compose(conflicting, addition)
+    for restrictive in ['default_permissions = "corporate"\n',
+                        '[allowed_permission_profiles]\ncorporate = true\n',
+                        '[allowed_permission_profiles]\nrelay-developer = false\n']:
+        with pytest.raises(ValueError, match='APP_SERVER_REQUIREMENTS_HOST_POLICY_CONFLICT'):
+            REQUIREMENTS.compose(restrictive, addition)
+
+
+def test_requirements_install_is_idempotent_and_preserves_host_bytes(tmp_path):
+    if os.geteuid() != 0:
+        pytest.skip('root-owned native requirements installation')
+    host = tmp_path / 'host-requirements.toml'
+    original = 'allowed_approval_policies = ["never"]\n'
+    host.write_text(original)
+    host.chmod(0o644)
+    protected = tmp_path / 'service'
+    protected.mkdir(mode=0o700)
+    destination = protected / 'requirements.toml'
+    addition = render('relay-app-server-requirements.toml.j2', variables(inputs()))
+    assert REQUIREMENTS.install(host, destination, addition) is True
+    assert destination.stat().st_uid == 0
+    assert destination.stat().st_mode & 0o777 == 0o644
+    expected = destination.read_bytes()
+    assert REQUIREMENTS.install(host, destination, addition) is False
+    assert host.read_text() == original
+    destination.chmod(0o640)
+    before = destination.stat()
+    assert REQUIREMENTS.install(host, destination, addition, check=True) is True
+    observed = destination.stat()
+    for field in ['st_ino', 'st_mode', 'st_uid', 'st_gid', 'st_size', 'st_mtime_ns', 'st_ctime_ns']:
+        assert getattr(observed, field) == getattr(before, field)
+    assert REQUIREMENTS.install(host, destination, addition) is True
+    assert destination.stat().st_mode & 0o777 == 0o644
+    assert REQUIREMENTS.install(host, destination, addition, check=True) is False
+    absent = tmp_path / 'uncreated' / 'requirements.toml'
+    assert REQUIREMENTS.install(host, absent, addition, check=True) is True
+    assert not absent.parent.exists()
+    host.chmod(0o666)
+    with pytest.raises(ValueError, match='APP_SERVER_HOST_REQUIREMENTS_UNSAFE'):
+        REQUIREMENTS.install(host, destination, addition)
+    assert destination.read_bytes() == expected
+
+
+def test_rendered_native_daemon_proxy_units_are_accepted_by_systemd(tmp_path):
+    if not shutil.which('systemd-analyze'):
+        pytest.skip('systemd-analyze unavailable')
+    value = inputs(namespace='example-relay')
+    values = variables(value)
+    # Verification does not execute the command or require a host installation.
+    values['relay_codex_binary_path'] = '/usr/bin/true'
+    units = [
+        ('relay-app-server.service.j2', 'example-relay-app-server.service'),
+        ('relay-app-server-control.service.j2', 'example-relay-app-server-control.service'),
+        ('relay-app-server-control.socket.j2', 'example-relay-app-server-control.socket')]
+    paths = []
+    for source, name in units:
+        path = tmp_path / name
+        path.write_text(render(source, values))
+        paths.append(str(path))
+    result = subprocess.run(['systemd-analyze', 'verify', *paths], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    proxy = Path(paths[1]).read_text()
+    assert 'JoinsNamespaceOf=example-relay-app-server.service' in proxy
+    assert 'PrivateTmp=true' in proxy
+    assert 'systemd-socket-proxyd /var/lib/example-relay/app-server/codex-home/app-server-control/app-server-control.sock' in proxy
+    listener = Path(paths[2]).read_text()
+    assert 'ListenStream=/run/example-relay-app-server/control.sock' in listener
+    assert 'SocketUser=root' in listener and 'SocketMode=0660' in listener
+    assert 'SocketGroup=' + value['environment']['generalRunner']['user'] in listener

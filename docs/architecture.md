@@ -158,7 +158,13 @@ describes checkout access and the pilot's first-operational-use Desktop
 placement observation. Desktop grouping helps users locate a thread. The socket,
 checkout and native IDs bind the execution.
 
-The trusted controller connects to the configured local App Server, gives a
+Relay’s dedicated persistent App Server runs under a non-root identity with
+its own authentication and session history. Its native permissions bind each
+Developer’s filesystem access to the admitted workspace and public system
+resources. The controller reaches its private socket through the trusted
+runner endpoint. The personal App Server has its own lifecycle.
+
+The trusted controller connects to the configured Relay App Server, gives a
 new Developer thread a best-effort admitted Task/Step title, and starts one
 turn with the resolved model, effort and Subagents permission. Harmless naming
 failure or mismatch is reported without blocking that original thread; genuine

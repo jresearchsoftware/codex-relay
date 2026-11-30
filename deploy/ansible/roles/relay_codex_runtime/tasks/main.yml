@@ -320,6 +320,10 @@
 - name: Install the fixed Codex execution launcher
   ansible.builtin.include_tasks: launcher.yml
 
+- name: Install the optional independent persistent App Server without activation
+  ansible.builtin.include_tasks: app-server.yml
+  when: relay_app_server_manage | bool
+
 - name: Verify managed Rust tools through the Codex Unix identity without credentials
   ansible.builtin.command:
     argv: [/usr/sbin/runuser, -u, '{{ relay_codex_user }}', --, '{{ relay_rust_toolchain_root }}/bin/{{ item }}', --version]

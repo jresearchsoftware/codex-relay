@@ -1,0 +1,181 @@
+# Dedicated persistent Codex App Server on Debian
+
+This optional setup adds one long-running native Codex App Server for Relay
+App Server Tasks alongside the owner's personal server. It reuses the installed
+pinned Codex distribution and an installation-specific non-root system identity. The
+personal server, its authentication and CLI worker launcher are separate.
+The dedicated UID and a runner-owned traversal boundary prevent legacy CLI
+Full Access workers from reading this server's authentication or checkouts.
+Several repository target entries may select this same control endpoint.
+
+Add `"appServer": true` under `environment` in the reviewed deployment JSON.
+For a synthetic `example-relay` namespace, select these existing consumer fields:
+
+```json
+"repositoryAppServerTargets": {
+  "example-org/sample-project": {
+    "socketPath": "/run/example-relay-app-server/control.sock",
+    "workspaceRoot": "/var/lib/example-relay/app-server-work/checkouts"
+  }
+}
+```
+
+Use the normal [installation interface](README.md#inputs-and-invocation) with the
+accepted product revision and reviewed configuration. `appServer` is optional:
+omitting it or setting it to `false` leaves existing servers alone. It does not
+uninstall an earlier configured server or change external target bindings.
+
+The opt-in installation prepares these installation-owned resources:
+
+| Resource | Purpose |
+| --- | --- |
+| `<namespace>-app-server.service` | Persistent native `codex app-server --listen unix:// --remote-control` under a dedicated namespaced non-root identity |
+| `/var/lib/<namespace>/app-server/home` | Separate process HOME, mode `0700` |
+| `/var/lib/<namespace>/app-server/codex-home` | Independent installation identity, configuration, state and device login, mode `0700` |
+| `/var/lib/<namespace>/app-server-work` | Runner-owned traversal boundary, dedicated service primary group, mode `0750` |
+| `/var/lib/<namespace>/app-server-work/checkouts` | Runner-owned checkout parent, existing shared work group, mode `2750` |
+| `<namespace>-app-server-control.socket` and `.service` | Root-owned `0660` control listener for the General Runner group and standard `systemd-socket-proxyd` forwarding |
+| `/etc/tmpfiles.d/<namespace>-app-server.conf` | Root-owned control directory after boot, mode `0750`, General Runner group |
+
+Native Codex creates its default control alias beneath
+`CODEX_HOME/app-server-control/app-server-control.sock`, pointing at its private
+`0600` Unix socket. The proxy joins the server's private temporary namespace and
+can access that native endpoint as the dedicated identity. The General Runner
+uses the real socket under `/run`, without HOME traversal, shared authentication
+files or a change to native socket permissions.
+
+The service exposes the same public system configuration as the CLI route:
+resolver, hosts, account lookup, dynamic linker cache, certificate stores,
+native administrator requirements and public Debian `cc`, `c++` and `awk`
+aliases. Its private `/etc` view excludes host and consumer private settings.
+Native `relay-developer` permissions provide minimal public reads, read access
+to the verified complete Codex payload and Rust toolchain, network access and
+task-owned workspace writes including `.git`, `.agents`, `.codex` and `.aws`.
+Those grants apply only inside the admitted checkout, not host credentials.
+Relay selects this
+named native profile with noninteractive approval behavior; a target without
+that profile fails through the native API rather than changing a personal
+server's configuration.
+The profile and empty MCP allowlist live in native service-local requirements,
+so repository `.codex/config.toml` cannot replace that profile or inherit host
+MCP credentials. Installation retains other host requirements, including any
+stricter allowed-profile, approval or managed integration constraints. It does
+not silently add this profile to a host allowlist or replace a conflicting
+host definition; native rejection or a reported profile conflict requires the
+owner's policy disposition.
+
+## Authenticate and pair the selected instance
+
+Installation writes units and configuration without starting or restarting
+services. An authorized owner starts the selected daemon, then performs its
+independent device login inside that daemon's mount namespace in a private
+terminal, where its native managed profile is available. Substitute the actual
+namespace in this one command; complete the native device authorization there. Keep codes,
+tokens and authentication files out of chat, logs, Issues and source control.
+
+```sh
+sudo bash -euo pipefail <<'RELAY_APP_SERVER_LOGIN'
+relay_setup_namespace=example-relay
+relay_setup_state=/var/lib/$relay_setup_namespace/app-server
+relay_setup_binary=/opt/$relay_setup_namespace/codex-runtime/bin/codex
+systemctl daemon-reload
+systemctl enable --now "$relay_setup_namespace-app-server.service"
+relay_setup_pid=$(systemctl show "$relay_setup_namespace-app-server.service" --property=MainPID --value)
+relay_setup_user=$(systemctl show "$relay_setup_namespace-app-server.service" --property=User --value)
+relay_setup_group=$(systemctl show "$relay_setup_namespace-app-server.service" --property=Group --value)
+relay_setup_uid=$(id -u "$relay_setup_user")
+relay_setup_gid=$(getent group "$relay_setup_group" | cut -d: -f3)
+[[ "$relay_setup_pid" =~ ^[1-9][0-9]*$ && "$relay_setup_uid" =~ ^[1-9][0-9]*$ && "$relay_setup_gid" =~ ^[1-9][0-9]*$ ]] || exit 1
+nsenter --target "$relay_setup_pid" --mount -- \
+  /usr/bin/setpriv --reuid="$relay_setup_uid" --regid="$relay_setup_gid" --clear-groups -- \
+  /usr/bin/env -i HOME="$relay_setup_state/home" CODEX_HOME="$relay_setup_state/codex-home" \
+  PATH=/usr/local/bin:/usr/bin:/bin "$relay_setup_binary" login --device-auth
+RELAY_APP_SERVER_LOGIN
+```
+
+After login succeeds, activate the private Relay listener.
+This reports only identity, service and socket metadata; it reads no
+authentication file. The automatic route can use this endpoint independently
+of Desktop pairing.
+
+```sh
+sudo bash -eu <<'RELAY_APP_SERVER_CONTROL'
+relay_setup_namespace=example-relay
+systemctl daemon-reload
+systemd-tmpfiles --create "/etc/tmpfiles.d/$relay_setup_namespace-app-server.conf"
+systemctl enable --now "$relay_setup_namespace-app-server-control.socket"
+systemctl is-active "$relay_setup_namespace-app-server.service" "$relay_setup_namespace-app-server-control.socket"
+systemctl show "$relay_setup_namespace-app-server.service" --property=User,Group,MainPID
+stat -c '%F %U %G %a %n' "/run/$relay_setup_namespace-app-server" "/run/$relay_setup_namespace-app-server/control.sock"
+RELAY_APP_SERVER_CONTROL
+```
+
+For Desktop access, invoke native Remote Control pairing inside the selected
+service's mount namespace. Native pairing resolves
+the default socket from this instance's CODEX_HOME; running it in another
+namespace or home could select another server. This Bash action uses only
+the installation-owned service and prints the manual code in the owner's
+terminal:
+
+```sh
+sudo bash -euo pipefail <<'RELAY_APP_SERVER_SETUP'
+relay_setup_namespace=example-relay
+relay_setup_state=/var/lib/$relay_setup_namespace/app-server
+relay_setup_binary=/opt/$relay_setup_namespace/codex-runtime/bin/codex
+relay_setup_pid=$(systemctl show "$relay_setup_namespace-app-server.service" --property=MainPID --value)
+relay_setup_user=$(systemctl show "$relay_setup_namespace-app-server.service" --property=User --value)
+relay_setup_group=$(systemctl show "$relay_setup_namespace-app-server.service" --property=Group --value)
+relay_setup_uid=$(id -u "$relay_setup_user")
+relay_setup_gid=$(getent group "$relay_setup_group" | cut -d: -f3)
+[[ "$relay_setup_pid" =~ ^[1-9][0-9]*$ && "$relay_setup_uid" =~ ^[1-9][0-9]*$ && "$relay_setup_gid" =~ ^[1-9][0-9]*$ ]] || exit 1
+nsenter --target "$relay_setup_pid" --mount -- \
+  /usr/bin/setpriv --reuid="$relay_setup_uid" --regid="$relay_setup_gid" --clear-groups -- /usr/bin/env -i \
+  HOME="$relay_setup_state/home" CODEX_HOME="$relay_setup_state/codex-home" \
+  PATH=/usr/local/bin:/usr/bin:/bin "$relay_setup_binary" remote-control pair
+RELAY_APP_SERVER_SETUP
+```
+
+Enter the displayed manual code in Codex Desktop's remote connection pairing
+flow. The owner has already demonstrated simultaneous same-hostname personal
+and dedicated connections with separate authentication on Debian; no distinct
+hostname, TCP port or VM is needed. Concrete saved-project placement is observed
+on the first operational execution after separately authorized Deployment and
+Apply, as described in the [execution-target contract](README.md#app-server-execution-targets).
+
+## Qualification and maintenance
+
+The installer checks namespace types, applies the declared ownership and modes,
+verifies the pinned public Codex distribution through the CLI runtime identity,
+and composes the selected native requirements without relaxing host policy.
+After activation, the adapter checks the managed native requirements markers
+before starting a Developer thread. These checks do not claim Desktop pairing
+or live native development qualification.
+
+Product qualification of this route covers ordinary native command execution, uncached dependency download,
+workspace and `.agents` writes, task-scoped stop/reconnect/collection, concurrent
+sibling and credential boundaries and the normal Writer publication/drain path
+on the selected service. It uses an ordinary bounded Developer assignment in
+an admitted checkout, recording `id`, HOME/CODEX_HOME and the checkout path
+without credential bytes, then returning through the common handoff. The
+[Task #305 qualification](https://github.com/jresearchsoftware/codex-relay/issues/305)
+selects one Developer with Subagents Off for its first new-route proof. Reuse
+the applicable product evidence; operators do not repeat that campaign as an
+installation prerequisite. Local configuration tests or requested settings
+alone cannot prove those runtime effects.
+
+The existing installed-state optimization covers CLI, Reviewer and runner
+resources. With `environment.appServer=true`, it falls back to the ordinary
+full installation/check recipe; it does not claim the additional daemon,
+socket, composed policy or native route has passed live qualification. A
+configuration-only opt-in on the same product revision still runs reconciliation.
+
+Relay interrupts an admitted turn through native thread/turn identity. Do not
+stop the whole service to cancel one Task. Use the existing Relay quiesce/drain
+before an authorized whole-server restart or package/configuration change;
+then use ordinary `systemctl` management of these specific units. Restarting
+the server disconnects all of its native sessions. The installer deliberately
+has no restart handler for these units, so it cannot interrupt a running turn
+merely by rendering updated files. Reconcile affected attempts under their
+original installed configuration before changing consumer socket or workspace
+bindings. Source acceptance, installation, credentials, activation and PROD
+Apply keep their separate authority.

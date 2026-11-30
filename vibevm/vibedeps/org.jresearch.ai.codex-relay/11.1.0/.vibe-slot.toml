@@ -1,5 +1,5 @@
 schema = 1
-source_hash = "sha256:40cf899d87491e992c686ba1dcfae6be83ab24640ddf95f740ba872c433853d2"
+source_hash = "sha256:7c0d444dbce48e6bddc635f3f9939918d1bca80a3d3296a3efbfd0677a801054"
 spec_format = "mixed"
 
 [[file]]
@@ -20,7 +20,7 @@ sha256 = "2d6597c764cef32cb7d7435fcb7d742767ee219f52094ddcb4f8c655ecfb8bd2"
 
 [[file]]
 path = "skill/PROVENANCE.json"
-sha256 = "4c0bd85d9ece13b9b40edf8a51e9f8ef60105b137968e1ab29dd473c49a5418e"
+sha256 = "0abc14b63794ec6928653bb7f3e8373d16a15b1df4e40be976318b3fd9155dbe"
 
 [[file]]
 path = "skill/SKILL.md"
@@ -36,7 +36,7 @@ sha256 = "5b30e308e0af9c6ac3eac0895f8462fd32a892cc26483055b4715dddfc184480"
 
 [[file]]
 path = "skill/references/examples.md"
-sha256 = "0ea85d4d2f40d2ac56fd52f3118f030d02ce9beec001000d50ffcc2c7311c5ae"
+sha256 = "f63f5a0c568bf53a1a3c60cfaea3c89c6756d3d23111fa94c52a76b494690c67"
 
 [[file]]
 path = "skill/references/installation.md"
@@ -64,7 +64,7 @@ sha256 = "835ffe880a4ca6ac1d072c4852f16decd778c0a557a9930124720ff70862a492"
 
 [[file]]
 path = "skill/references/workflow.md"
-sha256 = "efc25c361871f68dd93af44e98a2acd1d0bcabbfbe0cf782591018c22da55b81"
+sha256 = "063e834f236ed2166b5306c854e33e4767cb89d4a61665330d21534d1546a41b"
 
 [[file]]
 path = "vibe.lock"

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -16,18 +16,7 @@ async function fixture(t, options = {}) {
   t.after(() => rm(root, { recursive: true, force: true }));
   const serverHome = join(root, 'server');
   const cwd = join(root, 'work', 'run-901');
-  const helperRoot = join(serverHome, 'tmp', 'arg0-linux', 'codex-arg0Test');
-  await mkdir(helperRoot, { recursive: true, mode: 0o700 });
   await mkdir(join(cwd, '.git'), { recursive: true, mode: 0o700 });
-  const binary = join(root, 'codex');
-  await writeFile(binary, '', { mode: 0o755 });
-  await symlink(binary, join(helperRoot, 'codex-linux-sandbox'));
-
-  for (let index = 1; index < (options.helperCount ?? 1); index++) {
-    const helper = join(serverHome, 'tmp', 'arg0-linux', `codex-arg0Fixture${index}`);
-    await mkdir(helper, { mode: 0o700 });
-    await symlink(binary, join(helper, 'codex-linux-sandbox'));
-  }
 
   let state, name = null, turn, input, pendingTerminals = options.pendingTerminals ?? false;
   let connections = 0;
@@ -54,23 +43,22 @@ async function fixture(t, options = {}) {
       async request(method, params) {
         requests.push([method, params]);
         switch (method) {
-          case 'config/read':
-            return { config: options.effectiveConfig ?? { mcp_servers: { fixture_mcp: {} } } };
+          case 'configRequirements/read':
+            assert.deepEqual(params, {});
+            return { requirements: Object.hasOwn(options, 'requirements') ? options.requirements : {
+              defaultPermissions: 'relay-developer', allowedPermissionProfiles: { 'relay-developer': true }
+            } };
           case 'thread/start':
             assert.equal(state.phase, 'thread-starting');
+            if (options.missingPermissionProfile) throw Object.assign(new Error('named profile unavailable'), { code: 'APP_SERVER_REQUEST_REJECTED' });
             if (options.disconnectThread) throw Object.assign(new Error('connection lost'), { reconnectable: true });
             return {
               cwd, model: params.model, reasoningEffort: params.config.model_reasoning_effort,
-              approvalPolicy: params.approvalPolicy, activePermissionProfile: { id: params.permissions, extends: null },
-              sandbox: { type: 'workspaceWrite', writableRoots: [join(cwd, '.git')], networkAccess: options.networkAllowed ?? true,
+              approvalPolicy: params.approvalPolicy, activePermissionProfile: { id: options.returnedPermissionProfile ?? params.permissions, extends: null },
+              sandbox: { type: 'workspaceWrite', writableRoots: options.writableRoots ?? [cwd, join(cwd, '.git'), join(cwd, '.agents'), join(cwd, '.codex'), join(cwd, '.aws')], networkAccess: options.networkAllowed ?? true,
                 excludeSlashTmp: options.excludeSlashTmp ?? true, excludeTmpdirEnvVar: true },
               runtimeWorkspaceRoots: [cwd], thread: startThread()
             };
-          case 'mcpServerStatus/list':
-            if (options.mcpPages && !params.cursor) {
-              return { data: Array.from({ length: 100 }, () => ({ runtimeStatus: 'disabled' })), nextCursor: 'more-servers' };
-            }
-            return page([{ runtimeStatus: options.mcpActive ? 'connected' : 'disabled' }]);
           case 'thread/read':
             if (options.readbackUnavailable && requests.filter(([method]) => method === 'thread/read').length === (options.disconnectReadback ? 3 : 2)) {
               throw Object.assign(new Error('readback unavailable'), { code: 'APP_SERVER_REQUEST_REJECTED' });
@@ -165,15 +153,20 @@ test('App Server sends the admitted profile and scoped tools in one named Develo
   assert.equal(f.count('turn/interrupt'), 0);
   assert.equal(start.config['agents.enabled'], false);
   assert.equal(start.config['features.multi_agent_v2'], false);
-  assert.equal(start.config.mcp_servers.fixture_mcp.enabled, false);
+  assert.equal(start.config.mcp_servers, undefined);
+  assert.equal(f.count('config/read'), 0);
+  assert.equal(f.count('configRequirements/read'), 1);
+  assert.equal(f.count('mcpServerStatus/list'), 0);
   assert.equal(start.config['features.apps'], false);
   assert.equal(start.config['features.plugins'], false);
   assert.equal(start.config.shell_environment_policy.inherit, 'none');
   const scratch = start.config.shell_environment_policy.set.TMPDIR;
   assert.equal(scratch, join(f.args.cwd, '.git', 'relay-runtime'));
   assert.equal((await stat(scratch)).mode & 0o7777, 0o2770);
-  assert.equal(start.config.permissions[start.permissions].filesystem[f.args.target.socketPath], 'none');
-  assert.equal(start.config.permissions[start.permissions].network.enabled, true);
+  assert.equal(start.permissions, 'relay-developer');
+  assert.equal(turn.permissions, 'relay-developer');
+  assert.equal(start.config.permissions, undefined);
+  assert.equal(start.config.default_permissions, undefined);
   assert.match(await readFile(start.config.shell_environment_policy.set.OPENSSL_CONF, 'utf8'), /req_distinguished_name/);
   assert.equal(turn.model, f.args.profile.cliModelId);
   assert.equal(turn.effort, f.args.profile.effort);
@@ -192,10 +185,7 @@ test('App Server sends the admitted profile and scoped tools in one named Develo
 test('App Server preserves ordinary capabilities and filters inherited shell settings', async t => {
   const toolchainRoot = '/opt/relay/rust';
   const f = await fixture(t, {
-    toolchainRoot, helperCount: 18, networkAllowed: false, preview: 'provider display metadata', subagentsAllowed: true,
-    effectiveConfig: { shell_environment_policy: { set: {
-      PATH: '/private/bin', path: '/private/alternate-bin', SAMPLE_SECRET: 'fixture-only'
-    } } }
+    toolchainRoot, networkAllowed: false, preview: 'provider display metadata', subagentsAllowed: true
   });
   await f.run();
   const [, { config }] = f.requests.find(([method]) => method === 'thread/start');
@@ -203,13 +193,7 @@ test('App Server preserves ordinary capabilities and filters inherited shell set
   const scratch = policy.set.HOME;
   assert.equal(policy.inherit, 'none');
   assert.equal(policy.experimental_use_profile, false);
-  assert.equal(policy.set.PATH, `${toolchainRoot}/bin:${scratch}/bin:/usr/local/bin:/usr/bin:/bin`);
-  for (const name of ['cc', 'c++', 'awk']) {
-    const target = await realpath(join('/usr/bin', name)).catch(() => undefined);
-    if (target?.startsWith('/usr/')) assert.equal(await realpath(join(scratch, 'bin', name)), target);
-  }
-  assert.equal(policy.set.path, '');
-  assert.equal(policy.set.SAMPLE_SECRET, '');
+  assert.equal(policy.set.PATH, `${toolchainRoot}/bin:/usr/local/bin:/usr/bin:/bin`);
   assert.ok(!policy.include_only.includes('SAMPLE_SECRET'));
   for (const name of ['CARGO_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME']) {
     assert.ok(policy.set[name].startsWith(`${scratch}/`));
@@ -231,28 +215,36 @@ test('App Server preserves ordinary capabilities and filters inherited shell set
   assert.equal(f.count('turn/start'), 1);
 });
 
-test('App Server disables inherited MCP names literally and verifies subsequent pages', async t => {
-  const names = [...Array.from({ length: 100 }, (_, index) => `fixture_${index}`), 'fixture.dotted', 'a'.repeat(110)];
-  const effectiveConfig = { mcp_servers: Object.fromEntries(names.map(name => [
-    name, name === 'fixture.dotted'
-      ? { url: 'https://host.invalid/private', bearer_token_env_var: 'FIXTURE_SECRET' }
-      : { command: '/private/host-tool', env: { FIXTURE_SECRET: 'fixture-only' } }
-  ])) };
-  const f = await fixture(t, { effectiveConfig, mcpPages: true });
-  await f.run();
-  const [, { config }] = f.requests.find(([method]) => method === 'thread/start');
-  assert.deepEqual(config.mcp_servers, Object.fromEntries(names.map(name => [
-    name, name === 'fixture.dotted'
-      ? { enabled: false, url: 'https://disabled.invalid' }
-      : { enabled: false, command: '/usr/bin/false' }
-  ])));
-  assert.equal(f.count('mcpServerStatus/list'), 2);
-  assert.equal(f.count('turn/start'), 1);
+for (const requirements of [
+  null,
+  {},
+  { defaultPermissions: 'relay-developer' },
+  { allowedPermissionProfiles: { 'relay-developer': true } },
+  { defaultPermissions: ':workspace', allowedPermissionProfiles: { 'relay-developer': true } },
+  { defaultPermissions: 'relay-developer', allowedPermissionProfiles: { 'relay-developer': false } }
+]) test(`an unqualified target cannot substitute a user or project profile: ${JSON.stringify(requirements)}`, async t => {
+  const f = await fixture(t, { requirements });
+  await assert.rejects(f.run(), error => {
+    assert.equal(error.code, 'APP_SERVER_TARGET_UNQUALIFIED');
+    assert.equal(error.details.containment, 'not_required');
+    return true;
+  });
+  assert.equal(f.count('configRequirements/read'), 1);
+  assert.equal(f.count('thread/start'), 0);
+  assert.equal(f.count('turn/start'), 0);
+  assert.equal(f.checkpoints.length, 0);
+  await assert.rejects(stat(join(f.args.cwd, '.git', 'relay-runtime')), { code: 'ENOENT' });
+});
 
-  const active = await fixture(t, { effectiveConfig, mcpPages: true, mcpActive: true });
-  await assert.rejects(active.run(), { code: 'APP_SERVER_MCP_UNVERIFIED' });
-  assert.equal(active.count('mcpServerStatus/list'), 2);
-  assert.equal(active.count('turn/start'), 0);
+test('App Server relies on its provisioned native profile without widening an old target', async t => {
+  const f = await fixture(t, { missingPermissionProfile: true });
+  await assert.rejects(f.run(), { code: 'APP_SERVER_REQUEST_REJECTED' });
+  const [, start] = f.requests.find(([method]) => method === 'thread/start');
+  assert.equal(start.permissions, 'relay-developer');
+  assert.equal(Object.hasOwn(start.config, 'permissions'), false);
+  assert.equal(Object.hasOwn(start.config, 'default_permissions'), false);
+  assert.equal(f.count('thread/start'), 1);
+  assert.equal(f.count('turn/start'), 0);
 });
 
 test('App Server reconciles long histories and paginated descendants on the original thread', async t => {
@@ -324,10 +316,11 @@ test('a lost thread start keeps its no-turn checkpoint and never starts a second
   assert.equal(f.count('turn/start'), 0);
 });
 
-test('App Server refuses inference on an unexpected permission or active inherited MCP server', async t => {
+test('App Server refuses inference on an unexpected native permission profile or workspace', async t => {
   for (const [options, code] of [
     [{ excludeSlashTmp: false }, 'APP_SERVER_THREAD_POLICY_UNVERIFIED'],
-    [{ mcpActive: true }, 'APP_SERVER_MCP_UNVERIFIED']
+    [{ returnedPermissionProfile: 'other-profile' }, 'APP_SERVER_THREAD_POLICY_UNVERIFIED'],
+    [{ writableRoots: ['/foreign/work'] }, 'APP_SERVER_THREAD_POLICY_UNVERIFIED']
   ]) {
     const f = await fixture(t, options);
     await assert.rejects(f.run(), error => error.code === code && error.details.containment === 'not_required');

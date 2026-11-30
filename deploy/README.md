@@ -35,6 +35,7 @@ The [validator and compiler](config.py) define configuration version 1:
 | `consumer` | The existing [runtime consumer configuration](../consumer/README.md), including separate Apps, repository, policy and credential file references |
 | `consumer.repositoryAppServerTargets` | Optional per-repository App Server Unix socket and task checkout parent |
 | `environment` | Namespace, Unix identities, runner names/group/labels, existing ingress/network properties and consumer runtime options |
+| `environment.appServer` | Optional boolean; `true` installs the separate persistent non-root Codex App Server and private control socket without activation |
 | `environment.repository` | Required lifecycle/Production Runner anchor for plural `consumer.repositories`; must be a configured target. Singleton inputs keep their existing repository |
 | `environment.generalRunner.scope`, `environment.generalRunner.group` | Optional general-runner registration scope and its dedicated organization runner group; omitted scope preserves repository registration |
 | `environment.localApply` | Owner checkout `{ "configPath": "deploy/relay.json" }`, retained installed-snapshot `{ "source": "installed" }`, or Git desired state `{ "source": "git", "repository": "owner/private-deployment", "configPath": "prod/relay.json" }` |
@@ -109,8 +110,21 @@ installer projects the map into protected `consumer.json`. The execution
 digest binds the installed values. Reconcile active attempts with their
 original binding before replacing it.
 
-The target can use an existing App Server instance, including a root
-instance, when it preserves the protected execution boundaries.
+For the supported Debian setup, set `environment.appServer` to `true` and use
+`/run/<namespace>-app-server/control.sock` with
+`/var/lib/<namespace>/app-server-work/checkouts`. Relay installs one persistent native
+server under a dedicated namespaced non-root identity, separate HOME/CODEX_HOME
+and authentication, a native Developer permission profile, and a private
+systemd socket proxy for the trusted General Runner. It creates the checkout
+parent with mode `2750` beneath a `0750` traversal boundary owned by the runner
+and dedicated service group. Legacy CLI workers cannot traverse that boundary;
+the existing General Runner keeps its groups and lifecycle. Installation preserves existing service activity;
+owner login, pairing and activation are explicit setup operations.
+Follow the complete [second-server setup and pairing procedure](app-server.md).
+
+Existing external bindings remain configurable. Their daemon must provide the
+native `relay-developer` permission profile and preserve the protected execution
+boundaries; a personal or older daemon is not silently reconfigured by launch.
 See the [runtime contract](../runtime/README.md#app-server-execution).
 
 Task/Step naming is best effort; a harmless failure or mismatch does not stop

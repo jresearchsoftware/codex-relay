@@ -76,17 +76,23 @@ The trusted controller selects the App Server adapter from the admitted
 backend. It prepares the same task branch and uses the existing worker prompt,
 semantic result schema and Writer collection interface. The native thread
 receives a local attempt workspace, the resolved profile, a task-scoped
-permission profile and a best-effort Task/Step title. A persistent server may
-host other threads with different permissions.
+permission profile and a best-effort Task/Step title.
 
-The configured App Server runs the Developer in its local native environment.
-The adapter requests direct network access and uses a task-local shell
-environment with approval policy `never`. When the protected installed launcher
-identifies its managed Rust toolchain, the adapter makes that toolchain available
-read-only on the Developer's PATH. On merged-/usr Debian, the native filesystem
-boundary can hide public DNS resolver files, leaving ordinary public dependency
-downloads unavailable. The admitted profile controls whether this Developer can
-delegate. Writer retains control of authenticated source publication.
+One persistent non-root App Server serves the admitted Relay tasks. It has
+a separate home, native authentication, session history and private control
+socket. The deployment supplies its native `relay-developer` profile. Codex
+resolves that profile against the attempt’s checkout. The Developer can use
+the network, retrieve public packages and write task source, including
+`.agents` and Git metadata. The checkout supplies the Developer’s shell home,
+caches and temporary files. The service supplies public system configuration
+for DNS, TLS and build tools. When present, the installed launcher’s managed
+Rust toolchain is available on the Developer’s PATH.
+
+The adapter selects approval policy `never` and applies the admitted
+Subagents setting. Other checkouts, service authentication and control sockets
+are outside the Developer’s filesystem view. Writer owns authenticated
+source publication. The [deployment contract](../deploy/README.md#app-server-execution-targets)
+describes instance setup, pairing and repository binding.
 
 The adapter records the assignment identity and thread/turn checkpoints in
 the controller journal around native start operations. On disconnect it

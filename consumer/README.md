@@ -87,7 +87,11 @@ or bypass their original admission and recovery bindings.
 digest binds every configured target. A repository view retains only its own
 entry. The App Server route requires an entry for the selected repository.
 See the [deployment configuration example](../deploy/README.md#app-server-execution-targets)
-for provisioning and installation.
+for provisioning and installation. The supported persistent second-server
+setup uses `/run/<namespace>-app-server/control.sock`; a standard systemd proxy
+keeps the native private socket and independent authentication home inaccessible
+to the runner. The target supplies the native `relay-developer` permission
+profile. See [setup and Remote Control pairing](../deploy/app-server.md).
 
 For plural configuration, the selected `workRoot`, `attemptRoot` and
 `diagnosticsRoot` append `/repositories/<owner>/<repository>` to their configured
