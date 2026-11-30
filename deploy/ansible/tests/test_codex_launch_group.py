@@ -156,6 +156,16 @@ def test_rendered_runtime_probe_precedes_group_diagnostics_and_token_reads(tmp_p
     assert result.stderr == ''
     assert stat.S_ISFIFO(token.lstat().st_mode)
 
+@pytest.mark.parametrize('topology', ['primary', 'secondary'])
+def test_rendered_fixed_wrapper_projects_the_existing_managed_toolchain(topology):
+    variables = compiled_variables(topology, existing_other_group())
+    wrapper = render(ROLE / 'templates/relay-codex-launcher-wrapper.sh.j2', variables)
+    toolchain = Templar(loader=DataLoader(), variables=variables).template(variables['relay_rust_toolchain_root'])
+    assert [line for line in wrapper.splitlines() if line.startswith('# relay-managed-toolchain-root:')] == [
+        f'# relay-managed-toolchain-root: {toolchain}'
+    ]
+    assert f"'{variables['relay_codex_launcher_path']}.mjs'" in wrapper
+
 
 
 

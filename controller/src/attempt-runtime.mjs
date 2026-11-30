@@ -1,6 +1,6 @@
 import { CONSUMER, EXECUTION_CONSUMER, executionConsumer } from '../../consumer/consumer.mjs';
-import { lstat, mkdir, realpath } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { lstat, mkdir, readFile, realpath } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { git, collectProgress, REMOTE } from './trusted-git.mjs';
 import { fail, validateEnvelope } from './execution-contract.mjs';
 import { establishCanonicalCheckout } from './canonical-checkout.mjs';
@@ -8,6 +8,30 @@ import { normalizeCodexUsage } from './codex-usage.mjs';
 import { grantSharedCheckoutAccess, runGovernedCodexTask, CODEX_WRITER_IDENTITY, CODEX_REMEDIATION_IDENTITY } from '../../runtime/src/codex-runtime.mjs';
 
 export const WORK_ROOT = EXECUTION_CONSUMER.paths.workRoot;
+
+// The installed wrapper publishes this metadata as a comment. Read it without
+// executing the launcher, consulting caller environment, or loading credentials.
+export async function readLauncherToolchainRoot(launcher) {
+  try {
+    if (await realpath(launcher) !== launcher) return undefined;
+    const file = await lstat(launcher);
+    if (!file.isFile() || file.uid !== 0 || (file.mode & 0o022) || file.size > 8192) return undefined;
+    for (let path = dirname(launcher); ; path = dirname(path)) {
+      const directory = await lstat(path);
+      if (!directory.isDirectory() || directory.uid !== 0 ||
+          (directory.mode & 0o022) && !(directory.mode & 0o1000)) return undefined;
+      if (dirname(path) === path) break;
+    }
+    const prefix = '# relay-managed-toolchain-root: ';
+    const lines = (await readFile(launcher, 'utf8')).split('\n').filter(line => line.startsWith(prefix));
+    if (lines.length !== 1) return undefined;
+    const root = lines[0].slice(prefix.length);
+    if (root.length > 1 && root.startsWith('/') && !/[^A-Za-z0-9_./-]/.test(root) && resolve(root) === root) return root;
+  } catch {
+    // Retained installations and an unavailable optional toolchain use public PATH.
+  }
+}
+
 export function checkoutPath(envelope, root) {
   const e = validateEnvelope(envelope);
   const workRoot = e.backend === 'app-server' ? e.appServerTarget.workspaceRoot : executionConsumer(e.executionSlot).paths.workRoot;
@@ -71,7 +95,10 @@ export async function executeCodex(e, { runTask = runGovernedCodexTask, signal, 
     };
     if (e.backend === 'app-server') {
       const { executeAppServer } = await import('./app-server.mjs');
-      const returned = await executeAppServer({ ...options, target: e.appServerTarget, subagentsAllowed: e.subagentsAllowed },
+      const toolchainRoot = !checkpoint && !signal?.aborted && (mode === undefined || mode === 'execute')
+        ? await readLauncherToolchainRoot(executionConsumer(e.executionSlot).paths.launcher) : undefined;
+      const returned = await executeAppServer({ ...options, target: e.appServerTarget,
+        subagentsAllowed: e.subagentsAllowed, toolchainRoot },
         { checkpoint, saveCheckpoint, mode, signal });
       return { version: e.version, attemptId: e.attemptId, ...returned, child: 'started' };
     }

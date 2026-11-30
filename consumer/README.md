@@ -47,7 +47,7 @@ checks the request's configured target before importing repository-bound code.
 | --- | --- |
 | `repository` or `repositories`, `owner`, `baseBranch` | Selected API paths, owner admission, PR binding, exact base observation and Git fetch/publication |
 | Optional `repositoryRuntimeUsers` | Trusted runtime identity overrides within a plural installation |
-| Optional `repositoryAppServerTargets` | Private Unix socket and qualified workspace parent for each enabled repository's App Server route |
+| Optional `repositoryAppServerTargets` | Private Unix socket and task checkout parent for each enabled repository's App Server route |
 | `taskBranchPrefix` | Task branch admission and omitted-branch derivation |
 | `writerApp`, `reviewerApp` | Separate App slugs, numeric App/installation IDs and expected bot actors |
 | `writerIdentity`, `remediationIdentity` | Worker commit author/committer and trusted object validation |

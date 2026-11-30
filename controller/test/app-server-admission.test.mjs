@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { canonicalAuthorityJson, extractAuthorityRecord, renderAuthorityRecord, sha256Body, validateAdmissionSnapshot } from '../../contracts/src/github-authority.mjs';
@@ -24,6 +24,29 @@ test('Writer binds App Server execution to the selected repository and original 
   process.env.RELAY_REPOSITORY = selected;
   const { fixture } = await import('./fixture.mjs');
   const { validateEnvelope } = await import('../src/execution-contract.mjs');
+
+  await t.test('managed toolchain metadata comes only from a protected fixed wrapper', async t => {
+    const { readLauncherToolchainRoot } = await import('../src/attempt-runtime.mjs');
+    const launcher = join(root, 'relay-codex');
+    const expected = '/var/lib/example-relay/toolchains/managed-rust';
+    const metadata = '# relay-managed-toolchain-root: ';
+    const write = value => writeFile(launcher, `#!/bin/sh\n${value}\nexec /usr/bin/false\n`);
+    assert.equal(await readLauncherToolchainRoot(launcher), undefined);
+    await write(`${metadata}${expected}`);
+    await chmod(launcher, 0o755);
+    assert.equal(await readLauncherToolchainRoot(launcher), process.getuid() === 0 ? expected : undefined);
+    const alias = join(root, 'launcher-link');
+    await symlink(launcher, alias);
+    assert.equal(await readLauncherToolchainRoot(alias), undefined);
+    await chmod(launcher, 0o775);
+    assert.equal(await readLauncherToolchainRoot(launcher), undefined);
+    await chmod(launcher, 0o755);
+    for (const value of ['', `${metadata}${expected}:/tmp`, `${metadata}${expected}/../private`,
+      `${metadata}${expected}\n${metadata}/ambiguous`]) {
+      await write(value);
+      assert.equal(await readLauncherToolchainRoot(launcher), undefined);
+    }
+  });
 
   const admissionCalls = [];
   const f = await fixture(t, { route: 'app-server', remediation: true, labelLaunch: true, streamlinedAdmission: true,

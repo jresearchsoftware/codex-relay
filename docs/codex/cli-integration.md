@@ -356,12 +356,14 @@ their own actual evidence; see [Task 164 qualification](../qualification/task-16
 
 ## Deferred capabilities
 
-#42 owns any Relay migration to persistent app-server/daemon processes or
-session ownership. Native internal CLI implementation details do not transfer
-that lifecycle to Relay. Resume/fork continuation, native worktree ownership,
-owner steering/instant interruption and changes to persistent config/state
-remain deferred. Legacy adapter compatibility is retained rather than removing
-an existing integration surface without authority.
+[Task #305](https://github.com/jresearchsoftware/codex-relay/issues/305)
+uses [Task #42](https://github.com/jresearchsoftware/codex-relay/issues/42)'s
+research to add an optional [App Server route](../../runtime/README.md#app-server-execution).
+Relay owns the admitted checkout, Developer turn and Writer handoff for that
+route. The configured daemon retains its own lifecycle and can serve unrelated
+sessions. General resume/fork continuation, native worktree ownership, owner
+steering and arbitrary changes to persistent configuration or state remain
+deferred. The CLI route and legacy adapter compatibility remain available.
 
 #26 separately owns native exact-head CI waiting, feeding failures into an
 implementation loop, retry/correction policy and readiness handoff. It also

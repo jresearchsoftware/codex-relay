@@ -53,8 +53,8 @@ or verify its own chat as a launch requirement.
 
 ### App Server launch
 
-The deployment owner adds a qualified target for
-`example-org/sample-project` through the
+The deployment owner binds a private Unix socket and task checkout parent
+for `example-org/sample-project` through the
 [deployment configuration](https://github.com/jresearchsoftware/codex-relay/blob/main/deploy/README.md#app-server-execution-targets).
 For an authorized App Server execution on Issue #42, the orchestration client
 sends `codex-ready-app-server` using the configured owner's supported GitHub

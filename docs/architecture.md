@@ -153,11 +153,10 @@ reason. Within that single invocation it follows the
 The App Server command uses the automatic controller with an explicit backend
 in the immutable admission. Writer selects the socket and workspace parent
 for the exact repository from deployment configuration. That parent locates
-one fresh checkout per attempt. A qualified Desktop project can display its
-thread. Desktop grouping, the native server identity and task checkout have
-separate meanings. The [deployment binding](../deploy/README.md#app-server-execution-targets)
-describes target access qualification and the pilot's first-operational-use
-Desktop placement observation.
+one fresh checkout per attempt. The [deployment binding](../deploy/README.md#app-server-execution-targets)
+describes checkout access and the pilot's first-operational-use Desktop
+placement observation. Desktop grouping helps users locate a thread. The socket,
+checkout and native IDs bind the execution.
 
 The trusted controller connects to the configured local App Server, gives a
 new Developer thread a best-effort admitted Task/Step title, and starts one

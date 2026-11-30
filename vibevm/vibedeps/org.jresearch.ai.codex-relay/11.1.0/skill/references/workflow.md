@@ -234,9 +234,10 @@ Use a qualified Relay installation and routing workflow that support
 `codex-ready-app-server`. The deployment owner can enable the route for an
 individual configured repository with
 [`consumer.repositoryAppServerTargets`](https://github.com/jresearchsoftware/codex-relay/blob/main/deploy/README.md#app-server-execution-targets).
-It supplies the private Unix socket for the intended instance and an explicitly
-qualified workspace parent. The launch uses the exact admitted repository. If
-its target is absent, `APP_SERVER_TARGET_NOT_CONFIGURED` stops the launch
+It supplies the intended instance's private Unix socket and the parent
+directory for task checkouts. Relay creates the checkout there for the App
+Server Developer. The launch uses the exact admitted repository. If its
+target is absent, `APP_SERVER_TARGET_NOT_CONFIGURED` stops the launch
 before model execution. Install the target binding before submitting a new
 App Server launch. Manual and CLI remain available through their own commands.
 
@@ -250,8 +251,8 @@ authoritative. Use the recorded identity and available title to find the thread.
 For the Relay pilot, reuse accepted placement capability evidence. Actual TEST
 fixture Desktop placement was not observed; concrete saved-project observation
 belongs to the first operational execution after separately authorized Deployment
-and Apply, as described in the deployment binding above. No repeat Desktop
-experiment or new UI approval is required for product acceptance.
+and Apply, as described in the deployment binding above. Launch and product
+acceptance use native thread and checkout evidence.
 Wait for the canonical Writer Outcome before claiming publication. Source PRs
 retain independent exact-head review.
 

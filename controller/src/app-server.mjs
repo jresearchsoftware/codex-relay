@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { chmod, lstat, mkdir, readdir, realpath } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readdir, realpath, symlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CODEX_RESULT_SCHEMA, normalizeCodexSemanticResult } from '../../runtime/src/codex-result-schema.mjs';
@@ -8,10 +8,9 @@ import { normalizeCodexUsage } from './codex-usage.mjs';
 
 const NATIVE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TERMINAL = new Set(['completed', 'interrupted', 'failed']);
-const SAFE_MCP_NAME = /^[A-Za-z0-9_-]{1,100}$/;
-const MAX_HISTORY_PAGES = 128;
 const POLL_MS = 2000;
 const RECOVERY_MS = 60_000;
+// Match the automatic CLI worker budget. Reconciliation has its own window.
 const TURN_TIMEOUT_MS = 90 * 60 * 1000;
 const THREAD_NAME_WARNINGS = new Set([
   'APP_SERVER_THREAD_NAME_FAILED', 'APP_SERVER_THREAD_NAME_MISMATCH', 'APP_SERVER_THREAD_NAME_UNVERIFIED'
@@ -27,11 +26,12 @@ async function helperReads(serverHome) {
   if (!root.isDirectory() || root.mode & 0o022 || await realpath(helperRoot) !== helperRoot) {
     throw failure('APP_SERVER_RUNTIME_UNQUALIFIED', 'App Server Linux sandbox helpers require a protected native runtime directory');
   }
-  const entries = (await readdir(helperRoot)).filter(name => /^codex-arg0[A-Za-z0-9_-]+$/.test(name));
-  if (!entries.length || entries.length > 16) throw failure('APP_SERVER_RUNTIME_UNQUALIFIED', 'App Server Linux sandbox helper inventory is missing or exceeds its bound');
+  const entries = (await readdir(helperRoot, { withFileTypes: true }))
+    .filter(entry => entry.isDirectory() && entry.name.startsWith('codex-arg0'));
+  if (!entries.length) throw failure('APP_SERVER_RUNTIME_UNQUALIFIED', 'App Server Linux sandbox helper is missing');
   const readable = { [helperRoot]: 'read' };
-  for (const name of entries) {
-    const path = join(helperRoot, name, 'codex-linux-sandbox');
+  for (const entry of entries) {
+    const path = join(helperRoot, entry.name, 'codex-linux-sandbox');
     const directory = await lstat(dirname(path));
     const binary = await realpath(path);
     const info = await lstat(binary);
@@ -45,15 +45,12 @@ async function helperReads(serverHome) {
   return readable;
 }
 
-async function threadConfiguration(connection, cwd, profile, subagentsAllowed, permissionId, socketPath) {
+async function threadConfiguration(connection, cwd, profile, subagentsAllowed, permissionId, socketPath, toolchainRoot) {
   const effective = (await connection.request('config/read', { cwd, includeLayers: false }))?.config;
+  const configuredMcp = effective?.mcp_servers ?? {};
   if (!effective || typeof effective !== 'object' || Array.isArray(effective) ||
-      Object.keys(effective.shell_environment_policy?.set ?? {}).length) {
-    throw failure('APP_SERVER_CONFIG_UNQUALIFIED', 'App Server must support effective config readback and have no inherited shell environment overrides for this workspace');
-  }
-  const mcpNames = Object.keys(effective.mcp_servers ?? {});
-  if (mcpNames.length > 100 || mcpNames.some(name => !SAFE_MCP_NAME.test(name))) {
-    throw failure('APP_SERVER_MCP_UNQUALIFIED', 'App Server MCP configurations must have bounded overrideable names');
+      typeof configuredMcp !== 'object' || Array.isArray(configuredMcp)) {
+    throw failure('APP_SERVER_CONFIG_UNQUALIFIED', 'App Server did not return effective configuration for isolating inherited tools');
   }
   const filesystem = await helperReads(connection.codexHome).catch(error => {
     if (error.code === 'APP_SERVER_RUNTIME_UNQUALIFIED') throw error;
@@ -63,43 +60,89 @@ async function threadConfiguration(connection, cwd, profile, subagentsAllowed, p
   // The controller may run with umask 077. The admitted model identity needs
   // the inherited checkout group to create its own sandbox runtime files.
   await mkdir(scratch, { mode: 0o700 });
+  // Match the CLI's task-local OpenSSL defaults before opening the directory
+  // to the checkout group. Native tools can start without host OpenSSL config.
+  const opensslConfig = join(scratch, 'openssl.cnf');
+  await writeFile(opensslConfig, '[req]\ndistinguished_name = req_distinguished_name\n[req_distinguished_name]\n',
+    { mode: 0o640, flag: 'wx' });
+  await chmod(opensslConfig, 0o640);
+  // Debian resolves these public tool names through /etc/alternatives. Use
+  // the same /usr targets as the CLI launcher without exposing host /etc.
+  const bin = join(scratch, 'bin');
+  await mkdir(bin, { mode: 0o750 });
+  for (const name of ['cc', 'c++', 'awk']) {
+    let target;
+    try { target = await realpath(join('/usr/bin', name)); }
+    catch (error) {
+      if (error.code === 'ENOENT') continue;
+      throw error;
+    }
+    if (target.startsWith('/usr/')) await symlink(target, join(bin, name));
+  }
+  await chmod(bin, 0o750);
   await chmod(scratch, 0o2770);
+  const environment = {
+    PATH: [...(toolchainRoot ? [join(toolchainRoot, 'bin')] : []), bin, '/usr/local/bin', '/usr/bin', '/bin'].join(':'),
+    HOME: scratch, USERPROFILE: scratch, CODEX_HOME: scratch,
+    XDG_CONFIG_HOME: join(scratch, 'config'), XDG_CACHE_HOME: join(scratch, 'cache'),
+    XDG_DATA_HOME: join(scratch, 'data'), XDG_STATE_HOME: join(scratch, 'state'),
+    CARGO_HOME: join(scratch, 'cache', 'cargo'), TMP: scratch, TEMP: scratch, TMPDIR: scratch,
+    LANG: 'C.UTF-8', TZ: 'UTC', OPENSSL_CONF: opensslConfig,
+    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_SYSTEM: '/dev/null', GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: cwd,
+    GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never', GIT_OPTIONAL_LOCKS: '0', GIT_SSH_COMMAND: 'false'
+  };
+  const environmentNames = Object.keys(environment);
+  const clearedEnvironment = Object.fromEntries(Object.keys(effective.shell_environment_policy?.set ?? {})
+    .map(name => [name, '']));
   return {
-    ...Object.fromEntries(mcpNames.map(name => [`mcp_servers.${name}.enabled`, false])),
+    // Keep literal server keys and a valid transport even for servers defined
+    // exclusively in the daemon's CLI layer. Never copy credentials or commands.
+    mcp_servers: Object.fromEntries(Object.entries(configuredMcp).map(([name, server]) => [
+      name, { enabled: false, ...(server?.url ? { url: 'https://disabled.invalid' } : { command: '/usr/bin/false' }) }
+    ])),
     permissions: {
       [permissionId]: {
         filesystem: {
           ':minimal': 'read', '/etc': 'none',
           ':workspace_roots': { '.': 'write', '.git': 'write' },
-          ...filesystem, [socketPath]: 'none'
+          ...filesystem, ...(toolchainRoot ? { [toolchainRoot]: 'read' } : {}), [socketPath]: 'none'
         },
-        network: { enabled: false }
+        network: { enabled: true }
       }
     },
     default_permissions: permissionId,
     model_reasoning_effort: profile.effort,
     allow_login_shell: false,
-    web_search: 'disabled',
-    features: {
-      apps: false, plugins: false, hooks: false, remote_plugin: false,
-      browser_use: false, browser_use_external: false, browser_use_full_cdp_access: false,
-      computer_use: false, image_generation: false, goals: false,
-      code_mode: false, code_mode_only: false, shell_snapshot: false,
-      skill_mcp_dependency_install: false, memories: false, agent_message_board_mcp: false,
-      multi_agent: subagentsAllowed, multi_agent_v2: subagentsAllowed,
-      subagent_thread_environments: false, use_legacy_landlock: false
-    },
-    // Model-selected Code Mode delegates the same sandboxed turn tools. Do
-    // not select it on behalf of other models or fall back on host failure.
-    code_mode: { disable_in_process_fallback: true },
-    agents: { enabled: subagentsAllowed },
+    // Legacy notify is independent of the hooks feature and also runs in the host.
+    notify: [],
+    // Override individual keys so unrelated daemon CLI settings retain their values.
+    // Host-owned integrations can use daemon credentials or run outside the turn sandbox.
+    'features.apps': false,
+    'features.plugins': false,
+    'features.hooks': false,
+    'features.remote_plugin': false,
+    'features.browser_use': false,
+    'features.browser_use_external': false,
+    'features.browser_use_full_cdp_access': false,
+    'features.computer_use': false,
+    'features.image_generation': false,
+    'features.shell_snapshot': false,
+    'features.skill_mcp_dependency_install': false,
+    'features.memories': false,
+    'features.agent_message_board_mcp': false,
+    // Native goals can automatically start another turn on a persistent thread.
+    'features.goals': false,
+    'features.multi_agent': subagentsAllowed,
+    'features.multi_agent_v2': subagentsAllowed,
+    'features.use_legacy_landlock': false,
+    'agents.enabled': subagentsAllowed,
     shell_environment_policy: {
-      inherit: 'none', set: {
-        PATH: '/usr/bin:/bin', HOME: scratch, CODEX_HOME: scratch, TMPDIR: scratch, LANG: 'C.UTF-8',
-        GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_SYSTEM: '/dev/null', GIT_CONFIG_GLOBAL: '/dev/null',
-        GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: cwd,
-        GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'false'
-      }
+      inherit: 'none',
+      experimental_use_profile: false,
+      // Native config merges set entries, then applies a case-insensitive include_only.
+      include_only: environmentNames,
+      set: { ...clearedEnvironment, ...environment }
     }
   };
 }
@@ -116,7 +159,7 @@ function verifyStart(started, cwd, profile, permissionId) {
       started.model !== profile.cliModelId || started.reasoningEffort !== profile.effort ||
       started.approvalPolicy !== 'never' || started.activePermissionProfile?.id !== permissionId ||
       started.activePermissionProfile?.extends !== null ||
-      s?.type !== 'workspaceWrite' || s.networkAccess !== false || s.excludeSlashTmp !== true ||
+      s?.type !== 'workspaceWrite' || s.excludeSlashTmp !== true ||
       s.excludeTmpdirEnvVar !== true || !Array.isArray(s.writableRoots) ||
       !s.writableRoots.includes(join(cwd, '.git')) || s.writableRoots.some(path => path !== cwd && path !== join(cwd, '.git'))) {
     throw failure('APP_SERVER_THREAD_POLICY_UNVERIFIED', 'App Server did not confirm the admitted local workspace, profile and permissions');
@@ -125,16 +168,29 @@ function verifyStart(started, cwd, profile, permissionId) {
 
 function checkedPage(response, code) {
   if (!Array.isArray(response?.data) ||
-      !(response.nextCursor === null || (typeof response.nextCursor === 'string' && response.nextCursor.length <= 4096))) throw failure(code);
+      !(response.nextCursor === null || (typeof response.nextCursor === 'string' && response.nextCursor.length))) throw failure(code);
   return response;
 }
 
+async function* pages(connection, method, parameters, code) {
+  let cursor;
+  const seen = new Set();
+  do {
+    const page = checkedPage(await connection.request(method, { ...parameters, cursor }), code);
+    if (seen.has(page.nextCursor)) throw failure(code, 'App Server repeated a pagination cursor');
+    cursor = page.nextCursor;
+    if (cursor) seen.add(cursor);
+    yield page.data;
+  } while (cursor);
+}
+
 async function verifyNoMcp(connection, threadId) {
-  const page = checkedPage(await connection.request('mcpServerStatus/list', {
+  for await (const servers of pages(connection, 'mcpServerStatus/list', {
     threadId, limit: 100, detail: 'toolsAndAuthOnly'
-  }), 'APP_SERVER_MCP_UNVERIFIED');
-  if (page.nextCursor || page.data.some(server => server.runtimeStatus !== 'disabled')) {
-    throw failure('APP_SERVER_MCP_UNVERIFIED', 'App Server did not confirm that inherited MCP tools were disabled for this thread');
+  }, 'APP_SERVER_MCP_UNVERIFIED')) {
+    if (servers.some(server => server?.runtimeStatus !== 'disabled')) {
+      throw failure('APP_SERVER_MCP_UNVERIFIED', 'App Server did not confirm that inherited MCP tools were disabled for this thread');
+    }
   }
 }
 
@@ -159,17 +215,15 @@ async function onlyTurn(connection, state) {
 }
 
 async function inspectTurn(connection, state, turnId, terminal) {
-  let cursor, semanticMessage, markerVerified = false, firstUser = false, usedSubagents = false;
-  for (let count = 0; count < MAX_HISTORY_PAGES; count++) {
-    const page = checkedPage(await connection.request('thread/items/list', {
-      threadId: state.threadId, turnId, sortDirection: 'asc', limit: 25, cursor,
-      deferOutput: { commandExecution: true, mcpToolCall: true }
-    }), 'APP_SERVER_HISTORY_UNVERIFIED');
-    for (const row of page.data) {
+  let semanticMessage, markerVerified = false, usedSubagents = false;
+  for await (const rows of pages(connection, 'thread/items/list', {
+    threadId: state.threadId, turnId, sortDirection: 'asc', limit: 25,
+    deferOutput: { commandExecution: true, mcpToolCall: true }
+  }, 'APP_SERVER_HISTORY_UNVERIFIED')) {
+    for (const row of rows) {
       const item = row?.item;
       if (row?.turnId !== turnId || !item || typeof item.type !== 'string') throw failure('APP_SERVER_HISTORY_UNVERIFIED');
-      if (item.type === 'userMessage' && !firstUser) {
-        firstUser = true;
+      if (item.type === 'userMessage' && !markerVerified) {
         const [content, other] = item.content ?? [];
         if (item.clientId !== state.messageId || content?.type !== 'text' || other ||
             typeof content.text !== 'string' || hash(content.text) !== state.inputSha256) {
@@ -181,23 +235,25 @@ async function inspectTurn(connection, state, turnId, terminal) {
       if (item.type === 'agentMessage' && (item.phase === 'final_answer' || item.phase == null)) semanticMessage = item.text;
       if (item.type === 'subAgentActivity' || item.type === 'collabAgentToolCall') usedSubagents = true;
     }
-    if (!page.nextCursor) return { markerVerified, semanticMessage, usedSubagents };
-    if (page.nextCursor === cursor) throw failure('APP_SERVER_HISTORY_UNVERIFIED');
-    cursor = page.nextCursor;
   }
-  throw failure('APP_SERVER_HISTORY_UNVERIFIED', 'App Server history exceeds the bounded reconciliation window');
+  return { markerVerified, semanticMessage, usedSubagents };
 }
 
 async function verifySettled(connection, state) {
-  const descendants = checkedPage(await connection.request('thread/list', {
+  const descendants = new Set();
+  for await (const threads of pages(connection, 'thread/list', {
     ancestorThreadId: state.threadId, limit: 100,
     sourceKinds: ['subAgent', 'subAgentThreadSpawn', 'subAgentOther', 'subAgentCompact', 'subAgentReview']
-  }), 'APP_SERVER_DESCENDANTS_UNVERIFIED');
-  if (descendants.nextCursor || descendants.data.some(t => !NATIVE_ID.test(t.id ?? '') ||
-      t.id === state.threadId || !['idle', 'notLoaded'].includes(t.status?.type))) {
-    throw failure('APP_SERVER_DESCENDANTS_UNVERIFIED', 'App Server has active or unverified descendants of the admitted thread');
+  }, 'APP_SERVER_DESCENDANTS_UNVERIFIED')) {
+    for (const thread of threads) {
+      if (!NATIVE_ID.test(thread?.id ?? '') || thread.id === state.threadId ||
+          !['idle', 'notLoaded'].includes(thread.status?.type)) {
+        throw failure('APP_SERVER_DESCENDANTS_UNVERIFIED', 'App Server has active or unverified descendants of the admitted thread');
+      }
+      descendants.add(thread.id);
+    }
   }
-  for (const threadId of [...descendants.data.map(thread => thread.id), state.threadId]) {
+  for (const threadId of [...descendants, state.threadId]) {
     const native = checkedPage(await connection.request('thread/backgroundTerminals/list', { threadId, limit: 1 }),
       'APP_SERVER_TERMINALS_UNVERIFIED');
     if (native.nextCursor || native.data.length) {
@@ -215,7 +271,7 @@ async function verifySettled(connection, state) {
   }
   const final = await onlyTurn(connection, state);
   if (final?.status !== state.status) throw failure('APP_SERVER_TURN_BINDING_INVALID');
-  return descendants.data.length > 0;
+  return descendants.size > 0;
 }
 
 function resultFromCheckpoint(state) {
@@ -232,7 +288,7 @@ function resultFromCheckpoint(state) {
 // The caller binds this operation to the protected attempt lock and synchronously
 // persists every checkpoint before we send its corresponding write to the server.
 export async function executeAppServer(
-  { attemptId, target, cwd, taskTitle, profile, subagentsAllowed, inputText },
+  { attemptId, target, cwd, taskTitle, profile, subagentsAllowed, inputText, toolchainRoot },
   { checkpoint, saveCheckpoint, signal, mode = 'execute', connect = connectAppServer, pollMs = POLL_MS } = {}
 ) {
   let state = checkpoint;
@@ -288,7 +344,7 @@ export async function executeAppServer(
       connection = await open();
       const messageId = randomUUID();
       const permissionId = `relay_${messageId.replaceAll('-', '')}`;
-      const config = await threadConfiguration(connection, cwd, profile, subagentsAllowed, permissionId, target.socketPath);
+      const config = await threadConfiguration(connection, cwd, profile, subagentsAllowed, permissionId, target.socketPath, toolchainRoot);
       await makeCheckpoint({ attemptId, socketPath: target.socketPath, serverHome: connection.codexHome, cwd,
         messageId, inputSha256: hash(inputText), phase: 'thread-starting', taskTitle,
         model: profile.cliModelId, effort: profile.effort, subagentsAllowed });
@@ -310,7 +366,7 @@ export async function executeAppServer(
       if (signal?.aborted) throw failure('APP_SERVER_TURN_NOT_DISPATCHED');
       connection ??= await open();
       let thread = await readThread(connection, state);
-      if (thread.status?.type !== 'idle' || thread.preview !== '') throw failure('APP_SERVER_THREAD_NOT_FRESH');
+      if (thread.status?.type !== 'idle') throw failure('APP_SERVER_THREAD_NOT_FRESH');
       if (thread.name !== taskTitle) {
         let warning = state.threadNameWarning;
         // Naming is presentation only. Persist the one attempt before sending
@@ -327,24 +383,28 @@ export async function executeAppServer(
               connection = await open();
             }
           }
-          try {
-            thread = await readThread(connection, state);
-            if (thread.name !== taskTitle) warning ??= 'APP_SERVER_THREAD_NAME_MISMATCH';
-          } catch (error) {
-            // An unavailable presentation readback is harmless. A returned
-            // foreign native identity remains a genuine binding conflict.
-            if (!error.reconnectable && error.code !== 'APP_SERVER_REQUEST_REJECTED') throw error;
-            if (error.reconnectable) {
-              connection.close();
-              connection = await open();
+          // A transport reconnect may restore the optional readback. Any
+          // native identity actually returned must still match this attempt.
+          for (let read = 0; read < 2; read++) {
+            try {
               thread = await readThread(connection, state);
               if (thread.name !== taskTitle) warning ??= 'APP_SERVER_THREAD_NAME_MISMATCH';
-            } else warning ??= 'APP_SERVER_THREAD_NAME_UNVERIFIED';
+              break;
+            } catch (error) {
+              if (!error.reconnectable && error.code !== 'APP_SERVER_REQUEST_REJECTED') throw error;
+              if (error.reconnectable) {
+                connection.close();
+                connection = await open();
+                if (read === 0) continue;
+              }
+              warning ??= 'APP_SERVER_THREAD_NAME_UNVERIFIED';
+              break;
+            }
           }
         } else warning ??= 'APP_SERVER_THREAD_NAME_UNVERIFIED';
         if (warning && warning !== state.threadNameWarning) await makeCheckpoint({ threadNameWarning: warning });
       }
-      if (thread.status?.type !== 'idle' || thread.preview !== '') throw failure('APP_SERVER_THREAD_NOT_FRESH');
+      if (thread.status?.type !== 'idle') throw failure('APP_SERVER_THREAD_NOT_FRESH');
       if (await onlyTurn(connection, state)) throw failure('APP_SERVER_THREAD_NOT_FRESH');
       if (signal?.aborted) throw failure('APP_SERVER_TURN_NOT_DISPATCHED');
       await makeCheckpoint({ phase: 'turn-starting', turnDeadline: Date.now() + TURN_TIMEOUT_MS });
