@@ -123,6 +123,7 @@ async function runContainedAttempt({ envelope, broker, journal, prepare, execute
         causalEvidence: captureCausalDiagnostic({ error, executionId: e.attemptId, phase: 'execution', operation: 'dispatch',
           secrets: { githubToken: process.env.GITHUB_TOKEN ?? '' } }),
         containment: error.details?.containment ?? 'unknown', errorCode: error.code ?? 'EXECUTION_FAILED',
+        executionWarnings: error.details?.executionWarnings ?? [],
         codexUsage: normalizeCodexUsage(error.details?.codexUsage ?? error.details?.causal?.codexUsage),
         diagnostic: causalEvidence(error, { child: error.details?.childState ?? 'unknown', containment: error.details?.containment, stage: 'execution' }) };
     }

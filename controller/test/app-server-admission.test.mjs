@@ -171,4 +171,67 @@ test('Writer binds App Server execution to the selected repository and original 
     await assert.rejects(cli.broker.invoke({ operation: 'collect-progress', runId: cliRun, attemptId: cli.envelope.attemptId }),
       { code: 'COLLECTION_NOT_ADMITTED' });
   });
+
+  for (const [warning, behavior] of [
+    ['APP_SERVER_THREAD_NAME_FAILED', 'source'],
+    ['APP_SERVER_THREAD_NAME_MISMATCH', 'no-change'],
+    ['APP_SERVER_THREAD_NAME_UNVERIFIED', 'failed']
+  ]) await t.test(`Writer preserves ${warning} through ${behavior} completion and replay`, async t => {
+    const { runAttempt } = await import('../src/attempt.mjs');
+    const f = await fixture(t, { route: 'app-server', labelLaunch: true, writerCollect: true });
+    const { envelope: e, broker } = f;
+    const status = behavior === 'failed' ? 'failed' : 'completed';
+    const terminal = {
+      attemptId: e.attemptId, socketPath: e.appServerTarget.socketPath,
+      cwd: join(e.appServerTarget.workspaceRoot, e.attemptId),
+      threadId: '12345678-1234-1234-1234-123456789abc', turnId: '12345678-1234-1234-1234-123456789abd',
+      phase: 'terminal', status, containment: `turn_${status}`, threadNameWarning: warning
+    };
+    const request = { ...f,
+      collect: () => broker.invoke({ operation: 'collect-progress', runId: e.runId, attemptId: e.attemptId }),
+      execute: async (_envelope, options) => {
+        await options.saveCheckpoint(terminal);
+        if (behavior === 'source') await f.commit('docs/work.md', 'Useful App Server source despite the display warning.\n');
+        if (behavior === 'failed') throw Object.assign(new Error('Fixture native failure'), {
+          code: 'APP_SERVER_TURN_FAILED', details: { childState: 'started', containment: terminal.containment,
+            executionWarnings: [warning] }
+        });
+        return { version: e.version, attemptId: e.attemptId, child: 'started', containment: terminal.containment,
+          executionWarnings: [warning], result: { status: 'success', summary: 'Fixture completed.', validation: ['fixture check'] } };
+      }
+    };
+    if (behavior === 'failed') await assert.rejects(runAttempt(request), { code: 'APP_SERVER_TURN_FAILED' });
+    else assert.equal((await runAttempt(request)).status, 'IMPLEMENTED_PENDING_FRESH_REVIEW');
+    const outcomes = f.comments.filter(comment => comment.body.startsWith('## Codex Outcome'));
+    assert.equal(outcomes.length, 1);
+    assert.match(outcomes[0].body, new RegExp(warning));
+    const outcome = extractAuthorityRecord(outcomes[0].body);
+    assert.ok(outcome.warnings.some(entry => entry.source.includes(warning)));
+    assert.match(outcome.warnings.find(entry => entry.source.includes(warning)).impact, /original native thread/);
+    assert.deepEqual((await f.journal.get(e.runId)).execution.executionWarnings, [warning]);
+    const replay = { ...request, execute: async () => assert.fail('Warnings must not cause another execution.') };
+    if (behavior === 'failed') await assert.rejects(runAttempt(replay), { code: 'APP_SERVER_TURN_FAILED' });
+    else assert.equal((await runAttempt(replay)).status, 'IMPLEMENTED_PENDING_FRESH_REVIEW');
+    assert.equal(f.comments.filter(comment => comment.body.startsWith('## Codex Outcome')).length, 1);
+  });
+
+  for (const operation of ['finish', 'finish-no-change', 'terminal-outcome']) {
+    await t.test(`CLI Writer rejects App Server presentation warnings at ${operation}`, async t => {
+      const f = await fixture(t, { route: 'auto', streamlinedAdmission: true });
+      const e = f.envelope;
+      assert.equal(e.backend, undefined);
+      let head = e.startHead;
+      if (operation === 'finish') {
+        await f.prepare(e);
+        head = await f.commit();
+        const progress = await f.collect(e);
+        await f.broker.invoke({ operation: 'publish-progress', runId: e.runId, attemptId: e.attemptId, bundle: progress.bundle });
+      }
+      for (const warning of [
+        'APP_SERVER_THREAD_NAME_FAILED', 'APP_SERVER_THREAD_NAME_MISMATCH', 'APP_SERVER_THREAD_NAME_UNVERIFIED'
+      ]) await assert.rejects(f.broker.invoke({ operation, runId: e.runId, attemptId: e.attemptId,
+        head, status: 'blocked', executionWarnings: [warning] }), { code: 'EXECUTION_WARNING_INVALID' });
+      assert.equal(f.comments.filter(comment => comment.body.startsWith('## Codex Outcome')).length, 0);
+    });
+  }
 });

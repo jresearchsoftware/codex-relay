@@ -208,8 +208,10 @@ permission does not authorize nested Relay execution or expand scope.
 Manual routing preserves the exact admitted identity/profile, canonical source
 pointers and full copyable prompt. A new manual execution after BLOCKED uses a
 fresh manual thread where the route requires it. Thread navigation is not Step
-authority. Consumer client instructions govern rename tools/readback; report
-their actual result without inventing a new Step or blocking on naming alone.
+authority. Execute in the owner-provided suitable manual session; the executor
+does not create, relocate or verify its own chat as a launch requirement.
+Consumer client instructions govern rename tools/readback; report their actual
+result without inventing a new Step or blocking on naming alone.
 
 For a manual launch, verify Writer's `MANUAL_CODEX_HANDOFF_READY` publication
 on the canonical target for the original run, with its admitted identity and
@@ -240,10 +242,18 @@ App Server launch. Manual and CLI remain available through their own commands.
 
 Writer binds the backend and protected target to the same attempt and profile.
 The adapter prepares an independent checkout and records the native thread and
-turn identities. Find the thread in the qualified Desktop project using the
-admitted Task/Step title and recorded native identity. Wait for the canonical
-Writer Outcome before claiming publication. The same independent exact-head
-review applies when the result is a source PR.
+turn identities. Task/Step naming is best effort: report a harmless failure or
+mismatch and continue on the original bound thread, without replacing it to
+repair its name. Native identity and original-assignment reconciliation remain
+authoritative. Use the recorded identity and available title to find the thread.
+
+For the Relay pilot, reuse accepted placement capability evidence. Actual TEST
+fixture Desktop placement was not observed; concrete saved-project observation
+belongs to the first operational execution after separately authorized Deployment
+and Apply, as described in the deployment binding above. No repeat Desktop
+experiment or new UI approval is required for product acceptance.
+Wait for the canonical Writer Outcome before claiming publication. Source PRs
+retain independent exact-head review.
 
 ### Manual result PR Step labels
 

@@ -27,6 +27,10 @@ import { predispatchState, finalizePredispatch, predispatchReplacementState, fin
   completedPredispatchRecovery, pendingPredispatchRecord, consumedPredispatchRecord, consumedPredispatchMarker,
   predispatchReadyReplacementReported, revalidateUnreturnedAdmission } from './predispatch-recovery.mjs';
 
+const APP_SERVER_PRESENTATION_WARNINGS = [
+  'APP_SERVER_THREAD_NAME_FAILED', 'APP_SERVER_THREAD_NAME_MISMATCH', 'APP_SERVER_THREAD_NAME_UNVERIFIED'
+];
+
 // Caller serializes this broker across processes. Store contains immutable
 // admission, trusted controller reservation/completion and mutation receipts.
 // Runtime observations remain in the separate protected runner journal.
@@ -850,6 +854,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         : request.operation === 'terminal-outcome' ? { revalidate: false, allowAdmissionBlock: true }
         : ['preflight', 'publication-state', 'recover-publication', 'complete-handoff', 'complete-execution', 'prepublication-state', 'recover-prepublication', 'predispatch-state', 'predispatch-authorization', 'finalize-predispatch'].includes(request.operation) ? { revalidate: false }
           : { reporting: ['collect-progress', 'finish', 'finish-no-change'].includes(request.operation) }); const e = r.envelope;
+      const appServerPresentationWarnings = e.backend === 'app-server' ? APP_SERVER_PRESENTATION_WARNINGS : [];
       if (r.predispatchRecovery && !['publication-state', 'predispatch-state', 'predispatch-authorization', 'finalize-predispatch'].includes(request.operation)) fail('PREDISPATCH_ATTEMPT_FINALIZED');
       if (['predispatch-state', 'predispatch-authorization', 'finalize-predispatch'].includes(request.operation)) {
         if (Object.keys(request).some(key => !['operation', 'runId', 'attemptId', 'authorizationId', 'workflowReadToken', 'executionSlot'].includes(key))) fail('RECOVERY_REQUEST_INVALID');
@@ -1201,7 +1206,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         if (appServerHead && appServerHead !== request.head) fail('RECOVERY_CANDIDATE_CHANGED');
         if (request.executionWarnings !== undefined && !Array.isArray(request.executionWarnings)) fail('EXECUTION_WARNING_INVALID');
         const executionWarnings = [...new Set([...(request.executionWarnings ?? []), ...(r.presentationWarnings ?? [])])];
-        if (!Array.isArray(executionWarnings) || executionWarnings.some(code => !['RUNTIME_CLEANUP_FAILED', 'PRESENTATION_REPAIR_UNAVAILABLE', 'WORKTREE_OBSERVATION_INCOMPLETE'].includes(code)) || executionWarnings.length > 3) fail('EXECUTION_WARNING_INVALID');
+        if (!Array.isArray(executionWarnings) || executionWarnings.some(code => !['RUNTIME_CLEANUP_FAILED', 'PRESENTATION_REPAIR_UNAVAILABLE', 'WORKTREE_OBSERVATION_INCOMPLETE', ...appServerPresentationWarnings].includes(code)) || executionWarnings.length > 3 + appServerPresentationWarnings.length) fail('EXECUTION_WARNING_INVALID');
         const pr = await existingPullRequest(r);
         if (pr && pr.head.sha !== e.startHead) fail('PR_HEAD_OBSERVATION_STALE');
         const number = pr?.number ?? e.issueNumber;
@@ -1259,8 +1264,8 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
       if (request.operation === 'terminal-outcome') {
         if (e.route !== 'auto' || request.status !== 'blocked') fail('TERMINAL_OUTCOME_NOT_ADMITTED');
         const executionWarnings = request.executionWarnings ?? [];
-        if (!Array.isArray(executionWarnings) || executionWarnings.length > 4
-          || executionWarnings.some(code => !['UNCOMMITTED_WORK_REMAINS', 'WORKTREE_OBSERVATION_INCOMPLETE', 'RUNTIME_CLEANUP_FAILED', 'PRESENTATION_REPAIR_UNAVAILABLE'].includes(code))) fail('EXECUTION_WARNING_INVALID');
+        if (!Array.isArray(executionWarnings) || executionWarnings.length > 4 + appServerPresentationWarnings.length
+          || executionWarnings.some(code => !['UNCOMMITTED_WORK_REMAINS', 'WORKTREE_OBSERVATION_INCOMPLETE', 'RUNTIME_CLEANUP_FAILED', 'PRESENTATION_REPAIR_UNAVAILABLE', ...appServerPresentationWarnings].includes(code))) fail('EXECUTION_WARNING_INVALID');
         return receipt(await terminalOutcome(r, { publishedHead: request.publishedHead ?? r.publishedHead,
           terminalCode: request.terminalCode, diagnostic: request.diagnostic, executionWarnings }));
       }
@@ -1287,8 +1292,8 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         if (appServerHead && appServerHead !== request.head) fail('RECOVERY_CANDIDATE_CHANGED');
         if (request.executionWarnings !== undefined && !Array.isArray(request.executionWarnings)) fail('EXECUTION_WARNING_INVALID');
         const executionWarnings = [...new Set([...(request.executionWarnings ?? []), ...(r.presentationWarnings ?? [])])];
-        if (!Array.isArray(executionWarnings) || executionWarnings.length > 4
-          || executionWarnings.some(value => !['UNCOMMITTED_WORK_REMAINS', 'WORKTREE_OBSERVATION_INCOMPLETE', 'RUNTIME_CLEANUP_FAILED', 'PRESENTATION_REPAIR_UNAVAILABLE'].includes(value))) fail('EXECUTION_WARNING_INVALID');
+        if (!Array.isArray(executionWarnings) || executionWarnings.length > 4 + appServerPresentationWarnings.length
+          || executionWarnings.some(value => !['UNCOMMITTED_WORK_REMAINS', 'WORKTREE_OBSERVATION_INCOMPLETE', 'RUNTIME_CLEANUP_FAILED', 'PRESENTATION_REPAIR_UNAVAILABLE', ...appServerPresentationWarnings].includes(value))) fail('EXECUTION_WARNING_INVALID');
         if (r.outcome?.status === 'BLOCKED') {
           const recovery = r.publicationRecoveries?.find(value => value.authorizationId === request.recoveryAuthorizationId);
           if (r.publicationIntent || recovery?.result?.status !== 'PUBLISHED'

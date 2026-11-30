@@ -99,10 +99,10 @@ host. This example uses synthetic repository and host paths.
   Server instance's private Unix socket. Use an owner-provisioned endpoint
   that the installed Relay adapter can access under its trusted identity.
 - `workspaceRoot` is the absolute parent for that repository's isolated
-  attempt checkouts. Provision the directory and qualify checkout access and
-  Desktop grouping with the intended App Server and Desktop project. Record
-  that qualification before using the binding. Desktop display names and
-  server project IDs describe separate native records.
+  attempt checkouts. Provision the directory and qualify checkout access
+  with the intended App Server. Desktop display names, server project IDs
+  and workspace grouping describe separate native records; a display name
+  is not an execution binding.
 
 Use the accepted product revision containing this contract with the reviewed
 deployment configuration for the ordinary Git-managed installation. The
@@ -110,6 +110,17 @@ installer projects the map into protected `consumer.json`. It retains the
 configured values as part of the execution digest. Reconcile active attempts
 with their original binding before replacing it. Relay leaves App Server
 provisioning and Desktop project setup to the operator.
+
+Task/Step naming is best effort; a harmless failure or mismatch does not stop
+the correctly bound original thread. Native identity and execution effects
+retain their reconciliation requirements.
+
+For the Relay pilot, reuse [accepted placement capability evidence](https://github.com/jresearchsoftware/codex-relay/issues/302#issuecomment-7218034103).
+The candidate's actual TEST fixture Desktop placement was not observed.
+The [owner Decision](https://github.com/jresearchsoftware/codex-relay/issues/305#issuecomment-7272764108)
+places concrete saved-project observation on the first operational execution
+after separately authorized Deployment and Apply. It is not an upfront binding
+or product acceptance gate; no repeat Desktop experiment is required.
 
 Omitting the map or a repository entry keeps manual and CLI execution
 available. A `codex-ready-app-server` request without that repository's entry

@@ -59,17 +59,33 @@ async function fixture(t, options = {}) {
               runtimeWorkspaceRoots: [cwd], thread: startThread()
             };
           case 'mcpServerStatus/list': return page([{ runtimeStatus: options.mcpActive ? 'ready' : 'disabled' }]);
-          case 'thread/read': return { thread: startThread() };
+          case 'thread/read':
+            if (options.readbackUnavailable && requests.filter(([method]) => method === 'thread/read').length === 2) {
+              throw Object.assign(new Error('readback unavailable'), { code: 'APP_SERVER_REQUEST_REJECTED' });
+            }
+            if (options.disconnectReadback && requests.filter(([method]) => method === 'thread/read').length === 2) {
+              throw Object.assign(new Error('connection lost'), { reconnectable: true });
+            }
+            return { thread: { ...startThread(), ...(options.foreignThreadAfterRename &&
+              requests.some(([method]) => method === 'thread/name/set') ? { id: OTHER_TURN } : {}) } };
           case 'thread/name/set':
             assert.equal(state.threadId, THREAD);
-            name = params.name;
+            options.onName?.();
+            if (options.nameFailure) throw Object.assign(new Error('rename failed'), {
+              code: 'APP_SERVER_REQUEST_REJECTED', reconnectable: options.disconnectName === true
+            });
+            name = options.normalizedName ?? params.name;
+            if (options.disconnectName) throw Object.assign(new Error('connection lost'), { reconnectable: true });
             return {};
           case 'thread/turns/list':
             assert.equal(params.threadId, THREAD);
+            if (options.priorTurnAfterName && requests.some(([method]) => method === 'thread/name/set')) {
+              return page([{ id: OTHER_TURN, status: 'completed' }]);
+            }
             return page(turn ? [turn, ...(options.extraTurn ? [{ id: OTHER_TURN, status: 'completed' }] : [])] : []);
           case 'turn/start':
             assert.equal(state.phase, 'turn-starting');
-            assert.equal(name, args.taskTitle);
+            assert.equal(params.threadId, THREAD);
             assert.equal(params.clientUserMessageId, state.messageId);
             input = params.input;
             turn = { id: TURN, status: options.active ? 'inProgress' : 'completed' };
@@ -142,6 +158,8 @@ test('App Server sends the admitted profile and scoped tools in one named Develo
   assert.equal(turn.outputSchema.properties.status.type, 'string');
   assert.deepEqual(receipt.result, { ...SEMANTIC, threadId: THREAD, sessionId: THREAD });
   assert.equal(receipt.appServer.subagentsUsed, false);
+  assert.deepEqual(receipt.executionWarnings, []);
+  assert.equal(f.checkpoints.filter(checkpoint => checkpoint.phase === 'thread-created' && checkpoint.threadNameAttempted).length, 1);
   assert.equal(receipt.containment, 'turn_completed');
   const reads = f.requests.length;
   assert.deepEqual(await f.run({ mode: 'reconcile', checkpoint: receipt.appServer }), receipt);
@@ -215,6 +233,71 @@ test('App Server refuses inference on an unexpected permission or active inherit
     await assert.rejects(f.run(), error => error.code === code && error.details.containment === 'not_required');
     assert.equal(f.count('turn/start'), 0);
   }
+});
+
+for (const [options, warning] of [
+  [{ nameFailure: true }, 'APP_SERVER_THREAD_NAME_FAILED'],
+  [{ nameFailure: true, disconnectName: true }, 'APP_SERVER_THREAD_NAME_FAILED'],
+  [{ disconnectName: true }, 'APP_SERVER_THREAD_NAME_FAILED'],
+  [{ normalizedName: 'Task 901 - normalized' }, 'APP_SERVER_THREAD_NAME_MISMATCH'],
+  [{ readbackUnavailable: true }, 'APP_SERVER_THREAD_NAME_UNVERIFIED']
+]) test(`harmless name presentation issue ${JSON.stringify(options)} preserves the original execution`, async t => {
+  const f = await fixture(t, options);
+  const receipt = await f.run();
+  assert.equal(f.count('thread/start'), 1);
+  assert.equal(f.count('thread/name/set'), 1);
+  assert.equal(f.count('turn/start'), 1);
+  assert.equal(receipt.result.threadId, THREAD);
+  assert.equal(receipt.appServer.threadNameWarning, warning);
+  assert.deepEqual(receipt.executionWarnings, [warning]);
+  assert.equal(f.checkpoints.filter(checkpoint => checkpoint.phase === 'thread-created' && checkpoint.threadNameWarning === warning).length, 1);
+  const reads = f.requests.length;
+  assert.deepEqual(await f.run({ mode: 'reconcile', checkpoint: receipt.appServer }), receipt);
+  assert.equal(f.requests.length, reads);
+});
+
+test('a name readback returning a foreign native thread remains a binding conflict', async t => {
+  const f = await fixture(t, { foreignThreadAfterRename: true });
+  await assert.rejects(f.run(), { code: 'APP_SERVER_THREAD_BINDING_INVALID' });
+  assert.equal(f.count('thread/start'), 1);
+  assert.equal(f.count('thread/name/set'), 1);
+  assert.equal(f.count('turn/start'), 0);
+});
+
+test('a recovered name readback verifies the original thread without another rename', async t => {
+  const f = await fixture(t, { disconnectReadback: true });
+  const receipt = await f.run();
+  assert.equal(f.connections, 2);
+  assert.equal(f.count('thread/start'), 1);
+  assert.equal(f.count('thread/name/set'), 1);
+  assert.equal(f.count('turn/start'), 1);
+  assert.deepEqual(receipt.executionWarnings, []);
+});
+
+test('a harmless rename failure cannot authorize another turn on an already used thread', async t => {
+  const f = await fixture(t, { nameFailure: true, priorTurnAfterName: true });
+  await assert.rejects(f.run(), error => {
+    assert.equal(error.code, 'APP_SERVER_THREAD_NOT_FRESH');
+    assert.deepEqual(error.details.executionWarnings, ['APP_SERVER_THREAD_NAME_FAILED']);
+    return true;
+  });
+  assert.equal(f.count('thread/start'), 1);
+  assert.equal(f.count('thread/name/set'), 1);
+  assert.equal(f.count('turn/start'), 0);
+});
+
+test('recovery before turn dispatch does not repeat a normalized Task/Step rename', async t => {
+  const abort = new AbortController();
+  const f = await fixture(t, { normalizedName: 'Normalized title', onName: () => abort.abort() });
+  await assert.rejects(f.run({ signal: abort.signal }), { code: 'APP_SERVER_TURN_NOT_DISPATCHED' });
+  const checkpoint = f.checkpoints.at(-1);
+  assert.equal(checkpoint.phase, 'thread-created');
+  const receipt = await f.run({ checkpoint });
+  assert.equal(f.count('thread/start'), 1);
+  assert.equal(f.count('thread/name/set'), 1);
+  assert.equal(f.count('turn/start'), 1);
+  assert.deepEqual(receipt.executionWarnings, ['APP_SERVER_THREAD_NAME_MISMATCH']);
+  assert.equal(f.checkpoints.filter(checkpoint => checkpoint.phase === 'thread-created' && checkpoint.threadNameWarning).length, 1);
 });
 
 test('a terminal checkpoint from another assignment cannot authorize collection', async t => {

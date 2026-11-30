@@ -579,8 +579,11 @@ active or its state is uncertain, the gate holds the physical resource and
 the Task's original execution boundary. A reconnect uses the recorded
 assignment and cannot create a replacement turn. The protected journal binds
 terminal status to the original attempt, thread and turn. Writer checks that
-evidence before collection. A new launch for the same Task can select any
-eligible route after the original operation is reconciled.
+evidence before collection. Task/Step naming is best effort: report a harmless
+failure or mismatch and continue on the original bound thread. Do not replace
+it to repair its name. Native identity, assignment and uncertain effects still
+require reconciliation. A new launch for the same Task can select any eligible
+route after the original operation is reconciled.
 
 
 The root-only `relay-admission` helper controls automatic

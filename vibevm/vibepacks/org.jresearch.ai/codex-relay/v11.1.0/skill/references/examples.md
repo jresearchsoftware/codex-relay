@@ -47,7 +47,9 @@ Implement and validate within its scope; preserve useful work and report limits.
 Here Step 1 represents an assumed successfully admitted first execution, not an
 author-assigned future Step. Copy the real identity/profile from the actual
 handoff. Client naming/readback follows supported consumer instructions;
-successful text generation alone does not prove a persisted rename.
+successful text generation alone does not prove a persisted rename. The manual
+executor works in the supplied suitable session; it does not create, relocate
+or verify its own chat as a launch requirement.
 
 ### App Server launch
 
@@ -57,8 +59,13 @@ The deployment owner adds a qualified target for
 For an authorized App Server execution on Issue #42, the orchestration client
 sends `codex-ready-app-server` using the configured owner's supported GitHub
 connection. Follow the original Actions run to its bound Developer turn.
-The admitted Task/Step title identifies the thread in the qualified Desktop
-project. If the client loses its connection, inspect that original attempt.
+Use the recorded native thread/turn identity and available Task/Step title to
+locate the thread. Naming is best effort: report a harmless failure or mismatch
+and continue on the original bound thread. For the Relay pilot, observe
+concrete saved-project placement on the first operational execution after
+separately authorized Deployment and Apply; reuse prior accepted capability
+evidence for product acceptance. If the client loses its connection, inspect
+that original attempt.
 Wait for Writer's Outcome and verified PR head, then use independent exact-head
 review.
 

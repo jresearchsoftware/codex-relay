@@ -13,6 +13,9 @@ const MAX_HISTORY_PAGES = 128;
 const POLL_MS = 2000;
 const RECOVERY_MS = 60_000;
 const TURN_TIMEOUT_MS = 90 * 60 * 1000;
+const THREAD_NAME_WARNINGS = new Set([
+  'APP_SERVER_THREAD_NAME_FAILED', 'APP_SERVER_THREAD_NAME_MISMATCH', 'APP_SERVER_THREAD_NAME_UNVERIFIED'
+]);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const failure = (code, message = code) => Object.assign(new Error(message), { code });
 
@@ -221,7 +224,8 @@ function resultFromCheckpoint(state) {
   if (state.failureCode) throw failure(state.failureCode, 'App Server turn settled without a valid successful semantic response');
   return {
     result: { ...normalizeCodexSemanticResult(state.result), threadId: state.threadId, sessionId: state.threadId },
-    containment, codexUsage: normalizeCodexUsage(), appServer
+    containment, codexUsage: normalizeCodexUsage(), appServer,
+    executionWarnings: THREAD_NAME_WARNINGS.has(state.threadNameWarning) ? [state.threadNameWarning] : []
   };
 }
 
@@ -305,12 +309,42 @@ export async function executeAppServer(
       if (state.policyVerified !== true) throw failure('APP_SERVER_THREAD_POLICY_UNVERIFIED');
       if (signal?.aborted) throw failure('APP_SERVER_TURN_NOT_DISPATCHED');
       connection ??= await open();
-      const thread = await readThread(connection, state);
+      let thread = await readThread(connection, state);
       if (thread.status?.type !== 'idle' || thread.preview !== '') throw failure('APP_SERVER_THREAD_NOT_FRESH');
       if (thread.name !== taskTitle) {
-        await connection.request('thread/name/set', { threadId: state.threadId, name: taskTitle });
-        if ((await readThread(connection, state)).name !== taskTitle) throw failure('APP_SERVER_THREAD_NAME_UNVERIFIED');
+        let warning = state.threadNameWarning;
+        // Naming is presentation only. Persist the one attempt before sending
+        // it so recovery never chases a provider-normalized title or replaces
+        // the original thread to repair its display.
+        if (state.threadNameAttempted !== true) {
+          await makeCheckpoint({ threadNameAttempted: true });
+          try { await connection.request('thread/name/set', { threadId: state.threadId, name: taskTitle }); }
+          catch (error) {
+            warning = 'APP_SERVER_THREAD_NAME_FAILED';
+            await makeCheckpoint({ threadNameWarning: warning });
+            if (error.reconnectable) {
+              connection.close();
+              connection = await open();
+            }
+          }
+          try {
+            thread = await readThread(connection, state);
+            if (thread.name !== taskTitle) warning ??= 'APP_SERVER_THREAD_NAME_MISMATCH';
+          } catch (error) {
+            // An unavailable presentation readback is harmless. A returned
+            // foreign native identity remains a genuine binding conflict.
+            if (!error.reconnectable && error.code !== 'APP_SERVER_REQUEST_REJECTED') throw error;
+            if (error.reconnectable) {
+              connection.close();
+              connection = await open();
+              thread = await readThread(connection, state);
+              if (thread.name !== taskTitle) warning ??= 'APP_SERVER_THREAD_NAME_MISMATCH';
+            } else warning ??= 'APP_SERVER_THREAD_NAME_UNVERIFIED';
+          }
+        } else warning ??= 'APP_SERVER_THREAD_NAME_UNVERIFIED';
+        if (warning && warning !== state.threadNameWarning) await makeCheckpoint({ threadNameWarning: warning });
       }
+      if (thread.status?.type !== 'idle' || thread.preview !== '') throw failure('APP_SERVER_THREAD_NOT_FRESH');
       if (await onlyTurn(connection, state)) throw failure('APP_SERVER_THREAD_NOT_FRESH');
       if (signal?.aborted) throw failure('APP_SERVER_TURN_NOT_DISPATCHED');
       await makeCheckpoint({ phase: 'turn-starting', turnDeadline: Date.now() + TURN_TIMEOUT_MS });
@@ -394,7 +428,8 @@ export async function executeAppServer(
     error.details = {
       ...error.details,
       containment, childState: containment === 'not_required' ? 'not_started' : state?.turnId ? 'started' : 'unknown',
-      executionId: attemptId, appServer: state
+      executionId: attemptId, appServer: state,
+      executionWarnings: THREAD_NAME_WARNINGS.has(state?.threadNameWarning) ? [state.threadNameWarning] : []
     };
     throw error;
   } finally {

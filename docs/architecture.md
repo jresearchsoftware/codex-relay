@@ -155,12 +155,15 @@ in the immutable admission. Writer selects the socket and workspace parent
 for the exact repository from deployment configuration. That parent locates
 one fresh checkout per attempt. A qualified Desktop project can display its
 thread. Desktop grouping, the native server identity and task checkout have
-separate meanings. The [deployment binding](../deploy/README.md) describes
-qualification of a particular target.
+separate meanings. The [deployment binding](../deploy/README.md#app-server-execution-targets)
+describes target access qualification and the pilot's first-operational-use
+Desktop placement observation.
 
 The trusted controller connects to the configured local App Server, gives a
-new Developer thread the admitted Task/Step title, and starts one turn with
-the resolved model, effort and Subagents permission. Its journal retains the
+new Developer thread a best-effort admitted Task/Step title, and starts one
+turn with the resolved model, effort and Subagents permission. Harmless naming
+failure or mismatch is reported without blocking that original thread; genuine
+native identity conflicts still require reconciliation. Its journal retains the
 native thread, turn and original assignment identity. Interruption acts on
 that turn. Reconnection checks its history against the original assignment.
 A missing reply keeps the reservation until Relay can establish what happened.
