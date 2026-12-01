@@ -252,13 +252,18 @@ console.log(JSON.stringify(createExecutionDiagnostic({mode: 'normal', stdout: re
             assert context["sandbox_policy"] == {"type": "danger-full-access"}
             assert work.joinpath(".git").is_dir()  # no native worktree adoption
             assert not (work / ".codex").exists()
+        # One explicit credential-free provider for both transports. A thread
+        # start must not consult the host's default provider or dispatch a turn.
+        requests.clear()
+        qualify_app_server(binary, root, server.server_port)
+        assert not requests
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
 
 
-def qualify_app_server(binary, root):
+def qualify_app_server(binary, root, provider_port):
     """Check the selected release's Unix transport and thread API without a turn."""
     env = isolated_environment(root / "app-server")
     home = Path(env["CODEX_HOME"])
@@ -267,11 +272,36 @@ def qualify_app_server(binary, root):
     # installed service's root-owned requirements and systemd lifecycle are
     # qualified separately in disposable TEST.
     defaults = (templates / "relay-app-server-config.toml.j2").read_text()
-    (home / "config.toml").write_text(defaults + '\n[permissions.relay-developer.filesystem]\n":minimal" = "read"\n')
+    (home / "config.toml").write_text(defaults + f"""
+model_provider = "qualification"
+
+[model_providers.qualification]
+name = "qualification"
+base_url = "http://127.0.0.1:{provider_port}/v1"
+wire_api = "responses"
+requires_openai_auth = false
+supports_websockets = false
+
+[permissions.relay-developer.filesystem]
+":minimal" = "read"
+
+[permissions.relay-developer.filesystem.":workspace_roots"]
+"." = "write"
+".git" = "write"
+".agents" = "write"
+".codex" = "write"
+".aws" = "write"
+
+[permissions.relay-developer.network]
+enabled = true
+""")
+    work = root / "app-server-work"
+    subprocess.run(["git", "init", "--quiet", str(work)], check=True, env=env)
     socket_alias = root / "app-server.sock"
-    server = subprocess.Popen([str(binary), "app-server", "--listen", f"unix://{socket_alias}"],
-                              env=env, cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL)
+    server_log = root / "app-server.stderr"
+    with server_log.open("wb") as log:
+        server = subprocess.Popen([str(binary), "app-server", "--listen", f"unix://{socket_alias}"],
+                                  env=env, cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=log)
     try:
         deadline = time.monotonic() + 15
         while not socket_alias.is_socket():
@@ -291,10 +321,16 @@ try {
   const { config } = await client.request('config/read', { includeLayers: false });
   assert.equal(config.default_permissions, 'relay-developer');
   const started = await client.request('thread/start', {
-    cwd, permissions: 'relay-developer', approvalPolicy: 'never', ephemeral: false, historyMode: 'paginated',
+    cwd, model: 'gpt-6-astra', allowProviderModelFallback: false, permissions: 'relay-developer',
+    approvalPolicy: 'never', ephemeral: false, historyMode: 'paginated',
+    config: {model_reasoning_effort: 'xhigh', allow_login_shell: false, 'features.shell_snapshot': false},
+    daybreakEnabled: false, daybreakProgramPropagationEnrolled: false,
     runtimeWorkspaceRoots: [cwd], environments: [{ environmentId: 'local', cwd, runtimeWorkspaceRoots: [cwd] }]
   });
   assert.equal(started.activePermissionProfile.id, 'relay-developer');
+  assert.equal(started.model, 'gpt-6-astra');
+  assert.equal(started.reasoningEffort, 'xhigh');
+  assert.equal(started.sandbox.type, 'workspaceWrite');
   const { thread } = await client.request('thread/read', { threadId: started.thread.id, includeTurns: false });
   assert.equal(thread.cwd, cwd);
   assert.equal(thread.historyMode, 'paginated');
@@ -306,8 +342,15 @@ try {
   }
 } finally { client.close(); }
 """, (REPO / "controller/src/app-server-connection.mjs").as_uri(),
-                        str(socket_alias.resolve(strict=True)), str(home), str(root)],
-                       env=env, cwd=root, check=True, timeout=40)
+                        str(socket_alias.resolve(strict=True)), str(home), str(work)],
+                       env=env, cwd=work, check=True, timeout=40)
+    except (RuntimeError, subprocess.SubprocessError) as error:
+        # Only this credential-free synthetic daemon writes this temporary log.
+        # Emit a bounded tail to diagnose native startup failures in hosted CI.
+        with server_log.open("rb") as log:
+            log.seek(max(0, server_log.stat().st_size - 4096))
+            error.add_note("Qualification App Server stderr: " + log.read(4096).decode("utf-8", errors="replace"))
+        raise
     finally:
         server.terminate()
         try:
@@ -376,7 +419,6 @@ def qualify():
         # No existing user configuration or credentials are read or modified.
         (home / "config.toml").write_text("invalid = [\n")
         qualify_execution(binary, root, version)
-        qualify_app_server(binary, root)
         assert (home / "config.toml").read_text() == "invalid = [\n"
         assert not (home / "sessions").exists()
         print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; sandbox-policy; subagents=prompt-permission; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-profile-and-thread; model-call=none")
