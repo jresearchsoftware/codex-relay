@@ -3,7 +3,7 @@ import { chmod, mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CODEX_RESULT_SCHEMA, normalizeCodexSemanticResult } from '../../runtime/src/codex-result-schema.mjs';
-import { connectAppServer } from './app-server-connection.mjs';
+import { connectAppServer, verifyManagedTarget } from './app-server-connection.mjs';
 import { normalizeCodexUsage } from './codex-usage.mjs';
 
 const NATIVE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -19,17 +19,6 @@ const THREAD_NAME_WARNINGS = new Set([
 ]);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const failure = (code, message = code) => Object.assign(new Error(message), { code });
-
-async function verifyManagedTarget(connection) {
-  const requirements = (await connection.request('configRequirements/read', {}))?.requirements;
-  // The protected dedicated service provisions the complete profile and MCP
-  // policy. A user/project profile with this name on an older target is not it.
-  if (requirements?.defaultPermissions !== DEVELOPER_PERMISSIONS ||
-      requirements.allowedPermissionProfiles?.[DEVELOPER_PERMISSIONS] !== true) {
-    throw failure('APP_SERVER_TARGET_UNQUALIFIED',
-      'Configure the dedicated Relay App Server with its managed relay-developer permissions before launching this route');
-  }
-}
 
 async function threadConfiguration(cwd, profile, subagentsAllowed, toolchainRoot) {
   const scratch = join(cwd, '.git', 'relay-runtime');
@@ -139,9 +128,18 @@ async function readThread(connection, state) {
 }
 
 async function onlyTurn(connection, state) {
-  const turns = checkedPage(await connection.request('thread/turns/list', {
-    threadId: state.threadId, limit: 2, itemsView: 'notLoaded'
-  }), 'APP_SERVER_HISTORY_UNVERIFIED');
+  let history;
+  try {
+    history = await connection.request('thread/turns/list', {
+      threadId: state.threadId, limit: 2, itemsView: 'notLoaded'
+    });
+  } catch (error) {
+    // Naming can fail before native Codex materializes the thread. Only the
+    // checkpoint preceding the first dispatch may treat that as empty history.
+    if (state.phase === 'thread-created' && error.code === 'APP_SERVER_THREAD_UNMATERIALIZED') return undefined;
+    throw error;
+  }
+  const turns = checkedPage(history, 'APP_SERVER_HISTORY_UNVERIFIED');
   if (turns.nextCursor || turns.data.length > 1 ||
       turns.data.some(turn => !NATIVE_ID.test(turn.id ?? '') || (state.turnId && turn.id !== state.turnId) ||
       !(turn.status === 'inProgress' || TERMINAL.has(turn.status)))) {

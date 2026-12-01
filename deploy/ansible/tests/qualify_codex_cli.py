@@ -13,6 +13,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import threading
+import time
 import uuid
 
 import yaml
@@ -257,6 +258,65 @@ console.log(JSON.stringify(createExecutionDiagnostic({mode: 'normal', stdout: re
         thread.join(timeout=5)
 
 
+def qualify_app_server(binary, root):
+    """Check the selected release's Unix transport and thread API without a turn."""
+    env = isolated_environment(root / "app-server")
+    home = Path(env["CODEX_HOME"])
+    templates = REPO / "deploy/ansible/roles/relay_codex_runtime/templates"
+    # This ordinary-UID fixture exercises native profile selection. The
+    # installed service's root-owned requirements and systemd lifecycle are
+    # qualified separately in disposable TEST.
+    defaults = (templates / "relay-app-server-config.toml.j2").read_text()
+    (home / "config.toml").write_text(defaults + '\n[permissions.relay-developer.filesystem]\n":minimal" = "read"\n')
+    socket_alias = root / "app-server.sock"
+    server = subprocess.Popen([str(binary), "app-server", "--listen", f"unix://{socket_alias}"],
+                              env=env, cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 15
+        while not socket_alias.is_socket():
+            if server.poll() is not None or time.monotonic() >= deadline:
+                raise RuntimeError("The qualification App Server did not open its Unix control socket")
+            time.sleep(0.05)
+        # Reuse the production WebSocket/initialize implementation. Exercise a
+        # thread with the adapter's named profile, workspace and history mode.
+        subprocess.run([shutil.which("node"), "--input-type=module", "-e", """
+import assert from 'node:assert/strict';
+const [module, socket, home, cwd] = process.argv.slice(1);
+const { connectAppServer } = await import(module);
+const client = await connectAppServer(socket, { onNotification() {}, ownsRequest() { return false; } });
+try {
+  assert.equal(client.codexHome, home);
+  assert.ok(Object.hasOwn(await client.request('configRequirements/read', {}), 'requirements'));
+  const { config } = await client.request('config/read', { includeLayers: false });
+  assert.equal(config.default_permissions, 'relay-developer');
+  const started = await client.request('thread/start', {
+    cwd, permissions: 'relay-developer', approvalPolicy: 'never', ephemeral: false, historyMode: 'paginated',
+    runtimeWorkspaceRoots: [cwd], environments: [{ environmentId: 'local', cwd, runtimeWorkspaceRoots: [cwd] }]
+  });
+  assert.equal(started.activePermissionProfile.id, 'relay-developer');
+  const { thread } = await client.request('thread/read', { threadId: started.thread.id, includeTurns: false });
+  assert.equal(thread.cwd, cwd);
+  assert.equal(thread.historyMode, 'paginated');
+  try {
+    const page = await client.request('thread/turns/list', { threadId: thread.id, limit: 2, itemsView: 'notLoaded' });
+    assert.deepEqual(page.data, []);
+  } catch (error) {
+    assert.equal(error.code, 'APP_SERVER_THREAD_UNMATERIALIZED');
+  }
+} finally { client.close(); }
+""", (REPO / "controller/src/app-server-connection.mjs").as_uri(),
+                        str(socket_alias.resolve(strict=True)), str(home), str(root)],
+                       env=env, cwd=root, check=True, timeout=40)
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
+
+
 def qualify():
     variables = yaml.safe_load((REPO / "deploy/ansible/group_vars/all.yml").read_text())
     version = variables["relay_codex_cli_version"]
@@ -316,9 +376,10 @@ def qualify():
         # No existing user configuration or credentials are read or modified.
         (home / "config.toml").write_text("invalid = [\n")
         qualify_execution(binary, root, version)
+        qualify_app_server(binary, root)
         assert (home / "config.toml").read_text() == "invalid = [\n"
         assert not (home / "sessions").exists()
-        print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; sandbox-policy; subagents=prompt-permission; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; model-call=none")
+        print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; sandbox-policy; subagents=prompt-permission; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-profile-and-thread; model-call=none")
 
 
 if __name__ == "__main__":

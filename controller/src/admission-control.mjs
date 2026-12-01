@@ -181,6 +181,11 @@ function validServices(value) {
   const names = ['reviewer', 'production', 'general',
     ...(CONSUMER.executionSlots ?? []).filter(slot => slot.id !== 'primary').map(slot => `slot-${slot.id}`)];
   if (value && Object.hasOwn(value, 'manualOutcome')) names.push('manualOutcome');
+  // Dedicated App Server installation is optional. Its socket carries owner
+  // intent; the socket-activated proxy service has no independent enablement.
+  if (value && (Object.hasOwn(value, 'appServer') || Object.hasOwn(value, 'appServerSocket'))) {
+    names.push('appServer', 'appServerSocket');
+  }
   return value && typeof value === 'object' && !Array.isArray(value)
     && Object.keys(value).length === names.length && names.every(name => {
       const service = value[name];

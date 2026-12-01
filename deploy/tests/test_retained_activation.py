@@ -81,6 +81,37 @@ def test_exact_six_owner_restored_runners_preserve_original_snapshot():
     assert native.checks == 4
 
 
+@pytest.mark.parametrize('app_server', [None, 'absent', 'active', 'changed'])
+def test_native_authority_normalizes_absent_app_server_only_when_managed(monkeypatch, app_server):
+    import base64
+    value = payload()
+    value['admission'] = ['/synthetic/relay-admission']
+    original = copy.deepcopy(value['previous'])
+    absent = {'active': False, 'enabled': 'disabled', 'load': 'not-found'}
+    if app_server in ['active', 'changed']:
+        original.update(appServer={'active': True, 'enabled': 'enabled', 'load': 'loaded'},
+                        appServerSocket={'active': True, 'enabled': 'disabled', 'load': 'loaded'})
+    if app_server is not None:
+        value['previous'] = {**{name: dict(absent) for name in ['appServer', 'appServerSocket']}, **copy.deepcopy(original)}
+    if app_server == 'changed':
+        value['previous']['appServer']['active'] = False
+    gate = {'operationId': OPERATION, 'target': value['binding']['desiredRevision'], 'phase': 'applying',
+            'active': [], 'unknown': [], 'previousActive': original}
+    receipt = {'binding': value['binding'],
+               'desiredConfigSha256': activation.retained.sha(json.dumps(value['config'], sort_keys=True).encode()),
+               'original': {'gateBytes': base64.b64encode(json.dumps(gate).encode()).decode()}}
+    monkeypatch.setattr(activation.os, 'geteuid', lambda: 0)
+    monkeypatch.setattr(activation.retained, 'backend_validate', lambda *_a, **_kw: None)
+    monkeypatch.setattr(activation.retained, 'load_receipt', lambda *_a, **_kw: receipt)
+    monkeypatch.setattr(activation, 'command', lambda *_a: json.dumps(gate).encode())
+    native = activation.Native(value)
+    if app_server == 'changed':
+        with pytest.raises(ValueError, match='ORIGINAL_INTENT_CHANGED'):
+            native.authority()
+    else:
+        native.authority()
+
+
 @pytest.mark.parametrize('damage,code', [
     ('no-declaration', 'OWNER_DECLARATION_REQUIRED'),
     ('wrong-operation', 'RUNNER_MAINTENANCE_INVALID'),

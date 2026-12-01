@@ -179,8 +179,56 @@
     - {source: relay-app-server.service.j2, unit: '{{ relay_app_server_service_name }}'}
     - {source: relay-app-server-control.service.j2, unit: '{{ relay_app_server_proxy_service_name }}'}
     - {source: relay-app-server-control.socket.j2, unit: '{{ relay_app_server_proxy_socket_name }}'}
-  # Deliberately no handler: rewriting an active unit must not interrupt a
-  # native turn. The existing Relay drain precedes an owner-controlled restart.
+  # Never notify a service restart during installation. The existing managed
+  # Apply activation follows drain and verifies the native loaded instance.
+
+- name: Load installed native unit definitions without activating services
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: not ansible_check_mode | bool
+
+- name: Compute selected native launch inputs for same-operation loaded proof
+  ansible.builtin.command:
+    argv: [/usr/bin/python3, -I, -B, -c, '{{ lookup("file", playbook_dir + "/../app_server_adoption.py") }}']
+    stdin: >-
+      {{ {'action': 'fingerprint',
+          'unit': relay_app_server_service_name,
+          'proxyUnit': relay_app_server_proxy_service_name,
+          'socketUnit': relay_app_server_proxy_socket_name,
+          'binary': relay_codex_binary_path,
+          'user': relay_app_server_user,
+          'home': relay_app_server_home,
+          'codexHome': relay_app_server_codex_home,
+          'requirements': relay_app_server_requirements_file,
+          'alternatives': relay_app_server_alternatives_root,
+          'controlSocket': relay_app_server_control_socket,
+          'nativeSocket': relay_app_server_native_socket} | to_json }}
+    stdin_add_newline: false
+  register: relay_app_server_launch_inputs
+  changed_when: false
+  when: not ansible_check_mode | bool
+
+- name: Prepare native systemd launch evidence directories without activation
+  ansible.builtin.file:
+    path: '/etc/systemd/system/{{ item }}.d'
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop: ['{{ relay_app_server_service_name }}', '{{ relay_app_server_proxy_service_name }}']
+
+- name: Bind selected native launch inputs to the actual systemd process environment
+  ansible.builtin.copy:
+    content: |
+      # Transient loaded-input evidence; package selection remains the shared pin.
+      [Service]
+      Environment=RELAY_APP_SERVER_INPUTS={{ (relay_app_server_launch_inputs.stdout | from_json).inputs if item == relay_app_server_service_name else (relay_app_server_launch_inputs.stdout | from_json).controlInputs }}
+    dest: '/etc/systemd/system/{{ item }}.d/50-relay-loaded-inputs.conf'
+    owner: root
+    group: root
+    mode: '0644'
+  loop: ['{{ relay_app_server_service_name }}', '{{ relay_app_server_proxy_service_name }}']
+  when: not ansible_check_mode | bool
 
 - name: Report the separate App Server installation and explicit activation boundary
   ansible.builtin.debug:

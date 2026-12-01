@@ -79,6 +79,9 @@ async function fixture(t, options = {}) {
             return {};
           case 'thread/turns/list':
             assert.equal(params.threadId, THREAD);
+            if (options.unmaterialized && !turn) {
+              throw Object.assign(new Error('no first message'), { code: 'APP_SERVER_THREAD_UNMATERIALIZED' });
+            }
             if (options.priorTurnAfterName && requests.some(([method]) => method === 'thread/name/set')) {
               return page([{ id: OTHER_TURN, status: 'completed' }]);
             }
@@ -329,7 +332,7 @@ test('App Server refuses inference on an unexpected native permission profile or
 });
 
 for (const [options, warning] of [
-  [{ nameFailure: true }, 'APP_SERVER_THREAD_NAME_FAILED'],
+  [{ nameFailure: true, unmaterialized: true }, 'APP_SERVER_THREAD_NAME_FAILED'],
   [{ nameFailure: true, disconnectName: true }, 'APP_SERVER_THREAD_NAME_FAILED'],
   [{ disconnectName: true }, 'APP_SERVER_THREAD_NAME_FAILED'],
   [{ normalizedName: 'Task 901 - normalized' }, 'APP_SERVER_THREAD_NAME_MISMATCH'],

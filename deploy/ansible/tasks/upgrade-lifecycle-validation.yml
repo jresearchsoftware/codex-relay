@@ -1,6 +1,14 @@
 ---
 # Migration retains actual target-pool activity, not the stopped SERIAL unit.
 # The same PID/start-time checks remain binding for any already active peer pool.
+- name: Reprove the selected App Server before accepting Apply and reopening admission
+  ansible.builtin.include_tasks: upgrade-app-server.yml
+  vars:
+    relay_upgrade_app_server_action: observe
+  when:
+    - relay_app_server_manage | default(false) | bool
+    - relay_upgrade_lifecycle_app_server_was_active | bool
+
 - name: Reprove maintained runners and unchanged Reviewer before final acceptance
   ansible.builtin.include_tasks: upgrade-maintained-runners.yml
   when: relay_upgrade_lifecycle_maintenance_proof is defined
@@ -22,7 +30,7 @@
       - show
       - '{{ item }}'
       - --property=MainPID,ExecMainStartTimestampMonotonic,ActiveState,SubState,UnitFileState,LoadState,NeedDaemonReload
-  loop: '{{ [relay_reviewer_service_name, relay_production_runner_service_name, relay_general_runner_service_name, relay_namespace ~ "-relay-manual-outcome.socket"] + (relay_additional_execution_slots | default([]) | map(attribute="relay_runner_service_name") | list) }}'
+  loop: '{{ [relay_reviewer_service_name, relay_production_runner_service_name, relay_general_runner_service_name, relay_namespace ~ "-relay-manual-outcome.socket"] + (relay_additional_execution_slots | default([]) | map(attribute="relay_runner_service_name") | list) + ([relay_app_server_service_name, relay_app_server_proxy_socket_name] if relay_app_server_manage | default(false) | bool else []) }}'
   register: relay_upgrade_lifecycle_final_services
   changed_when: false
   check_mode: false
@@ -38,7 +46,8 @@
           item.stdout is search('(?m)^ActiveState=active$') and
           (
             (component == 'manualOutcome' and item.stdout is search('(?m)^SubState=listening$')) or
-            (component != 'manualOutcome' and item.stdout is search('(?m)^SubState=running$') and
+            (component == 'appServerSocket' and item.stdout is search('(?m)^SubState=(listening|running)$')) or
+            (component not in ['manualOutcome', 'appServerSocket'] and item.stdout is search('(?m)^SubState=running$') and
              item.stdout is search('(?m)^MainPID=[1-9][0-9]*$') and
              item.stdout is search('(?m)^ExecMainStartTimestampMonotonic=[1-9][0-9]*$'))
           )
@@ -63,7 +72,7 @@
     index_var: service_index
     label: '{{ item.item }}'
   vars:
-    component: "{{ (['reviewer', 'production', 'general', 'manualOutcome'] + (relay_additional_execution_slots | default([]) | map(attribute='relay_execution_slot') | map('regex_replace', '^', 'slot-') | list))[service_index] }}"
+    component: "{{ (['reviewer', 'production', 'general', 'manualOutcome'] + (relay_additional_execution_slots | default([]) | map(attribute='relay_execution_slot') | map('regex_replace', '^', 'slot-') | list) + (['appServer', 'appServerSocket'] if relay_app_server_manage | default(false) | bool else []))[service_index] }}"
 
 - name: Prove active Reviewer and production processes adopted the installed transition
   ansible.builtin.assert:

@@ -62,6 +62,9 @@
   ansible.builtin.set_fact:
     relay_upgrade_lifecycle_previous_active: >-
       {{ {'manualOutcome': {'active': false, 'enabled': 'disabled', 'load': 'not-found'}} |
+         combine({'appServer': {'active': false, 'enabled': 'disabled', 'load': 'not-found'},
+                  'appServerSocket': {'active': false, 'enabled': 'disabled', 'load': 'not-found'}}
+                 if relay_app_server_manage | default(false) | bool else {}) |
          combine((relay_upgrade_lifecycle_retained_snapshot.stdout | from_json).previousActive) }}
 
 - name: Prove explicitly owner-maintained runners before selecting recovery activity
@@ -80,6 +83,8 @@
     relay_upgrade_lifecycle_reviewer_was_active: '{{ relay_upgrade_lifecycle_effective_active.reviewer.active }}'
     relay_upgrade_lifecycle_production_was_active: '{{ relay_upgrade_lifecycle_effective_active.production.active }}'
     relay_upgrade_lifecycle_general_was_active: '{{ relay_upgrade_lifecycle_effective_active.general.active }}'
+    relay_upgrade_lifecycle_app_server_was_active: '{{ relay_upgrade_lifecycle_effective_active.get("appServer", {}).get("active", false) }}'
+    relay_upgrade_lifecycle_app_server_socket_was_active: '{{ relay_upgrade_lifecycle_effective_active.get("appServerSocket", {}).get("active", false) }}'
 
 - name: Require exact retained intent before any managed recovery activation
   ansible.builtin.assert:

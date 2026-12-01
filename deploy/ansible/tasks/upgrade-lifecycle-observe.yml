@@ -8,7 +8,7 @@
       - show
       - '{{ item }}'
       - --property=MainPID,ExecMainStartTimestampMonotonic,ActiveState,SubState,UnitFileState,LoadState,NeedDaemonReload
-  loop: '{{ [relay_reviewer_service_name, relay_production_runner_service_name, relay_general_runner_service_name, relay_namespace ~ "-relay-manual-outcome.socket"] + (relay_additional_execution_slots | default([]) | map(attribute="relay_runner_service_name") | list) }}'
+  loop: '{{ [relay_reviewer_service_name, relay_production_runner_service_name, relay_general_runner_service_name, relay_namespace ~ "-relay-manual-outcome.socket"] + (relay_additional_execution_slots | default([]) | map(attribute="relay_runner_service_name") | list) + ([relay_app_server_service_name, relay_app_server_proxy_socket_name] if relay_app_server_manage | default(false) | bool else []) }}'
   register: relay_upgrade_lifecycle_initial_services
   changed_when: false
   failed_when: false
@@ -34,12 +34,16 @@
           item.rc == 0 and
           (
             (item.item is search('[.]socket$') and item.stdout is search('(?m)^SubState=listening$')) or
+            (relay_app_server_manage | default(false) | bool and item.item == relay_app_server_proxy_socket_name and
+             item.stdout is search('(?m)^SubState=running$')) or
             (not (item.item is search('[.]socket$')) and
              item.stdout is search('(?m)^MainPID=[1-9][0-9]*$') and
              item.stdout is search('(?m)^ExecMainStartTimestampMonotonic=[1-9][0-9]*$') and
              item.stdout is search('(?m)^SubState=running$'))
           ) and
-          (item.item is search('[.]socket$') or item.stdout is search('(?m)^UnitFileState=(enabled|enabled-runtime)$'))
+          (item.item is search('[.]socket$') or
+           (relay_app_server_manage | default(false) | bool and item.item == relay_app_server_service_name) or
+           item.stdout is search('(?m)^UnitFileState=(enabled|enabled-runtime)$'))
         )
     fail_msg: RELAY_UPGRADE_SERVICE_ACTIVITY_UNPROVEN
   loop: '{{ relay_upgrade_lifecycle_initial_services.results }}'
@@ -75,6 +79,19 @@
   loop_control:
     index_var: slot_index
 
+- name: Bind optional dedicated App Server and control socket activation intent
+  ansible.builtin.set_fact:
+    relay_upgrade_lifecycle_observed_activity: >-
+      {{ relay_upgrade_lifecycle_observed_activity | combine({item.name: {
+        'active': relay_upgrade_lifecycle_initial_services.results[item.index | int].stdout is search('(?m)^ActiveState=active$'),
+        'enabled': (relay_upgrade_lifecycle_initial_services.results[item.index | int].stdout | regex_findall('(?m)^UnitFileState=(enabled|enabled-runtime|disabled)$') | first | default('disabled')),
+        'load': (relay_upgrade_lifecycle_initial_services.results[item.index | int].stdout | regex_findall('(?m)^LoadState=(loaded|not-found)$') | first)
+      }}) }}
+  loop:
+    - {name: appServer, index: '{{ 4 + (relay_additional_execution_slots | default([]) | length) }}'}
+    - {name: appServerSocket, index: '{{ 5 + (relay_additional_execution_slots | default([]) | length) }}'}
+  when: relay_app_server_manage | default(false) | bool
+
 - name: Use the compatible snapshot wire shape only for a proved absent manual socket
   ansible.builtin.set_fact:
     # The installed pre-capability helper accepts exactly the original three
@@ -86,3 +103,15 @@
          if relay_upgrade_lifecycle_observed_activity.manualOutcome ==
             {'active': false, 'enabled': 'disabled', 'load': 'not-found'}
          else relay_upgrade_lifecycle_observed_activity }}
+
+- name: Keep the old snapshot ABI only when both optional App Server units are absent
+  ansible.builtin.set_fact:
+    relay_upgrade_lifecycle_snapshot_activity: >-
+      {{ relay_upgrade_lifecycle_snapshot_activity | dict2items |
+         rejectattr('key', 'in', ['appServer', 'appServerSocket']) | items2dict }}
+  when:
+    - relay_app_server_manage | default(false) | bool
+    - >-
+      relay_upgrade_lifecycle_observed_activity.appServer == {'active': false, 'enabled': 'disabled', 'load': 'not-found'}
+    - >-
+      relay_upgrade_lifecycle_observed_activity.appServerSocket == {'active': false, 'enabled': 'disabled', 'load': 'not-found'}

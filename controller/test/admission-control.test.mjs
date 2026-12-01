@@ -122,6 +122,37 @@ test('service snapshot rejects incomplete, unknown or inconsistent states and bo
   await assert.rejects(readAdmissionSnapshot([Buffer.alloc(4097)]), { code: 'ADMISSION_SNAPSHOT_TOO_LARGE' });
 });
 
+for (const active of [true, false]) test(`optional managed App Server preserves original ${active ? 'active' : 'inactive'} intent across recovery`, async t => {
+  const { admission, root, store, journal } = await control(t);
+  const services = { ...serviceIntent(),
+    appServer: { active, enabled: 'disabled', load: 'loaded' },
+    appServerSocket: { active, enabled: 'enabled-runtime', load: 'loaded' } };
+  await admission.quiesce({ operationId, target }); await admission.drained({ operationId });
+  await admission.phase({ operationId, phase: 'applying' });
+  await admission.snapshot({ operationId, services });
+  await admission.phase({ operationId, phase: 'recovery-required' });
+  const reopened = createAdmissionControl({ root, consumerDigest: CONSUMER_DIGEST, store, journal, protectedRoot: false });
+  const failed = structuredClone(services);
+  failed.appServer.active = false; failed.appServerSocket.active = false;
+  assert.deepEqual((await reopened.snapshot({ operationId, services: failed })).previousActive, services);
+  assert.deepEqual((await reopened.initialize()).previousActive, services);
+});
+
+test('App Server snapshot requires the complete optional pair and retains socket-only intent', async t => {
+  const { admission } = await control(t);
+  await admission.quiesce({ operationId, target }); await admission.drained({ operationId });
+  await admission.phase({ operationId, phase: 'applying' });
+  const active = { active: true, enabled: 'enabled', load: 'loaded' };
+  const inactive = { active: false, enabled: 'disabled', load: 'loaded' };
+  for (const extra of [{ appServer: active }, { appServerSocket: inactive }]) {
+    await assert.rejects(admission.snapshot({ operationId, services: { ...serviceIntent(), ...extra } }),
+      { code: 'ADMISSION_SNAPSHOT_INVALID' });
+  }
+  assert.equal((await admission.read()).previousActive, null);
+  const services = { ...serviceIntent(), appServer: inactive, appServerSocket: active };
+  assert.deepEqual((await admission.snapshot({ operationId, services })).previousActive, services);
+});
+
 test('explicit recovery target requires the bound recovery phase and drained records while retaining original service intent', async t => {
   const { admission, store, root } = await control(t);
   const rollback = 'b'.repeat(40);

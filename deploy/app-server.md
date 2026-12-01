@@ -69,10 +69,24 @@ not silently add this profile to a host allowlist or replace a conflicting
 host definition; native rejection or a reported profile conflict requires the
 owner's policy disposition.
 
+### Developer capabilities on this route
+
+The CLI runs in a per-attempt Linux sandbox. The persistent App Server uses
+the native `relay-developer` profile and gives shell commands a task-local
+HOME and environment. Both support ordinary command execution, networking
+and writes in the admitted checkout. On the App Server route, each thread
+disables Apps, plugins, hooks, legacy notifications, browser and computer
+control, image generation, memories, shell snapshots, automatic goals,
+the agent message board and automatic installation of skill MCP dependencies.
+The service-local empty MCP allowlist also excludes unauthenticated project
+MCP servers. Admission selects whether the Developer can use subagents.
+Assignments that need one of the excluded integrations have a material
+capability difference between the routes.
+
 ## Authenticate and pair the selected instance
 
-Installation writes units and configuration without starting or restarting
-services. An authorized owner starts the selected daemon, then performs its
+On first installation, Relay prepares the units and leaves the daemon inactive.
+An authorized owner starts the selected daemon, then performs its
 independent device login inside that daemon's mount namespace in a private
 terminal, where its native managed profile is available. Substitute the actual
 namespace in this one command; complete the native device authorization there. Keep codes,
@@ -174,13 +188,27 @@ full installation/check recipe; it does not claim the additional daemon,
 socket, composed policy or native route has passed live qualification. A
 configuration-only opt-in on the same product revision still runs reconciliation.
 
-Relay interrupts an admitted turn through native thread/turn identity. Do not
-stop the whole service to cancel one Task. Use the existing Relay quiesce/drain
-before an authorized whole-server restart or package/configuration change;
-then use ordinary `systemctl` management of these specific units. Restarting
-the server disconnects all of its native sessions. The installer deliberately
-has no restart handler for these units, so it cannot interrupt a running turn
-merely by rendering updated files. Reconcile affected attempts under their
-original installed configuration before changing consumer socket or workspace
-bindings. Source acceptance, installation, credentials, activation and PROD
-Apply keep their separate authority.
+## Upgrading an active server
+
+Ordinary Seamless Apply uses the same exact Codex package pin and installer for
+CLI workers and the dedicated App Server. Apply closes admission and drains
+affected attempts before installing to the selected target. A running server
+keeps its process when its loaded inputs match. When the executable, service
+definition or effective managed configuration changes, Apply restarts the
+dedicated server and reconnects its previously active control listener. A
+control-only change can be applied while the native server keeps running.
+
+Before reopening admission, Apply verifies the systemd process and loaded
+executable, native configuration and requirements in the service namespace,
+and a successful native RPC through the selected endpoint. If activation or
+verification fails, the existing operation retains its recovery state and the
+original activation intent. Resume that operation through the ordinary Apply
+recovery procedure. An inactive server stays inactive. First login and Desktop
+pairing remain explicit owner actions. The personal daemon and separately
+configured external targets keep their own update lifecycles.
+
+For one running Task, use its scoped native interrupt. A whole-server restart
+disconnects every native session on that instance. Reconcile attempts on their
+original bindings before changing a consumer's socket or workspace selection.
+See the [Codex maintenance policy](../docs/codex/cli-integration.md#routine-technical-version-maintenance)
+for qualification of the shared pin.

@@ -110,6 +110,15 @@ function jsonRpc(socket, head, onNotification, ownsRequest) {
         // A native error can include provider and workspace data. Emit only the
         // method, which is selected by Relay, and the numeric protocol code.
         const code = Number.isSafeInteger(value.error.code) ? value.error.code : undefined;
+        // The pinned server reports this one pre-message state as an invalid
+        // request. Match the requested thread exactly and keep raw errors private.
+        if (pending.method === 'thread/turns/list' && code === -32600 && pending.threadId &&
+            value.error.message === `thread ${pending.threadId} is not materialized yet; thread/turns/list is unavailable before first user message`) {
+          pending.finish(Object.assign(new Error('App Server thread has no first message'), {
+            code: 'APP_SERVER_THREAD_UNMATERIALIZED'
+          }));
+          return;
+        }
         pending.finish(Object.assign(new Error(`App Server refused ${pending.method}`), { code: 'APP_SERVER_REQUEST_REJECTED', protocolCode: code }));
       } else if (Object.hasOwn(value, 'result')) {
         pending.finish(null, value.result);
@@ -191,7 +200,7 @@ function jsonRpc(socket, head, onNotification, ownsRequest) {
         const id = ++requestId;
         const timer = setTimeout(() => fail(connectionError('APP_SERVER_REQUEST_TIMEOUT')), REQUEST_TIMEOUT_MS);
         pending = {
-          id, method,
+          id, method, threadId: params?.threadId,
           finish(error, value) {
             clearTimeout(timer);
             pending = undefined;
@@ -230,4 +239,17 @@ export async function connectAppServer(socketPath, { onNotification, ownsRequest
     connection.close();
     throw error;
   }
+}
+
+export async function verifyManagedTarget(connection) {
+  const requirements = (await connection.request('configRequirements/read', {}))?.requirements;
+  // The protected dedicated service provisions the complete profile and MCP
+  // policy. A user/project profile with this name on an older target is not it.
+  if (requirements?.defaultPermissions !== 'relay-developer' ||
+      requirements.allowedPermissionProfiles?.['relay-developer'] !== true) {
+    throw Object.assign(new Error(
+      'Configure the dedicated Relay App Server with its managed relay-developer permissions before launching this route'),
+      { code: 'APP_SERVER_TARGET_UNQUALIFIED' });
+  }
+  return requirements;
 }

@@ -162,7 +162,10 @@ Relay’s dedicated persistent App Server runs under a non-root identity with
 its own authentication and session history. Its native permissions bind each
 Developer’s filesystem access to the admitted workspace and public system
 resources. The controller reaches its private socket through the trusted
-runner endpoint. The personal App Server has its own lifecycle.
+runner endpoint. An authorized Seamless Apply retains the dedicated server's
+activation intent under the existing admission snapshot. After drain it adopts
+the selected shared Codex release and service inputs, and verifies the running
+instance before resuming admission. The personal App Server has its own lifecycle.
 
 The trusted controller connects to the configured Relay App Server, gives a
 new Developer thread a best-effort admitted Task/Step title, and starts one

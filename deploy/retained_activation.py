@@ -66,8 +66,13 @@ class Native:
         require(receipt['binding'] == self.binding and receipt['desiredConfigSha256'] == retained.sha(
             json.dumps(self.config, sort_keys=True).encode()), 'DECLARATION_BINDING_CHANGED')
         original = retained.decode(__import__('base64').b64decode(receipt['original']['gateBytes']))
+        # Older operations predate optional daemon installation. Normalize its
+        # absent intent only for callers actually managing that component.
+        optional = ({name: {'active': False, 'enabled': 'disabled', 'load': 'not-found'}
+                     for name in ['appServer', 'appServerSocket']}
+                    if any(name in self.payload['previous'] for name in ['appServer', 'appServerSocket']) else {})
         previous = {'manualOutcome': {'active': False, 'enabled': 'disabled', 'load': 'not-found'},
-                    **original['previousActive']}
+                    **optional, **original['previousActive']}
         require(previous == self.payload['previous'], 'ORIGINAL_INTENT_CHANGED')
         # The caller holds the existing prepared Writer lease; the fixed prefix
         # uses that lease rather than acquiring a competing Writer lock.

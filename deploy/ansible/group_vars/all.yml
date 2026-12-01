@@ -232,8 +232,8 @@ relay_codex_diagnostic_path: '{{ relay_codex_runtime_root }}/relay-codex-diagnos
 relay_codex_access_token_root: '{{ relay_config_root }}/codex-credentials'
 relay_codex_access_token_file: '{{ relay_codex_access_token_root }}/access-token'
 relay_codex_token_required: true
-# Optional second persistent App Server. Installation does not start, stop,
-# restart, authenticate or pair it; those are explicit owner operations.
+# The owner first activates, authenticates and pairs this optional daemon.
+# Seamless Apply adopts changed inputs for an active instance after drain.
 relay_app_server_manage: false
 relay_app_server_user: '{{ relay_namespace[:16] }}-as-{{ (relay_namespace | hash("sha256"))[:8] }}'
 relay_app_server_group: '{{ relay_app_server_user }}'

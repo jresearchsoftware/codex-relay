@@ -775,7 +775,13 @@ intents use exactly `slot-<slot-id>` keys;
 `primary` retains the `general` key. Snapshot keys must match the immutable
 consumer topology bound by the existing digest, including all configured slots.
 The previous three-component format and optional `manualOutcome` key remain
-valid when no additional slots are configured. The gate stores the
+valid when no additional slots are configured. A managed dedicated App Server
+adds the complete optional pair `appServer` and `appServerSocket`, preserving
+daemon and control-listener intent independently. The socket-activated proxy
+has no separate enablement intent. Unconfigured installations retain their
+prior shape; a managed backend can omit both new keys only when both units
+are proved absent. Older retained snapshots keep those components inactive
+through installation and recovery. The gate stores the
 first complete known snapshot in `previousActive` and returns that same intent
 on subsequent calls for the operation. A failed activation therefore cannot
 replace formerly active intent with the failure's current inactive state.
