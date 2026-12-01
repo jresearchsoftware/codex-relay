@@ -115,9 +115,11 @@ jobs:
         with:
           python-version: 3.11.16
 
-      - name: Prepare Codex compatibility prerequisites
+      - name: Prepare CLI qualification dependency
+        run: python3 -m pip install PyYAML==6.0.2
+
+      - name: Prepare Ubuntu App Server sandbox
         run: |
-          python3 -m pip install PyYAML==6.0.2
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends bubblewrap apparmor-profiles
           # The native filesystem helper reads project instructions inside its

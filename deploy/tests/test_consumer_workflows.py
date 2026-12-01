@@ -132,9 +132,18 @@ class ConsumerWorkflowTests(unittest.TestCase):
             self.assertNotIn('if', step)
             self.assertNotIn('continue-on-error', step)
             self.assertNotIn('||', step['run'])
+        sandbox_setup = next(step for step in steps if step.get('name') == 'Prepare Ubuntu App Server sandbox')
+        self.assertLess(steps.index(sandbox_setup), steps.index(release))
         for step in steps:
             command = step.get('run', '')
-            self.assertNotIn('sudo', command)
+            if step is sandbox_setup:
+                self.assertEqual([line.strip() for line in command.splitlines() if 'sudo' in line], [
+                    'sudo apt-get update -qq',
+                    'sudo apt-get install -y --no-install-recommends bubblewrap apparmor-profiles',
+                    'sudo apparmor_parser -r /usr/share/apparmor/extra-profiles/bwrap-userns-restrict',
+                ])
+            else:
+                self.assertNotIn('sudo', command)
             self.assertNotIn('installed_runtime_proof.py', command)
             self.assertNotIn('-m pytest', command)
             self.assertNotIn('unittest discover', command)
