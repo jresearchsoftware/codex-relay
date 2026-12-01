@@ -95,7 +95,9 @@ candidate SHA and resolved tool versions. Actions are pinned to full commit
 SHAs, checkout credentials are not persisted, and workflow permissions are
 limited to read-only repository contents. Public CI needs no configured secrets,
 Relay installation or consumer state. Its candidate checks do not run the
-consumer deployment. The `Codex CLI compatibility` job in the same exact-head
+consumer deployment. The Ubuntu compatibility runner uses its distribution's Bubblewrap package
+and packaged AppArmor profile for the native App Server filesystem sandbox.
+The `Codex CLI compatibility` job in the same exact-head
 workflow runs the credential-free probe of the exact official Codex release and
 targeted workflow, launcher and diagnostic tests under an ordinary UID. It uses
 hosted disposable infrastructure and mock transport; it does not access a
