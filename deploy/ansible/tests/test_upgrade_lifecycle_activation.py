@@ -150,6 +150,141 @@ class UpgradeActivationTests(unittest.TestCase):
                 'relay_runner_service_name': 'pool-2.service'}]
         return tasks, values, trace
 
+    def app_server_fixture(self, root, initial, final, *, changed=False, fail_activation=False,
+                           fail_validation=False, legacy_snapshot=False):
+        tasks, values, trace = self.fixture(root, initial, final, legacy_snapshot=legacy_snapshot)
+        helper = root / 'app-server-helper'
+        helper.write_text(
+            '#!/usr/bin/python3\nimport json,sys\nfrom pathlib import Path\n'
+            'value=json.load(sys.stdin)\n'
+            f'gate=json.loads(Path({str(root / "gate/admission-v1.json")!r}).read_text())\n'
+            'assert gate["phase"]=="applying" and gate["operationId"]==value["operation"]\n'
+            'assert gate["target"]==value["target"]\n'
+            'previous=gate["previousActive"]\n'
+            'assert value["wasActive"]==previous.get("appServer",{}).get("active",False)\n'
+            'assert value["socketWasActive"]==previous.get("appServerSocket",{}).get("active",False)\n'
+            f'with Path({str(root / "app-server-calls")!r}).open("a") as stream: stream.write(json.dumps(value)+"\\n")\n'
+            'if value["action"]=="activate":\n'
+            f' if {fail_activation!r}: sys.exit(1)\n'
+            f' if value["wasActive"] and {changed!r}: Path({str(root / "state.json")!r}).write_text({json.dumps(final)!r})\n'
+            f' print(json.dumps({{"eligible":value["wasActive"],"reason":"inactive" if not value["wasActive"] else "proved","restarted":value["wasActive"] and {changed!r},"proof":{{"pid":52}}}}))\n'
+            'else:\n'
+            ' assert value["before"]=={"pid":52}\n'
+            f' print(json.dumps({{"eligible":not {fail_validation!r},"reason":"validation-failed" if {fail_validation!r} else "proved","proof":{{"pid":52}}}}))\n')
+        helper.chmod(0o755)
+        proof_tasks = yaml.safe_load((ROOT / 'tasks/upgrade-app-server.yml').read_text())
+        # Native helper process/configuration proof has its own Linux fixture.
+        # Here the actual includes and admission journal exercise orchestration.
+        proof_tasks[0]['ansible.builtin.command']['argv'] = [str(helper)]
+        (root / 'upgrade-app-server.yml').write_text(yaml.safe_dump(proof_tasks, sort_keys=False))
+        values.update(relay_app_server_manage=True,
+            relay_app_server_service_name='app-server.service',
+            relay_app_server_proxy_service_name='app-server-control.service',
+            relay_app_server_proxy_socket_name='app-server-control.socket',
+            relay_codex_binary_path=str(root / 'codex'), relay_app_server_user='synthetic-server',
+            relay_app_server_home=str(root / 'home'), relay_app_server_codex_home=str(root / 'codex-home'),
+            relay_app_server_requirements_file=str(root / 'requirements.toml'),
+            relay_app_server_alternatives_root=str(root / 'alternatives'),
+            relay_app_server_control_socket=str(root / 'control.sock'),
+            relay_app_server_native_socket=str(root / 'native.sock'),
+            relay_production_operation_lock_path=str(root / 'operation.lock'),
+            relay_production_operation_record_path=str(root / 'operation.json'))
+        return tasks, values, trace
+
+    def test_managed_app_server_adopts_changed_inputs_and_preserves_unchanged_or_inactive_intent(self):
+        for active, changed, socket_active in ((True, True, True), (True, False, True),
+                (True, True, False), (False, True, False), (False, True, True)):
+            with self.subTest(active=active, changed=changed, socket=socket_active), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                initial = {'reviewer.service': service(), 'production.service': service(), 'general.service': service(),
+                    'codex-relay-relay-manual-outcome.socket': socket_state(),
+                    # Preserve manually started, disabled daemon intent too.
+                    'app-server.service': service(51 if active else 0, active=active),
+                    'app-server-control.socket': socket_state(active=socket_active, enabled='enabled' if socket_active else 'disabled')}
+                if socket_active and not changed:
+                    initial['app-server-control.socket'] = initial['app-server-control.socket'].replace('SubState=listening', 'SubState=running')
+                final = {**initial, 'app-server.service': service(52, active=True)} if active and changed else initial
+                tasks, values, _ = self.app_server_fixture(root, initial, final, changed=changed)
+                result = self.run_play(root, tasks, values)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                saved = json.loads((root / 'gate/admission-v1.json').read_text())['previousActive']
+                self.assertEqual(saved['appServer'], {'active': active, 'enabled': 'disabled', 'load': 'loaded'})
+                calls = [json.loads(line) for line in (root / 'app-server-calls').read_text().splitlines()]
+                self.assertEqual([call['action'] for call in calls], ['activate', 'observe'] if active else ['activate'])
+                self.assertEqual(json.loads((root / 'state.json').read_text())['app-server.service'], final['app-server.service'])
+                self.assertIn('RELAY_UPGRADE_ACTIVATION_VALIDATED=', result.stdout)
+
+    def test_managed_app_server_failed_restart_retains_original_intent_for_authorized_recovery(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            original = {'reviewer.service': service(), 'production.service': service(), 'general.service': service(),
+                'codex-relay-relay-manual-outcome.socket': socket_state(),
+                'app-server.service': service(51, active=True, enabled='enabled'),
+                'app-server-control.socket': socket_state(active=True, enabled='enabled')}
+            tasks, values, _ = self.app_server_fixture(root, original, original, fail_activation=True)
+            failed = self.run_play(root, tasks, values)
+            self.assertNotEqual(failed.returncode, 0, failed.stdout + failed.stderr)
+            self.assertNotIn('RELAY_UPGRADE_ACTIVATION_VALIDATED=', failed.stdout)
+            saved = json.loads((root / 'gate/admission-v1.json').read_text())['previousActive']
+            for phase in ('recovery-required', 'applying'):
+                subprocess.run([str(root / 'relay-admission'), 'phase', '--operation', OPERATION, '--phase', phase],
+                    check=True, capture_output=True)
+            stopped = {**original, 'app-server.service': service(enabled='enabled'),
+                'app-server-control.socket': socket_state(enabled='enabled')}
+            restored = {**original, 'app-server.service': service(52, active=True, enabled='enabled')}
+            tasks, values, _ = self.app_server_fixture(root, stopped, restored, changed=True)
+            refused = self.run_play(root, tasks, values)
+            self.assertNotEqual(refused.returncode, 0, refused.stdout + refused.stderr)
+            self.assertIn('RELAY_UPGRADE_RETAINED_ACTIVITY_RECOVERY_REQUIRED', refused.stdout)
+            values['relay_admission_recovery_authorized'] = True
+            accepted = self.run_play(root, tasks, values)
+            self.assertEqual(accepted.returncode, 0, accepted.stdout + accepted.stderr)
+            self.assertEqual(json.loads((root / 'gate/admission-v1.json').read_text())['previousActive'], saved)
+
+    def test_app_server_uncertain_final_runtime_never_yields_complete_apply_proof(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            initial = {'reviewer.service': service(), 'production.service': service(), 'general.service': service(),
+                'codex-relay-relay-manual-outcome.socket': socket_state(),
+                'app-server.service': service(51, active=True, enabled='enabled'),
+                'app-server-control.socket': socket_state(active=True, enabled='enabled')}
+            tasks, values, _ = self.app_server_fixture(root, initial, initial, fail_validation=True)
+            result = self.run_play(root, tasks, values)
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn('RELAY_UPGRADE_APP_SERVER_ADOPTION_UNPROVEN', result.stdout)
+            self.assertNotIn('RELAY_UPGRADE_ACTIVATION_VALIDATED=', result.stdout)
+
+    def test_absent_managed_app_server_uses_legacy_snapshot_without_activating_new_units(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            initial = {'reviewer.service': service(), 'production.service': service(), 'general.service': service(),
+                'codex-relay-relay-manual-outcome.socket': socket_state(loaded=False),
+                'app-server.service': service(loaded=False), 'app-server-control.socket': socket_state(loaded=False)}
+            final = {**initial, 'codex-relay-relay-manual-outcome.socket': socket_state(),
+                'app-server.service': service(), 'app-server-control.socket': socket_state()}
+            tasks, values, _ = self.app_server_fixture(root, initial, final, legacy_snapshot=True)
+            # Installation happens between the actual snapshot and activation.
+            tasks.insert(1, {'ansible.builtin.copy': {'content': json.dumps(final), 'dest': str(root / 'state.json')}})
+            result = self.run_play(root, tasks, values)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            saved = json.loads((root / 'gate/admission-v1.json').read_text())['previousActive']
+            self.assertEqual(set(saved), {'reviewer', 'production', 'general'})
+            self.assertFalse(json.loads((root / 'app-server-calls').read_text())['wasActive'])
+
+    def test_old_snapshot_helper_cannot_drop_present_app_server_intent(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            initial = {'reviewer.service': service(), 'production.service': service(), 'general.service': service(),
+                'codex-relay-relay-manual-outcome.socket': socket_state(loaded=False),
+                'app-server.service': service(51, active=True),
+                'app-server-control.socket': socket_state()}
+            tasks, values, _ = self.app_server_fixture(root, initial, initial, legacy_snapshot=True)
+            result = self.run_play(root, tasks, values)
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn('ADMISSION_SNAPSHOT_INVALID', result.stdout)
+            self.assertIsNone(json.loads((root / 'gate/admission-v1.json').read_text())['previousActive'])
+            self.assertFalse((root / 'app-server-calls').exists())
+
     def maintained_fixture(self, root, initial, final, declaration, *, backend=None):
         options = ({"gate_root": backend.paths["gate"].parent, "target": backend.binding["desiredRevision"],
                     "initial_target": backend.binding["retainedTarget"]} if backend else {})

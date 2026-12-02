@@ -1,0 +1,580 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { chmod, mkdir, realpath, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { CODEX_RESULT_SCHEMA, normalizeCodexSemanticResult } from '../../runtime/src/codex-result-schema.mjs';
+import { connectAppServer, verifyManagedTarget } from './app-server-connection.mjs';
+import { normalizeCodexUsage } from './codex-usage.mjs';
+
+const NATIVE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TERMINAL = new Set(['completed', 'interrupted', 'failed']);
+// Provisioned by the dedicated Relay App Server, never injected into a personal server.
+const DEVELOPER_PERMISSIONS = 'relay-developer';
+const POLL_MS = 2000;
+const RECOVERY_MS = 60_000;
+const GOAL_STATUSES = new Set(['active', 'paused', 'blocked', 'usageLimited', 'budgetLimited', 'complete']);
+const THREAD_NAME_WARNINGS = new Set([
+  'APP_SERVER_THREAD_NAME_FAILED', 'APP_SERVER_THREAD_NAME_MISMATCH', 'APP_SERVER_THREAD_NAME_UNVERIFIED'
+]);
+const hash = value => createHash('sha256').update(value).digest('hex');
+const failure = (code, message = code) => Object.assign(new Error(message), { code });
+
+async function threadConfiguration(cwd, profile, subagentsAllowed, toolchainRoot) {
+  const scratch = join(cwd, '.git', 'relay-runtime');
+  // The controller may run with umask 077. The admitted model identity needs
+  // the inherited checkout group to create its own sandbox runtime files.
+  await mkdir(scratch, { mode: 0o700 });
+  // Match the CLI's task-local OpenSSL defaults before opening the directory
+  // to the checkout group. Native tools can start without host OpenSSL config.
+  const opensslConfig = join(scratch, 'openssl.cnf');
+  await writeFile(opensslConfig, '[req]\ndistinguished_name = req_distinguished_name\n[req_distinguished_name]\n',
+    { mode: 0o640, flag: 'wx' });
+  await chmod(opensslConfig, 0o640);
+  await chmod(scratch, 0o2770);
+  const environment = {
+    PATH: [...(toolchainRoot ? [join(toolchainRoot, 'bin')] : []), '/usr/local/bin', '/usr/bin', '/bin'].join(':'),
+    HOME: scratch, USERPROFILE: scratch, CODEX_HOME: scratch,
+    XDG_CONFIG_HOME: join(scratch, 'config'), XDG_CACHE_HOME: join(scratch, 'cache'),
+    XDG_DATA_HOME: join(scratch, 'data'), XDG_STATE_HOME: join(scratch, 'state'),
+    CARGO_HOME: join(scratch, 'cache', 'cargo'), TMP: scratch, TEMP: scratch, TMPDIR: scratch,
+    LANG: 'C.UTF-8', TZ: 'UTC', OPENSSL_CONF: opensslConfig,
+    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_SYSTEM: '/dev/null', GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: cwd,
+    GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never', GIT_OPTIONAL_LOCKS: '0', GIT_SSH_COMMAND: 'false'
+  };
+  return {
+    model_reasoning_effort: profile.effort,
+    // Select individually enabled integrations on the dedicated service account.
+    // Native administrator policy and hook trust still apply.
+    'apps._default.enabled': false,
+    'plugins._default.enabled': false,
+    'features.multi_agent': subagentsAllowed,
+    'features.multi_agent_v2': subagentsAllowed,
+    'features.use_legacy_landlock': false,
+    'agents.enabled': subagentsAllowed,
+    shell_environment_policy: {
+      inherit: 'none',
+      set: environment
+    }
+  };
+}
+
+function verifyStart(started, cwd, profile, permissionId) {
+  const t = started?.thread;
+  const s = started?.sandbox;
+  const [environment, other] = t?.environments ?? [];
+  const metadataRoots = ['.git', '.agents', '.codex', '.aws'].map(name => join(cwd, name));
+  if (!NATIVE_ID.test(t?.id ?? '') || t.ephemeral !== false || t.historyMode !== 'paginated' ||
+      t.parentThreadId !== null || t.sessionId !== t.id || t.status?.type !== 'idle' || t.cwd !== cwd ||
+      started.cwd !== cwd || started.runtimeWorkspaceRoots?.join('\0') !== cwd ||
+      environment?.environmentId !== 'local' || environment.cwd !== cwd || other ||
+      environment.runtimeWorkspaceRoots?.join('\0') !== cwd ||
+      started.model !== profile.cliModelId || started.reasoningEffort !== profile.effort ||
+      started.approvalPolicy !== 'never' || started.activePermissionProfile?.id !== permissionId ||
+      started.activePermissionProfile?.extends !== null ||
+      s?.type !== 'workspaceWrite' || s.excludeSlashTmp !== true ||
+      s.excludeTmpdirEnvVar !== true || !Array.isArray(s.writableRoots) ||
+      metadataRoots.some(path => !s.writableRoots.includes(path)) ||
+      s.writableRoots.some(path => path !== cwd && !metadataRoots.includes(path))) {
+    throw failure('APP_SERVER_THREAD_POLICY_UNVERIFIED', 'App Server did not confirm the admitted local workspace, profile and permissions');
+  }
+}
+
+function checkedPage(response, code) {
+  if (!Array.isArray(response?.data) ||
+      !(response.nextCursor === null || (typeof response.nextCursor === 'string' && response.nextCursor.length))) throw failure(code);
+  return response;
+}
+
+async function* pages(connection, method, parameters, code) {
+  let cursor = parameters.cursor;
+  const seen = new Set();
+  do {
+    const page = checkedPage(await connection.request(method, { ...parameters, cursor }), code);
+    if (seen.has(page.nextCursor)) throw failure(code, 'App Server repeated a pagination cursor');
+    cursor = page.nextCursor;
+    if (cursor) seen.add(cursor);
+    yield page.data;
+  } while (cursor);
+}
+
+async function readThread(connection, state) {
+  const t = (await connection.request('thread/read', { threadId: state.threadId, includeTurns: false }))?.thread;
+  if (t?.id !== state.threadId || t.cwd !== state.cwd || t.ephemeral !== false || t.historyMode !== 'paginated' ||
+      (Object.hasOwn(t, 'sessionId') && t.sessionId !== state.threadId) ||
+      (Object.hasOwn(t, 'parentThreadId') && t.parentThreadId !== null)) {
+    throw failure('APP_SERVER_THREAD_BINDING_INVALID');
+  }
+  return t;
+}
+
+async function readTurns(connection, state, threadId = state.threadId) {
+  const turns = [];
+  const ids = new Set();
+  try {
+    for await (const rows of pages(connection, 'thread/turns/list', {
+      threadId, limit: 100, sortDirection: 'asc', itemsView: 'notLoaded'
+    }, 'APP_SERVER_HISTORY_UNVERIFIED')) {
+      for (const turn of rows) {
+        if (!NATIVE_ID.test(turn?.id ?? '') || ids.has(turn.id) ||
+            !(turn.status === 'inProgress' || TERMINAL.has(turn.status))) {
+          throw failure('APP_SERVER_TURN_BINDING_INVALID');
+        }
+        ids.add(turn.id);
+        turns.push(turn);
+      }
+    }
+  } catch (error) {
+    // Naming can fail before native Codex materializes the thread. Only the
+    // checkpoint preceding the first dispatch may treat that as empty history.
+    if (state.phase === 'thread-created' && error.code === 'APP_SERVER_THREAD_UNMATERIALIZED') return [];
+    throw error;
+  }
+  if (turns.slice(0, -1).some(turn => !TERMINAL.has(turn.status))) {
+    throw failure('APP_SERVER_TURN_BINDING_INVALID');
+  }
+  return turns;
+}
+
+async function inspectTurn(connection, state, turnId, first, previous) {
+  let cursor = previous?.cursor;
+  let semanticMessage = previous?.prefix?.semanticMessage;
+  let markerVerified = previous?.prefix?.markerVerified ?? false;
+  let usedSubagents = previous?.prefix?.usedSubagents ?? false;
+  const seen = new Set();
+  for (;;) {
+    const page = checkedPage(await connection.request('thread/items/list', {
+      threadId: state.threadId, turnId, sortDirection: 'asc', limit: 25, cursor,
+      deferOutput: { commandExecution: true, mcpToolCall: true }
+    }), 'APP_SERVER_HISTORY_UNVERIFIED');
+    const prefix = { markerVerified, semanticMessage, usedSubagents };
+    const rows = page.data;
+    for (const row of rows) {
+      const item = row?.item;
+      if (row?.turnId !== turnId || !item || typeof item.type !== 'string') throw failure('APP_SERVER_HISTORY_UNVERIFIED');
+      if (item.type === 'userMessage') {
+        const [content, other] = item.content ?? [];
+        if (!first || markerVerified || item.clientId !== state.messageId || content?.type !== 'text' || other ||
+            typeof content.text !== 'string' || hash(content.text) !== state.inputSha256) {
+          throw failure('APP_SERVER_TURN_BINDING_INVALID', 'App Server did not return the original Relay assignment as the first turn input');
+        }
+        markerVerified = true;
+      }
+      if (item.type === 'agentMessage' && (item.phase === 'final_answer' || item.phase == null)) semanticMessage = item.text;
+      if (item.type === 'subAgentActivity' || item.type === 'collabAgentToolCall') usedSubagents = true;
+    }
+    // Reuse the last native page boundary while a turn is active. Its tail
+    // can grow or change. Re-reading it must begin with the state from before
+    // that page, so its original marker is not a duplicate and its old final
+    // text cannot survive an updated native payload.
+    if (!page.nextCursor) return { markerVerified, semanticMessage, usedSubagents,
+      cursor: first && !markerVerified ? undefined : cursor, prefix: first && !markerVerified ? undefined : prefix };
+    if (seen.has(page.nextCursor)) throw failure('APP_SERVER_HISTORY_UNVERIFIED');
+    seen.add(page.nextCursor);
+    cursor = page.nextCursor;
+  }
+}
+
+async function readGoal(connection, threadId) {
+  let response;
+  try { response = await connection.request('thread/goal/get', { threadId }); }
+  catch (error) {
+    if (error.code !== 'APP_SERVER_GOALS_DISABLED') throw error;
+    // The global API gate and the loaded thread can have different effective
+    // feature settings. Only an explicit native thread-level false proves that
+    // an unavailable goal API cannot conceal automatically continuing work.
+    let disabled = false;
+    for await (const features of pages(connection, 'experimentalFeature/list', {
+      threadId, limit: 100
+    }, 'APP_SERVER_GOAL_UNVERIFIED')) {
+      for (const feature of features) {
+        if (feature?.name === 'goals') {
+          if (typeof feature.enabled !== 'boolean' || disabled) throw failure('APP_SERVER_GOAL_UNVERIFIED');
+          if (feature.enabled) throw failure('APP_SERVER_GOAL_UNVERIFIED', 'Native goal API is disabled while the thread enables goals');
+          disabled = true;
+        }
+      }
+    }
+    if (!disabled) throw failure('APP_SERVER_GOAL_UNVERIFIED');
+    return null;
+  }
+  const goal = response?.goal;
+  if (goal === null) return null;
+  if (!goal || goal.threadId !== threadId || !GOAL_STATUSES.has(goal.status) ||
+      typeof goal.objective !== 'string' || !Number.isSafeInteger(goal.tokensUsed) || goal.tokensUsed < 0 ||
+      !Number.isSafeInteger(goal.timeUsedSeconds) || goal.timeUsedSeconds < 0 ||
+      !(goal.tokenBudget === null || (Number.isSafeInteger(goal.tokenBudget) && goal.tokenBudget > 0))) {
+    throw failure('APP_SERVER_GOAL_UNVERIFIED');
+  }
+  return goal;
+}
+
+async function readExecution(connection, state, cache) {
+  const turns = await readTurns(connection, state);
+  if (!turns.length) return { turns, markerVerified: false };
+  const root = state.turnId ?? turns[0].id;
+  if (turns[0].id !== root || (turns[0].rootTurnId != null && turns[0].rootTurnId !== root) ||
+      turns.slice(1).some(turn => turn.rootTurnId !== root) ||
+      (state.latestTurnId && !turns.some(turn => turn.id === state.latestTurnId))) {
+    throw failure('APP_SERVER_TURN_BINDING_INVALID', 'Native continuation is not attributable to the original admitted turn');
+  }
+  let index = 0;
+  for (const [id, status] of cache.terminal) {
+    if (turns[index]?.id !== id || turns[index]?.status !== status) throw failure('APP_SERVER_TURN_BINDING_INVALID');
+    index++;
+  }
+  for (const [index, turn] of turns.entries()) {
+    if (cache.terminal.has(turn.id)) continue;
+    const inspected = await inspectTurn(connection, state, turn.id, index === 0,
+      cache.active?.id === turn.id ? cache.active.inspected : undefined);
+    if (index === 0) cache.markerVerified = inspected.markerVerified;
+    cache.usedSubagents ||= inspected.usedSubagents;
+    cache.latest = inspected;
+    if (TERMINAL.has(turn.status) && (index > 0 || cache.markerVerified)) {
+      cache.terminal.set(turn.id, turn.status);
+      cache.active = undefined;
+    } else cache.active = { id: turn.id, inspected };
+  }
+  return { turns, markerVerified: cache.markerVerified, usedSubagents: cache.usedSubagents,
+    semanticMessage: cache.latest?.semanticMessage };
+}
+
+async function readDescendants(connection, state) {
+  const descendants = [];
+  const ids = new Set();
+  for await (const threads of pages(connection, 'thread/list', {
+    ancestorThreadId: state.threadId, limit: 100,
+    sourceKinds: ['subAgent', 'subAgentThreadSpawn', 'subAgentOther', 'subAgentCompact', 'subAgentReview']
+  }, 'APP_SERVER_DESCENDANTS_UNVERIFIED')) {
+    for (const thread of threads) {
+      if (!NATIVE_ID.test(thread?.id ?? '') || thread.id === state.threadId || ids.has(thread.id) ||
+          !['idle', 'notLoaded', 'active'].includes(thread.status?.type)) {
+        throw failure('APP_SERVER_DESCENDANTS_UNVERIFIED');
+      }
+      ids.add(thread.id);
+      // Native ephemeral children cannot persist goals and the goal API rejects
+      // them. Their explicit ephemeral identity is the native evidence here.
+      descendants.push({ ...thread, goal: thread.ephemeral === true ? null : await readGoal(connection, thread.id) });
+    }
+  }
+  return descendants;
+}
+
+async function stopOwnedWork(connection, state, goal, descendants) {
+  let uncertain = false;
+  const work = [];
+  for (const entry of [{ id: state.threadId, goal }, ...descendants]) {
+    const turns = await readTurns(connection, state, entry.id);
+    const latest = turns.at(-1);
+    if (entry.id !== state.threadId && (entry.goal?.status === 'active' || latest?.status === 'inProgress') &&
+        latest?.rootTurnId !== state.turnId) {
+      throw failure('APP_SERVER_TURN_BINDING_INVALID', 'Refusing to stop a descendant without admitted causal provenance');
+    }
+    if (entry.id === state.threadId && turns.some((turn, index) =>
+      index === 0 ? turn.id !== state.turnId : turn.rootTurnId !== state.turnId)) {
+      throw failure('APP_SERVER_TURN_BINDING_INVALID');
+    }
+    work.push({ ...entry, latest });
+  }
+  // First suppress future goal starts. V2 child goal mutation can be rejected by
+  // native ownership policy; still interrupt proven current work, then retain
+  // uncertain containment instead of claiming the child's active goal is stopped.
+  for (const entry of work) {
+    if (entry.goal?.status !== 'active') continue;
+    try {
+      await connection.request('thread/goal/set', { threadId: entry.id, status: 'paused', origin: 'automatic' });
+    } catch (error) {
+      if (error.reconnectable) throw error;
+      if (error.code !== 'APP_SERVER_REQUEST_REJECTED') throw error;
+      uncertain = true;
+    }
+  }
+  for (const { id: threadId } of work) {
+    const turns = await readTurns(connection, state, threadId);
+    const active = turns.at(-1);
+    if (active?.status !== 'inProgress') continue;
+    if ((threadId !== state.threadId || active.id !== state.turnId) && active.rootTurnId !== state.turnId) {
+      throw failure('APP_SERVER_TURN_BINDING_INVALID', 'Refusing to interrupt work outside the admitted causal root');
+    }
+    try { await connection.request('turn/interrupt', { threadId, turnId: active.id }); }
+    catch (error) {
+      if (error.reconnectable) throw error;
+      if (error.code !== 'APP_SERVER_REQUEST_REJECTED') throw error;
+      // The exact turn may have completed or a same-root successor may have
+      // started. The next original-history read reconciles either race.
+    }
+  }
+  if (uncertain) throw failure('APP_SERVER_GOAL_STOP_UNCERTAIN', 'Native ownership policy did not confirm stopping a task-owned goal');
+}
+
+async function verifySettled(connection, state, descendants) {
+  const before = (await readTurns(connection, state)).at(-1);
+  if (before?.id !== (state.latestTurnId ?? state.turnId) || before?.status !== state.status) return false;
+  for (const threadId of [...descendants.map(thread => thread.id), state.threadId]) {
+    const native = checkedPage(await connection.request('thread/backgroundTerminals/list', { threadId, limit: 1 }),
+      'APP_SERVER_TERMINALS_UNVERIFIED');
+    if (native.nextCursor || native.data.length) {
+      await connection.request('thread/backgroundTerminals/clean', { threadId });
+      const after = checkedPage(await connection.request('thread/backgroundTerminals/list', { threadId, limit: 1 }),
+        'APP_SERVER_TERMINALS_UNVERIFIED');
+      if (after.nextCursor || after.data.length) {
+        throw failure('APP_SERVER_TERMINALS_UNVERIFIED', 'App Server still reports background terminals owned by the admitted task');
+      }
+    }
+  }
+  const t = await readThread(connection, state);
+  if (!['idle', 'notLoaded'].includes(t.status?.type)) {
+    throw failure('APP_SERVER_THREAD_NOT_SETTLED', 'App Server thread has not settled after its admitted turn');
+  }
+  const final = (await readTurns(connection, state)).at(-1);
+  if (final?.id !== (state.latestTurnId ?? state.turnId) || final?.status !== state.status ||
+      (await readGoal(connection, state.threadId))?.status === 'active') {
+    return false;
+  }
+  if (descendants.length) {
+    const after = await readDescendants(connection, state);
+    if (after.length !== descendants.length || after.some(child =>
+      !descendants.some(previous => previous.id === child.id) || child.status.type === 'active' || child.goal?.status === 'active')) return false;
+  }
+  return true;
+}
+
+function resultFromCheckpoint(state) {
+  const appServer = state;
+  const containment = `turn_${state.status}`;
+  if (state.failureCode) throw failure(state.failureCode, state.unfinishedGoal
+    ? `Native goal on task-owned thread ${state.unfinishedGoal.threadId} is ${state.unfinishedGoal.status}`
+    : 'App Server execution settled without a valid successful semantic response');
+  return {
+    result: { ...normalizeCodexSemanticResult(state.result), threadId: state.threadId, sessionId: state.threadId },
+    containment, codexUsage: normalizeCodexUsage(), appServer,
+    executionWarnings: THREAD_NAME_WARNINGS.has(state.threadNameWarning) ? [state.threadNameWarning] : []
+  };
+}
+
+// The caller binds this operation to the protected attempt lock and synchronously
+// persists every checkpoint before we send its corresponding write to the server.
+export async function executeAppServer(
+  { attemptId, target, cwd, taskTitle, profile, subagentsAllowed, inputText, toolchainRoot },
+  { checkpoint, saveCheckpoint, signal, mode = 'execute', connect = connectAppServer, pollMs = POLL_MS } = {}
+) {
+  let state = checkpoint;
+  let connection;
+  let executionCache;
+  const makeCheckpoint = async fields => {
+    const next = { ...state, ...fields };
+    await saveCheckpoint(next);
+    state = next;
+  };
+  try {
+    if (typeof saveCheckpoint !== 'function' || !['execute', 'reconcile', 'interrupt'].includes(mode) ||
+        !/^(?:run|event)-[1-9][0-9]*$/.test(attemptId ?? '') ||
+        typeof target?.workspaceRoot !== 'string' || !target.workspaceRoot.startsWith('/') ||
+        typeof target?.socketPath !== 'string' || !target.socketPath.startsWith('/') ||
+        cwd !== join(target.workspaceRoot, attemptId) || typeof inputText !== 'string' ||
+        typeof taskTitle !== 'string' || !taskTitle.trim() || !profile?.cliModelId || !profile.effort ||
+        typeof subagentsAllowed !== 'boolean') throw failure('APP_SERVER_EXECUTION_INVALID');
+    if (state && (state.attemptId !== attemptId || state.cwd !== cwd || state.socketPath !== target.socketPath ||
+        state.taskTitle !== taskTitle || state.model !== profile.cliModelId || state.effort !== profile.effort ||
+        state.subagentsAllowed !== subagentsAllowed ||
+        state.inputSha256 !== hash(inputText) || !NATIVE_ID.test(state.messageId ?? '') ||
+        typeof state.serverHome !== 'string' || !state.serverHome.startsWith('/') ||
+        (state.latestTurnId !== undefined && !NATIVE_ID.test(state.latestTurnId)) ||
+        (state.cancellationRequested !== undefined && typeof state.cancellationRequested !== 'boolean') ||
+        !['thread-starting', 'thread-created', 'turn-starting', 'turn-started', 'terminal'].includes(state.phase) ||
+        (state.phase !== 'thread-starting' && !NATIVE_ID.test(state.threadId ?? '')) ||
+        (['turn-started', 'terminal'].includes(state.phase) && !NATIVE_ID.test(state.turnId ?? '')))) {
+      throw failure('APP_SERVER_CHECKPOINT_INVALID');
+    }
+    if (state?.phase === 'terminal') {
+      if (!TERMINAL.has(state.status) || state.containment !== `turn_${state.status}`) throw failure('APP_SERVER_CHECKPOINT_INVALID');
+      return resultFromCheckpoint(state);
+    }
+    if (state?.phase === 'thread-starting') {
+      throw failure('APP_SERVER_THREAD_START_UNCERTAIN', 'App Server thread creation was not acknowledged; no turn was dispatched');
+    }
+    if (mode !== 'execute' && !['turn-starting', 'turn-started'].includes(state?.phase)) {
+      throw failure('APP_SERVER_TURN_NOT_DISPATCHED', 'The protected checkpoint contains no App Server turn dispatch');
+    }
+    const open = async () => {
+      const client = await connect(target.socketPath, {
+        onNotification: () => {},
+        ownsRequest: params => !!state?.threadId && params?.threadId === state.threadId
+      });
+      if (state && client.codexHome !== state.serverHome) {
+        client.close();
+        throw failure('APP_SERVER_INSTANCE_MISMATCH', 'App Server did not return the original protected server identity');
+      }
+      // Reconstruct inspection evidence from native history after reconnect.
+      // Cache only terminal identity/status and the latest final text in memory;
+      // the protected checkpoint has no lifetime history or body inventory.
+      executionCache = { terminal: new Map(), markerVerified: false, usedSubagents: false };
+      return client;
+    };
+    if (!state) {
+      if (signal?.aborted) throw failure('APP_SERVER_TURN_NOT_DISPATCHED');
+      if (await realpath(cwd) !== cwd || resolve(cwd) !== cwd) throw failure('APP_SERVER_WORKSPACE_UNQUALIFIED');
+      connection = await open();
+      await verifyManagedTarget(connection);
+      const messageId = randomUUID();
+      const permissionId = DEVELOPER_PERMISSIONS;
+      const config = await threadConfiguration(cwd, profile, subagentsAllowed, toolchainRoot);
+      await makeCheckpoint({ attemptId, socketPath: target.socketPath, serverHome: connection.codexHome, cwd,
+        messageId, inputSha256: hash(inputText), phase: 'thread-starting', taskTitle,
+        model: profile.cliModelId, effort: profile.effort, subagentsAllowed });
+      const started = await connection.request('thread/start', {
+        cwd, model: profile.cliModelId, allowProviderModelFallback: false, runtimeWorkspaceRoots: [cwd],
+        environments: [{ environmentId: 'local', cwd, runtimeWorkspaceRoots: [cwd] }],
+        permissions: permissionId, approvalPolicy: 'never', config, ephemeral: false, historyMode: 'paginated',
+        daybreakEnabled: false, daybreakProgramPropagationEnrolled: false
+      });
+      if (NATIVE_ID.test(started?.thread?.id ?? '')) {
+        await makeCheckpoint({ phase: 'thread-created', threadId: started.thread.id, permissionId });
+      }
+      verifyStart(started, cwd, profile, permissionId);
+      await makeCheckpoint({ policyVerified: true });
+    }
+    if (state.phase === 'thread-created') {
+      if (state.policyVerified !== true) throw failure('APP_SERVER_THREAD_POLICY_UNVERIFIED');
+      if (signal?.aborted) throw failure('APP_SERVER_TURN_NOT_DISPATCHED');
+      connection ??= await open();
+      let thread = await readThread(connection, state);
+      if (thread.status?.type !== 'idle') throw failure('APP_SERVER_THREAD_NOT_FRESH');
+      if (thread.name !== taskTitle) {
+        let warning = state.threadNameWarning;
+        // Naming is presentation only. Persist the one attempt before sending
+        // it so recovery never chases a provider-normalized title or replaces
+        // the original thread to repair its display.
+        if (state.threadNameAttempted !== true) {
+          await makeCheckpoint({ threadNameAttempted: true });
+          try { await connection.request('thread/name/set', { threadId: state.threadId, name: taskTitle }); }
+          catch (error) {
+            warning = 'APP_SERVER_THREAD_NAME_FAILED';
+            await makeCheckpoint({ threadNameWarning: warning });
+            if (error.reconnectable) {
+              connection.close();
+              connection = await open();
+            }
+          }
+          // A transport reconnect may restore the optional readback. Any
+          // native identity actually returned must still match this attempt.
+          for (let read = 0; read < 2; read++) {
+            try {
+              thread = await readThread(connection, state);
+              if (thread.name !== taskTitle) warning ??= 'APP_SERVER_THREAD_NAME_MISMATCH';
+              break;
+            } catch (error) {
+              if (!error.reconnectable && error.code !== 'APP_SERVER_REQUEST_REJECTED') throw error;
+              if (error.reconnectable) {
+                connection.close();
+                connection = await open();
+                if (read === 0) continue;
+              }
+              warning ??= 'APP_SERVER_THREAD_NAME_UNVERIFIED';
+              break;
+            }
+          }
+        } else warning ??= 'APP_SERVER_THREAD_NAME_UNVERIFIED';
+        if (warning && warning !== state.threadNameWarning) await makeCheckpoint({ threadNameWarning: warning });
+      }
+      if (thread.status?.type !== 'idle') throw failure('APP_SERVER_THREAD_NOT_FRESH');
+      if ((await readTurns(connection, state)).length) throw failure('APP_SERVER_THREAD_NOT_FRESH');
+      if (signal?.aborted) throw failure('APP_SERVER_TURN_NOT_DISPATCHED');
+      await makeCheckpoint({ phase: 'turn-starting' });
+      try {
+        const started = (await connection.request('turn/start', {
+          cwd, model: profile.cliModelId, effort: profile.effort, threadId: state.threadId,
+          approvalPolicy: 'never', permissions: state.permissionId, clientUserMessageId: state.messageId,
+          input: [{ type: 'text', text: inputText, text_elements: [] }], outputSchema: CODEX_RESULT_SCHEMA
+        }))?.turn;
+        if (!NATIVE_ID.test(started?.id ?? '')) throw failure('APP_SERVER_TURN_START_UNVERIFIED');
+        await makeCheckpoint({ phase: 'turn-started', turnId: started.id });
+      } catch (error) {
+        if (!error.reconnectable && error.code !== 'APP_SERVER_REQUEST_REJECTED' && error.code !== 'APP_SERVER_TURN_START_UNVERIFIED') throw error;
+        // The server can accept input even if the response did not arrive.
+        // Preserve the write intent and recover only on the original thread.
+        connection.close();
+        connection = undefined;
+      }
+    }
+
+    let unavailableUntil = Date.now() + RECOVERY_MS;
+    let stopUntil;
+    for (;;) {
+      if ((mode === 'interrupt' || signal?.aborted) && !state.cancellationRequested) {
+        await makeCheckpoint({ cancellationRequested: true });
+      }
+      if (state.cancellationRequested) stopUntil ??= Date.now() + RECOVERY_MS;
+      if (Date.now() > (stopUntil ?? unavailableUntil)) {
+        throw failure('APP_SERVER_TURN_UNCERTAIN', 'App Server did not settle the original turn within the reconciliation window');
+      }
+      try {
+        connection ??= await open();
+        const thread = await readThread(connection, state);
+        if (thread.status?.type === 'systemError') throw failure('APP_SERVER_THREAD_UNCERTAIN', 'Native thread reports a system error');
+        const inspected = await readExecution(connection, state, executionCache);
+        if (inspected.markerVerified) {
+          const turn = inspected.turns.at(-1);
+          if (state.phase === 'turn-starting' || state.latestTurnId !== turn.id) {
+            await makeCheckpoint({ phase: 'turn-started', turnId: inspected.turns[0].id, latestTurnId: turn.id });
+          }
+          const goal = await readGoal(connection, state.threadId);
+          const descendants = subagentsAllowed || inspected.usedSubagents || state.cancellationRequested ||
+            (TERMINAL.has(turn.status) && goal?.status !== 'active')
+            ? await readDescendants(connection, state) : [];
+          const usedSubagents = inspected.usedSubagents || descendants.length > 0;
+          // A healthy continuing goal or child is ordinary execution. Only loss
+          // of verifiable native evidence uses the transport recovery window.
+          unavailableUntil = Date.now() + RECOVERY_MS;
+          const active = !TERMINAL.has(turn.status) || goal?.status === 'active' ||
+            !['idle', 'notLoaded'].includes(thread.status?.type) || descendants.some(child =>
+              child.status.type === 'active' || child.goal?.status === 'active');
+          if (state.cancellationRequested && active) {
+            await stopOwnedWork(connection, state, goal, descendants);
+          } else if (!active && await verifySettled(connection, { ...state, status: turn.status }, descendants)) {
+            let result, failureCode;
+            try { result = normalizeCodexSemanticResult(JSON.parse(inspected.semanticMessage)); }
+            catch { /* Native automatic turns do not inherit outputSchema; validate their actual final text. */ }
+            const unfinished = [goal, ...descendants.map(child => child.goal)]
+              .find(item => item && item.status !== 'complete');
+            if (usedSubagents && !subagentsAllowed) failureCode = 'APP_SERVER_UNAUTHORIZED_SUBAGENTS';
+            else if (turn.status !== 'completed') failureCode = `APP_SERVER_TURN_${turn.status.toUpperCase()}`;
+            else if (state.cancellationRequested) failureCode = 'APP_SERVER_EXECUTION_INTERRUPTED';
+            else if (unfinished && result?.status !== 'blocked') {
+              failureCode = 'APP_SERVER_GOAL_' + unfinished.status.replace(/[A-Z]/g, c => '_' + c).toUpperCase();
+            } else if (!result) failureCode = 'CODEX_RESULT_INVALID';
+            await makeCheckpoint({ phase: 'terminal', status: turn.status, containment: `turn_${turn.status}`,
+              subagentsUsed: usedSubagents, goalStatus: goal?.status ?? null,
+              ...(unfinished ? { unfinishedGoal: { threadId: unfinished.threadId, status: unfinished.status } } : {}),
+              ...(failureCode ? { failureCode } : { result }) });
+            return resultFromCheckpoint(state);
+          }
+          if (mode === 'reconcile' && !state.cancellationRequested) {
+            throw failure('APP_SERVER_TURN_ACTIVE', 'The admitted native execution still has active or continuing work');
+          }
+        }
+      } catch (error) {
+        if (!error.reconnectable && error.code !== 'APP_SERVER_THREAD_NOT_SETTLED') throw error;
+        connection?.close();
+        connection = undefined;
+      }
+      await delay(pollMs);
+    }
+  } catch (error) {
+    let containment = 'not_required';
+    if (error.code === 'APP_SERVER_CHECKPOINT_INVALID' || ['turn-starting', 'turn-started'].includes(state?.phase)) {
+      containment = 'unknown';
+    } else if (state?.phase === 'terminal' && TERMINAL.has(state.status) && state.containment === `turn_${state.status}`) {
+      containment = state.containment;
+    }
+    error.details = {
+      ...error.details,
+      containment, childState: containment === 'not_required' ? 'not_started' : state?.turnId ? 'started' : 'unknown',
+      executionId: attemptId, appServer: state,
+      executionWarnings: THREAD_NAME_WARNINGS.has(state?.threadNameWarning) ? [state.threadNameWarning] : []
+    };
+    throw error;
+  } finally {
+    connection?.close();
+  }
+}

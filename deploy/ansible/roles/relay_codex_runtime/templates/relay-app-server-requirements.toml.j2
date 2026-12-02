@@ -1,0 +1,49 @@
+# Managed native policy, composed with existing host requirements at install.
+# Integration restrictions remain the native administrator's policy.
+default_permissions = "relay-developer"
+
+[allowed_permission_profiles]
+relay-developer = true
+
+# Native internal memory consolidation replaces the selected allow profile.
+# Mandatory native denials survive that replacement; shared memory folders and
+# owner-authorized checkout reads remain available to that service integration.
+[permissions.filesystem]
+deny_read = [
+  "{{ relay_app_server_home }}",
+  "{{ relay_app_server_codex_home }}/auth.json",
+  "{{ relay_app_server_codex_home }}/.auth-*",
+  "{{ relay_app_server_codex_home }}/.credentials.json",
+  "{{ relay_app_server_codex_home }}/secrets",
+  "{{ relay_app_server_codex_home }}/config.toml",
+  "{{ relay_app_server_codex_home }}/sessions",
+  "{{ relay_app_server_codex_home }}/archived_sessions",
+  "{{ relay_app_server_codex_home }}/history.jsonl",
+  "{{ relay_app_server_codex_home }}/session_index.jsonl",
+  "{{ relay_app_server_codex_home }}/log",
+  "{{ relay_app_server_codex_home }}/state_*.sqlite*",
+  "{{ relay_app_server_codex_home }}/logs_*.sqlite*",
+  "{{ relay_app_server_codex_home }}/memories_*.sqlite*",
+  "{{ relay_app_server_codex_home }}/app-server-control",
+  "{{ relay_app_server_control_root }}",
+  "/tmp/codex-daemon-*",
+  "/etc/codex/managed_config.toml",
+{% for root in ([relay_dispatch_work_root] + (relay_execution_slots | default([]) | map(attribute='paths.workRoot') | list)) | unique | list %}
+  {{ root | to_json }},
+{% endfor %}
+]
+
+[permissions.relay-developer.filesystem]
+":minimal" = "read"
+"{{ relay_rust_toolchain_root }}" = "read"
+"{{ relay_codex_package_home }}/packages" = "read"
+
+[permissions.relay-developer.filesystem.":workspace_roots"]
+"." = "write"
+".git" = "write"
+".agents" = "write"
+".codex" = "write"
+".aws" = "write"
+
+[permissions.relay-developer.network]
+enabled = true

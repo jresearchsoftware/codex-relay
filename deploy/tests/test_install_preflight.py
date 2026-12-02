@@ -65,6 +65,45 @@ class LocalPrepared(preflight.PreparedInstall):
         self.holder = self.fixture.holder(self)
 
 
+class ManagedServerSnapshotTests(unittest.TestCase):
+    def test_optional_activity_matches_the_install_snapshot_and_retained_abort(self):
+        values = {'relay_namespace': 'fixture', 'relay_reviewer_service_name': 'review.service',
+                  'relay_production_runner_service_name': 'production.service',
+                  'relay_general_runner_service_name': 'general.service'}
+        server = 'fixture-app-server.service'
+        socket = 'fixture-app-server-control.socket'
+        absent = {'LoadState': 'not-found', 'ActiveState': 'inactive', 'SubState': 'dead'}
+        observed = {server: absent, socket: absent}
+        visited = []
+
+        def snapshot():
+            visited.clear()
+
+            def probe(unit):
+                visited.append(unit)
+                properties = observed.get(unit, absent)
+                return subprocess.CompletedProcess([], 0, ''.join(f'{k}={v}\n' for k, v in properties.items()), '')
+            return preflight.observe_predispatch_service_intent(values, service_probe=probe)
+
+        legacy = snapshot()
+        self.assertNotIn(server, visited)
+        self.assertNotIn(socket, visited)
+        values['relay_app_server_manage'] = True
+        self.assertEqual(snapshot(), legacy)
+        self.assertIn(server, visited)
+        observed[server] = {'LoadState': 'loaded', 'ActiveState': 'active', 'SubState': 'running',
+                            'UnitFileState': 'disabled', 'MainPID': '123', 'ExecMainStartTimestampMonotonic': '456'}
+        self.assertEqual(snapshot()['appServer'], {'load': 'loaded', 'active': True, 'enabled': 'disabled'})
+        observed[socket] = {'LoadState': 'loaded', 'ActiveState': 'active', 'SubState': 'listening',
+                            'UnitFileState': 'enabled'}
+        self.assertEqual(snapshot()['appServerSocket'], {'load': 'loaded', 'active': True, 'enabled': 'enabled'})
+        observed[socket]['SubState'] = 'running'
+        self.assertTrue(snapshot()['appServerSocket']['active'])
+        observed[socket]['SubState'] = 'failed'
+        with self.assertRaisesRegex(RuntimeError, 'ACTIVITY_UNPROVEN'):
+            snapshot()
+
+
 @unittest.skipUnless(sys.platform == 'linux' and os.geteuid() == 0, 'actual root Linux required')
 class OldInstallationTests(unittest.TestCase):
     def setUp(self):

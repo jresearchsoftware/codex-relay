@@ -1,0 +1,329 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { canonicalAuthorityJson, extractAuthorityRecord, renderAuthorityRecord, sha256Body, validateAdmissionSnapshot } from '../../contracts/src/github-authority.mjs';
+
+test('Writer binds App Server execution to the selected repository and original attempt', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'relay-app-server-admission-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = JSON.parse(await readFile(new URL('../../consumer/fixtures/example.json', import.meta.url), 'utf8'));
+  const first = config.repository;
+  const selected = 'second-org/second-project';
+  const target = { socketPath: '/run/test-relay/selected.sock', workspaceRoot: '/srv/test-relay/selected' };
+  config.repositories = [first, selected];
+  config.repositoryAppServerTargets = {
+    [first]: { socketPath: '/run/test-relay/first.sock', workspaceRoot: '/srv/test-relay/first' },
+    [selected]: target
+  };
+  delete config.repository;
+  const configPath = join(root, 'consumer.json');
+  await writeFile(configPath, JSON.stringify(config), { mode: 0o600 });
+  process.env.RELAY_CONSUMER_CONFIG = configPath;
+  process.env.RELAY_REPOSITORY = selected;
+  const { fixture } = await import('./fixture.mjs');
+  const { validateEnvelope } = await import('../src/execution-contract.mjs');
+
+  await t.test('managed toolchain metadata comes only from a protected fixed wrapper', async t => {
+    const { readLauncherToolchainRoot } = await import('../src/attempt-runtime.mjs');
+    const launcher = join(root, 'relay-codex');
+    const expected = '/var/lib/example-relay/toolchains/managed-rust';
+    const metadata = '# relay-managed-toolchain-root: ';
+    const write = value => writeFile(launcher, `#!/bin/sh\n${value}\nexec /usr/bin/false\n`);
+    assert.equal(await readLauncherToolchainRoot(launcher), undefined);
+    await write(`${metadata}${expected}`);
+    await chmod(launcher, 0o755);
+    assert.equal(await readLauncherToolchainRoot(launcher), process.getuid() === 0 ? expected : undefined);
+    const alias = join(root, 'launcher-link');
+    await symlink(launcher, alias);
+    assert.equal(await readLauncherToolchainRoot(alias), undefined);
+    await chmod(launcher, 0o775);
+    assert.equal(await readLauncherToolchainRoot(launcher), undefined);
+    await chmod(launcher, 0o755);
+    for (const value of ['', `${metadata}${expected}:/tmp`, `${metadata}${expected}/../private`,
+      `${metadata}${expected}\n${metadata}/ambiguous`]) {
+      await write(value);
+      assert.equal(await readLauncherToolchainRoot(launcher), undefined);
+    }
+  });
+
+  const admissionCalls = [];
+  const f = await fixture(t, { route: 'app-server', remediation: true, labelLaunch: true, streamlinedAdmission: true,
+    beforeAdmission: ({ issue, review }) => {
+      issue.labels.push({ name: 'step-1' });
+      review.body = renderAuthorityRecord({ ...extractAuthorityRecord(review.body),
+        overrides: { model: 'gpt-5.6-luna', effort: 'high', subagents: false, validation: ['diff-check'] } });
+    },
+    createAdmission: () => ({
+      assertOpen: async () => admissionCalls.push('open'),
+      assertSlotComplete: async slot => admissionCalls.push(slot),
+      assertAppServerAttemptsComplete: async task => admissionCalls.push(task),
+      reserve: async () => ({ version: 1, status: 'active' })
+    }) });
+  const e = f.envelope;
+  assert.deepEqual(admissionCalls, ['open', 'primary', 42]);
+  assert.equal(e.repository, selected);
+  assert.equal(e.backend, 'app-server');
+  assert.deepEqual(e.appServerTarget, target);
+  assert.equal(e.route, 'auto');
+  assert.equal(e.readyLabel, 'codex-ready-app-server');
+  assert.deepEqual(e.profile, { cliModelId: 'gpt-5.6-luna', effort: 'high' });
+  assert.equal(e.subagentsAllowed, false);
+  assert.match(e.thread, /^Task 42 — Step 2 — CR-42-001/);
+  assert.equal(e.request.backend, 'app-server');
+  assert.equal(e.request.app_server_target_sha256, sha256Body(canonicalAuthorityJson(target)));
+  assert.ok(!JSON.stringify(e.request).includes(target.socketPath));
+  assert.ok(!JSON.stringify(e.request).includes(target.workspaceRoot));
+  assert.equal(validateEnvelope(e), e);
+  assert.throws(() => validateAdmissionSnapshot({ ...e.request, route: 'manual' }), { code: 'AUTHORITY_ADMISSION_INVALID' });
+  assert.throws(() => validateEnvelope({ ...e, appServerTarget: config.repositoryAppServerTargets[first] }),
+    { code: 'APP_SERVER_TARGET_BINDING_CHANGED' });
+  assert.throws(() => validateEnvelope({ ...e, readyLabel: 'codex-ready-auto' }), { code: 'APP_SERVER_TARGET_BINDING_CHANGED' });
+  assert.equal((await f.store.get(e.runId)).readyConsumed, true);
+  assert.deepEqual(f.pr.labels, [{ name: 'step-2' }]);
+
+  await assert.rejects(f.broker.invoke({ ...f.admissionRequest, route: 'auto' }), { code: 'RUN_BINDING_CHANGED' });
+  await assert.rejects(f.broker.invoke(f.admissionRequest), { code: 'PREDISPATCH_ATTEMPT_FINALIZED' });
+  const journal = { version: e.version, envelope: e, execution: { reserved: true, returned: false } };
+  await f.journal.put(e.runId, { ...journal, envelope: { ...e, backend: undefined } });
+  await assert.rejects(f.broker.invoke(f.admissionRequest), { code: 'PREDISPATCH_ATTEMPT_FINALIZED' });
+  await f.journal.put(e.runId, journal);
+  const replay = await f.broker.invoke(f.admissionRequest);
+  assert.equal(replay.resumed, true);
+  assert.equal(replay.admissionUnstarted, undefined);
+  assert.equal(replay.envelope.step, e.step);
+  assert.deepEqual(admissionCalls, ['open', 'primary', 42]);
+
+  const { createAdmissionControl } = await import('../src/admission-control.mjs');
+  const { runAttempt } = await import('../src/attempt.mjs');
+  const { CONSUMER_DIGEST } = await import('../../consumer/consumer.mjs');
+  const createAdmission = async ({ root, store, journal }) => {
+    const gateRoot = join(root, 'claims');
+    await mkdir(gateRoot, { mode: 0o700 });
+    const admission = createAdmissionControl({ root: gateRoot, consumerDigest: CONSUMER_DIGEST, store, journal, protectedRoot: false });
+    await admission.initialize();
+    return admission;
+  };
+
+  await t.test('normal App Server publication completes after the workflow read token expires', async t => {
+    const { createGithubApi } = await import('../src/github-api.mjs');
+    const token = 'synthetic-installation-token';
+    const runToken = 'synthetic-workflow-read-token';
+    let expired = false;
+    let workflowReads = 0;
+    const completionWrites = [];
+    const f = await fixture(t, { route: 'app-server', labelLaunch: true, writerCollect: true, createAdmission,
+      beforeAdmission: ({ api }) => {
+        const fixtureApi = { ...api };
+        const { getRun, validations, get, post, ready } = createGithubApi({ token, runToken,
+          fetchImpl: async (url, { method, headers, body }) => {
+            const path = url.slice('https://api.github.com'.length).replace(`/repos/${selected}`, '');
+            if (headers.authorization === `Bearer ${runToken}`) {
+              workflowReads++;
+              if (expired) return Response.json({ message: 'Bad credentials' }, { status: 401 });
+              assert.equal(path, '/actions/runs/99');
+              return Response.json(await fixtureApi.getRun());
+            }
+            assert.equal(headers.authorization, `Bearer ${token}`);
+            if (method === 'GET') return Response.json(await fixtureApi.get(path));
+            if (expired) completionWrites.push(path);
+            if (path === '/graphql') {
+              await fixtureApi.ready();
+              return Response.json({ data: { markPullRequestReadyForReview: { pullRequest: { id: 'PR_node' } } } });
+            }
+            return Response.json(await fixtureApi.post(path, JSON.parse(body)));
+          } });
+        Object.assign(api, { getRun, validations, get, post, ready });
+      }
+    });
+    const { envelope: e, admissionControl, broker } = f;
+    const attempt = { runId: e.runId, attemptId: e.attemptId };
+    const readsAtAdmission = workflowReads;
+    assert.ok(readsAtAdmission > 0);
+    let candidate;
+    const result = await runAttempt({ ...f, collect: () => broker.invoke({ operation: 'collect-progress', ...attempt }),
+      execute: async (_envelope, { saveCheckpoint }) => {
+        const checkpoint = { attemptId: e.attemptId, socketPath: e.appServerTarget.socketPath,
+          cwd: join(e.appServerTarget.workspaceRoot, e.attemptId),
+          threadId: '12345678-1234-1234-1234-123456789abc', turnId: '12345678-1234-1234-1234-123456789abd', phase: 'turn-started' };
+        await saveCheckpoint(checkpoint);
+        candidate = await f.commit();
+        expired = true;
+        await assert.rejects(f.api.getRun(e.runId), { status: 401 });
+        await saveCheckpoint({ ...checkpoint, phase: 'terminal', status: 'completed', containment: 'turn_completed',
+          latestTurnId: checkpoint.turnId, goalStatus: 'complete' });
+        return { version: e.version, attemptId: e.attemptId, child: 'started', containment: 'turn_completed',
+          result: { status: 'success', summary: 'Native goal completed.', validation: [] } };
+      }
+    });
+    assert.equal(result.status, 'IMPLEMENTED_PENDING_FRESH_REVIEW');
+    assert.equal(result.head, candidate);
+    assert.equal(await f.remoteHead(), candidate);
+    assert.equal(f.pushes(), 1);
+    assert.equal(f.comments.length, 1);
+    assert.equal(extractAuthorityRecord(f.comments[0].body).result.revision, candidate);
+    assert.equal((await f.api.get('/pulls/43')).draft, false);
+    assert.deepEqual(await admissionControl.complete(attempt), { complete: true });
+    assert.equal(workflowReads, readsAtAdmission + 1);
+    for (const path of ['/pulls', '/issues/43/comments', '/graphql']) assert.ok(completionWrites.includes(path), path);
+  });
+
+  await t.test('a disconnect and native goal continuation preserve one checkout, reservation and Writer Outcome', async t => {
+    const f = await fixture(t, { route: 'app-server', labelLaunch: true, writerCollect: true, createAdmission });
+    const { envelope, admissionControl, journal, broker } = f;
+    const { attemptId, runId, issueNumber } = envelope;
+    const attempt = { runId, attemptId };
+    const checkpoint = { attemptId, socketPath: envelope.appServerTarget.socketPath,
+      cwd: join(envelope.appServerTarget.workspaceRoot, attemptId),
+      threadId: '12345678-1234-1234-1234-123456789abc', turnId: '12345678-1234-1234-1234-123456789abd',
+      phase: 'turn-started' };
+    const terminal = { ...checkpoint, latestTurnId: '12345678-1234-1234-1234-123456789abe',
+      goalStatus: 'complete', phase: 'terminal', status: 'completed', containment: 'turn_completed' };
+    const { executionEnded } = await import('../src/execution-completion.mjs');
+    for (const patch of [{ goalStatus: 'active' }, { goalStatus: 'unknown' }, { latestTurnId: '' }]) {
+      assert.equal(executionEnded(envelope, { child: 'started', containment: 'turn_completed',
+        appServer: { ...terminal, ...patch } }), false);
+    }
+    const collectRequest = { operation: 'collect-progress', ...attempt };
+    const request = { ...f, collect: () => broker.invoke(collectRequest) };
+    let prepared = 0;
+    let starts = 0;
+    let reconciliations = 0;
+    let sourceHead;
+    const interrupted = Object.assign(new Error('Synthetic transport loss'), { code: 'APP_SERVER_CONNECTION_LOST' });
+    await assert.rejects(runAttempt({ ...request,
+      prepare: async e => { prepared++; await f.prepare(e); },
+      execute: async (e, options) => {
+        assert.equal(options.mode, undefined);
+        starts++;
+        await options.saveCheckpoint(checkpoint);
+        sourceHead = await f.commit('docs/work.md', 'Useful source from the App Server turn.\n');
+        throw interrupted;
+      }
+    }), { code: 'APP_SERVER_CONNECTION_LOST' });
+    assert.equal((await journal.get(runId)).execution.returned, false);
+    assert.deepEqual((await journal.get(runId)).execution.appServer, checkpoint);
+    assert.equal((await f.store.get(runId)).outcome, null);
+    assert.equal(f.comments.length, 0);
+    assert.equal(f.pushes(), 0);
+    await assert.rejects(broker.invoke(collectRequest), { code: 'COLLECTION_NOT_ADMITTED' });
+    await assert.rejects(admissionControl.assertAppServerAttemptsComplete(issueNumber), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
+
+    const operationId = '12345678-1234-1234-1234-123456789abc';
+    await admissionControl.quiesce({ operationId, target: 'a'.repeat(40) });
+    const active = await admissionControl.drained({ operationId });
+    assert.equal(active.drained, false);
+    assert.deepEqual(active.active, [runId]);
+    await assert.rejects(admissionControl.complete(attempt), { code: 'ADMISSION_COMPLETION_UNKNOWN' });
+
+    const pending = await journal.get(runId);
+    await journal.put(runId, { ...pending, execution: { ...pending.execution, returned: true, child: 'started', containment: 'reaped' } });
+    await assert.rejects(broker.invoke(collectRequest), { code: 'COLLECTION_NOT_ADMITTED' });
+    await assert.rejects(admissionControl.complete(attempt), { code: 'ADMISSION_COMPLETION_UNKNOWN' });
+    await journal.put(runId, pending);
+
+    const replay = await broker.invoke(f.admissionRequest);
+    assert.equal(replay.resumed, true);
+    const result = await runAttempt({ ...request, envelope: replay.envelope, admissionResumed: true,
+      prepare: async () => { assert.fail('A reconciled turn must reuse its original checkout.'); },
+      execute: async (e, options) => {
+        assert.equal(options.mode, 'reconcile');
+        assert.deepEqual(options.checkpoint, checkpoint);
+        reconciliations++;
+        await options.saveCheckpoint(terminal);
+        return { version: e.version, attemptId, child: 'started', containment: 'turn_completed',
+          result: { status: 'success', summary: 'App Server source complete.', validation: ['fixture check'] } };
+      }
+    });
+    assert.equal(prepared, 1);
+    assert.equal(starts, 1);
+    assert.equal(reconciliations, 1);
+    assert.equal(result.status, 'IMPLEMENTED_PENDING_FRESH_REVIEW');
+    assert.equal(result.head, sourceHead);
+    assert.equal(result.prNumber, 43);
+    assert.equal((await f.api.get('/pulls/43')).draft, false);
+    assert.equal(f.comments.filter(comment => comment.body.startsWith('## Codex Outcome')).length, 1);
+    assert.equal(f.pushes(), 1);
+    const finalReplay = await runAttempt({ ...request, admissionResumed: true,
+      execute: async () => { assert.fail('A published turn must not execute again.'); } });
+    assert.equal(finalReplay.outcomeId, result.outcomeId);
+    assert.equal(f.pushes(), 1);
+    assert.equal(f.comments.filter(comment => comment.body.startsWith('## Codex Outcome')).length, 1);
+    assert.deepEqual(await admissionControl.complete(attempt), { complete: true });
+    const lifecycle = (await f.store.get(runId)).controllerLifecycle;
+    assert.equal(lifecycle.containment, 'turn_completed');
+    for (const [key, value] of Object.entries(terminal)) assert.equal(lifecycle.appServer[key], value);
+    assert.equal((await admissionControl.drained({ operationId })).drained, true);
+
+    const cli = await fixture(t, { writerCollect: true });
+    const cliRun = cli.envelope.runId;
+    await cli.journal.put(cliRun, { version: cli.envelope.version, envelope: cli.envelope,
+      execution: { reserved: true, returned: true, child: 'started', containment: 'turn_completed', appServer: terminal } });
+    await assert.rejects(cli.broker.invoke({ operation: 'collect-progress', runId: cliRun, attemptId: cli.envelope.attemptId }),
+      { code: 'COLLECTION_NOT_ADMITTED' });
+  });
+
+  for (const [warning, behavior] of [
+    ['APP_SERVER_THREAD_NAME_FAILED', 'source'],
+    ['APP_SERVER_THREAD_NAME_MISMATCH', 'no-change'],
+    ['APP_SERVER_THREAD_NAME_UNVERIFIED', 'failed']
+  ]) await t.test(`Writer preserves ${warning} through ${behavior} completion and replay`, async t => {
+    const { runAttempt } = await import('../src/attempt.mjs');
+    const f = await fixture(t, { route: 'app-server', labelLaunch: true, writerCollect: true });
+    const { envelope: e, broker } = f;
+    const status = behavior === 'failed' ? 'failed' : 'completed';
+    const terminal = {
+      attemptId: e.attemptId, socketPath: e.appServerTarget.socketPath,
+      cwd: join(e.appServerTarget.workspaceRoot, e.attemptId),
+      threadId: '12345678-1234-1234-1234-123456789abc', turnId: '12345678-1234-1234-1234-123456789abd',
+      phase: 'terminal', status, containment: `turn_${status}`, threadNameWarning: warning
+    };
+    const request = { ...f,
+      collect: () => broker.invoke({ operation: 'collect-progress', runId: e.runId, attemptId: e.attemptId }),
+      execute: async (_envelope, options) => {
+        await options.saveCheckpoint(terminal);
+        if (behavior === 'source') await f.commit('docs/work.md', 'Useful App Server source despite the display warning.\n');
+        if (behavior === 'failed') throw Object.assign(new Error('Fixture native failure'), {
+          code: 'APP_SERVER_TURN_FAILED', details: { childState: 'started', containment: terminal.containment,
+            executionWarnings: [warning] }
+        });
+        return { version: e.version, attemptId: e.attemptId, child: 'started', containment: terminal.containment,
+          executionWarnings: [warning], result: { status: 'success', summary: 'Fixture completed.', validation: ['fixture check'] } };
+      }
+    };
+    if (behavior === 'failed') await assert.rejects(runAttempt(request), { code: 'APP_SERVER_TURN_FAILED' });
+    else assert.equal((await runAttempt(request)).status, 'IMPLEMENTED_PENDING_FRESH_REVIEW');
+    const outcomes = f.comments.filter(comment => comment.body.startsWith('## Codex Outcome'));
+    assert.equal(outcomes.length, 1);
+    assert.match(outcomes[0].body, new RegExp(warning));
+    const outcome = extractAuthorityRecord(outcomes[0].body);
+    assert.ok(outcome.warnings.some(entry => entry.source.includes(warning)));
+    assert.match(outcome.warnings.find(entry => entry.source.includes(warning)).impact, /original native thread/);
+    assert.deepEqual((await f.journal.get(e.runId)).execution.executionWarnings, [warning]);
+    const replay = { ...request, execute: async () => assert.fail('Warnings must not cause another execution.') };
+    if (behavior === 'failed') await assert.rejects(runAttempt(replay), { code: 'APP_SERVER_TURN_FAILED' });
+    else assert.equal((await runAttempt(replay)).status, 'IMPLEMENTED_PENDING_FRESH_REVIEW');
+    assert.equal(f.comments.filter(comment => comment.body.startsWith('## Codex Outcome')).length, 1);
+  });
+
+  for (const operation of ['finish', 'finish-no-change', 'terminal-outcome']) {
+    await t.test(`CLI Writer rejects App Server presentation warnings at ${operation}`, async t => {
+      const f = await fixture(t, { route: 'auto', streamlinedAdmission: true });
+      const e = f.envelope;
+      assert.equal(e.backend, undefined);
+      let head = e.startHead;
+      if (operation === 'finish') {
+        await f.prepare(e);
+        head = await f.commit();
+        const progress = await f.collect(e);
+        await f.broker.invoke({ operation: 'publish-progress', runId: e.runId, attemptId: e.attemptId, bundle: progress.bundle });
+      }
+      for (const warning of [
+        'APP_SERVER_THREAD_NAME_FAILED', 'APP_SERVER_THREAD_NAME_MISMATCH', 'APP_SERVER_THREAD_NAME_UNVERIFIED'
+      ]) await assert.rejects(f.broker.invoke({ operation, runId: e.runId, attemptId: e.attemptId,
+        head, status: 'blocked', executionWarnings: [warning] }), { code: 'EXECUTION_WARNING_INVALID' });
+      assert.equal(f.comments.filter(comment => comment.body.startsWith('## Codex Outcome')).length, 0);
+    });
+  }
+});

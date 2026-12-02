@@ -1,0 +1,13 @@
+[Unit]
+Description=Native Unix socket proxy for the dedicated Relay Codex App Server
+Requires={{ relay_app_server_service_name }}
+After={{ relay_app_server_service_name }}
+JoinsNamespaceOf={{ relay_app_server_service_name }}
+
+[Service]
+User={{ relay_app_server_user }}
+Group={{ relay_app_server_group }}
+UMask=0077
+PrivateTmp=true
+ExecStart=/lib/systemd/systemd-socket-proxyd {{ relay_app_server_native_socket }}
+InaccessiblePaths=-{{ relay_codex_access_token_root }} -{{ relay_codex_home }} -{{ relay_writer_credential_root }} -{{ relay_reviewer_credential_root }}

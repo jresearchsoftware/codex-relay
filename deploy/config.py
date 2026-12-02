@@ -28,6 +28,13 @@ def absolute(value):
     return text(value, r'/[A-Za-z0-9_./-]+') and all(p not in ('', '.', '..') for p in value.split('/')[1:])
 
 
+def app_server_identity(namespace):
+    """Namespaced system identities within the Linux 32-byte name limit."""
+    import hashlib
+    suffix = hashlib.sha256(namespace.encode()).hexdigest()[:8]
+    return namespace[:16] + '-as-' + suffix
+
+
 def relative(value):
     return text(value, r'[A-Za-z0-9_./-]+') and all(p not in ('', '.', '..') for p in value.split('/'))
 
@@ -137,7 +144,9 @@ def validate(c, product_root):
             'consumer.workGroup')
     require(object_keys(e, ['namespace', 'serviceUser', 'reviewerUser', 'codexWorkGroup', 'runner',
         'generalRunner', 'reviewerBind', 'ingress', 'localApply', 'codexTokenRequired', 'compatibilityLinks'],
-        ['repository', 'reviewCheckName', 'reviewerRepositories', 'instance', 'tls', 'reviewerCredential', 'writerCredential', 'codexCredential']), 'environment')
+        ['repository', 'reviewCheckName', 'reviewerRepositories', 'instance', 'tls', 'reviewerCredential', 'writerCredential', 'codexCredential', 'appServer']), 'environment')
+    if 'appServer' in e:
+        require(type(e['appServer']) is bool, 'environment.appServer')
     repository = deployment_repository(c)
     writer_repositories = configured_repositories(c)
     if 'reviewerRepositories' in e:
@@ -179,6 +188,11 @@ def validate(c, product_root):
     users = [e['serviceUser'], e['reviewerUser'], r['user'], g['user'], c['consumer']['runtimeUser']]
     require(len(set(users)) == len(users), 'isolated-users')
     require(e['codexWorkGroup'] not in users, 'isolated-work-group')
+    if e.get('appServer'):
+        identity = app_server_identity(e['namespace'])
+        require(identity not in set(users + [e['codexWorkGroup']]
+                + list(c['consumer'].get('repositoryRuntimeUsers', {}).values())),
+                'appServer.isolated-identities')
     runtime_users = c['consumer'].get('repositoryRuntimeUsers', {})
     require(not set(runtime_users.values()) & set(users[:-1] + [e['codexWorkGroup']]),
             'repositoryRuntimeUsers.isolated-users')
@@ -368,6 +382,7 @@ def compile_inputs(c):
     ns = e['namespace']
     install, config, state = '/opt/' + ns, '/etc/' + ns, '/var/lib/' + ns
     r, g, ingress, bind = e['runner'], e['generalRunner'], e['ingress'], e['reviewerBind']
+    app_server_user = app_server_identity(ns)
     result = {
         'relay_namespace': ns, 'relay_user': e['serviceUser'], 'relay_group': e['serviceUser'],
         'relay_reviewer_user': e['reviewerUser'], 'relay_reviewer_group': e['reviewerUser'],
@@ -391,6 +406,8 @@ def compile_inputs(c):
         'relay_dispatch_user': g['user'], 'relay_dispatch_group': g['user'],
         'relay_codex_user': consumer['runtimeUser'], 'relay_codex_group': consumer['runtimeUser'],
         'relay_codex_work_group': e['codexWorkGroup'], 'relay_codex_token_required': e['codexTokenRequired'],
+        'relay_app_server_manage': e.get('appServer', False),
+        'relay_app_server_user': app_server_user, 'relay_app_server_group': app_server_user,
         'relay_production_local_apply_checkout_root': state + '/runner/work/' + '/'.join([repository.split('/')[1]] * 2),
         'relay_production_local_apply_stage_root': state + '/production-apply',
         'relay_owner_lifecycle_helper_path': '/usr/local/sbin/' + ns + '-owner-lifecycle',
@@ -472,6 +489,11 @@ def compile_inputs(c):
         result['relay_repository_runtime_users'] = consumer['repositoryRuntimeUsers']
         result['relay_additional_runtime_users'] = sorted(set(consumer['repositoryRuntimeUsers'].values())
                                                         - {consumer['runtimeUser']})
+    if 'repositoryAppServerTargets' in consumer:
+        result['relay_repository_app_server_targets'] = {
+            repository: {'socketPath': target['socketPath'], 'workspaceRoot': target['workspaceRoot']}
+            for repository, target in sorted(consumer['repositoryAppServerTargets'].items())
+        }
     for role in ['writer', 'reviewer']:
         app = consumer[role + 'App']
         for key, suffix in [('slug','app_slug'),('appId','app_id'),('installationId','app_installation_id'),('expectedActor','expected_actor')]:

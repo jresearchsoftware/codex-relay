@@ -45,6 +45,9 @@ export function executionWarningSummary(warnings) {
     PRIOR_OUTCOME_CONTEXT_TRUNCATED: 'Prior Writer Outcome context was clipped; its exact native source remains the complete evidence. Clipping grants no new authority.',
     PRIOR_OUTCOME_CONTEXT_UNAVAILABLE: 'The exact prior Writer Outcome could not be verified as continuation context; no prior result or external effect was inferred.',
     PRESENTATION_REPAIR_UNAVAILABLE: 'The native result binding is verified, but derived PR title/Step presentation could not be repaired. Inspect and correct the display without changing admitted identity.',
+    APP_SERVER_THREAD_NAME_FAILED: 'The App Server Task/Step rename request failed. The original native thread remains bound to this attempt; its display name may differ from the admitted title.',
+    APP_SERVER_THREAD_NAME_MISMATCH: 'The App Server returned a display name different from the admitted Task/Step title. The original native thread remains bound to this attempt without repeating the rename.',
+    APP_SERVER_THREAD_NAME_UNVERIFIED: 'The App Server Task/Step display name could not be verified. The original native thread remains bound to this attempt; native identity and execution effects retain their ordinary checks.',
     UNCOMMITTED_WORK_REMAINS: 'Uncommitted checkout work requires reconciliation before acceptance. Uncommitted/non-ignored checkout residue was retained; the owner and independent reviewer must reconcile it before acceptance or another attempt.',
     WORKTREE_OBSERVATION_INCOMPLETE: 'The committed candidate was safely collected, but checkout residue could not be completely observed. Retain local work and inspect the collection diagnostic; no clean-checkout claim is made.',
     RUNTIME_CLEANUP_FAILED: 'The contained execution returned its result, but sandbox cleanup failed. Artifacts and durable diagnostics remain retained; inspect the affected resource before reuse.'

@@ -1,0 +1,14 @@
+[Unit]
+Description=Private Relay control socket for the dedicated Codex App Server
+After=systemd-tmpfiles-setup.service
+
+[Socket]
+ListenStream={{ relay_app_server_control_socket }}
+SocketUser=root
+SocketGroup={{ relay_general_runner_user }}
+SocketMode=0660
+RemoveOnStop=true
+Service={{ relay_app_server_proxy_service_name }}
+
+[Install]
+WantedBy=sockets.target

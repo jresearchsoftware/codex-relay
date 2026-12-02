@@ -289,6 +289,9 @@ def test_normalization_omits_only_product_revision_selector():
     assert config['source']['revision'] == 'main'
     other['environment']['policy'] = 2
     assert proof.normalized_config(config) != proof.normalized_config(other)
+    other = copy.deepcopy(config)
+    other['environment']['appServer'] = True
+    assert proof.normalized_config(config) != proof.normalized_config(other)
 
 
 def test_moving_binding_is_hard_boundary_not_full_path_fallback():

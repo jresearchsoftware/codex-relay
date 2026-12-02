@@ -33,7 +33,9 @@ The [validator and compiler](config.py) define configuration version 1:
 | `source.repository`, optional `source.revision` | Trusted repository and deployment selector; omitted revision means `main` |
 | `target` | Host, root authorization, Ansible `ssh` (default) or `local` connection, and host fingerprint; SSH also uses the existing key reference and identity fingerprint |
 | `consumer` | The existing [runtime consumer configuration](../consumer/README.md), including separate Apps, repository, policy and credential file references |
+| `consumer.repositoryAppServerTargets` | Optional per-repository App Server Unix socket and task checkout parent |
 | `environment` | Namespace, Unix identities, runner names/group/labels, existing ingress/network properties and consumer runtime options |
+| `environment.appServer` | Optional boolean; `true` installs the separate persistent non-root Codex App Server and private control socket. First activation is owner-controlled. Seamless Apply upgrades an active instance after drain. |
 | `environment.repository` | Required lifecycle/Production Runner anchor for plural `consumer.repositories`; must be a configured target. Singleton inputs keep their existing repository |
 | `environment.generalRunner.scope`, `environment.generalRunner.group` | Optional general-runner registration scope and its dedicated organization runner group; omitted scope preserves repository registration |
 | `environment.localApply` | Owner checkout `{ "configPath": "deploy/relay.json" }`, retained installed-snapshot `{ "source": "installed" }`, or Git desired state `{ "source": "git", "repository": "owner/private-deployment", "configPath": "prod/relay.json" }` |
@@ -77,6 +79,72 @@ adding targets to the same instance while retaining its installed targets in
 the expert compatibility route. Git Apply uses the reviewed desired target set,
 including removals, while retaining actual service, Unix identity, credential
 and namespace collision checks.
+
+### App Server execution targets
+
+Add `repositoryAppServerTargets` under `consumer` in the reviewed deployment
+configuration. Keys exactly match configured `repository` or `repositories`
+entries. A single target can share its socket with other entries on the same
+host. This example uses synthetic repository and host paths.
+
+```json
+"repositoryAppServerTargets": {
+  "example-org/sample-project": {
+    "socketPath": "/run/example-codex/app-server.sock",
+    "workspaceRoot": "/srv/example-relay/app-server-work"
+  }
+}
+```
+
+- `socketPath` is the absolute filesystem path of the intended local App
+  Server instance's private Unix socket. Use an owner-provisioned endpoint
+  that the installed Relay adapter can access under its trusted identity.
+- `workspaceRoot` is the absolute parent for that repository's isolated
+  attempt checkouts. The Relay controller needs to create checkouts under
+  this directory, and the intended App Server needs access to the resulting
+  checkout. Relay binds execution to the configured socket and checkout.
+
+Use the accepted product revision containing this contract with the reviewed
+deployment configuration for the ordinary Git-managed installation. The
+installer projects the map into protected `consumer.json`. The execution
+digest binds the installed values. Reconcile active attempts with their
+original binding before replacing it.
+
+For the supported Debian setup, set `environment.appServer` to `true` and use
+`/run/<namespace>-app-server/control.sock` with
+`/var/lib/<namespace>/app-server-work/checkouts`. Relay installs one persistent native
+server under a dedicated namespaced non-root identity, separate HOME/CODEX_HOME
+and authentication, a native Developer permission profile, and a private
+systemd socket proxy for the trusted General Runner. It creates the checkout
+parent with mode `2750` beneath a `0750` traversal boundary owned by the runner
+and dedicated service group. Legacy CLI workers cannot traverse that boundary;
+the existing General Runner keeps its groups and lifecycle. The owner performs
+initial activation, login and pairing. Subsequent Seamless Apply operations
+drain active attempts, apply changed inputs to the running managed server and
+verify the native endpoint before resuming admission.
+Follow the complete [second-server setup and pairing procedure](app-server.md).
+
+Existing external bindings remain configurable. Their daemon must provide the
+native `relay-developer` permission profile and preserve the protected execution
+boundaries; a personal or older daemon is not silently reconfigured by launch.
+See the [runtime contract](../runtime/README.md#app-server-execution).
+
+Task/Step naming is best effort; a harmless failure or mismatch does not stop
+the correctly bound original thread. Native identity and execution effects
+retain their reconciliation requirements.
+
+For the Relay pilot, reuse [accepted placement capability evidence](https://github.com/jresearchsoftware/codex-relay/issues/302#issuecomment-7218034103).
+The candidate's actual TEST fixture Desktop placement was not observed.
+The [owner Decision](https://github.com/jresearchsoftware/codex-relay/issues/305#issuecomment-7272764108)
+places concrete saved-project observation on the first operational execution
+after separately authorized Deployment and Apply. Launch and product
+acceptance use the bound native thread and checkout evidence. The saved
+Desktop project, its display name and its grouping serve UI navigation.
+
+Omitting the map or a repository entry keeps manual and CLI execution
+available. A `codex-ready-app-server` request without that repository's entry
+requires the deployment owner to supply and install its binding before a fresh
+request can execute.
 
 ### Shared managed General Runner pool
 

@@ -70,6 +70,43 @@ that execution check. Execution and cleanup share one fixed sudo argument builde
 This changes process credentials only, without changing account settings or
 repairing source metadata. Explicit private modes remain private.
 
+## App Server execution
+
+The trusted controller selects the App Server adapter from the admitted
+backend. It prepares the same task branch and uses the existing worker prompt,
+semantic result schema and Writer collection interface. The native thread
+receives a local attempt workspace, the resolved profile, a task-scoped
+permission profile and a best-effort Task/Step title.
+
+One persistent non-root App Server serves the admitted Relay tasks. It has
+a separate home, native authentication, session history and private control
+socket. The deployment supplies its native `relay-developer` profile. Codex
+resolves that profile against the attempt’s checkout. The Developer can use
+the network, retrieve public packages and write task source, including
+`.agents` and Git metadata. The checkout supplies the Developer’s shell home,
+caches and temporary files. The service supplies public system configuration
+for DNS, TLS and build tools. When present, the installed launcher’s managed
+Rust toolchain is available on the Developer’s PATH.
+
+The adapter selects approval policy `never` and applies the admitted
+Subagents setting. Other checkouts, service authentication and control sockets
+are outside the Developer’s filesystem view. Writer owns authenticated
+source publication. The [deployment contract](../deploy/README.md#app-server-execution-targets)
+describes instance setup, pairing and repository binding.
+
+The adapter records the assignment identity and thread/turn checkpoints in
+the controller journal around native start operations. On disconnect it
+reopens the configured Unix socket and checks the recorded thread, turn and
+original user message. It follows native goal continuations rooted in that
+assignment. The adapter imposes no execution deadline. The shared
+[routing job](../docs/concurrency-scheduling.md) allows up to five days.
+Cancellation pauses an active goal and interrupts its current work.
+Successful publication requires settled task-owned resources and a valid
+semantic result from the final turn. Incomplete observations retain
+the attempt for reconciliation on its original target. The CLI dispatcher's
+process-group termination and reaping rules continue to apply to CLI work.
+
+
 ## Task capabilities and bounded output
 
 The automatic worker chooses ordinary local task-owned commits, accepted-upstream
@@ -91,7 +128,7 @@ JSON Schema `maxLength` does. A malformed or oversized record remains a failure,
 even after an earlier valid result. Diagnostic capture clipping is reported and
 does not invalidate an otherwise complete independently parsed result or usage.
 
-The prompt discloses the resolved execution budget. Ordinary automatic dispatch
+The CLI prompt discloses the resolved execution budget. Automatic CLI dispatch
 uses a 90-minute worker budget and a 100-minute outer deadline, reserving ten
 minutes for containment and terminal routing. The scrubbed dispatch environment
 does not forward `CODEX_RUNTIME_TIMEOUT_MS`; setting it on the controller does

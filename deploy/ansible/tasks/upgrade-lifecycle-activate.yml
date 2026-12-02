@@ -4,6 +4,17 @@
 # already active production runner under the existing transition lock.
 # For a SERIAL/pool transition these flags come from the separate target gate.
 # A new inactive pool transport is never activated by Reviewer restart here.
+- name: Adopt selected inputs only for the already active managed App Server
+  ansible.builtin.include_tasks: upgrade-app-server.yml
+  vars:
+    relay_upgrade_app_server_action: activate
+  when: relay_app_server_manage | default(false) | bool
+
+- name: Retain exact activated App Server proof for final same-process validation
+  ansible.builtin.set_fact:
+    relay_upgrade_app_server_activated: '{{ relay_upgrade_app_server_observed }}'
+  when: relay_app_server_manage | default(false) | bool
+
 - name: Reprove unchanged loaded inputs against the newly installed release
   ansible.builtin.include_tasks: upgrade-loaded-process-proof.yml
   when: relay_upgrade_loaded_process_before is defined

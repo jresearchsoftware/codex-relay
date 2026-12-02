@@ -18,7 +18,7 @@ import uuid
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from install_preflight import protected, read, write_private
+from install_preflight import observe_predispatch_service_intent, protected, read, write_private
 from writer_lock_lease import verify as verify_lease
 
 SOURCE = Path(__file__).resolve().parents[1]
@@ -284,33 +284,11 @@ def activate(data, *, observe=admission, inspect=inspect_predispatch, artifacts=
 def observe_services(values):
     """The same bounded wire shape and native states as upgrade-lifecycle-observe."""
     require(os.geteuid() == 0, 'ROOT_REQUIRED')
-    units = [('reviewer', values['relay_reviewer_service_name']), ('production', values['relay_production_runner_service_name']),
-             ('general', values['relay_general_runner_service_name']),
-             ('manualOutcome', values['relay_namespace'] + '-relay-manual-outcome.socket')]
-    units += [('slot-' + slot['relay_execution_slot'], slot['relay_runner_service_name'])
-              for slot in values.get('relay_additional_execution_slots', [])]
-    result = {}
-    for name, unit in units:
-        process = subprocess.run(['/bin/systemctl', 'show', unit,
-            '--property=MainPID,ExecMainStartTimestampMonotonic,ActiveState,SubState,UnitFileState,LoadState,NeedDaemonReload'],
-            text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
-        properties = dict(line.split('=', 1) for line in process.stdout.splitlines() if '=' in line)
-        active, load, enabled = (properties.get('ActiveState'), properties.get('LoadState'), properties.get('UnitFileState', 'disabled'))
-        require(active in ['active', 'inactive', 'failed'] and load in ['loaded', 'not-found']
-                and (load == 'not-found' or enabled in ['enabled', 'enabled-runtime', 'disabled']), 'SERVICE_INTENT_UNPROVEN')
-        if active == 'active':
-            require(process.returncode == 0 and properties.get('SubState') == ('listening' if name == 'manualOutcome' else 'running')
-                    and (name == 'manualOutcome' or enabled in ['enabled', 'enabled-runtime']
-                         and re.fullmatch('[1-9][0-9]*', properties.get('MainPID', ''))
-                         and re.fullmatch('[1-9][0-9]*', properties.get('ExecMainStartTimestampMonotonic', ''))),
-                    'SERVICE_INTENT_UNPROVEN')
-        if name == 'manualOutcome' and load == 'not-found':
-            require(active == 'inactive' and properties.get('SubState') == 'dead'
-                    and enabled in ['not-found', 'disabled'], 'SERVICE_INTENT_UNPROVEN')
-        result[name] = {'active': active == 'active', 'enabled': enabled if enabled in ['enabled', 'enabled-runtime', 'disabled'] else 'disabled', 'load': load}
-    if result['manualOutcome'] == {'active': False, 'enabled': 'disabled', 'load': 'not-found'}:
-        del result['manualOutcome']
-    return result
+    try:
+        return observe_predispatch_service_intent(values)
+    except RuntimeError as error:
+        raise ValueError('PREDISPATCH_BRIDGE_SERVICE_INTENT_UNPROVEN') from error
+
 
 
 if __name__ == '__main__':

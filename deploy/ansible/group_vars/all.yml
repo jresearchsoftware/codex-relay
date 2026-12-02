@@ -232,6 +232,25 @@ relay_codex_diagnostic_path: '{{ relay_codex_runtime_root }}/relay-codex-diagnos
 relay_codex_access_token_root: '{{ relay_config_root }}/codex-credentials'
 relay_codex_access_token_file: '{{ relay_codex_access_token_root }}/access-token'
 relay_codex_token_required: true
+# The owner first activates, authenticates and pairs this optional daemon.
+# Seamless Apply adopts changed inputs for an active instance after drain.
+relay_app_server_manage: false
+relay_app_server_user: '{{ relay_namespace[:16] }}-as-{{ (relay_namespace | hash("sha256"))[:8] }}'
+relay_app_server_group: '{{ relay_app_server_user }}'
+relay_app_server_state_root: '{{ relay_state_root }}/app-server'
+relay_app_server_home: '{{ relay_app_server_state_root }}/home'
+relay_app_server_codex_home: '{{ relay_app_server_state_root }}/codex-home'
+relay_app_server_work_root: '{{ relay_state_root }}/app-server-work'
+relay_app_server_workspace_root: '{{ relay_app_server_work_root }}/checkouts'
+relay_app_server_config_root: '{{ relay_config_root }}/app-server'
+relay_app_server_alternatives_root: '{{ relay_app_server_config_root }}/alternatives'
+relay_app_server_requirements_file: '{{ relay_app_server_config_root }}/requirements.toml'
+relay_app_server_native_socket: '{{ relay_app_server_codex_home }}/app-server-control/app-server-control.sock'
+relay_app_server_control_root: '/run/{{ relay_namespace }}-app-server'
+relay_app_server_control_socket: '{{ relay_app_server_control_root }}/control.sock'
+relay_app_server_service_name: '{{ relay_namespace }}-app-server.service'
+relay_app_server_proxy_service_name: '{{ relay_namespace }}-app-server-control.service'
+relay_app_server_proxy_socket_name: '{{ relay_namespace }}-app-server-control.socket'
 relay_codex_sudoers_file: /etc/sudoers.d/codex-relay-codex
 relay_diagnostics_mode: normal
 relay_diagnostics_config_path: '{{ relay_config_root }}/diagnostics.json'

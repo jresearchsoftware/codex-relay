@@ -1,0 +1,276 @@
+# Dedicated persistent Codex App Server on Debian
+
+This optional setup adds one long-running native Codex App Server for Relay
+App Server Tasks alongside the owner's personal server. It reuses the installed
+pinned Codex distribution and an installation-specific non-root system identity. The
+personal server, its authentication and CLI worker launcher are separate.
+The dedicated UID and a runner-owned traversal boundary prevent legacy CLI
+Full Access workers from reading this server's authentication or checkouts.
+Several repository target entries may select this same control endpoint.
+
+Add `"appServer": true` under `environment` in the reviewed deployment JSON.
+For a synthetic `example-relay` namespace, select these existing consumer fields:
+
+```json
+"repositoryAppServerTargets": {
+  "example-org/sample-project": {
+    "socketPath": "/run/example-relay-app-server/control.sock",
+    "workspaceRoot": "/var/lib/example-relay/app-server-work/checkouts"
+  }
+}
+```
+
+Use the normal [installation interface](README.md#inputs-and-invocation) with the
+accepted product revision and reviewed configuration. `appServer` is optional:
+omitting it or setting it to `false` leaves existing servers alone. It does not
+uninstall an earlier configured server or change external target bindings.
+
+The opt-in installation prepares these installation-owned resources:
+
+| Resource | Purpose |
+| --- | --- |
+| `<namespace>-app-server.service` | Persistent native `codex app-server --listen unix:// --remote-control` under a dedicated namespaced non-root identity |
+| `/var/lib/<namespace>/app-server/home` | Separate process HOME, mode `0700` |
+| `/var/lib/<namespace>/app-server/codex-home` | Independent installation identity, configuration, state and device login, mode `0700` |
+| `/var/lib/<namespace>/app-server-work` | Runner-owned traversal boundary, dedicated service primary group, mode `0750` |
+| `/var/lib/<namespace>/app-server-work/checkouts` | Runner-owned checkout parent, existing shared work group, mode `2750` |
+| `<namespace>-app-server-control.socket` and `.service` | Root-owned `0660` control listener for the General Runner group and standard `systemd-socket-proxyd` forwarding |
+| `/etc/tmpfiles.d/<namespace>-app-server.conf` | Root-owned control directory after boot, mode `0750`, General Runner group |
+
+Native Codex creates its default control alias beneath
+`CODEX_HOME/app-server-control/app-server-control.sock`, pointing at its private
+`0600` Unix socket. The proxy joins the server's private temporary namespace and
+can access that native endpoint as the dedicated identity. The General Runner
+uses the real socket under `/run`, without HOME traversal, shared authentication
+files or a change to native socket permissions.
+
+The service exposes the same public system configuration as the CLI route:
+resolver, hosts, account lookup, dynamic linker cache, certificate stores,
+native administrator requirements and public Debian `cc`, `c++` and `awk`
+aliases. Its private `/etc` view excludes host and consumer private settings.
+Installation resolves only `cc`, `c++` and `awk` to their selected public `/usr`
+targets and projects real symlinks in a root-owned directory. Mounting that
+directory preserves compiler installation paths and plugins; unrelated host
+alternatives stay outside the service. Missing or non-public aliases remain
+absent, matching the CLI route.
+Native `relay-developer` permissions provide minimal public reads, read access
+to the verified complete Codex payload and Rust toolchain, network access and
+task-owned workspace writes including `.git`, `.agents`, `.codex` and `.aws`.
+Those grants apply only inside the admitted checkout, not host credentials.
+Relay selects this
+named native profile with noninteractive approval behavior; a target without
+that profile fails through the native API rather than changing a personal
+server's configuration.
+Native service requirements protect the named profile from project overrides.
+The installer preserves host approval rules and allowed-profile constraints.
+It reports a conflict if the host disallows `relay-developer` or already
+defines it differently. The service inherits administrator MCP policy, including
+an empty or restricted allowlist. With no administrator allowlist, native
+project and service configuration determine which servers are available.
+
+### Developer capabilities on this route
+
+The automatic CLI starts a new process with a fresh task-local Codex home. Its
+launcher passes no `--trust` flag. The dedicated App Server shares one native
+installation and account across attempts. A writable `cwd` in its
+`thread/start` request can cause Codex to trust the checkout and load project
+configuration, including trusted hooks and MCP declarations. The dedicated service
+honors that choice. The CLI qualification exercised a command-line MCP server. See the [CLI trust
+assessment](../docs/codex/cli-integration.md#task-243-routine-maintenance)
+and the pinned [native thread-start
+implementation](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server/src/request_processors/thread_processor.rs).
+
+| Capability | Behavior in an admitted App Server thread |
+| --- | --- |
+| Shell, network and workspace | Commands run under the named checkout profile. Relay starts them with a clean environment, task-local homes, temporary directories and caches, a development PATH and the CLI's noninteractive Git and OpenSSL settings. Native configuration can supply additional shell variables. Login shells and shell snapshots follow native settings. Snapshot capture uses the thread's filesystem policy. |
+| Browser and computer tools | Relay leaves the native feature switches alone. Tool availability depends on the selected Linux target, integrations and client. The Relay client supplies no interactive tools or approvals. |
+| Image generation | Native model, provider and account support determine availability. Input files go through the selected environment filesystem. Codex stores generated output under a thread-specific directory in the service's Codex home. The checkout profile does not grant shell access to that home. |
+| Skill MCP dependencies | Codex applies its own eligibility check. The managed filesystem profile with noninteractive approval does not authorize unattended installation of a missing MCP dependency. |
+| Agent message board | Codex scopes the board to the native agent tree. The existing Subagents admission still determines whether the Developer can launch agents. Relay leaves the message-board feature at its native setting. |
+| Account Apps and plugins | The dedicated service uses native per-App and per-plugin enablement. Unselected integrations default to inactive. Explicitly enabled integrations use the service account's existing entitlements, subject to administrator policy. Configure only credentials and integrations approved for this service. The same account can serve several projects. |
+| Hooks and legacy notifications | Codex honors native hook trust and the service's notification command. Project configuration cannot supply legacy `notify`. Eligible commands execute with the dedicated service identity. Choose commands whose effects are authorized for tasks on that service. |
+| MCP servers | Trusted project and service MCP declarations follow native administrator policy. A stdio server runs as a child of the daemon. Its access can differ from a command's checkout-scoped filesystem view. The approved integration and its existing credentials determine the operations it can perform. |
+| Memories | When enabled in Codex, the service shares knowledge between its tasks. Its native background memory writer runs with service-wide checkout read access and writes to the shared memory directory. Native administrator rules protect service credentials and control resources. A Developer still works in its admitted checkout. Remembered information supplies context. The current admission supplies authority. |
+| Goals | Codex can schedule further turns in the original Developer thread to finish an admitted goal. Relay follows that execution until the goal and its work settle, with one Step and one Writer Outcome. Native Actions cancellation targets that execution. A lost connection preserves the reservation for recovery. |
+
+The admission binds the model, reasoning effort, Subagents permission, local
+workspace and original assignment. The App Server adapter has no execution
+deadline. The shared GitHub Actions routing job allows 7,200 minutes, the
+five-day platform limit for self-hosted jobs. After execution, the trusted
+Writer obtains a fresh repository-scoped GitHub App installation token for
+ordinary publication. The workflow read token can expire after 24 hours.
+See [Actions limits](https://docs.github.com/en/actions/reference/limits) and
+[job timeout and token lifetime](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes).
+
+Relay uses Bubblewrap for the named restricted profile because native legacy
+Landlock cannot enforce its socket isolation. The adapter declines interactive
+approval requests. The thread request opts out of optional Daybreak program propagation.
+The admitted model and effort carry no separate access-program selection.
+
+Codex records a causal root on native goal turns. Reconnecting to a live
+daemon lets Relay verify the original assignment and follow that root. After
+a daemon restart, Codex 0.172.0 can report a different root. Relay keeps that
+attempt open for reconciliation if it cannot attribute the new turn. A native
+V2 child can also refuse a direct request to pause its goal. An unconfirmed
+stop keeps the attempt in drain accounting.
+
+The native memory consolidator uses a service-wide read profile. On the managed
+service, administrator filesystem denials cover the service's login, MCP
+credentials, private configuration, session history, control endpoints and
+ordinary CLI workspaces. The daemon can still perform its own authentication.
+The administrator can extend these denials to site-specific credential paths.
+Native memory summaries and retrieval remain available to admitted Developers.
+
+The pilot uses native file-based login. Codex replaces its credential file
+atomically. On Linux, native shell sandboxing expands wildcard denials when
+a command starts. The denial for temporary credential files covers matches
+present at that point. A file created during a later refresh can briefly fall
+outside an already running command's mask. The pilot owner accepted this
+limitation for accidental-access protection. See the [native credential file
+replacement](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/storage_file.rs)
+and [Linux mount construction](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/linux-sandbox/src/bwrap.rs).
+
+The [owner's capability and isolation
+decision](https://github.com/jresearchsoftware/codex-relay/issues/305#issuecomment-7285014550)
+preserves credential isolation, other checkouts and Writer-only authenticated
+publication. The native [image tool](https://github.com/openai/codex/tree/rust-v0.172.0/codex-rs/ext/image-generation/src),
+[shell snapshot sandbox](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/shell_snapshot_sandbox.rs),
+[skill MCP policy](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/mcp_skill_dependencies.rs)
+and [agent board host](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/agent-message-board-host/src/lib.rs)
+describe these behaviors in Codex 0.172.0. See also the native [MCP process
+launcher](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/rmcp-client/src/stdio_server_launcher.rs),
+[project configuration loader](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/config/src/loader/mod.rs),
+[hook execution](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/hooks/src/engine/command_runner.rs),
+[memory context](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/ext/memories/src/extension.rs),
+[background memory consolidation](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/memories/write/src/phase2.rs)
+and [goal continuation](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/ext/goal/src/extension.rs).
+
+## Authenticate and pair the selected instance
+
+On first installation, Relay prepares the units and leaves the daemon inactive.
+An authorized owner starts the selected daemon, then performs its
+independent device login inside that daemon's mount namespace in a private
+terminal, where its native managed profile is available. Substitute the actual
+namespace in this one command; complete the native device authorization there. Keep codes,
+tokens and authentication files out of chat, logs, Issues and source control.
+
+```sh
+sudo bash -euo pipefail <<'RELAY_APP_SERVER_LOGIN'
+relay_setup_namespace=example-relay
+relay_setup_state=/var/lib/$relay_setup_namespace/app-server
+relay_setup_binary=/opt/$relay_setup_namespace/codex-runtime/bin/codex
+systemctl daemon-reload
+systemctl enable --now "$relay_setup_namespace-app-server.service"
+relay_setup_pid=$(systemctl show "$relay_setup_namespace-app-server.service" --property=MainPID --value)
+relay_setup_user=$(systemctl show "$relay_setup_namespace-app-server.service" --property=User --value)
+relay_setup_group=$(systemctl show "$relay_setup_namespace-app-server.service" --property=Group --value)
+relay_setup_uid=$(id -u "$relay_setup_user")
+relay_setup_gid=$(getent group "$relay_setup_group" | cut -d: -f3)
+[[ "$relay_setup_pid" =~ ^[1-9][0-9]*$ && "$relay_setup_uid" =~ ^[1-9][0-9]*$ && "$relay_setup_gid" =~ ^[1-9][0-9]*$ ]] || exit 1
+nsenter --target "$relay_setup_pid" --mount -- \
+  /usr/bin/setpriv --reuid="$relay_setup_uid" --regid="$relay_setup_gid" --clear-groups -- \
+  /usr/bin/env -i HOME="$relay_setup_state/home" CODEX_HOME="$relay_setup_state/codex-home" \
+  PATH=/usr/local/bin:/usr/bin:/bin "$relay_setup_binary" login --device-auth
+RELAY_APP_SERVER_LOGIN
+```
+
+After login succeeds, activate the private Relay listener.
+This reports only identity, service and socket metadata; it reads no
+authentication file. The automatic route can use this endpoint independently
+of Desktop pairing.
+
+```sh
+sudo bash -eu <<'RELAY_APP_SERVER_CONTROL'
+relay_setup_namespace=example-relay
+systemctl daemon-reload
+systemd-tmpfiles --create "/etc/tmpfiles.d/$relay_setup_namespace-app-server.conf"
+systemctl enable --now "$relay_setup_namespace-app-server-control.socket"
+systemctl is-active "$relay_setup_namespace-app-server.service" "$relay_setup_namespace-app-server-control.socket"
+systemctl show "$relay_setup_namespace-app-server.service" --property=User,Group,MainPID
+stat -c '%F %U %G %a %n' "/run/$relay_setup_namespace-app-server" "/run/$relay_setup_namespace-app-server/control.sock"
+RELAY_APP_SERVER_CONTROL
+```
+
+For Desktop access, invoke native Remote Control pairing inside the selected
+service's mount namespace. Native pairing resolves
+the default socket from this instance's CODEX_HOME; running it in another
+namespace or home could select another server. This Bash action uses only
+the installation-owned service and prints the manual code in the owner's
+terminal:
+
+```sh
+sudo bash -euo pipefail <<'RELAY_APP_SERVER_SETUP'
+relay_setup_namespace=example-relay
+relay_setup_state=/var/lib/$relay_setup_namespace/app-server
+relay_setup_binary=/opt/$relay_setup_namespace/codex-runtime/bin/codex
+relay_setup_pid=$(systemctl show "$relay_setup_namespace-app-server.service" --property=MainPID --value)
+relay_setup_user=$(systemctl show "$relay_setup_namespace-app-server.service" --property=User --value)
+relay_setup_group=$(systemctl show "$relay_setup_namespace-app-server.service" --property=Group --value)
+relay_setup_uid=$(id -u "$relay_setup_user")
+relay_setup_gid=$(getent group "$relay_setup_group" | cut -d: -f3)
+[[ "$relay_setup_pid" =~ ^[1-9][0-9]*$ && "$relay_setup_uid" =~ ^[1-9][0-9]*$ && "$relay_setup_gid" =~ ^[1-9][0-9]*$ ]] || exit 1
+nsenter --target "$relay_setup_pid" --mount -- \
+  /usr/bin/setpriv --reuid="$relay_setup_uid" --regid="$relay_setup_gid" --clear-groups -- /usr/bin/env -i \
+  HOME="$relay_setup_state/home" CODEX_HOME="$relay_setup_state/codex-home" \
+  PATH=/usr/local/bin:/usr/bin:/bin "$relay_setup_binary" remote-control pair
+RELAY_APP_SERVER_SETUP
+```
+
+Enter the displayed manual code in Codex Desktop's remote connection pairing
+flow. The owner has already demonstrated simultaneous same-hostname personal
+and dedicated connections with separate authentication on Debian; no distinct
+hostname, TCP port or VM is needed. Concrete saved-project placement is observed
+on the first operational execution after separately authorized Deployment and
+Apply, as described in the [execution-target contract](README.md#app-server-execution-targets).
+
+## Qualification and maintenance
+
+The installer checks namespace types, applies the declared ownership and modes,
+verifies the pinned public Codex distribution through the CLI runtime identity,
+and composes the selected native requirements without relaxing host policy.
+After activation, the adapter checks the managed native requirements markers
+before starting a Developer thread. These checks do not claim Desktop pairing
+or live native development qualification.
+
+Product qualification of this route covers ordinary native command execution, uncached dependency download,
+workspace and `.agents` writes, task-scoped stop/reconnect/collection, concurrent
+sibling and credential boundaries and the normal Writer publication/drain path
+on the selected service. It uses an ordinary bounded Developer assignment in
+an admitted checkout, recording `id`, HOME/CODEX_HOME and the checkout path
+without credential bytes, then returning through the common handoff. The
+[Task #305 qualification](https://github.com/jresearchsoftware/codex-relay/issues/305)
+selects one Developer with Subagents Off for its first new-route proof. Reuse
+the applicable product evidence; operators do not repeat that campaign as an
+installation prerequisite. Local configuration tests or requested settings
+alone cannot prove those runtime effects.
+
+The existing installed-state optimization covers CLI, Reviewer and runner
+resources. With `environment.appServer=true`, it falls back to the ordinary
+full installation/check recipe; it does not claim the additional daemon,
+socket, composed policy or native route has passed live qualification. A
+configuration-only opt-in on the same product revision still runs reconciliation.
+
+## Upgrading an active server
+
+Ordinary Seamless Apply uses the same exact Codex package pin and installer for
+CLI workers and the dedicated App Server. Apply closes admission and drains
+affected attempts before installing to the selected target. A running server
+keeps its process when its loaded inputs match. When the executable, service
+definition or effective managed configuration changes, Apply restarts the
+dedicated server and reconnects its previously active control listener. A
+control-only change can be applied while the native server keeps running.
+
+Before reopening admission, Apply verifies the systemd process and loaded
+executable, native configuration and requirements in the service namespace,
+and a successful native RPC through the selected endpoint. If activation or
+verification fails, the existing operation retains its recovery state and the
+original activation intent. Resume that operation through the ordinary Apply
+recovery procedure. An inactive server stays inactive. First login and Desktop
+pairing remain explicit owner actions. The personal daemon and separately
+configured external targets keep their own update lifecycles.
+
+For one running Task, use its scoped native interrupt. A whole-server restart
+disconnects every native session on that instance. Reconcile attempts on their
+original bindings before changing a consumer's socket or workspace selection.
+See the [Codex maintenance policy](../docs/codex/cli-integration.md#routine-technical-version-maintenance)
+for qualification of the shared pin.

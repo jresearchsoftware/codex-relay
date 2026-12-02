@@ -150,6 +150,36 @@ commits and returns semantic status, summary, validation claims and a blocked
 reason. Within that single invocation it follows the
 [progress-bounded policy](execution-policy.md).
 
+The App Server command uses the automatic controller with an explicit backend
+in the immutable admission. Writer selects the socket and workspace parent
+for the exact repository from deployment configuration. That parent locates
+one fresh checkout per attempt. The [deployment binding](../deploy/README.md#app-server-execution-targets)
+describes checkout access and the pilot's first-operational-use Desktop
+placement observation. Desktop grouping helps users locate a thread. The socket,
+checkout and native IDs bind the execution.
+
+Relay’s dedicated persistent App Server runs under a non-root identity with
+its own authentication and session history. Its native permissions bind each
+Developer’s filesystem access to the admitted workspace and public system
+resources. The controller reaches its private socket through the trusted
+runner endpoint. An authorized Seamless Apply retains the dedicated server's
+activation intent under the existing admission snapshot. After drain it adopts
+the selected shared Codex release and service inputs, and verifies the running
+instance before resuming admission. The personal App Server has its own lifecycle.
+
+The trusted controller connects to the configured Relay App Server, gives a
+new Developer thread a best-effort Task/Step title and sends the admitted
+assignment once with the resolved model, effort and Subagents permission.
+Native goals may continue that assignment across turns. The controller checks
+the original user message, native thread and causal root on reconnect. A naming
+warning leaves that identity intact. A missing reply or an unattributable turn
+keeps the original reservation for reconciliation. Cancellation pauses the active
+goal and interrupts the bound work. Only settled task-owned work and the final
+semantic result can reach successful publication. The daemon can keep serving unrelated sessions throughout
+completion, collection and publication. Apply includes the reservation in
+its usual drain. Writer collects and publishes through the same bounded Git
+importer and canonical Outcome path used for automatic CLI execution.
+
 After containment, the routing controller asks the fixed root Writer to collect
 the admission-derived checkout. Writer independently reads the matching runner
 journal before source access. This grants bounded reads of task-owned private-mode

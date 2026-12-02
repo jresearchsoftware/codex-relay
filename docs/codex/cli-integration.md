@@ -54,7 +54,8 @@ package release or synthetic PROD job merely to take effect after acceptance.
 
 ### Routine technical version maintenance
 
-Once per relevant implementation cycle, compare the exact selected CLI dependency
+Once per relevant implementation cycle, compare the exact Codex release shared by
+CLI workers and the dedicated App Server
 with the official upstream stable release in
 [OpenAI Codex releases](https://github.com/openai/codex/releases). Freeze the
 candidate for that cycle; do not chase newer releases on each commit. Reuse
@@ -68,7 +69,12 @@ configuration, defaults affecting supported behavior, JSON events and result
 handling, input, exit/failure and lifecycle behavior, and permission/trust
 boundaries. Use version-bound official release notes/source and the applicable
 existing [qualification](#qualification-and-limits), including the official CLI
-probe and affected launcher/result tests. Unchanged flag names alone do not
+probe and affected launcher/result tests. For the App Server, assess the Unix
+control protocol, managed permissions and configuration, thread and turn
+history, scoped interruption/reconnect and the foreground systemd launch used
+by Seamless Apply. Reuse unchanged evidence. When an upstream change affects
+one of these paths, exercise that path on the frozen candidate before changing
+the shared pin. Unchanged flag names alone do not
 establish compatibility. This bounded assessment preserves the existing
 integration; it neither guarantees every possible upstream behavior nor counts
 as the complete capability review below.
@@ -311,6 +317,13 @@ task input, model/effort transmission, native Subagents availability and effecti
 sandbox/home policy. It reads only its own synthetic rollout for policy checks;
 automatic reporting does not read or publish rollouts.
 
+The same probe starts the pinned foreground App Server in a temporary home. It
+uses Relay's Unix client to initialize, read configuration and requirements,
+select a named permission profile and inspect a new paginated thread before its
+first turn. The disposable Debian service fixture covers systemd, the installed
+managed profile and adoption of the selected inputs during Apply. Ordinary
+version maintenance needs no Desktop pairing or hosted model call.
+
 The public installer can warn that it will not create PATH helper aliases under
 the qualifier's `/tmp` installation. Direct execution of the exact binary still
 passes; this probe does not claim those aliases or native tool execution were
@@ -356,12 +369,15 @@ their own actual evidence; see [Task 164 qualification](../qualification/task-16
 
 ## Deferred capabilities
 
-#42 owns any Relay migration to persistent app-server/daemon processes or
-session ownership. Native internal CLI implementation details do not transfer
-that lifecycle to Relay. Resume/fork continuation, native worktree ownership,
-owner steering/instant interruption and changes to persistent config/state
-remain deferred. Legacy adapter compatibility is retained rather than removing
-an existing integration surface without authority.
+[Task #305](https://github.com/jresearchsoftware/codex-relay/issues/305)
+uses [Task #42](https://github.com/jresearchsoftware/codex-relay/issues/42)'s
+research to add an optional [App Server route](../../runtime/README.md#app-server-execution).
+Relay owns the admitted checkout, Developer turn and Writer handoff for that
+route. The dedicated non-root daemon serves concurrent admitted Relay tasks. Each
+task has its own workspace and Developer thread. Its authentication and
+session history belong to that instance. General resume/fork continuation, native worktree ownership, owner
+steering and arbitrary changes to persistent configuration or state remain
+deferred. The CLI route and legacy adapter compatibility remain available.
 
 #26 separately owns native exact-head CI waiting, feeding failures into an
 implementation loop, retry/correction policy and readiness handoff. It also

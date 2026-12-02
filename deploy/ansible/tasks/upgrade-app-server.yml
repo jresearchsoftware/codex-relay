@@ -1,0 +1,61 @@
+---
+# The helper uses this same operation's lock and retained admission snapshot.
+# Its loaded-input evidence is transient; recovery re-observes the live process.
+- name: Reconcile or prove the managed App Server under the existing Apply operation
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - -B
+      - -c
+      - '{{ lookup("file", playbook_dir + "/../app_server_adoption.py") }}'
+    stdin: >-
+      {{ {'action': relay_upgrade_app_server_action,
+          'unit': relay_app_server_service_name,
+          'proxyUnit': relay_app_server_proxy_service_name,
+          'socketUnit': relay_app_server_proxy_socket_name,
+          'binary': relay_codex_binary_path,
+          'user': relay_app_server_user,
+          'home': relay_app_server_home,
+          'codexHome': relay_app_server_codex_home,
+          'requirements': relay_app_server_requirements_file,
+          'alternatives': relay_app_server_alternatives_root,
+          'controlSocket': relay_app_server_control_socket,
+          'nativeSocket': relay_app_server_native_socket,
+          'node': '/usr/bin/node',
+          'clientModule': relay_install_root ~ '/current/reviewed-source/controller/src/app-server-connection.mjs',
+          'operationLock': relay_production_operation_lock_path,
+          'operationRecord': relay_production_operation_record_path,
+          'boundedRecovery': relay_install_root ~ '/current/reviewed-source/deploy/bounded_recovery.py',
+          'operation': relay_admission_operation_id,
+          'target': relay_production_operation_target_head,
+          'admission': relay_intent_admission_prefix | default([relay_install_root ~ '/relay-admission']),
+          'wasActive': relay_upgrade_lifecycle_app_server_was_active | bool,
+          'socketWasActive': relay_upgrade_lifecycle_app_server_socket_was_active | bool,
+          'socketActive': relay_upgrade_lifecycle_app_server_socket_was_active | bool,
+          'recovery': relay_admission_recovery_authorized | default(false) | bool,
+          'before': relay_upgrade_app_server_activated.proof | default(none)} | to_json }}
+    stdin_add_newline: false
+  register: relay_upgrade_app_server_result
+  changed_when: relay_upgrade_app_server_result.rc == 0 and (relay_upgrade_app_server_result.stdout | from_json).restarted | default(false) | bool
+  failed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Require completion of the bounded managed App Server action
+  ansible.builtin.assert:
+    that: relay_upgrade_app_server_result.rc == 0
+    fail_msg: >-
+      RELAY_UPGRADE_APP_SERVER_ADOPTION_UNPROVEN:
+      {{ relay_upgrade_app_server_result.stderr | default('') |
+         regex_findall('(?m)^APP_SERVER_[A-Z_]{1,96}$') | join(',') }}
+
+- name: Retain bounded non-secret managed App Server adoption evidence
+  ansible.builtin.set_fact:
+    relay_upgrade_app_server_observed: '{{ relay_upgrade_app_server_result.stdout | from_json }}'
+
+- name: Require actual App Server runtime, effective inputs and native control health
+  ansible.builtin.assert:
+    that: relay_upgrade_app_server_observed.eligible | bool
+    fail_msg: 'RELAY_UPGRADE_APP_SERVER_ADOPTION_UNPROVEN: {{ relay_upgrade_app_server_observed.reason | default("APP_SERVER_LOADED_INPUTS_UNPROVEN") }}'
+  when: relay_upgrade_lifecycle_app_server_was_active | bool

@@ -237,6 +237,9 @@ def observe_predispatch_service_intent(values, *, service_probe=None):
                 and isinstance(slot.get('relay_runner_service_name'), str),
                 'PREDISPATCH_BRIDGE_ABORT_ACTIVITY_UNPROVEN')
         units.append(('slot-' + slot['relay_execution_slot'], slot['relay_runner_service_name']))
+    if values.get('relay_app_server_manage'):
+        units.extend([('appServer', namespace + '-app-server.service'),
+                      ('appServerSocket', namespace + '-app-server-control.socket')])
     result = {}
     for name, unit in units:
         require(isinstance(unit, str) and re.fullmatch('[A-Za-z0-9@_.-]+', unit),
@@ -254,14 +257,18 @@ def observe_predispatch_service_intent(values, *, service_probe=None):
             require(active in ['active', 'inactive', 'failed'] and load in ['loaded', 'not-found']
                     and (load == 'not-found' or enabled in ['enabled', 'enabled-runtime', 'disabled']),
                     'PREDISPATCH_BRIDGE_ABORT_ACTIVITY_UNPROVEN')
+            is_socket = name in ('manualOutcome', 'appServerSocket')
             if active == 'active':
-                require(process.returncode == 0
-                        and properties.get('SubState') == ('listening' if name == 'manualOutcome' else 'running')
-                        and (name == 'manualOutcome' or enabled in ['enabled', 'enabled-runtime']
+                substates = {'listening', 'running'} if name == 'appServerSocket' else {
+                    'listening' if is_socket else 'running'}
+                require(process.returncode == 0 and load == 'loaded'
+                        and properties.get('SubState') in substates
+                        and (is_socket or
+                             (name == 'appServer' or enabled in ['enabled', 'enabled-runtime'])
                              and re.fullmatch('[1-9][0-9]*', properties.get('MainPID', ''))
                              and re.fullmatch('[1-9][0-9]*', properties.get('ExecMainStartTimestampMonotonic', ''))),
                         'PREDISPATCH_BRIDGE_ABORT_ACTIVITY_UNPROVEN')
-            if name == 'manualOutcome' and load == 'not-found':
+            if (is_socket or name == 'appServer') and load == 'not-found':
                 require(active == 'inactive' and properties.get('SubState') == 'dead'
                         and enabled in ['not-found', 'disabled'], 'PREDISPATCH_BRIDGE_ABORT_ACTIVITY_UNPROVEN')
             result[name] = {'active': active == 'active',
@@ -272,7 +279,10 @@ def observe_predispatch_service_intent(values, *, service_probe=None):
                 raise error from subprocess.CalledProcessError(process.returncode, 'systemd-service-activity',
                     output=process.stdout, stderr=getattr(process, 'stderr', None))
             raise
-    if result.get('manualOutcome') == {'active': False, 'enabled': 'disabled', 'load': 'not-found'}:
+    absent = {'active': False, 'enabled': 'disabled', 'load': 'not-found'}
+    if result.get('appServer') == result.get('appServerSocket') == absent:
+        del result['appServer'], result['appServerSocket']
+    if result.get('manualOutcome') == absent:
         del result['manualOutcome']
     return result
 

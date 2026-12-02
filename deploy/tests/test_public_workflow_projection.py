@@ -172,9 +172,13 @@ def test_one_frozen_pair_projects_all_five_consumers_and_deployment(fixture, tmp
                                     fixture.product_root, repository)
         assert set(value['files']) == {*rendered, workflows.MANIFEST}
         for path, content in rendered.items():
-            assert (consumer / path).read_bytes() == content
-            job, = yaml.safe_load(content)['jobs'].values()
+            generated = (consumer / path).read_bytes()
+            assert generated == content
+            job, = yaml.safe_load(generated)['jobs'].values()
             assert job['steps'][0]['env']['RELAY_REPOSITORY'] == repository
+            if path == fixture.config['consumer']['routingWorkflow']:
+                assert job['timeout-minutes'] == 7200
+                assert all('timeout-minutes' not in step for step in job['steps'])
         assert (consumer / fixture.config['consumer']['validationWorkflow']).read_text() == 'consumer-owned CI\n'
         assert (consumer / workflows.PRODUCTION).read_text() == 'consumer-owned lifecycle workflow\n'
         assert git(consumer, 'rev-parse', 'HEAD') == original_head
