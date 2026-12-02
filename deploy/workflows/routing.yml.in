@@ -62,8 +62,9 @@ jobs:
     # Labels/if/identity checks are not the external runner scheduling boundary.
     # Keep runners inactive until the external runner restrictions are qualified.
     runs-on: @@GENERAL_RUNS_ON_YAML@@
-    # App Server execution has no Relay deadline. Native platform job limits
-    # and explicit workflow cancellation still apply to this controller.
+    # Use the five-day GitHub Actions limit for self-hosted jobs.
+    # App Server execution has no Relay deadline.
+    timeout-minutes: 7200
     steps:
       - name: Run the accepted installed Relay
         shell: bash --noprofile --norc -euo pipefail {0}

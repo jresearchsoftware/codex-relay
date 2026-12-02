@@ -246,9 +246,10 @@ For available Developer features and shared-service boundaries, see the
 
 Writer binds the backend and protected target to the same attempt and profile.
 The adapter prepares an independent checkout and records the native thread and
-turn identities. Native goal turns can continue the original assignment for as
-long as needed under one Step. Relay applies no execution deadline on this
-route. The last attributable turn supplies the semantic result after task-owned
+turn identities. Native goal turns continue the original assignment under one
+Step. The adapter has no execution deadline. The self-hosted GitHub Actions
+routing job can run for up to five days (7,200 minutes).
+The last attributable turn supplies the semantic result after task-owned
 work settles. Writer publishes one canonical Outcome. Task/Step naming is best effort: report a harmless failure or
 mismatch and continue on the original bound thread, without replacing it to
 repair its name. Native identity and original-assignment reconciliation remain

@@ -98,8 +98,9 @@ The adapter records the assignment identity and thread/turn checkpoints in
 the controller journal around native start operations. On disconnect it
 reopens the configured Unix socket and checks the recorded thread, turn and
 original user message. It follows native goal continuations rooted in that
-assignment for as long as needed. Relay imposes no duration limit on this
-backend. Cancellation pauses an active goal and interrupts its current work.
+assignment. The adapter imposes no execution deadline. The shared
+[routing job](../docs/concurrency-scheduling.md) allows up to five days.
+Cancellation pauses an active goal and interrupts its current work.
 Successful publication requires settled task-owned resources and a valid
 semantic result from the final turn. Incomplete observations retain
 the attempt for reconciliation on its original target. The CLI dispatcher's

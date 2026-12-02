@@ -1,6 +1,6 @@
 [meta]
 generated_by = "vibe 1.0.12"
-generated_at = "2026-12-02T11:50:36Z"
+generated_at = "2026-12-02T16:43:47Z"
 schema_version = 7
 root_dependencies = [
     "flow:org.jresearch.ai/codex-relay@=11.1.0",
@@ -15,7 +15,7 @@ name = "codex-relay"
 group = "org.jresearch.ai"
 version = "11.1.0"
 source_url = "file:///mnt/project/vibevm/vibepacks/org.jresearch.ai/codex-relay/v11.1.0"
-content_hash = "sha256:8c1e06317695d354ed22bee99522142993e95a2a52f4552256557e4c77883441"
+content_hash = "sha256:6442566fe3c3df44cb306e23fd768ca4b56452f2aea3a0c512f69a6b695f1e8d"
 files_written = []
 dependencies = ["org.jresearch.ai/development-governance@=12.5.0"]
 admitted_by = "root-edge"

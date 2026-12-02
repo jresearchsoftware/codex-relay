@@ -95,19 +95,82 @@ test('Writer binds App Server execution to the selected repository and original 
   assert.equal(replay.envelope.step, e.step);
   assert.deepEqual(admissionCalls, ['open', 'primary', 42]);
 
-  await t.test('a disconnect and native goal continuation preserve one checkout, reservation and Writer Outcome', async t => {
-    const { createAdmissionControl } = await import('../src/admission-control.mjs');
-    const { runAttempt } = await import('../src/attempt.mjs');
-    const { CONSUMER_DIGEST } = await import('../../consumer/consumer.mjs');
-    const f = await fixture(t, { route: 'app-server', labelLaunch: true, writerCollect: true,
-      createAdmission: async ({ root, store, journal }) => {
-        const gateRoot = join(root, 'claims');
-        await mkdir(gateRoot, { mode: 0o700 });
-        const admission = createAdmissionControl({ root: gateRoot, consumerDigest: CONSUMER_DIGEST, store, journal, protectedRoot: false });
-        await admission.initialize();
-        return admission;
+  const { createAdmissionControl } = await import('../src/admission-control.mjs');
+  const { runAttempt } = await import('../src/attempt.mjs');
+  const { CONSUMER_DIGEST } = await import('../../consumer/consumer.mjs');
+  const createAdmission = async ({ root, store, journal }) => {
+    const gateRoot = join(root, 'claims');
+    await mkdir(gateRoot, { mode: 0o700 });
+    const admission = createAdmissionControl({ root: gateRoot, consumerDigest: CONSUMER_DIGEST, store, journal, protectedRoot: false });
+    await admission.initialize();
+    return admission;
+  };
+
+  await t.test('normal App Server publication completes after the workflow read token expires', async t => {
+    const { createGithubApi } = await import('../src/github-api.mjs');
+    const token = 'synthetic-installation-token';
+    const runToken = 'synthetic-workflow-read-token';
+    let expired = false;
+    let workflowReads = 0;
+    const completionWrites = [];
+    const f = await fixture(t, { route: 'app-server', labelLaunch: true, writerCollect: true, createAdmission,
+      beforeAdmission: ({ api }) => {
+        const fixtureApi = { ...api };
+        const { getRun, validations, get, post, ready } = createGithubApi({ token, runToken,
+          fetchImpl: async (url, { method, headers, body }) => {
+            const path = url.slice('https://api.github.com'.length).replace(`/repos/${selected}`, '');
+            if (headers.authorization === `Bearer ${runToken}`) {
+              workflowReads++;
+              if (expired) return Response.json({ message: 'Bad credentials' }, { status: 401 });
+              assert.equal(path, '/actions/runs/99');
+              return Response.json(await fixtureApi.getRun());
+            }
+            assert.equal(headers.authorization, `Bearer ${token}`);
+            if (method === 'GET') return Response.json(await fixtureApi.get(path));
+            if (expired) completionWrites.push(path);
+            if (path === '/graphql') {
+              await fixtureApi.ready();
+              return Response.json({ data: { markPullRequestReadyForReview: { pullRequest: { id: 'PR_node' } } } });
+            }
+            return Response.json(await fixtureApi.post(path, JSON.parse(body)));
+          } });
+        Object.assign(api, { getRun, validations, get, post, ready });
       }
     });
+    const { envelope: e, admissionControl, broker } = f;
+    const attempt = { runId: e.runId, attemptId: e.attemptId };
+    const readsAtAdmission = workflowReads;
+    assert.ok(readsAtAdmission > 0);
+    let candidate;
+    const result = await runAttempt({ ...f, collect: () => broker.invoke({ operation: 'collect-progress', ...attempt }),
+      execute: async (_envelope, { saveCheckpoint }) => {
+        const checkpoint = { attemptId: e.attemptId, socketPath: e.appServerTarget.socketPath,
+          cwd: join(e.appServerTarget.workspaceRoot, e.attemptId),
+          threadId: '12345678-1234-1234-1234-123456789abc', turnId: '12345678-1234-1234-1234-123456789abd', phase: 'turn-started' };
+        await saveCheckpoint(checkpoint);
+        candidate = await f.commit();
+        expired = true;
+        await assert.rejects(f.api.getRun(e.runId), { status: 401 });
+        await saveCheckpoint({ ...checkpoint, phase: 'terminal', status: 'completed', containment: 'turn_completed',
+          latestTurnId: checkpoint.turnId, goalStatus: 'complete' });
+        return { version: e.version, attemptId: e.attemptId, child: 'started', containment: 'turn_completed',
+          result: { status: 'success', summary: 'Native goal completed.', validation: [] } };
+      }
+    });
+    assert.equal(result.status, 'IMPLEMENTED_PENDING_FRESH_REVIEW');
+    assert.equal(result.head, candidate);
+    assert.equal(await f.remoteHead(), candidate);
+    assert.equal(f.pushes(), 1);
+    assert.equal(f.comments.length, 1);
+    assert.equal(extractAuthorityRecord(f.comments[0].body).result.revision, candidate);
+    assert.equal((await f.api.get('/pulls/43')).draft, false);
+    assert.deepEqual(await admissionControl.complete(attempt), { complete: true });
+    assert.equal(workflowReads, readsAtAdmission + 1);
+    for (const path of ['/pulls', '/issues/43/comments', '/graphql']) assert.ok(completionWrites.includes(path), path);
+  });
+
+  await t.test('a disconnect and native goal continuation preserve one checkout, reservation and Writer Outcome', async t => {
+    const f = await fixture(t, { route: 'app-server', labelLaunch: true, writerCollect: true, createAdmission });
     const { envelope, admissionControl, journal, broker } = f;
     const { attemptId, runId, issueNumber } = envelope;
     const attempt = { runId, attemptId };

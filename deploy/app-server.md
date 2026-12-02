@@ -94,8 +94,14 @@ implementation](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-
 | Goals | Codex can schedule further turns in the original Developer thread to finish an admitted goal. Relay follows that execution until the goal and its work settle, with one Step and one Writer Outcome. Native Actions cancellation targets that execution. A lost connection preserves the reservation for recovery. |
 
 The admission binds the model, reasoning effort, Subagents permission, local
-workspace and original assignment. Relay imposes no duration limit on the
-App Server execution. External hosting and provider limits still apply.
+workspace and original assignment. The App Server adapter has no execution
+deadline. The shared GitHub Actions routing job allows 7,200 minutes, the
+five-day platform limit for self-hosted jobs. After execution, the trusted
+Writer obtains a fresh repository-scoped GitHub App installation token for
+ordinary publication. The workflow read token can expire after 24 hours.
+See [Actions limits](https://docs.github.com/en/actions/reference/limits) and
+[job timeout and token lifetime](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes).
+
 Relay uses Bubblewrap for the named restricted profile because native legacy
 Landlock cannot enforce its socket isolation. The adapter declines interactive
 approval requests. The thread request opts out of optional Daybreak program propagation.

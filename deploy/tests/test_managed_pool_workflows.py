@@ -145,11 +145,11 @@ def test_managed_recovery_uses_active_pool_and_original_claim_without_slot_input
 
 
 @pytest.mark.parametrize('capacity', [1, 6])
-def test_routing_uses_native_platform_duration_without_a_relay_execution_deadline(capacity):
+def test_routing_projects_maximum_self_hosted_job_duration_without_a_step_timeout(capacity):
     value = pool_configuration(capacity)
     route = workflows(value)[value['consumer']['routingWorkflow']]
     job = route['jobs']['route']
-    assert 'timeout-minutes' not in job
+    assert job['timeout-minutes'] == 7200
     assert all('timeout-minutes' not in selected for selected in job['steps'])
     assert route['concurrency']['cancel-in-progress'] is False
 
