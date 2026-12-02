@@ -57,9 +57,21 @@ def compose(existing, addition):
     result['default_permissions'] = selected['default_permissions']
     result.setdefault('allowed_permission_profiles', selected['allowed_permission_profiles'])
     result['permissions']['relay-developer'] = profile
-    # No host allowance is expanded: an empty native MCP allowlist is stronger
-    # than any inherited nonempty list, preserving automatic credential scope.
-    result['mcp_servers'] = {}
+    # Native requirements define mandatory filesystem denials as an additive
+    # union. Preserve the administrator's order and every existing restriction.
+    filesystem = result['permissions'].setdefault('filesystem', {})
+    if not isinstance(filesystem, dict):
+        raise ValueError('APP_SERVER_REQUIREMENTS_INVALID')
+    denied = filesystem.setdefault('deny_read', [])
+    required = selected['permissions'].get('filesystem', {}).get('deny_read', [])
+    if (not isinstance(denied, list) or not isinstance(required, list)
+            or any(not isinstance(path, str) for path in [*denied, *required])):
+        raise ValueError('APP_SERVER_REQUIREMENTS_INVALID')
+    for path in required:
+        if path not in denied:
+            denied.append(path)
+    # Keep native administrator integration policy unchanged, including the
+    # distinction between an absent MCP allowlist and an explicitly empty one.
     rendered = '\n'.join(json.dumps(key, ensure_ascii=False) + ' = ' + toml_value(value)
                          for key, value in result.items()) + '\n'
     if tomllib.loads(rendered) != result:

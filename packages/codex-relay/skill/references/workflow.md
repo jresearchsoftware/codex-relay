@@ -246,7 +246,10 @@ For available Developer features and shared-service boundaries, see the
 
 Writer binds the backend and protected target to the same attempt and profile.
 The adapter prepares an independent checkout and records the native thread and
-turn identities. Task/Step naming is best effort: report a harmless failure or
+turn identities. Native goal turns can continue the original assignment for as
+long as needed under one Step. Relay applies no execution deadline on this
+route. The last attributable turn supplies the semantic result after task-owned
+work settles. Writer publishes one canonical Outcome. Task/Step naming is best effort: report a harmless failure or
 mismatch and continue on the original bound thread, without replacing it to
 repair its name. Native identity and original-assignment reconciliation remain
 authoritative. Use the recorded identity and available title to find the thread.
@@ -340,8 +343,8 @@ that independent review must assess; they are not ordinary execution controls.
 For manual Codex, give stop or control instructions directly in the active
 session. For automatic work, use native GitHub Actions cancellation for the
 active execution run. The CLI route must establish child containment. The
-App Server route targets the attempt's bound turn and must observe its terminal
-state and reconcile remaining effects on the original instance. Its shared
+App Server route pauses the attempt's active goal, interrupts its current work
+and verifies settlement on the original instance. Its shared
 server stays available to unrelated sessions. A cancelled run label or lost
 connection leaves the execution uncertain until the original attempt is
 reconciled. Quiescing admissions prevents new work while active or uncertain

@@ -62,7 +62,8 @@ jobs:
     # Labels/if/identity checks are not the external runner scheduling boundary.
     # Keep runners inactive until the external runner restrictions are qualified.
     runs-on: @@GENERAL_RUNS_ON_YAML@@
-    timeout-minutes: 120
+    # App Server execution has no Relay deadline. Native platform job limits
+    # and explicit workflow cancellation still apply to this controller.
     steps:
       - name: Run the accepted installed Relay
         shell: bash --noprofile --norc -euo pipefail {0}

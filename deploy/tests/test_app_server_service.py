@@ -119,7 +119,33 @@ def test_native_profile_grants_normal_development_without_private_home_or_host_e
         ':workspace_roots': {'.': 'write', '.git': 'write', '.agents': 'write',
                              '.codex': 'write', '.aws': 'write'}}
     assert permissions['network'] == {'enabled': True}
-    assert profile['mcp_servers'] == {}
+    denied = profile['permissions']['filesystem']['deny_read']
+    from fnmatch import fnmatchcase
+
+    def denies(path):
+        return any(fnmatchcase(path, pattern) or path.startswith(pattern.rstrip('/') + '/')
+                   for pattern in denied)
+
+    home = '/var/lib/example-relay/app-server/codex-home'
+    for private in [home + '/auth.json', home + '/.auth-replacement',
+                    home + '/.credentials.json', home + '/secrets/local.age',
+                    home + '/config.toml', home + '/sessions/private.jsonl',
+                    home + '/archived_sessions/private.jsonl', home + '/history.jsonl',
+                    home + '/session_index.jsonl', home + '/log/codex-tui.log',
+                    home + '/state_5.sqlite-wal', home + '/logs_2.sqlite-shm',
+                    home + '/memories_1.sqlite', home + '/memories_v2_1.sqlite-wal',
+                    home + '/app-server-control/app-server-control.sock',
+                    '/var/lib/example-relay/app-server/home/.netrc',
+                    '/run/example-relay-app-server/control.sock',
+                    '/tmp/codex-daemon-1000/control', '/etc/codex/managed_config.toml']:
+        assert denies(private), private
+    for slot in config.compile_inputs(value)['relay_execution_slots']:
+        assert denies(slot['paths']['workRoot'] + '/run-1/private-source.py')
+    for shared in [home + '/memories/MEMORY.md', home + '/memories_v2/MEMORY.md',
+                   '/var/lib/example-relay/app-server-work/checkouts/run-1/source.py',
+                   '/usr/bin/python3']:
+        assert not denies(shared), shared
+    assert 'mcp_servers' not in profile
     service = render('relay-app-server.service.j2', variables(value))
     assert 'User=' + config.app_server_identity(value['environment']['namespace']) in service
     assert 'Environment=HOME=/var/lib/example-relay/app-server/home' in service
@@ -159,6 +185,8 @@ relay-developer = true
 corporate = true
 [features]
 required_integration = false
+[permissions.filesystem]
+deny_read = ["/private/admin", "/var/lib/example-relay/app-server/codex-home/auth.json"]
 [permissions.corporate.network]
 enabled = false
 [mcp_servers.corporate]
@@ -170,14 +198,22 @@ identity = { command = "existing-command" }
     assert composed['allowed_permission_profiles'] == previous['allowed_permission_profiles']
     assert composed['features'] == previous['features']
     assert composed['permissions']['corporate'] == previous['permissions']['corporate']
+    inherited_denials = previous['permissions']['filesystem']['deny_read']
+    combined_denials = composed['permissions']['filesystem']['deny_read']
+    assert combined_denials[:len(inherited_denials)] == inherited_denials
+    assert set(combined_denials) == set(inherited_denials) | set(fresh['permissions']['filesystem']['deny_read'])
+    assert combined_denials.count('/var/lib/example-relay/app-server/codex-home/auth.json') == 1
     assert composed['permissions']['relay-developer'] == fresh['permissions']['relay-developer']
-    assert composed['mcp_servers'] == {}
+    assert composed['mcp_servers'] == previous['mcp_servers']
     # Composition is stable and preserves every retained clause on another install.
     rendered = REQUIREMENTS.compose(existing, addition)
     assert REQUIREMENTS.compose(rendered, addition) == rendered
     conflicting = '[permissions.relay-developer.network]\nenabled = false\n'
     with pytest.raises(ValueError, match='APP_SERVER_REQUIREMENTS_PROFILE_CONFLICT'):
         REQUIREMENTS.compose(conflicting, addition)
+    for malformed in ['deny_read = "invalid"', 'deny_read = [1]']:
+        with pytest.raises(ValueError, match='APP_SERVER_REQUIREMENTS_INVALID'):
+            REQUIREMENTS.compose('[permissions.filesystem]\n' + malformed + '\n', addition)
     for restrictive in ['default_permissions = "corporate"\n',
                         '[allowed_permission_profiles]\ncorporate = true\n',
                         '[allowed_permission_profiles]\nrelay-developer = false\n']:
@@ -185,11 +221,17 @@ identity = { command = "existing-command" }
             REQUIREMENTS.compose(restrictive, addition)
 
 
-def test_requirements_install_is_idempotent_and_preserves_host_bytes(tmp_path):
+@pytest.mark.parametrize('mcp_policy', [
+    '',
+    '[mcp_servers]\n',
+    '[mcp_servers.public_docs]\nidentity = { url = "https://docs.example.invalid/mcp" }\n'
+    '[mcp_servers.corporate]\nidentity = { command = "existing-command" }\n',
+], ids=['absent', 'empty', 'restricted'])
+def test_requirements_install_is_idempotent_and_preserves_host_bytes(tmp_path, mcp_policy):
     if os.geteuid() != 0:
         pytest.skip('root-owned native requirements installation')
     host = tmp_path / 'host-requirements.toml'
-    original = 'allowed_approval_policies = ["never"]\n'
+    original = 'allowed_approval_policies = ["never"]\n' + mcp_policy
     host.write_text(original)
     host.chmod(0o644)
     protected = tmp_path / 'service'
@@ -199,6 +241,10 @@ def test_requirements_install_is_idempotent_and_preserves_host_bytes(tmp_path):
     assert REQUIREMENTS.install(host, destination, addition) is True
     assert destination.stat().st_uid == 0
     assert destination.stat().st_mode & 0o777 == 0o644
+    host_policy = tomllib.loads(original)
+    installed = tomllib.loads(destination.read_text())
+    assert ('mcp_servers' in installed) == ('mcp_servers' in host_policy)
+    assert installed.get('mcp_servers') == host_policy.get('mcp_servers')
     expected = destination.read_bytes()
     assert REQUIREMENTS.install(host, destination, addition) is False
     assert host.read_text() == original

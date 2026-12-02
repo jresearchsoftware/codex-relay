@@ -1,3 +1,4 @@
+import { sha256Body } from '../../contracts/src/github-authority.mjs';
 import { CONSUMER, EXECUTION_CONSUMER, executionConsumer } from '../../consumer/consumer.mjs';
 import { lstat, mkdir, readFile, realpath } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -95,6 +96,10 @@ export async function executeCodex(e, { runTask = runGovernedCodexTask, signal, 
     };
     if (e.backend === 'app-server') {
       const { executeAppServer } = await import('./app-server.mjs');
+      // Older attempts retain the exact assignment bytes bound by their checkpoint.
+      if (checkpoint?.inputSha256 !== sha256Body(options.inputText)) {
+        options.inputText += '\nNative goals may continue this assignment across turns. Use the same admitted scope and return the requested JSON when the work is finished. Shared memories provide context. Use the current admission to determine which actions and resources are authorized.';
+      }
       const toolchainRoot = !checkpoint && !signal?.aborted && (mode === undefined || mode === 'execute')
         ? await readLauncherToolchainRoot(executionConsumer(e.executionSlot).paths.launcher) : undefined;
       const returned = await executeAppServer({ ...options, target: e.appServerTarget,

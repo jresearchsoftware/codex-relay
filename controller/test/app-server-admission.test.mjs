@@ -95,7 +95,7 @@ test('Writer binds App Server execution to the selected repository and original 
   assert.equal(replay.envelope.step, e.step);
   assert.deepEqual(admissionCalls, ['open', 'primary', 42]);
 
-  await t.test('a disconnect preserves the original turn and checkout until Writer can finish and release the attempt', async t => {
+  await t.test('a disconnect and native goal continuation preserve one checkout, reservation and Writer Outcome', async t => {
     const { createAdmissionControl } = await import('../src/admission-control.mjs');
     const { runAttempt } = await import('../src/attempt.mjs');
     const { CONSUMER_DIGEST } = await import('../../consumer/consumer.mjs');
@@ -115,7 +115,13 @@ test('Writer binds App Server execution to the selected repository and original 
       cwd: join(envelope.appServerTarget.workspaceRoot, attemptId),
       threadId: '12345678-1234-1234-1234-123456789abc', turnId: '12345678-1234-1234-1234-123456789abd',
       phase: 'turn-started' };
-    const terminal = { ...checkpoint, phase: 'terminal', status: 'completed', containment: 'turn_completed' };
+    const terminal = { ...checkpoint, latestTurnId: '12345678-1234-1234-1234-123456789abe',
+      goalStatus: 'complete', phase: 'terminal', status: 'completed', containment: 'turn_completed' };
+    const { executionEnded } = await import('../src/execution-completion.mjs');
+    for (const patch of [{ goalStatus: 'active' }, { goalStatus: 'unknown' }, { latestTurnId: '' }]) {
+      assert.equal(executionEnded(envelope, { child: 'started', containment: 'turn_completed',
+        appServer: { ...terminal, ...patch } }), false);
+    }
     const collectRequest = { operation: 'collect-progress', ...attempt };
     const request = { ...f, collect: () => broker.invoke(collectRequest) };
     let prepared = 0;

@@ -8,6 +8,8 @@ import { executeAppServer } from '../src/app-server.mjs';
 const THREAD = '01a21300-1234-7000-8000-123456789abc';
 const TURN = '01a21300-1234-7000-8000-123456789abd';
 const OTHER_TURN = '01a21300-1234-7000-8000-123456789abe';
+const CHILD = '01a21300-1234-7000-8000-123456789abf';
+const CHILD_TURN = '01a21300-1234-7000-8000-123456789ac0';
 const SEMANTIC = { status: 'success', summary: 'Completed fixture', validation: ['fixture-only'], blockedReason: '' };
 const page = (data = []) => ({ data, nextCursor: null });
 
@@ -19,6 +21,12 @@ async function fixture(t, options = {}) {
   await mkdir(join(cwd, '.git'), { recursive: true, mode: 0o700 });
 
   let state, name = null, turn, input, pendingTerminals = options.pendingTerminals ?? false;
+  const history = [];
+  let goalReads = 0, goalStatus = options.goalStatus ?? null, stoppedGoal = false, continued = false, disconnected = false, paused = false;
+  let childGoalStatus = options.activeDescendantGoal ? 'active' : null;
+  const childTurn = { id: CHILD_TURN, rootTurnId: options.foreignChildRoot ? OTHER_TURN : TURN, status: 'inProgress' };
+  const nativeGoal = (threadId, status) => status ? { threadId, objective: 'Admitted fixture goal', status,
+    tokenBudget: null, tokensUsed: 20, timeUsedSeconds: 1, createdAt: 1, updatedAt: 2 } : null;
   let connections = 0;
   const checkpoints = [];
   const requests = [];
@@ -67,7 +75,8 @@ async function fixture(t, options = {}) {
               throw Object.assign(new Error('connection lost'), { reconnectable: true });
             }
             return { thread: { ...startThread(), ...(options.foreignThreadAfterRename &&
-              requests.some(([method]) => method === 'thread/name/set') ? { id: OTHER_TURN } : {}) } };
+              requests.some(([method]) => method === 'thread/name/set') ? { id: OTHER_TURN } : {}),
+              ...(options.foreignSessionAfterDispatch && turn ? { sessionId: OTHER_TURN } : {}) } };
           case 'thread/name/set':
             assert.equal(state.threadId, THREAD);
             options.onName?.();
@@ -78,6 +87,7 @@ async function fixture(t, options = {}) {
             if (options.disconnectName) throw Object.assign(new Error('connection lost'), { reconnectable: true });
             return {};
           case 'thread/turns/list':
+            if (params.threadId === CHILD) return page([childTurn]);
             assert.equal(params.threadId, THREAD);
             if (options.unmaterialized && !turn) {
               throw Object.assign(new Error('no first message'), { code: 'APP_SERVER_THREAD_UNMATERIALIZED' });
@@ -85,28 +95,78 @@ async function fixture(t, options = {}) {
             if (options.priorTurnAfterName && requests.some(([method]) => method === 'thread/name/set')) {
               return page([{ id: OTHER_TURN, status: 'completed' }]);
             }
-            return page(turn ? [turn, ...(options.extraTurn ? [{ id: OTHER_TURN, status: 'completed' }] : [])] : []);
+            if (options.disconnectContinuation && continued && !disconnected) {
+              disconnected = true;
+              throw Object.assign(new Error('connection lost'), { reconnectable: true });
+            }
+            if (options.turnPages && history.length) {
+              const offset = Number(params.cursor ?? 0);
+              const data = history.slice(offset, offset + 10);
+              return { data, nextCursor: offset + 10 < history.length ? String(offset + 10) : null };
+            }
+            return page([...history, ...(turn && options.extraTurn ? [{ id: OTHER_TURN, status: 'completed' }] : [])]);
           case 'turn/start':
             assert.equal(state.phase, 'turn-starting');
             assert.equal(params.threadId, THREAD);
             assert.equal(params.clientUserMessageId, state.messageId);
             input = params.input;
-            turn = { id: TURN, status: options.active ? 'inProgress' : 'completed' };
+            turn = { id: TURN, rootTurnId: TURN, status: options.active ? 'inProgress' : 'completed' };
+            history.push(turn);
             if (options.disconnectTurn) throw Object.assign(new Error('connection lost'), { reconnectable: true });
             return { turn };
           case 'thread/items/list': {
             assert.equal(params.threadId, THREAD);
-            assert.equal(params.turnId, TURN);
-            const user = { turnId: TURN, item: { type: 'userMessage', clientId: options.foreignInput ? OTHER_TURN : state.messageId, content: input } };
-            const final = { turnId: TURN, item: { type: 'agentMessage', phase: 'final_answer', text: JSON.stringify(SEMANTIC) } };
-            if (!options.historyPages) return page([user, final]);
+            assert.ok(history.some(item => item.id === params.turnId));
+            const first = params.turnId === TURN;
+            const user = { turnId: params.turnId, item: { type: 'userMessage', clientId: options.foreignInput ? OTHER_TURN : state.messageId, content: input } };
+            const semantic = first ? options.rootResult ?? SEMANTIC : options.continuationResult ?? { ...SEMANTIC, summary: 'Completed native continuation' };
+            const final = { turnId: params.turnId, item: { type: 'agentMessage', phase: 'final_answer', text: typeof semantic === 'string' ? semantic : JSON.stringify(semantic) } };
+            if (!options.historyPages || !first) return page([...(first || options.foreignContinuationInput ? [user] : []), final]);
             const index = Number(params.cursor ?? 0);
             if (index === 0) return { data: [user], nextCursor: '1' };
             if (index >= options.historyPages - 1) return page([final]);
             return { data: [{ turnId: TURN, item: { type: 'commandExecution' } }], nextCursor: String(index + 1) };
           }
+          case 'thread/goal/get': {
+            if (options.goalsDisabled) throw Object.assign(new Error('goals disabled'), { code: 'APP_SERVER_GOALS_DISABLED' });
+            if (options.goalReadRejected) throw Object.assign(new Error('goal unavailable'), { code: 'APP_SERVER_REQUEST_REJECTED' });
+            if (params.threadId !== THREAD) return { goal: nativeGoal(params.threadId, params.threadId === CHILD ? childGoalStatus : null) };
+            const status = stoppedGoal ? goalStatus : options.continuation ?
+              ((goalReads++ === 0 && !options.continuationEager) || options.continuationActive ? 'active' : options.finalGoalStatus ?? 'complete') : goalStatus;
+            if (options.continuation && !continued) {
+              continued = true;
+              for (let index = 0; index < (options.continuationCount ?? 1); index++) {
+                const id = options.continuationCount ?
+                  '01a21300-1234-7000-8000-' + (0x123456789ac0n + BigInt(index)).toString(16).padStart(12, '0') : OTHER_TURN;
+                turn = { id, rootTurnId: options.unprovenContinuation ? OTHER_TURN : TURN,
+                  status: options.continuationActive ? 'inProgress' : 'completed' };
+                history.push(turn);
+              }
+            }
+            return { goal: nativeGoal(THREAD, status) };
+          }
+          case 'experimentalFeature/list':
+            assert.equal(params.threadId, THREAD);
+            return page(options.missingGoalFeature ? [] : [{ name: 'goals', enabled: options.threadGoalsEnabled ?? false }]);
+          case 'thread/goal/set':
+            assert.equal(state.cancellationRequested, true);
+            if (params.threadId === CHILD) {
+              if (options.rejectChildGoalStop) throw Object.assign(new Error('native child ownership policy'), { code: 'APP_SERVER_REQUEST_REJECTED' });
+              childGoalStatus = 'paused';
+              return {};
+            }
+            assert.deepEqual(params, { threadId: THREAD, status: 'paused', origin: 'automatic' });
+            goalStatus = 'paused';
+            stoppedGoal = true;
+            if (options.disconnectGoalStop && !disconnected) {
+              disconnected = true;
+              throw Object.assign(new Error('connection lost'), { reconnectable: true });
+            }
+            return {};
           case 'thread/list':
             assert.equal(params.ancestorThreadId, THREAD);
+            if (options.activeDescendant) return page([{ id: CHILD, parentThreadId: THREAD,
+              status: { type: childTurn.status === 'inProgress' ? 'active' : 'idle' } }]);
             if (options.descendantPages) {
               return params.cursor
                 ? page([{ id: OTHER_TURN, status: { type: 'idle' } }])
@@ -114,6 +174,7 @@ async function fixture(t, options = {}) {
             }
             return page();
           case 'thread/backgroundTerminals/list':
+            if (params.threadId === CHILD) return page();
             if (options.descendantPages && params.threadId === OTHER_TURN) return page();
             assert.equal(params.threadId, THREAD);
             return page(pendingTerminals ? [{ processId: 'fixture' }] : []);
@@ -122,8 +183,13 @@ async function fixture(t, options = {}) {
             pendingTerminals = false;
             return {};
           case 'turn/interrupt':
-            assert.deepEqual(params, { threadId: THREAD, turnId: TURN });
-            turn = { id: TURN, status: 'interrupted' };
+            if (params.threadId === CHILD) {
+              assert.equal(params.turnId, CHILD_TURN);
+              childTurn.status = 'interrupted';
+              return {};
+            }
+            assert.deepEqual(params, { threadId: THREAD, turnId: turn.id });
+            turn.status = 'interrupted';
             return {};
           default:
             assert.fail(method);
@@ -140,6 +206,10 @@ async function fixture(t, options = {}) {
       saveCheckpoint: async checkpoint => {
         state = structuredClone(checkpoint);
         checkpoints.push(state);
+        if (options.pauseAfterDispatch && !paused && checkpoint.phase === 'turn-started') {
+          paused = true;
+          throw Object.assign(new Error('fixture stopped after durable dispatch'), { code: 'FIXTURE_CHECKPOINT_STOP' });
+        }
       },
       ...more
     })
@@ -160,8 +230,8 @@ test('App Server sends the admitted profile and scoped tools in one named Develo
   assert.equal(f.count('config/read'), 0);
   assert.equal(f.count('configRequirements/read'), 1);
   assert.equal(f.count('mcpServerStatus/list'), 0);
-  assert.equal(start.config['features.apps'], false);
-  assert.equal(start.config['features.plugins'], false);
+  assert.equal(start.config['apps._default.enabled'], false);
+  assert.equal(start.config['plugins._default.enabled'], false);
   assert.equal(start.config.shell_environment_policy.inherit, 'none');
   const scratch = start.config.shell_environment_policy.set.TMPDIR;
   assert.equal(scratch, join(f.args.cwd, '.git', 'relay-runtime'));
@@ -207,7 +277,8 @@ test('App Server preserves ordinary capabilities and filters inherited shell set
   assert.equal(policy.set.TMPDIR, scratch);
   for (const feature of [
     'shell_snapshot', 'image_generation', 'skill_mcp_dependency_install', 'agent_message_board_mcp',
-    'browser_use', 'browser_use_external', 'browser_use_full_cdp_access', 'computer_use'
+    'browser_use', 'browser_use_external', 'browser_use_full_cdp_access', 'computer_use',
+    'apps', 'plugins', 'remote_plugin', 'hooks', 'memories', 'goals'
   ]) {
     assert.equal(config['features.' + feature], undefined);
   }
@@ -219,8 +290,8 @@ test('App Server preserves ordinary capabilities and filters inherited shell set
   assert.equal(config['features.subagent_thread_environments'], undefined);
   assert.equal(config['agents.enabled'], true);
   assert.equal(config['features.multi_agent_v2'], true);
-  assert.equal(config['features.hooks'], false);
-  assert.deepEqual(config.notify, []);
+  assert.equal(config.notify, undefined);
+  assert.equal(config.projects, undefined);
   assert.equal(f.count('turn/start'), 1);
 });
 
@@ -262,7 +333,7 @@ test('App Server reconciles long histories and paginated descendants on the orig
   assert.equal(receipt.result.threadId, THREAD);
   assert.equal(receipt.appServer.subagentsUsed, true);
   assert.equal(f.count('thread/items/list'), 130);
-  assert.equal(f.count('thread/list'), 2);
+  assert.equal(f.count('thread/list'), 4);
   assert.deepEqual(f.requests.filter(([method]) => method === 'thread/backgroundTerminals/list')
     .map(([, { threadId }]) => threadId), [OTHER_TURN, THREAD]);
 });
@@ -414,4 +485,157 @@ test('a terminal checkpoint from another assignment cannot authorize collection'
     return true;
   });
   assert.equal(f.requests.length, reads);
+});
+
+for (const options of [
+  { continuation: true },
+  { continuation: true, disconnectContinuation: true },
+  { continuation: true, continuationEager: true }
+]) test(`native goal continuations retain one admission and use the actual last result: ${JSON.stringify(options)}`, async t => {
+  const f = await fixture(t, options);
+  const receipt = await f.run();
+  assert.equal(receipt.result.summary, 'Completed native continuation');
+  assert.equal(receipt.appServer.turnId, TURN);
+  assert.equal(receipt.appServer.latestTurnId, OTHER_TURN);
+  assert.equal(receipt.appServer.goalStatus, 'complete');
+  assert.equal(receipt.appServer.turnIds, undefined);
+  assert.equal(receipt.appServer.turnDeadline, undefined);
+  assert.equal(f.count('thread/start'), 1);
+  assert.equal(f.count('turn/start'), 1);
+  assert.equal(f.count('turn/interrupt'), 0);
+  assert.equal(f.count('thread/goal/set'), 0);
+});
+
+for (const options of [
+  { continuation: true, unprovenContinuation: true },
+  { continuation: true, foreignContinuationInput: true }
+]) test(`unproven native continuation remains uncertain without a broad stop: ${JSON.stringify(options)}`, async t => {
+  const f = await fixture(t, options);
+  await assert.rejects(f.run(), error => error.code === 'APP_SERVER_TURN_BINDING_INVALID' && error.details.containment === 'unknown');
+  assert.equal(f.count('turn/start'), 1);
+  assert.equal(f.count('turn/interrupt'), 0);
+  assert.equal(f.count('thread/goal/set'), 0);
+});
+
+test('a later native final answer must satisfy the semantic result contract', async t => {
+  const f = await fixture(t, { continuation: true, continuationResult: 'Native goal is done.' });
+  await assert.rejects(f.run(), error => error.code === 'CODEX_RESULT_INVALID' && error.details.containment === 'turn_completed');
+});
+
+for (const status of ['paused', 'blocked', 'usageLimited', 'budgetLimited']) {
+  test(`inactive unfinished goal ${status} is reported truthfully after native settlement`, async t => {
+    const f = await fixture(t, { goalStatus: status, rootResult: 'Native goal stopped.' });
+    const code = 'APP_SERVER_GOAL_' + status.replace(/[A-Z]/g, c => '_' + c).toUpperCase();
+    await assert.rejects(f.run(), error => error.code === code && error.details.containment === 'turn_completed' &&
+      error.details.appServer.goalStatus === status);
+    assert.equal(f.count('turn/interrupt'), 0);
+  });
+}
+
+test('native blocked goal preserves the model\'s actual blocked semantic result', async t => {
+  const blocked = { ...SEMANTIC, status: 'blocked', summary: 'Dependency unavailable', blockedReason: 'Required dependency is unavailable' };
+  const f = await fixture(t, { goalStatus: 'blocked', rootResult: blocked });
+  const receipt = await f.run();
+  assert.equal(receipt.result.status, 'blocked');
+  assert.equal(receipt.result.blockedReason, blocked.blockedReason);
+  assert.equal(receipt.appServer.goalStatus, 'blocked');
+});
+
+test('explicitly disabled native goals preserve ordinary execution', async t => {
+  const f = await fixture(t, { goalsDisabled: true });
+  const receipt = await f.run();
+  assert.equal(receipt.result.status, 'success');
+  assert.equal(receipt.appServer.goalStatus, null);
+  assert.ok(f.count('experimentalFeature/list') > 0);
+});
+
+for (const options of [
+  { goalsDisabled: true, threadGoalsEnabled: true },
+  { goalsDisabled: true, missingGoalFeature: true },
+  { goalReadRejected: true }
+]) test(`unavailable goal evidence cannot conceal continuing native work: ${JSON.stringify(options)}`, async t => {
+  const f = await fixture(t, options);
+  await assert.rejects(f.run(), error => ['APP_SERVER_GOAL_UNVERIFIED', 'APP_SERVER_REQUEST_REJECTED'].includes(error.code) &&
+    error.details.containment === 'unknown');
+  assert.equal(f.count('thread/backgroundTerminals/clean'), 0);
+});
+
+test('an active goal is still active during reconciliation even with an obsolete elapsed deadline', async t => {
+  const f = await fixture(t, { goalStatus: 'active', pauseAfterDispatch: true });
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  const checkpoint = { ...f.checkpoints.at(-1), turnDeadline: 1 };
+  await assert.rejects(f.run({ checkpoint, mode: 'reconcile' }), error => error.code === 'APP_SERVER_TURN_ACTIVE' &&
+    error.details.containment === 'unknown');
+  assert.equal(f.count('turn/start'), 1);
+  assert.equal(f.count('thread/goal/set'), 0);
+  assert.equal(f.count('turn/interrupt'), 0);
+});
+
+for (const disconnectGoalStop of [false, true]) test(`explicit cancel pauses goal and interrupts its current continuation (${disconnectGoalStop})`, async t => {
+  const abort = new AbortController();
+  const f = await fixture(t, { continuation: true, continuationActive: true, disconnectGoalStop });
+  const run = f.run({ signal: abort.signal });
+  while (!f.checkpoints.some(checkpoint => checkpoint.latestTurnId === OTHER_TURN)) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  abort.abort();
+  await assert.rejects(run, error => error.code === 'APP_SERVER_TURN_INTERRUPTED' &&
+    error.details.containment === 'turn_interrupted' && error.details.appServer.cancellationRequested === true);
+  assert.equal(f.count('thread/goal/set'), 1);
+  assert.deepEqual(f.requests.find(([method]) => method === 'turn/interrupt')[1], { threadId: THREAD, turnId: OTHER_TURN });
+  assert.equal(f.count('turn/start'), 1);
+});
+
+test('paginated native turns inspect completed item bodies once per live connection', async t => {
+  const f = await fixture(t, { continuation: true, continuationCount: 125, turnPages: true });
+  const receipt = await f.run();
+  assert.equal(receipt.result.summary, 'Completed native continuation');
+  assert.equal(receipt.appServer.turnId, TURN);
+  assert.notEqual(receipt.appServer.latestTurnId, TURN);
+  assert.equal(f.count('thread/items/list'), 126);
+  assert.equal(f.count('turn/start'), 1);
+  assert.equal(receipt.appServer.turnIds, undefined);
+});
+
+test('long active item history resumes at its native tail page when polling and cancelling', async t => {
+  const abort = new AbortController();
+  const f = await fixture(t, { active: true, historyPages: 130 });
+  const run = f.run({ signal: abort.signal });
+  while (f.count('thread/items/list') < 132) await new Promise(resolve => setImmediate(resolve));
+  abort.abort();
+  await assert.rejects(run, { code: 'APP_SERVER_TURN_INTERRUPTED' });
+  const reads = f.requests.filter(([method]) => method === 'thread/items/list').map(([, params]) => params.cursor);
+  assert.equal(reads.filter(cursor => cursor === undefined).length, 1);
+  assert.ok(reads.slice(130).every(cursor => cursor === '129'));
+});
+
+for (const rejectChildGoalStop of [false, true]) test(`cancel reconciles owned descendants and retains native child-policy uncertainty (${rejectChildGoalStop})`, async t => {
+  const f = await fixture(t, { pauseAfterDispatch: true, activeDescendant: true,
+    activeDescendantGoal: true, rejectChildGoalStop, subagentsAllowed: true });
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  await assert.rejects(f.run({ checkpoint: f.checkpoints.at(-1), mode: 'interrupt' }), error => {
+    assert.equal(error.code, rejectChildGoalStop ? 'APP_SERVER_GOAL_STOP_UNCERTAIN' : 'APP_SERVER_EXECUTION_INTERRUPTED');
+    assert.equal(error.details.containment, rejectChildGoalStop ? 'unknown' : 'turn_completed');
+    assert.equal(error.details.appServer.cancellationRequested, true);
+    return true;
+  });
+  assert.deepEqual(f.requests.find(([method]) => method === 'turn/interrupt')[1], { threadId: CHILD, turnId: CHILD_TURN });
+  assert.equal(f.count('turn/start'), 1);
+});
+
+test('cancel refuses to pause or interrupt descendant work with a foreign causal root', async t => {
+  const f = await fixture(t, { pauseAfterDispatch: true, activeDescendant: true,
+    activeDescendantGoal: true, foreignChildRoot: true, subagentsAllowed: true });
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  await assert.rejects(f.run({ checkpoint: f.checkpoints.at(-1), mode: 'interrupt' }), error =>
+    error.code === 'APP_SERVER_TURN_BINDING_INVALID' && error.details.containment === 'unknown');
+  assert.equal(f.count('thread/goal/set'), 0);
+  assert.equal(f.count('turn/interrupt'), 0);
+});
+
+test('readback cannot change the root thread session identity after dispatch', async t => {
+  const f = await fixture(t, { foreignSessionAfterDispatch: true });
+  await assert.rejects(f.run(), error => error.code === 'APP_SERVER_THREAD_BINDING_INVALID' && error.details.containment === 'unknown');
+  assert.equal(f.count('turn/start'), 1);
+  assert.equal(f.count('turn/interrupt'), 0);
 });

@@ -168,15 +168,14 @@ the selected shared Codex release and service inputs, and verifies the running
 instance before resuming admission. The personal App Server has its own lifecycle.
 
 The trusted controller connects to the configured Relay App Server, gives a
-new Developer thread a best-effort admitted Task/Step title, and starts one
-turn with the resolved model, effort and Subagents permission. Harmless naming
-failure or mismatch is reported without blocking that original thread; genuine
-native identity conflicts still require reconciliation. Its journal retains the
-native thread, turn and original assignment identity. Interruption acts on
-that turn. Reconnection checks its history against the original assignment.
-A missing reply keeps the reservation until Relay can establish what happened.
-A terminal native turn and its scoped tool settlement have their own evidence
-in the journal. The daemon can keep serving unrelated sessions throughout
+new Developer thread a best-effort Task/Step title and sends the admitted
+assignment once with the resolved model, effort and Subagents permission.
+Native goals may continue that assignment across turns. The controller checks
+the original user message, native thread and causal root on reconnect. A naming
+warning leaves that identity intact. A missing reply or an unattributable turn
+keeps the original reservation for reconciliation. Cancellation pauses the active
+goal and interrupts the bound work. Only settled task-owned work and the final
+semantic result can reach successful publication. The daemon can keep serving unrelated sessions throughout
 completion, collection and publication. Apply includes the reservation in
 its usual drain. Writer collects and publishes through the same bounded Git
 importer and canonical Outcome path used for automatic CLI execution.

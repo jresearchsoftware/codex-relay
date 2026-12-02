@@ -148,8 +148,9 @@ See [shared work permissions](../deploy/ansible/roles/relay_runner/tasks/general
 [diagnostic storage](../controller/src/diagnostic-store.mjs) and
 [the Writer wrapper](../deploy/ansible/roles/relay_controller/templates/relay-writer-controller.j2).
 
-The runtime retains its existing 90-minute model and 100-minute dispatcher
-timeouts; control jobs retain their 120-minute timeout. Capture, object import,
+The CLI runtime has a 90-minute model timeout and a 100-minute dispatcher
+timeout. The routing job follows the hosting platform's job limit. App Server
+executions have no Relay duration limit. Capture, object import,
 worktree observation, cleanup and eight diagnostic fallback slots have their
 existing bounds. They are not CPU, RAM, filesystem or account-quota allocation
 for multiple simultaneous workers. See the [runtime contract](../runtime/README.md)

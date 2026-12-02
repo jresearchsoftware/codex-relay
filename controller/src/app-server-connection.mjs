@@ -119,6 +119,13 @@ function jsonRpc(socket, head, onNotification, ownsRequest) {
           }));
           return;
         }
+        if (pending.method === 'thread/goal/get' && code === -32600 &&
+            value.error.message === 'goals feature is disabled') {
+          pending.finish(Object.assign(new Error('The App Server goal API is disabled'), {
+            code: 'APP_SERVER_GOALS_DISABLED'
+          }));
+          return;
+        }
         pending.finish(Object.assign(new Error(`App Server refused ${pending.method}`), { code: 'APP_SERVER_REQUEST_REJECTED', protocolCode: code }));
       } else if (Object.hasOwn(value, 'result')) {
         pending.finish(null, value.result);
@@ -243,8 +250,8 @@ export async function connectAppServer(socketPath, { onNotification, ownsRequest
 
 export async function verifyManagedTarget(connection) {
   const requirements = (await connection.request('configRequirements/read', {}))?.requirements;
-  // The protected dedicated service provisions the complete profile and MCP
-  // policy. A user/project profile with this name on an older target is not it.
+  // These markers identify the service-managed Developer profile. The native
+  // administrator supplies any additional integration policy.
   if (requirements?.defaultPermissions !== 'relay-developer' ||
       requirements.allowedPermissionProfiles?.['relay-developer'] !== true) {
     throw Object.assign(new Error(

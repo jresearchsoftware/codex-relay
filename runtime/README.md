@@ -97,9 +97,11 @@ describes instance setup, pairing and repository binding.
 The adapter records the assignment identity and thread/turn checkpoints in
 the controller journal around native start operations. On disconnect it
 reopens the configured Unix socket and checks the recorded thread, turn and
-original user message. Cancellation requests interruption of the recorded
-turn. Terminal status, settled task-owned resources and a valid semantic
-result precede ordinary success publication. Incomplete observations retain
+original user message. It follows native goal continuations rooted in that
+assignment for as long as needed. Relay imposes no duration limit on this
+backend. Cancellation pauses an active goal and interrupts its current work.
+Successful publication requires settled task-owned resources and a valid
+semantic result from the final turn. Incomplete observations retain
 the attempt for reconciliation on its original target. The CLI dispatcher's
 process-group termination and reaping rules continue to apply to CLI work.
 
@@ -125,7 +127,7 @@ JSON Schema `maxLength` does. A malformed or oversized record remains a failure,
 even after an earlier valid result. Diagnostic capture clipping is reported and
 does not invalidate an otherwise complete independently parsed result or usage.
 
-The prompt discloses the resolved execution budget. Ordinary automatic dispatch
+The CLI prompt discloses the resolved execution budget. Automatic CLI dispatch
 uses a 90-minute worker budget and a 100-minute outer deadline, reserving ten
 minutes for containment and terminal routing. The scrubbed dispatch environment
 does not forward `CODEX_RUNTIME_TIMEOUT_MS`; setting it on the controller does
