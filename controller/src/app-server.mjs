@@ -138,14 +138,16 @@ async function readTurns(connection, state, threadId = state.threadId) {
 
 async function inspectTurn(connection, state, turnId, first, previous) {
   let cursor = previous?.cursor;
-  let semanticMessage = previous?.semanticMessage, markerVerified = cursor ? previous.markerVerified : false;
-  let usedSubagents = previous?.usedSubagents ?? false;
+  let semanticMessage = previous?.prefix?.semanticMessage;
+  let markerVerified = previous?.prefix?.markerVerified ?? false;
+  let usedSubagents = previous?.prefix?.usedSubagents ?? false;
   const seen = new Set();
   for (;;) {
     const page = checkedPage(await connection.request('thread/items/list', {
       threadId: state.threadId, turnId, sortDirection: 'asc', limit: 25, cursor,
       deferOutput: { commandExecution: true, mcpToolCall: true }
     }), 'APP_SERVER_HISTORY_UNVERIFIED');
+    const prefix = { markerVerified, semanticMessage, usedSubagents };
     const rows = page.data;
     for (const row of rows) {
       const item = row?.item;
@@ -162,8 +164,11 @@ async function inspectTurn(connection, state, turnId, first, previous) {
       if (item.type === 'subAgentActivity' || item.type === 'collabAgentToolCall') usedSubagents = true;
     }
     // Reuse the last native page boundary while a turn is active. Its tail
-    // can grow; immutable earlier pages need not be downloaded on every poll.
-    if (!page.nextCursor) return { markerVerified, semanticMessage, usedSubagents, cursor: first && !markerVerified ? undefined : cursor };
+    // can grow or change. Re-reading it must begin with the state from before
+    // that page, so its original marker is not a duplicate and its old final
+    // text cannot survive an updated native payload.
+    if (!page.nextCursor) return { markerVerified, semanticMessage, usedSubagents,
+      cursor: first && !markerVerified ? undefined : cursor, prefix: first && !markerVerified ? undefined : prefix };
     if (seen.has(page.nextCursor)) throw failure('APP_SERVER_HISTORY_UNVERIFIED');
     seen.add(page.nextCursor);
     cursor = page.nextCursor;

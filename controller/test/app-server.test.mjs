@@ -121,6 +121,7 @@ async function fixture(t, options = {}) {
             const user = { turnId: params.turnId, item: { type: 'userMessage', clientId: options.foreignInput ? OTHER_TURN : state.messageId, content: input } };
             const semantic = first ? options.rootResult ?? SEMANTIC : options.continuationResult ?? { ...SEMANTIC, summary: 'Completed native continuation' };
             const final = { turnId: params.turnId, item: { type: 'agentMessage', phase: 'final_answer', text: typeof semantic === 'string' ? semantic : JSON.stringify(semantic) } };
+            if (options.items) return options.items(params, { user, final, turn });
             if (!options.historyPages || !first) return page([...(first || options.foreignContinuationInput ? [user] : []), final]);
             const index = Number(params.cursor ?? 0);
             if (index === 0) return { data: [user], nextCursor: '1' };
@@ -638,4 +639,42 @@ test('readback cannot change the root thread session identity after dispatch', a
   await assert.rejects(f.run(), error => error.code === 'APP_SERVER_THREAD_BINDING_INVALID' && error.details.containment === 'unknown');
   assert.equal(f.count('turn/start'), 1);
   assert.equal(f.count('turn/interrupt'), 0);
+});
+
+test('active tail re-reading verifies an assignment marker after native hook pages once', async t => {
+  let tailReads = 0;
+  const f = await fixture(t, { active: true, items(params, { user, final, turn }) {
+    if (!params.cursor) return { data: Array.from({ length: 25 }, () => ({ turnId: TURN,
+      item: { type: 'commandExecution' } })), nextCursor: 'tail' };
+    assert.equal(params.cursor, 'tail');
+    if (++tailReads === 2) turn.status = 'completed';
+    return page([user, final]);
+  } });
+  const receipt = await f.run();
+  assert.equal(receipt.result.status, 'success');
+  assert.equal(tailReads, 2);
+  assert.equal(f.requests.filter(([method, params]) => method === 'thread/items/list' && !params.cursor).length, 1);
+});
+
+test('an updated active tail cannot retain an earlier final payload', async t => {
+  let tailReads = 0;
+  const f = await fixture(t, { active: true, items(params, { user, final, turn }) {
+    if (!params.cursor) return { data: [user], nextCursor: 'tail' };
+    if (++tailReads === 1) return page([final]);
+    turn.status = 'completed';
+    return page([{ ...final, item: { ...final.item, phase: 'commentary', text: 'Updated native payload is commentary' } }]);
+  } });
+  await assert.rejects(f.run(), error => error.code === 'CODEX_RESULT_INVALID' && error.details.containment === 'turn_completed');
+  assert.equal(tailReads, 2);
+});
+
+test('a terminal first turn without its assignment marker is re-read before verification', async t => {
+  let reads = 0;
+  const f = await fixture(t, { items(_params, { user, final }) {
+    return page(++reads === 1 ? [final] : [user, final]);
+  } });
+  const receipt = await f.run();
+  assert.equal(receipt.result.status, 'success');
+  assert.equal(reads, 2);
+  assert.equal(f.count('turn/start'), 1);
 });
