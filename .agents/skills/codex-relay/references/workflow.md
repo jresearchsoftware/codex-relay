@@ -241,6 +241,8 @@ pairing. Relay creates one checkout and one Developer thread per attempt. The la
 target is absent, `APP_SERVER_TARGET_NOT_CONFIGURED` stops the launch
 before model execution. Install the target binding before submitting a new
 App Server launch. Manual and CLI remain available through their own commands.
+For available Developer features and shared-service boundaries, see the
+[App Server capability guide](https://github.com/jresearchsoftware/codex-relay/blob/main/deploy/app-server.md#developer-capabilities-on-this-route).
 
 Writer binds the backend and protected target to the same attempt and profile.
 The adapter prepares an independent checkout and records the native thread and

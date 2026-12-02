@@ -61,27 +61,57 @@ Relay selects this
 named native profile with noninteractive approval behavior; a target without
 that profile fails through the native API rather than changing a personal
 server's configuration.
-The profile and empty MCP allowlist live in native service-local requirements,
-so repository `.codex/config.toml` cannot replace that profile or inherit host
-MCP credentials. Installation retains other host requirements, including any
-stricter allowed-profile, approval or managed integration constraints. It does
-not silently add this profile to a host allowlist or replace a conflicting
-host definition; native rejection or a reported profile conflict requires the
-owner's policy disposition.
+Native service requirements protect the named profile from project overrides.
+The installer preserves host approval rules and allowed-profile constraints.
+It reports a conflict if the host disallows `relay-developer` or already
+defines it differently. For MCP, the current installer narrows any inherited
+server allowlist to an empty list.
 
 ### Developer capabilities on this route
 
-The CLI runs in a per-attempt Linux sandbox. The persistent App Server uses
-the native `relay-developer` profile and gives shell commands a task-local
-HOME and environment. Both support ordinary command execution, networking
-and writes in the admitted checkout. On the App Server route, each thread
-disables Apps, plugins, hooks, legacy notifications, browser and computer
-control, image generation, memories, shell snapshots, automatic goals,
-the agent message board and automatic installation of skill MCP dependencies.
-The service-local empty MCP allowlist also excludes unauthenticated project
-MCP servers. Admission selects whether the Developer can use subagents.
-Assignments that need one of the excluded integrations have a material
-capability difference between the routes.
+The automatic CLI starts a new process with a fresh task-local Codex home. Its
+launcher passes no `--trust` flag. The dedicated App Server shares one native
+installation and account across attempts. A writable `cwd` in its
+`thread/start` request can cause Codex to trust the checkout and load project
+configuration. A successful CLI probe using an MCP supplied on the command
+line establishes only that command-line case. See the [CLI trust
+assessment](../docs/codex/cli-integration.md#task-243-routine-maintenance)
+and the pinned [native thread-start
+implementation](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server/src/request_processors/thread_processor.rs).
+
+| Capability | Behavior in an admitted App Server thread |
+| --- | --- |
+| Shell, network and workspace | Commands run under the named checkout profile. Relay starts them with a clean environment, task-local homes, temporary directories and caches, a development PATH and the CLI's noninteractive Git and OpenSSL settings. Native configuration can supply additional shell variables. Login shells and shell snapshots follow native settings. Snapshot capture uses the thread's filesystem policy. |
+| Browser and computer tools | Relay leaves the native feature switches alone. Tool availability depends on the selected Linux target, integrations and client. The Relay client supplies no interactive tools or approvals. |
+| Image generation | Native model, provider and account support determine availability. Input files go through the selected environment filesystem. Codex stores generated output under a thread-specific directory in the service's Codex home. The checkout profile does not grant shell access to that home. |
+| Skill MCP dependencies | Codex applies its own eligibility check. The managed filesystem profile with noninteractive approval does not authorize unattended installation of a missing MCP dependency. |
+| Agent message board | Codex scopes the board to the native agent tree. The existing Subagents admission still determines whether the Developer can launch agents. Relay leaves the message-board feature at its native setting. |
+| Account Apps and plugins | The adapter currently disables Apps, plugins and the remote plugin catalog. Native Codex can make the signed-in service account's connectors and installed plugins available to a thread. Task-local shell settings do not limit those account operations. |
+| Hooks and legacy notifications | Relay currently disables hooks and clears the notification command. Codex requires trust for configured command hooks and filters `notify` out of project configuration. Eligible commands execute with the service identity. Trust in a command declaration does not confine its filesystem access to the checkout. |
+| MCP servers | The current service policy installs an empty MCP allowlist. It also excludes unauthenticated project servers. A local stdio server runs as a child of the daemon, outside the shell profile. Native server identity matching does not impose a task filesystem sandbox. |
+| Memories | The adapter disables memories. When native memories are enabled, Codex can add the shared memory summary to the model's context and make the service memory directory readable by tools. A task-local shell home cannot partition that summary. |
+| Goals | The adapter disables goals. A native goal can schedule another model turn when the thread becomes idle. The Writer admission covers one turn. Reconciliation can detect an additional turn only after it has started. |
+
+The admission binds the model, reasoning effort, Subagents permission, local
+workspace and single turn. Relay uses Bubblewrap for the named restricted
+profile. Native legacy Landlock cannot enforce that profile's socket isolation.
+The adapter declines interactive approvals and uses the CLI's execution
+budget. The thread request opts out of optional Daybreak program propagation.
+The admitted model and effort carry no separate access-program selection.
+
+The [owner's capability and isolation
+decision](https://github.com/jresearchsoftware/codex-relay/issues/305#issuecomment-7285014550)
+preserves credential isolation, other checkouts and Writer-only authenticated
+publication. The native [image tool](https://github.com/openai/codex/tree/rust-v0.172.0/codex-rs/ext/image-generation/src),
+[shell snapshot sandbox](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/shell_snapshot_sandbox.rs),
+[skill MCP policy](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/mcp_skill_dependencies.rs)
+and [agent board host](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/agent-message-board-host/src/lib.rs)
+describe these behaviors in Codex 0.172.0. See also the native [MCP process
+launcher](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/rmcp-client/src/stdio_server_launcher.rs),
+[project configuration loader](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/config/src/loader/mod.rs),
+[hook execution](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/hooks/src/engine/command_runner.rs),
+[memory context](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/ext/memories/src/extension.rs)
+and [goal continuation](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/ext/goal/src/extension.rs).
 
 ## Authenticate and pair the selected instance
 

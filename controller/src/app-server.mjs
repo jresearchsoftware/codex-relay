@@ -43,10 +43,8 @@ async function threadConfiguration(cwd, profile, subagentsAllowed, toolchainRoot
     GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: cwd,
     GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never', GIT_OPTIONAL_LOCKS: '0', GIT_SSH_COMMAND: 'false'
   };
-  const environmentNames = Object.keys(environment);
   return {
     model_reasoning_effort: profile.effort,
-    allow_login_shell: false,
     // Legacy notify is independent of the hooks feature and also runs in the host.
     notify: [],
     // Override individual keys so unrelated daemon CLI settings retain their values.
@@ -55,15 +53,7 @@ async function threadConfiguration(cwd, profile, subagentsAllowed, toolchainRoot
     'features.plugins': false,
     'features.hooks': false,
     'features.remote_plugin': false,
-    'features.browser_use': false,
-    'features.browser_use_external': false,
-    'features.browser_use_full_cdp_access': false,
-    'features.computer_use': false,
-    'features.image_generation': false,
-    'features.shell_snapshot': false,
-    'features.skill_mcp_dependency_install': false,
     'features.memories': false,
-    'features.agent_message_board_mcp': false,
     // Native goals can automatically start another turn on a persistent thread.
     'features.goals': false,
     'features.multi_agent': subagentsAllowed,
@@ -72,9 +62,6 @@ async function threadConfiguration(cwd, profile, subagentsAllowed, toolchainRoot
     'agents.enabled': subagentsAllowed,
     shell_environment_policy: {
       inherit: 'none',
-      experimental_use_profile: false,
-      // Native include_only filters merged set entries, including project config.
-      include_only: environmentNames,
       set: environment
     }
   };

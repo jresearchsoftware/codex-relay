@@ -195,16 +195,22 @@ test('App Server preserves ordinary capabilities and filters inherited shell set
   const policy = config.shell_environment_policy;
   const scratch = policy.set.HOME;
   assert.equal(policy.inherit, 'none');
-  assert.equal(policy.experimental_use_profile, false);
+  assert.equal(config.allow_login_shell, undefined);
+  assert.equal(policy.experimental_use_profile, undefined);
   assert.equal(policy.set.PATH, `${toolchainRoot}/bin:/usr/local/bin:/usr/bin:/bin`);
-  assert.ok(!policy.include_only.includes('SAMPLE_SECRET'));
+  assert.equal(policy.include_only, undefined);
   for (const name of ['CARGO_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME']) {
     assert.ok(policy.set[name].startsWith(`${scratch}/`));
-    assert.ok(policy.include_only.includes(name));
   }
   assert.equal(policy.set.TMP, scratch);
   assert.equal(policy.set.TEMP, scratch);
   assert.equal(policy.set.TMPDIR, scratch);
+  for (const feature of [
+    'shell_snapshot', 'image_generation', 'skill_mcp_dependency_install', 'agent_message_board_mcp',
+    'browser_use', 'browser_use_external', 'browser_use_full_cdp_access', 'computer_use'
+  ]) {
+    assert.equal(config['features.' + feature], undefined);
+  }
   assert.equal(config.web_search, undefined);
   assert.equal(config.code_mode, undefined);
   assert.equal(config.features, undefined);

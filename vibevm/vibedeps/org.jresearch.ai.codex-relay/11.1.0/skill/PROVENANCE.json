@@ -17,7 +17,7 @@
     "references/product/github-authority-v4.json": "97be2f0156e8f55fb2bc112f1d8492dbb99902ad5af27f3407ce6683cb3c452c",
     "references/product/vibevm.json": "234120b2b2529620b1800dd34eb84545db11ab74f2d54fb69285f00e03186d82",
     "references/shared-protocols.md": "835ffe880a4ca6ac1d072c4852f16decd778c0a557a9930124720ff70862a492",
-    "references/workflow.md": "063e834f236ed2166b5306c854e33e4767cb89d4a61665330d21534d1546a41b"
+    "references/workflow.md": "685a2c402b0246b6573620d30e27128f9c9be7c9911fdc5eb00e52d456bfacb6"
   },
   "generator": "scripts/build-relay-guidance.py",
   "name": "codex-relay",
@@ -45,7 +45,7 @@
     "packages/codex-relay/skill/references/examples.md": "f63f5a0c568bf53a1a3c60cfaea3c89c6756d3d23111fa94c52a76b494690c67",
     "packages/codex-relay/skill/references/installation.md": "9ba9770847af9d9f2834148b7a3fbfbf1051190911761f1f70f915a89899e062",
     "packages/codex-relay/skill/references/shared-protocols.md": "835ffe880a4ca6ac1d072c4852f16decd778c0a557a9930124720ff70862a492",
-    "packages/codex-relay/skill/references/workflow.md": "063e834f236ed2166b5306c854e33e4767cb89d4a61665330d21534d1546a41b",
+    "packages/codex-relay/skill/references/workflow.md": "685a2c402b0246b6573620d30e27128f9c9be7c9911fdc5eb00e52d456bfacb6",
     "scripts/build-relay-guidance.py": "fefd0f46d07d352230e7f25679ca0bfaea06726279e7d2996a364a73ee06c834",
     "toolchain/vibevm.json": "234120b2b2529620b1800dd34eb84545db11ab74f2d54fb69285f00e03186d82"
   },
