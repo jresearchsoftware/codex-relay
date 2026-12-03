@@ -91,7 +91,8 @@ host. This example uses synthetic repository and host paths.
 "repositoryAppServerTargets": {
   "example-org/sample-project": {
     "socketPath": "/run/example-codex/app-server.sock",
-    "workspaceRoot": "/srv/example-relay/app-server-work"
+    "workspaceRoot": "/srv/example-relay/app-server-work",
+    "projectRoot": "/srv/projects/sample-project"
   }
 }
 ```
@@ -103,6 +104,11 @@ host. This example uses synthetic repository and host paths.
   attempt checkouts. The Relay controller needs to create checkouts under
   this directory, and the intended App Server needs access to the resulting
   checkout. Relay binds execution to the configured socket and checkout.
+- Optional `projectRoot` is the canonical absolute path of the folder saved for
+  this repository on the same Desktop Remote Control connection. Give each
+  repository its own stable saved folder. `workspaceRoot` can use that same
+  repository-specific folder or a separate directory tree. Copy the path from
+  the saved project in Desktop and keep the display name of your choice.
 
 Use the accepted product revision containing this contract with the reviewed
 deployment configuration for the ordinary Git-managed installation. The
@@ -111,15 +117,16 @@ digest binds the installed values. Reconcile active attempts with their
 original binding before replacing it.
 
 For the supported Debian setup, set `environment.appServer` to `true` and use
-`/run/<namespace>-app-server/control.sock` with
-`/var/lib/<namespace>/app-server-work/checkouts`. Relay installs one persistent native
-server under a dedicated namespaced non-root identity, separate HOME/CODEX_HOME
-and authentication, a native Developer permission profile, and a private
-systemd socket proxy for the trusted General Runner. It creates the checkout
-parent with mode `2750` beneath a `0750` traversal boundary owned by the runner
-and dedicated service group. Legacy CLI workers cannot traverse that boundary;
-the existing General Runner keeps its groups and lifecycle. The owner performs
-initial activation, login and pairing. Subsequent Seamless Apply operations
+`/run/<namespace>-app-server/control.sock`. The managed setup provisions
+`/var/lib/<namespace>/app-server-work/checkouts` as a common parent where
+repository-specific directories can be provisioned. Relay installs one
+persistent native server under a dedicated namespaced non-root identity,
+separate HOME/CODEX_HOME and authentication, a native Developer permission
+profile, and a private systemd socket proxy for the trusted General Runner.
+The checkout parent has mode `2750` beneath a `0750` traversal boundary owned by
+the runner and dedicated service group. Legacy CLI workers cannot traverse that
+boundary. The existing General Runner keeps its groups and lifecycle. The owner
+performs initial activation, login and pairing. Subsequent Seamless Apply operations
 drain active attempts, apply changed inputs to the running managed server and
 verify the native endpoint before resuming admission.
 Follow the complete [second-server setup and pairing procedure](app-server.md).
@@ -133,13 +140,12 @@ Task/Step naming is best effort; a harmless failure or mismatch does not stop
 the correctly bound original thread. Native identity and execution effects
 retain their reconciliation requirements.
 
-For the Relay pilot, reuse [accepted placement capability evidence](https://github.com/jresearchsoftware/codex-relay/issues/302#issuecomment-7218034103).
-The candidate's actual TEST fixture Desktop placement was not observed.
-The [owner Decision](https://github.com/jresearchsoftware/codex-relay/issues/305#issuecomment-7272764108)
-places concrete saved-project observation on the first operational execution
-after separately authorized Deployment and Apply. Launch and product
-acceptance use the bound native thread and checkout evidence. The saved
-Desktop project, its display name and its grouping serve UI navigation.
+Select or add the folder once on the paired Desktop connection. Reuse this
+registration on later launches. Renaming its Desktop label preserves the path
+binding. When moving the folder or changing connections, select the correct
+folder on that connection and update the reviewed target through normal Apply.
+Without `projectRoot` the adapter keeps the attempt directory as the native
+thread cwd. See [setup and thread navigation](app-server.md#desktop-project-and-thread-navigation).
 
 Omitting the map or a repository entry keeps manual and CLI execution
 available. A `codex-ready-app-server` request without that repository's entry
@@ -2291,7 +2297,7 @@ A reachable General or foreign unit refuses before restart, including indirect
 paths. The integration tests direct foreign `PartOf` and foreign-to-General
 chains with unchanged process identities, then the permitted adoption path.
 
-The governed standalone CLI is pinned to **0.172.0**. The credential-free
+The governed standalone CLI is pinned to **0.173.0**. The credential-free
 launcher default for new automatic invocations is native
 `--sandbox danger-full-access`, with the existing noninteractive approval policy
 `never`. No consumer permission fields or per-Task grant hierarchy are required.

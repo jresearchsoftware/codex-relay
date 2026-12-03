@@ -47,7 +47,7 @@ checks the request's configured target before importing repository-bound code.
 | --- | --- |
 | `repository` or `repositories`, `owner`, `baseBranch` | Selected API paths, owner admission, PR binding, exact base observation and Git fetch/publication |
 | Optional `repositoryRuntimeUsers` | Trusted runtime identity overrides within a plural installation |
-| Optional `repositoryAppServerTargets` | Private Unix socket and task checkout parent for each enabled repository's App Server route |
+| Optional `repositoryAppServerTargets` | Private Unix socket, attempt checkout parent and optional saved Desktop project folder per repository |
 | `taskBranchPrefix` | Task branch admission and omitted-branch derivation |
 | `writerApp`, `reviewerApp` | Separate App slugs, numeric App/installation IDs and expected bot actors |
 | `writerIdentity`, `remediationIdentity` | Worker commit author/committer and trusted object validation |
@@ -83,7 +83,8 @@ original context. New namespaced stores must not hide retained legacy records
 or bypass their original admission and recovery bindings.
 
 `repositoryAppServerTargets` accepts exact configured repository keys with
-`socketPath` and `workspaceRoot` as absolute paths. The full installation
+required `socketPath` and `workspaceRoot` and optional `projectRoot`, all absolute paths.
+The latter matches the saved folder on the paired Desktop connection. The full installation
 digest binds every configured target. A repository view retains only its own
 entry. The App Server route requires an entry for the selected repository.
 See the [deployment configuration example](../deploy/README.md#app-server-execution-targets)

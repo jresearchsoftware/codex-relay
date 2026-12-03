@@ -1,9 +1,27 @@
 # Governed Codex CLI integration
 
-Relay qualifies an exact **0.172.0** installation, selected by the product
+Relay qualifies an exact **0.173.0** installation, selected by the product
 deployment contract. Installation still uses `--release` and verifies the exact
 version. Runtime and installation never follow a floating latest or self-update.
 Routine source maintenance follows the separate development policy below.
+
+Task #310 selected official stable [0.173.0](https://github.com/openai/codex/releases/tag/rust-v0.173.0)
+on 2026-12-03. The exact official installer, six Linux CLI loopback cases and
+native Unix control/profile probe passed under an ordinary UID. The installer
+skipped helper aliases and old-release cleanup in the disposable test location.
+The downloaded installer matches the release-tagged source. Its pruning changes
+preserve the selection-history reader and writer, so source-only Apply binds
+the updated installer digest. The native CLI exec event definitions are unchanged.
+
+A separate Linux mount and network namespace exercised the foreground App Server
+with native managed requirements and a credential-free loopback provider. A
+fresh Unix connection restored paginated thread history and cumulative and
+last-call usage in the original thread after a restart. Scoped interruption
+preserved the sibling. An active thread picked up a managed reviewer change
+on reload, while its named profile, noninteractive approval and workspace scope
+survived reconnect. Default modern stdio MCP sharing reused the connection
+with distinct per-chat leases for matching effective inputs. Different cwd or
+server configuration used separate connections, and legacy stdio stayed private.
 
 Task #234 selected official stable [0.172.0](https://github.com/openai/codex/releases/tag/rust-v0.172.0)
 on 2026-11-24. Relay starts fresh local executions with explicit sandbox and
@@ -104,7 +122,7 @@ every technical upgrade. Maintain these distinct facts in their existing owners:
 
 | Fact | Current evidence and owner |
 | --- | --- |
-| Selected/qualified CLI dependency | Exact **0.172.0**, selected by `relay_codex_cli_version` in the deployment variables linked above. The historical integration evidence and qualification limits below describe what was checked. |
+| Selected/qualified CLI dependency | Exact **0.173.0**, selected by `relay_codex_cli_version` in the deployment variables linked above. The historical integration evidence and qualification limits below describe what was checked. |
 | Capabilities reviewed through version X | **Unknown / not yet established.** The accepted integration evidence below establishes bounded compatibility and selected capability decisions, not a complete historical review interval. No evidenced reviewed-through version or review date is established here. |
 | Installed-host version | A separate observed fact from the specific host's installation/version evidence; neither source selection nor capability review proves it. |
 

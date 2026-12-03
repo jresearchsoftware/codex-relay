@@ -1,5 +1,5 @@
 schema = 1
-source_hash = "sha256:f8a94a74cc4cfb9c884f1c342e3828f3867b30871055f742c2fbd3d52ace19e9"
+source_hash = "sha256:ec61dc23d4ab8331956c08835a4c1207ef3b1de11940247926597a2715151e2d"
 spec_format = "mixed"
 
 [[file]]
@@ -8,11 +8,11 @@ sha256 = "2d6597c764cef32cb7d7435fcb7d742767ee219f52094ddcb4f8c655ecfb8bd2"
 
 [[file]]
 path = "LICENSES.json"
-sha256 = "0bc38b593a71cb80792008c41f97a774c5f4a6d002a57ce4279858204db4cce0"
+sha256 = "1ce40f281ee3997a4d9e59e0156f909452b49ecbfb32a06556715509a8c6222a"
 
 [[file]]
 path = "README.md"
-sha256 = "0799c00931b118422b602798a2ea2ea4497970f757e4d44c27d8b875c05a600f"
+sha256 = "a3fb739c37b0113061b68ff1638769b1c9c8ec64e5b8110ff5fcc190de2f6afc"
 
 [[file]]
 path = "skill/LICENSE"
@@ -20,11 +20,11 @@ sha256 = "2d6597c764cef32cb7d7435fcb7d742767ee219f52094ddcb4f8c655ecfb8bd2"
 
 [[file]]
 path = "skill/PROVENANCE.json"
-sha256 = "0ab5335876a1081e4bcac7d775d6f1d0d81939d4340395962f38d852025b4514"
+sha256 = "0b4ab75ac6864d1cbdeaf2bbebbefe3553e7f54ed928640b6579002e1da3c9d7"
 
 [[file]]
 path = "skill/SKILL.md"
-sha256 = "81a49babbc562126d5d5cab267c7bcb4a381c06b074bbf3b8dbdfca6cba975d5"
+sha256 = "043a2c72c76f689d30dc10769c306ddaa5731e3812c392394703c91fce1524ec"
 
 [[file]]
 path = "skill/references/compatibility.md"
@@ -32,15 +32,15 @@ sha256 = "39adbea0fdba6b07d99b20e835152f6c4b83ad55b4f43916c1b0af4f2de38820"
 
 [[file]]
 path = "skill/references/diagnostics.md"
-sha256 = "ef741ced995845827fb6de636cd1d9c7023ff0cef08a97bbeeb5f6f39c8cca09"
+sha256 = "0ffadcf2a337255651080735c7cb43bb3624327cc6a192e60ea367fff62a7e4a"
 
 [[file]]
 path = "skill/references/examples.md"
-sha256 = "f63f5a0c568bf53a1a3c60cfaea3c89c6756d3d23111fa94c52a76b494690c67"
+sha256 = "93de870bc097786606cc4b0c3925e232b58fa47616fbad6b7cbdc239cb83a2b1"
 
 [[file]]
 path = "skill/references/installation.md"
-sha256 = "14ecd16eebbf4929a37a9974226bd5df1aa826231ff82161aec934513bbd02b3"
+sha256 = "aba7ab0a3cc783f0128082264400280d1944ae51a52dc60ec9242778b41c796f"
 
 [[file]]
 path = "skill/references/product/contract.json"
@@ -64,7 +64,7 @@ sha256 = "835ffe880a4ca6ac1d072c4852f16decd778c0a557a9930124720ff70862a492"
 
 [[file]]
 path = "skill/references/workflow.md"
-sha256 = "91005319e91f6ba6bfa6cc80cb97cc653bb0b8b3efb130e6141685509a678991"
+sha256 = "765968e009d0df673849c500f5d05f191d8b7c84e3e9f26d6b1fb00862bd7b56"
 
 [[file]]
 path = "vibe.lock"
@@ -72,7 +72,7 @@ sha256 = "4b23d850f43b1c07dc71eb3d117943e4f7983fd75bb8cdbde540bc500ebfe9f4"
 
 [[file]]
 path = "vibe.toml"
-sha256 = "e9875057527b05947af9b0f8875718dcb7442bb162106938cbd87e9ab87b30ed"
+sha256 = "489cdd42042b185d847eed8eb2539ca9d1451166ba2d8ac1b3301c88e1a2f2ba"
 
 [[file]]
 path = "vibevm/vibedeps/org.jresearch.ai.development-governance/12.1.0/.vibe-slot.toml"

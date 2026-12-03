@@ -20,6 +20,7 @@ export function executionEnded(envelope, execution) {
       [null, 'complete', 'paused', 'blocked', 'usageLimited', 'budgetLimited'].includes(native.goalStatus))
     && typeof envelope.appServerTarget?.workspaceRoot === 'string'
     && native.socketPath === envelope.appServerTarget.socketPath
+    && native.projectRoot === envelope.appServerTarget.projectRoot
     && native.cwd === join(envelope.appServerTarget.workspaceRoot, envelope.attemptId)
     && native.containment === execution.containment
     && ['completed', 'interrupted', 'failed'].includes(native.status)
@@ -31,9 +32,9 @@ export function terminalObservation(envelope, execution) {
   if (envelope.backend !== 'app-server' || child === 'not_started') return { child, containment };
   const { phase, attemptId, threadId, turnId, status, socketPath, cwd } = execution.appServer;
   const appServer = { phase, attemptId, threadId, turnId, status, socketPath, cwd, containment };
-  // Older receipts cover a single turn. Keep the final native turn and goal
-  // status when the adapter observed them for a continuing execution.
-  for (const key of ['latestTurnId', 'goalStatus']) {
+  // Preserve the optional Desktop binding and continuing-turn evidence
+  // only when the original attempt recorded them.
+  for (const key of ['projectRoot', 'latestTurnId', 'goalStatus']) {
     if (Object.hasOwn(execution.appServer, key)) appServer[key] = execution.appServer[key];
   }
   return { child, containment, appServer };

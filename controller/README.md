@@ -46,7 +46,7 @@ App Server admission resolves the selected repository's
 consumer configuration. A missing entry reports `APP_SERVER_TARGET_NOT_CONFIGURED`
 before any Developer starts or Step is allocated. Writer verifies and records the
 native App Server command, reserves the same automatic controller slot, and binds
-the configured socket and workspace to the immutable attempt. The installed routing
+the configured socket, checkout parent and optional Desktop `projectRoot` to the immutable attempt. The installed routing
 workflow must expose the new command. Generate and integrate the updated
 [workflow projection](../deploy/README.md#workflow-projection-and-pinned-runtime)
 for each repository that needs it.
@@ -579,7 +579,14 @@ active or its state is uncertain, the gate holds the physical resource and
 the Task's original execution boundary. A reconnect uses the recorded
 assignment and cannot create a replacement turn. The protected journal binds
 terminal status to the original attempt, thread and turn. Writer checks that
-evidence before collection. Task/Step naming is best effort: report a harmless
+evidence before collection. The checkpoint retains the independent execution
+checkout and the configured `projectRoot` for targets that use Desktop
+grouping. Settlement and collection use the original execution evidence.
+Writer displays the original thread UUID, the server-selected profile,
+observed subagent use and attributable native usage from the protected journal.
+The cumulative snapshot is identified by its reporting turn. Missing native
+fields remain `UNAVAILABLE`.
+Task/Step naming is best effort: report a harmless
 failure or mismatch and continue on the original bound thread. Do not replace
 it to repair its name. Native identity, assignment and uncertain effects still
 require reconciliation. A new launch for the same Task can select any eligible

@@ -65,8 +65,16 @@ export function validateConsumer(c) {
     for (const [repository, target] of Object.entries(repositoryAppServerTargets)) {
       requireConfig(configuredRepositories(c).includes(repository), field, 'configured-repository',
         'exact configured repository name', repository);
-      requireConfig(keys(target, ['socketPath', 'workspaceRoot']), field, 'exact-target-fields',
-        'socketPath and workspaceRoot', target);
+      const hasProjectRoot = target != null && Object.hasOwn(target, 'projectRoot');
+      requireConfig(keys(target, ['socketPath', 'workspaceRoot', ...(hasProjectRoot ? ['projectRoot'] : [])]),
+        field, 'exact-target-fields', 'socketPath and workspaceRoot with optional projectRoot', target);
+      if (hasProjectRoot) {
+        const root = target.projectRoot;
+        requireConfig(typeof root === 'string' && root.startsWith('/') && !/[\x00-\x1f\x7f]/.test(root) &&
+          root.slice(1).split('/').every(part => part && part !== '.' && part !== '..'),
+          `${field}.projectRoot`, 'safe-absolute-path',
+          'absolute path of the saved Desktop project folder', target.projectRoot);
+      }
       requireConfig(path(target.socketPath) && target.socketPath.length <= 107, `${field}.socketPath`,
         'absolute-unix-socket-path', 'safe absolute path of at most 107 ASCII bytes', target.socketPath);
       requireConfig(path(target.workspaceRoot), `${field}.workspaceRoot`, 'safe-absolute-path',
@@ -171,8 +179,8 @@ export function validateConsumer(c) {
     // installation is reconstructed. Keep target map digest ordering stable.
     resolved.repositoryAppServerTargets = Object.fromEntries(Object.keys(repositoryAppServerTargets).sort()
       .map(repository => {
-        const { socketPath, workspaceRoot } = repositoryAppServerTargets[repository];
-        return [repository, { socketPath, workspaceRoot }];
+        const { socketPath, workspaceRoot, projectRoot } = repositoryAppServerTargets[repository];
+        return [repository, { socketPath, workspaceRoot, ...(projectRoot ? { projectRoot } : {}) }];
       }));
   }
   resolved.defaultProfile.effort = resolveExecutionDefaults(profile).effort;

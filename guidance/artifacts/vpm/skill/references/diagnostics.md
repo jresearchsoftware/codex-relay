@@ -109,6 +109,14 @@ Preserve the attempt and workspace while reconciling. Starting another turn
 or choosing another route can duplicate execution. Apply/drain continues to
 account for active or uncertain attempts. Keep unrelated sessions intact.
 
+For project placement, match the paired connection and saved canonical folder
+against the target's `projectRoot`, then use the Task/Step title and native
+thread UUID in the Outcome. A changed binding applies to subsequent admissions.
+If the Outcome's usage source turn precedes the final turn, only the earlier
+reported snapshot is available. App Server may omit usage updates during a
+disconnect. Reconciliation uses the original history and any retained native
+observations.
+
 For a stop, verify that the goal has stopped scheduling work, the current
 turn has ended and task-owned effects have settled. A terminal turn is native execution
 evidence. Safe Git collection, durable Writer publication and independent

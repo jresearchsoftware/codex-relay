@@ -54,20 +54,33 @@ or verify its own chat as a launch requirement.
 ### App Server launch
 
 The deployment owner binds the dedicated Relay App Server’s private Unix
-socket and a task checkout parent for `example-org/sample-project` through the
-[deployment configuration](https://github.com/jresearchsoftware/codex-relay/blob/main/deploy/README.md#app-server-execution-targets).
+socket and a task checkout parent for `example-org/sample-project`. The owner
+chooses a saved Remote Project folder on the paired connection. The following
+example adds that folder to the deployment target before normal Apply.
+
+```json
+{
+  "repositoryAppServerTargets": {
+    "example-org/sample-project": {
+      "socketPath": "/run/relay-app-server/control.sock",
+      "workspaceRoot": "/srv/relay/checkouts/sample-project",
+      "projectRoot": "/srv/projects/sample-project"
+    }
+  }
+}
+```
+
+The paths are examples. Derive `projectRoot` from the exact remote folder saved
+in Desktop. Reuse the same target for later launches.
+[Deployment configuration](https://github.com/jresearchsoftware/codex-relay/blob/main/deploy/README.md#app-server-execution-targets)
+
 For an authorized App Server execution on Issue #42, the orchestration client
 sends `codex-ready-app-server` using the configured owner's supported GitHub
-connection. Follow the original Actions run to its bound Developer turn.
-Use the recorded native thread/turn identity and available Task/Step title to
-locate the thread. Naming is best effort: report a harmless failure or mismatch
-and continue on the original bound thread. For the Relay pilot, observe
-concrete saved-project placement on the first operational execution after
-separately authorized Deployment and Apply; reuse prior accepted capability
-evidence for product acceptance. If the client loses its connection, inspect
-that original attempt.
-Wait for Writer's Outcome and verified PR head, then use independent exact-head
-review.
+connection. Follow the original Actions run to its bound Developer turn. In
+Desktop, use the same connection and project folder to find its Task/Step title.
+Writer's Outcome provides the native thread UUID and the available runtime
+telemetry. If the client loses its connection, inspect that original attempt.
+For a source PR, wait for the verified PR head and use independent exact-head review.
 
 ## CR and the next execution
 

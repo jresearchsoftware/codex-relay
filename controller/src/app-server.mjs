@@ -4,9 +4,9 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CODEX_RESULT_SCHEMA, normalizeCodexSemanticResult } from '../../runtime/src/codex-result-schema.mjs';
 import { connectAppServer, verifyManagedTarget } from './app-server-connection.mjs';
-import { normalizeCodexUsage } from './codex-usage.mjs';
+import { appServerTelemetry } from './app-server-telemetry.mjs';
+import { APP_SERVER_NATIVE_ID as NATIVE_ID, normalizeAppServerCodexProfile, normalizeCodexUsage } from './codex-usage.mjs';
 
-const NATIVE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TERMINAL = new Set(['completed', 'interrupted', 'failed']);
 // Provisioned by the dedicated Relay App Server, never injected into a personal server.
 const DEVELOPER_PERMISSIONS = 'relay-developer';
@@ -18,9 +18,10 @@ const THREAD_NAME_WARNINGS = new Set([
 ]);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const failure = (code, message = code) => Object.assign(new Error(message), { code });
+const runtimeDirectory = cwd => join(cwd, '.git', 'relay-runtime');
 
 async function threadConfiguration(cwd, profile, subagentsAllowed, toolchainRoot) {
-  const scratch = join(cwd, '.git', 'relay-runtime');
+  const scratch = runtimeDirectory(cwd);
   // The controller may run with umask 077. The admitted model identity needs
   // the inherited checkout group to create its own sandbox runtime files.
   await mkdir(scratch, { mode: 0o700 });
@@ -59,16 +60,20 @@ async function threadConfiguration(cwd, profile, subagentsAllowed, toolchainRoot
   };
 }
 
-function verifyStart(started, cwd, profile, permissionId) {
+function hasAttemptEnvironment(environments, cwd) {
+  const local = environments?.[0];
+  return Array.isArray(environments) && environments.length === 1 && local?.environmentId === 'local' &&
+    local.cwd === cwd && local.runtimeWorkspaceRoots?.length === 1 && local.runtimeWorkspaceRoots[0] === cwd;
+}
+
+function verifyStart(started, cwd, threadCwd, profile, permissionId) {
   const t = started?.thread;
   const s = started?.sandbox;
-  const [environment, other] = t?.environments ?? [];
   const metadataRoots = ['.git', '.agents', '.codex', '.aws'].map(name => join(cwd, name));
   if (!NATIVE_ID.test(t?.id ?? '') || t.ephemeral !== false || t.historyMode !== 'paginated' ||
-      t.parentThreadId !== null || t.sessionId !== t.id || t.status?.type !== 'idle' || t.cwd !== cwd ||
-      started.cwd !== cwd || started.runtimeWorkspaceRoots?.join('\0') !== cwd ||
-      environment?.environmentId !== 'local' || environment.cwd !== cwd || other ||
-      environment.runtimeWorkspaceRoots?.join('\0') !== cwd ||
+      t.parentThreadId !== null || t.sessionId !== t.id || t.status?.type !== 'idle' || t.cwd !== threadCwd ||
+      started.cwd !== threadCwd || started.runtimeWorkspaceRoots?.join('\0') !== cwd ||
+      !hasAttemptEnvironment(t.environments, cwd) ||
       started.model !== profile.cliModelId || started.reasoningEffort !== profile.effort ||
       started.approvalPolicy !== 'never' || started.activePermissionProfile?.id !== permissionId ||
       started.activePermissionProfile?.extends !== null ||
@@ -100,7 +105,14 @@ async function* pages(connection, method, parameters, code) {
 
 async function readThread(connection, state) {
   const t = (await connection.request('thread/read', { threadId: state.threadId, includeTurns: false }))?.thread;
-  if (t?.id !== state.threadId || t.cwd !== state.cwd || t.ephemeral !== false || t.historyMode !== 'paginated' ||
+  // Unloaded native history has no current environments. Once dispatch was
+  // reserved, its exact thread and original user input still bind recovery.
+  const unloaded = t?.status?.type === 'notLoaded' && t.environments == null && state.phase !== 'thread-created';
+  // With project association, the thread cwd is separate from the local execution environment.
+  const workspaceMatches = state.projectRoot
+    ? unloaded || hasAttemptEnvironment(t?.environments, state.cwd)
+    : t?.cwd === state.cwd;
+  if (t?.id !== state.threadId || !workspaceMatches || t.ephemeral !== false || t.historyMode !== 'paginated' ||
       (Object.hasOwn(t, 'sessionId') && t.sessionId !== state.threadId) ||
       (Object.hasOwn(t, 'parentThreadId') && t.parentThreadId !== null)) {
     throw failure('APP_SERVER_THREAD_BINDING_INVALID');
@@ -141,13 +153,14 @@ async function inspectTurn(connection, state, turnId, first, previous) {
   let semanticMessage = previous?.prefix?.semanticMessage;
   let markerVerified = previous?.prefix?.markerVerified ?? false;
   let usedSubagents = previous?.prefix?.usedSubagents ?? false;
+  let observedSubagents = previous?.prefix?.observedSubagents ?? false;
   const seen = new Set();
   for (;;) {
     const page = checkedPage(await connection.request('thread/items/list', {
       threadId: state.threadId, turnId, sortDirection: 'asc', limit: 25, cursor,
       deferOutput: { commandExecution: true, mcpToolCall: true }
     }), 'APP_SERVER_HISTORY_UNVERIFIED');
-    const prefix = { markerVerified, semanticMessage, usedSubagents };
+    const prefix = { markerVerified, semanticMessage, usedSubagents, observedSubagents };
     const rows = page.data;
     for (const row of rows) {
       const item = row?.item;
@@ -162,12 +175,19 @@ async function inspectTurn(connection, state, turnId, first, previous) {
       }
       if (item.type === 'agentMessage' && (item.phase === 'final_answer' || item.phase == null)) semanticMessage = item.text;
       if (item.type === 'subAgentActivity' || item.type === 'collabAgentToolCall') usedSubagents = true;
+      if ((item.type === 'subAgentActivity' && typeof item.agentThreadId === 'string' &&
+          NATIVE_ID.test(item.agentThreadId) && item.agentThreadId !== state.threadId) ||
+          (item.type === 'collabAgentToolCall' && item.status === 'completed' && item.senderThreadId === state.threadId &&
+          Array.isArray(item.receiverThreadIds) &&
+          item.receiverThreadIds.some(id => typeof id === 'string' && NATIVE_ID.test(id) && id !== state.threadId))) {
+        observedSubagents = true;
+      }
     }
     // Reuse the last native page boundary while a turn is active. Its tail
     // can grow or change. Re-reading it must begin with the state from before
     // that page, so its original marker is not a duplicate and its old final
     // text cannot survive an updated native payload.
-    if (!page.nextCursor) return { markerVerified, semanticMessage, usedSubagents,
+    if (!page.nextCursor) return { markerVerified, semanticMessage, usedSubagents, observedSubagents,
       cursor: first && !markerVerified ? undefined : cursor, prefix: first && !markerVerified ? undefined : prefix };
     if (seen.has(page.nextCursor)) throw failure('APP_SERVER_HISTORY_UNVERIFIED');
     seen.add(page.nextCursor);
@@ -229,6 +249,7 @@ async function readExecution(connection, state, cache) {
       cache.active?.id === turn.id ? cache.active.inspected : undefined);
     if (index === 0) cache.markerVerified = inspected.markerVerified;
     cache.usedSubagents ||= inspected.usedSubagents;
+    cache.observedSubagents ||= inspected.observedSubagents;
     cache.latest = inspected;
     if (TERMINAL.has(turn.status) && (index > 0 || cache.markerVerified)) {
       cache.terminal.set(turn.id, turn.status);
@@ -236,7 +257,7 @@ async function readExecution(connection, state, cache) {
     } else cache.active = { id: turn.id, inspected };
   }
   return { turns, markerVerified: cache.markerVerified, usedSubagents: cache.usedSubagents,
-    semanticMessage: cache.latest?.semanticMessage };
+    observedSubagents: cache.observedSubagents, semanticMessage: cache.latest?.semanticMessage };
 }
 
 async function readDescendants(connection, state) {
@@ -347,7 +368,7 @@ function resultFromCheckpoint(state) {
     : 'App Server execution settled without a valid successful semantic response');
   return {
     result: { ...normalizeCodexSemanticResult(state.result), threadId: state.threadId, sessionId: state.threadId },
-    containment, codexUsage: normalizeCodexUsage(), appServer,
+    containment, codexUsage: normalizeCodexUsage(state.codexUsage), appServer,
     executionWarnings: THREAD_NAME_WARNINGS.has(state.threadNameWarning) ? [state.threadNameWarning] : []
   };
 }
@@ -361,6 +382,7 @@ export async function executeAppServer(
   let state = checkpoint;
   let connection;
   let executionCache;
+  const telemetry = appServerTelemetry();
   const makeCheckpoint = async fields => {
     const next = { ...state, ...fields };
     await saveCheckpoint(next);
@@ -374,7 +396,11 @@ export async function executeAppServer(
         cwd !== join(target.workspaceRoot, attemptId) || typeof inputText !== 'string' ||
         typeof taskTitle !== 'string' || !taskTitle.trim() || !profile?.cliModelId || !profile.effort ||
         typeof subagentsAllowed !== 'boolean') throw failure('APP_SERVER_EXECUTION_INVALID');
+    const { projectRoot } = target;
+    const startupCwd = projectRoot ? runtimeDirectory(cwd) : cwd;
+    const environments = [{ environmentId: 'local', cwd, runtimeWorkspaceRoots: [cwd] }];
     if (state && (state.attemptId !== attemptId || state.cwd !== cwd || state.socketPath !== target.socketPath ||
+        state.projectRoot !== target.projectRoot ||
         state.taskTitle !== taskTitle || state.model !== profile.cliModelId || state.effort !== profile.effort ||
         state.subagentsAllowed !== subagentsAllowed ||
         state.inputSha256 !== hash(inputText) || !NATIVE_ID.test(state.messageId ?? '') ||
@@ -398,7 +424,7 @@ export async function executeAppServer(
     }
     const open = async () => {
       const client = await connect(target.socketPath, {
-        onNotification: () => {},
+        onNotification: (method, params) => telemetry.receive(state, method, params),
         ownsRequest: params => !!state?.threadId && params?.threadId === state.threadId
       });
       if (state && client.codexHome !== state.serverHome) {
@@ -408,7 +434,7 @@ export async function executeAppServer(
       // Reconstruct inspection evidence from native history after reconnect.
       // Cache only terminal identity/status and the latest final text in memory;
       // the protected checkpoint has no lifetime history or body inventory.
-      executionCache = { terminal: new Map(), markerVerified: false, usedSubagents: false };
+      executionCache = { terminal: new Map(), markerVerified: false, usedSubagents: false, observedSubagents: false };
       return client;
     };
     if (!state) {
@@ -420,19 +446,24 @@ export async function executeAppServer(
       const permissionId = DEVELOPER_PERMISSIONS;
       const config = await threadConfiguration(cwd, profile, subagentsAllowed, toolchainRoot);
       await makeCheckpoint({ attemptId, socketPath: target.socketPath, serverHome: connection.codexHome, cwd,
-        messageId, inputSha256: hash(inputText), phase: 'thread-starting', taskTitle,
+        ...(target.projectRoot ? { projectRoot: target.projectRoot } : {}), messageId, inputSha256: hash(inputText), phase: 'thread-starting', taskTitle,
         model: profile.cliModelId, effort: profile.effort, subagentsAllowed });
+      // Start inside the checkout so Codex loads its project configuration and
+      // trust. A startup cwd distinct from the workspace root also preserves
+      // the saved writable roots when the first turn changes the thread cwd.
       const started = await connection.request('thread/start', {
-        cwd, model: profile.cliModelId, allowProviderModelFallback: false, runtimeWorkspaceRoots: [cwd],
-        environments: [{ environmentId: 'local', cwd, runtimeWorkspaceRoots: [cwd] }],
+        cwd: startupCwd, model: profile.cliModelId, allowProviderModelFallback: false, runtimeWorkspaceRoots: [cwd],
+        environments,
         permissions: permissionId, approvalPolicy: 'never', config, ephemeral: false, historyMode: 'paginated',
         daybreakEnabled: false, daybreakProgramPropagationEnrolled: false
       });
       if (NATIVE_ID.test(started?.thread?.id ?? '')) {
         await makeCheckpoint({ phase: 'thread-created', threadId: started.thread.id, permissionId });
       }
-      verifyStart(started, cwd, profile, permissionId);
-      await makeCheckpoint({ policyVerified: true });
+      verifyStart(started, cwd, startupCwd, profile, permissionId);
+      await makeCheckpoint({ policyVerified: true, codexProfile: normalizeAppServerCodexProfile({
+        selectedModel: started.model, selectedEffort: started.reasoningEffort
+      }) });
     }
     if (state.phase === 'thread-created') {
       if (state.policyVerified !== true) throw failure('APP_SERVER_THREAD_POLICY_UNVERIFIED');
@@ -483,7 +514,10 @@ export async function executeAppServer(
       await makeCheckpoint({ phase: 'turn-starting' });
       try {
         const started = (await connection.request('turn/start', {
-          cwd, model: profile.cliModelId, effort: profile.effort, threadId: state.threadId,
+          // Persist the Desktop project cwd and keep the original attempt as
+          // the only execution environment in this same native write.
+          cwd: projectRoot ?? cwd, ...(projectRoot ? { environments } : {}),
+          model: profile.cliModelId, effort: profile.effort, threadId: state.threadId,
           approvalPolicy: 'never', permissions: state.permissionId, clientUserMessageId: state.messageId,
           input: [{ type: 'text', text: inputText, text_elements: [] }], outputSchema: CODEX_RESULT_SCHEMA
         }))?.turn;
@@ -515,8 +549,12 @@ export async function executeAppServer(
         const inspected = await readExecution(connection, state, executionCache);
         if (inspected.markerVerified) {
           const turn = inspected.turns.at(-1);
+          const observed = telemetry.capture(inspected.turns, state);
           if (state.phase === 'turn-starting' || state.latestTurnId !== turn.id) {
-            await makeCheckpoint({ phase: 'turn-started', turnId: inspected.turns[0].id, latestTurnId: turn.id });
+            await makeCheckpoint({ phase: 'turn-started', turnId: inspected.turns[0].id, latestTurnId: turn.id, ...observed });
+          } else if (JSON.stringify(observed.codexUsage) !== JSON.stringify(state.codexUsage) ||
+              JSON.stringify(observed.codexProfile) !== JSON.stringify(state.codexProfile)) {
+            await makeCheckpoint(observed);
           }
           const goal = await readGoal(connection, state.threadId);
           const descendants = subagentsAllowed || inspected.usedSubagents || state.cancellationRequested ||
@@ -543,8 +581,11 @@ export async function executeAppServer(
             else if (unfinished && result?.status !== 'blocked') {
               failureCode = 'APP_SERVER_GOAL_' + unfinished.status.replace(/[A-Z]/g, c => '_' + c).toUpperCase();
             } else if (!result) failureCode = 'CODEX_RESULT_INVALID';
+            const finalTelemetry = telemetry.capture(inspected.turns, state);
+            const observedSubagents = inspected.observedSubagents || descendants.length > 0;
             await makeCheckpoint({ phase: 'terminal', status: turn.status, containment: `turn_${turn.status}`,
-              subagentsUsed: usedSubagents, goalStatus: goal?.status ?? null,
+              ...finalTelemetry, codexProfile: { ...finalTelemetry.codexProfile, subagentsUsed: observedSubagents },
+              subagentsUsed: observedSubagents, goalStatus: goal?.status ?? null,
               ...(unfinished ? { unfinishedGoal: { threadId: unfinished.threadId, status: unfinished.status } } : {}),
               ...(failureCode ? { failureCode } : { result }) });
             return resultFromCheckpoint(state);
@@ -570,7 +611,7 @@ export async function executeAppServer(
     error.details = {
       ...error.details,
       containment, childState: containment === 'not_required' ? 'not_started' : state?.turnId ? 'started' : 'unknown',
-      executionId: attemptId, appServer: state,
+      executionId: attemptId, appServer: state, codexUsage: normalizeCodexUsage(state?.codexUsage),
       executionWarnings: THREAD_NAME_WARNINGS.has(state?.threadNameWarning) ? [state.threadNameWarning] : []
     };
     throw error;

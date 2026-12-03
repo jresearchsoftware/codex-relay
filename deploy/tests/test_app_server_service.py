@@ -40,7 +40,8 @@ def test_second_server_is_opt_in_and_keeps_existing_repository_bindings():
     before = copy.deepcopy(value['consumer'])
     assert config.compile_inputs(value)['relay_app_server_manage'] is False
     value['environment']['appServer'] = True
-    target = {'socketPath': '/run/external-codex/control.sock', 'workspaceRoot': '/srv/task-checkouts'}
+    target = {'socketPath': '/run/external-codex/control.sock', 'workspaceRoot': '/srv/task-checkouts',
+              'projectRoot': '/srv/example/sample-project'}
     value['consumer']['repositoryAppServerTargets'] = {value['consumer']['repository']: target}
     config.validate(value, ROOT)
     compiled = config.compile_inputs(value)

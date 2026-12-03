@@ -258,22 +258,40 @@ App Server launch. Manual and CLI remain available through their own commands.
 For available Developer features and shared-service boundaries, see the
 [App Server capability guide](https://github.com/jresearchsoftware/codex-relay/blob/main/deploy/app-server.md#developer-capabilities-on-this-route).
 
-Writer binds the backend and protected target to the same attempt and profile.
-The adapter prepares an independent checkout and records the native thread and
-turn identities. Native goal turns continue the original assignment under one
-Step. The adapter has no execution deadline. The self-hosted GitHub Actions
-routing job can run for up to five days (7,200 minutes).
-The last attributable turn supplies the semantic result after task-owned
-work settles. Writer publishes one canonical Outcome. Task/Step naming is best effort: report a harmless failure or
-mismatch and continue on the original bound thread, without replacing it to
-repair its name. Native identity and original-assignment reconciliation remain
-authoritative. Use the recorded identity and available title to find the thread.
+For saved Remote Project placement, provision and pair the dedicated server
+once. In Codex Desktop, reuse or create a Remote Project on that connection
+using an existing stable Git folder for the repository or its already saved
+repository-specific checkout parent. Choose any display name. Set the target's
+optional `projectRoot` to the exact canonical absolute
+folder saved in Desktop on the remote host. The deployment owner applies the
+updated target through the normal Relay Apply workflow. Reuse this setup for
+later launches and verify it again when the connection or folder changes.
+[Configuration and workspace requirements](https://github.com/jresearchsoftware/codex-relay/blob/main/deploy/README.md#app-server-execution-targets)
 
-For the Relay pilot, reuse accepted placement capability evidence. Actual TEST
-fixture Desktop placement was not observed; concrete saved-project observation
-belongs to the first operational execution after separately authorized Deployment
-and Apply, as described in the deployment binding above. Launch and product
-acceptance use native thread and checkout evidence.
+Writer binds the backend and protected target to the same attempt and profile.
+The adapter records the native thread and turn identities and uses an independent
+checkout beneath `workspaceRoot` for Developer tools, Git collection and recovery.
+At initial launch, Codex loads the attempt's repository instructions and project
+configuration from that checkout.
+Desktop placement uses the thread's configured project folder. Targets without
+`projectRoot` use the attempt checkout as the thread folder. Native goal turns
+continue the original assignment under one Step. The adapter has no execution
+deadline. The self-hosted GitHub Actions routing job can run for up to five days
+(7,200 minutes).
+The last attributable turn supplies the semantic result after task-owned
+work settles. Writer publishes one canonical Outcome. If Task/Step naming
+fails or differs from the intended title, report the issue and continue on
+the original bound thread. Native identity and original-assignment reconciliation remain
+authoritative. Open the paired connection in Desktop and use the Task/Step
+title and the native thread UUID in the Outcome to locate or confirm the chat.
+
+The Outcome reports the latest attributable cumulative token snapshot received
+for the main native thread, with its source turn. If that turn precedes the final
+turn, later usage is unavailable. Native figures describe observed thread
+usage and can omit child usage or events missed during a disconnect. The report
+identifies App Server's selected model and effort, any observed native model
+reroute, the admitted Subagents setting and observed use. Unknown fields are
+shown as `UNAVAILABLE`.
 Wait for the canonical Writer Outcome before claiming publication. Source PRs
 retain independent exact-head review.
 

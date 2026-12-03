@@ -6,7 +6,7 @@ import { canonicalAuthorityJson, sha256Body, authorityMode, admissionBinding } f
 import { admitEnvelope, revalidateReadyEvent, readyTransitions, revalidateAuthority, revalidateIntegrationBase, assertPr, linkedIssue, startsAtPublishedIssueBase } from './live-authority.mjs';
 import { secretFree } from './trusted-git.mjs';
 import { failureDiagnosticFromDetails } from './diagnostics.mjs';
-import { admissionWarningSummary, executionWarningSummary, terminalOutcomeBody, automaticOutcomeBody, usageOutcomeSummary, safeOutcomePublication } from './outcome.mjs';
+import { admissionWarningSummary, executionWarningSummary, terminalOutcomeBody, automaticOutcomeBody, automaticExecutionOutcomeSummary, safeOutcomePublication } from './outcome.mjs';
 import { threadCorrelationIdentity } from './run-name.mjs';
 import { recoverPublication, recoveryAuthorization, recoveryAuthorizationBody, authorizeRecoveryCollection, authorizeRecovery } from './publication-recovery.mjs';
 import { assertStep, currentStep, assertPrStepTitle, projectedRequestTitle, labelNames, stepLike } from './step-metadata.mjs';
@@ -315,7 +315,8 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
     if (!containedExecutionJournal(saved, e) || saved.collection?.preserved !== true
       || !exactSha(saved.collection.head) || successful && saved.execution.result?.status !== 'success')
       fail('COLLECTION_NOT_ADMITTED');
-    return saved.collection.head;
+    return { head: saved.collection.head,
+      observation: saved.execution.child === 'started' ? saved.execution.appServer : undefined };
   }
   const retainedPublicationHead = r => r.publicationIntent ? r.publicationIntent.head : r.publishedHead;
   function interruptedSuccessOutcome(r, saved) {
@@ -582,8 +583,19 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
       }
     }
     const number = e.target === 'pull_request' ? e.number : pr?.number ?? e.issueNumber;
+    // Runner diagnostics can report failures before any result is available.
+    // Bind native telemetry to the contained original journal independently of
+    // the incoming diagnostic. Missing evidence does not block the Outcome.
+    let appServer;
+    if (e.backend === 'app-server' && !r.admissionBlock) {
+      let saved;
+      try { saved = await journal?.get(e.runId, e.repository); }
+      catch { /* The original terminal error keeps its diagnostic. */ }
+      if (containedExecutionJournal(saved, e) && saved.execution.child === 'started')
+        appServer = saved.execution.appServer;
+    }
     const body = terminalOutcomeBody(e, { publishedHead: publishedHead ?? r.publishedHead, pr, terminalCode,
-      diagnostic, executionWarnings, authorityDrift, secrets });
+      diagnostic, executionWarnings, authorityDrift, secrets, appServer });
     const outcome = await commentOnce(r, 'outcome', number, body);
     r.outcome = { status: 'BLOCKED', head: exactSha(publishedHead ?? r.publishedHead) ? (publishedHead ?? r.publishedHead) : null,
       prNumber: pr?.number ?? null, outcomeId: outcome.id, bodySha256: sha256Body(outcome.body) };
@@ -923,7 +935,9 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
               const readiness = prReadiness(drafted, head);
               if (!recovery.outcomeIntent) {
                 const saved = await journal.get(e.runId);
-                const body = automaticOutcomeBody(e, `## Codex Outcome\n\nStatus: IMPLEMENTED_PENDING_FRESH_REVIEW\nThread: ${e.thread}\nAttempt: ${e.attemptId}\nRequested model: ${e.profile.cliModelId}; effort: ${e.profile.effort}\nActual model/effort: UNAVAILABLE\n${usageOutcomeSummary(saved.execution.codexUsage)}\nHistorical reviewed/starting head: ${e.startHead}\nLatest durable candidate head: ${head}\n${readinessOutcomeLines(readiness)}\nCompletion: COMPLETED\nRecovery authorization: #${recovery.authorizationId}\nHistorical BLOCKED Outcome: https://github.com/${REPOSITORY}/issues/${e.issueNumber}#issuecomment-${r.outcome.outcomeId}\n\n`, `\n\nTrusted Writer recovered independently verified retained object bytes from the original contained successful execution. The original blocked Outcome, journal and collection failure remain unchanged. Recovery does not rerun Codex or establish native exact-head validation, independent acceptance, merge or deployment.`, { pr: drafted, head, taskResult: saved.execution.result, secrets,
+                const appServer = e.backend === 'app-server' && containedExecutionJournal(saved, e)
+                  && saved.execution.child === 'started' ? saved.execution.appServer : undefined;
+                const body = automaticOutcomeBody(e, `## Codex Outcome\n\nStatus: IMPLEMENTED_PENDING_FRESH_REVIEW\nThread: ${e.thread}\nAttempt: ${e.attemptId}\n${automaticExecutionOutcomeSummary(e, { codexUsage: saved.execution.codexUsage, appServer })}\nHistorical reviewed/starting head: ${e.startHead}\nLatest durable candidate head: ${head}\n${readinessOutcomeLines(readiness)}\nCompletion: COMPLETED\nRecovery authorization: #${recovery.authorizationId}\nHistorical BLOCKED Outcome: https://github.com/${REPOSITORY}/issues/${e.issueNumber}#issuecomment-${r.outcome.outcomeId}\n\n`, `\n\nTrusted Writer recovered independently verified retained object bytes from the original contained successful execution. The original blocked Outcome, journal and collection failure remain unchanged. Recovery does not rerun Codex or establish native exact-head validation, independent acceptance, merge or deployment.`, { pr: drafted, head, taskResult: saved.execution.result, secrets,
                   markerKey: `prepublication-${recovery.authorizationId}` });
                 recovery.outcomeIntent = { body: secretFree(body), readiness };
                 await store.put(e.runId, r);
@@ -1107,13 +1121,13 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
       }
       if (request.operation === 'publish-progress') {
         if (e.route !== 'auto' || r.finalHead) fail('PROGRESS_NOT_ADMITTED');
-        const appServerHead = await appServerCollection(e);
+        const appServer = await appServerCollection(e);
         const reconciliationHead = request.reconciliationHead;
         if (reconciliationHead !== undefined && (!exactSha(reconciliationHead)
           || reconciliationHead !== retainedPublicationHead(r))) fail('PUBLICATION_RECONCILIATION_REQUIRED');
         await guardPublication(e);
         return publisher.inspect(e, request.bundle, async g => {
-          if (appServerHead && g.head !== appServerHead) fail('RECOVERY_CANDIDATE_CHANGED');
+          if (appServer && g.head !== appServer.head) fail('RECOVERY_CANDIDATE_CHANGED');
           const previous = r.publishedHead ?? (e.target === 'pull_request' || e.continuation ? e.startHead : null);
           if (reconciliationHead !== undefined && g.head !== reconciliationHead
             || r.publicationIntent && r.publicationIntent.head !== g.head) fail('PUBLICATION_RECONCILIATION_REQUIRED');
@@ -1202,15 +1216,15 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         if (r.outcome) return receipt(r.outcome);
         if (e.route !== 'auto' || e.request?.kind !== 'admission'
           || request.head !== e.startHead || r.publishedHead || r.publicationIntent) fail('NO_CHANGE_COMPLETION_INVALID');
-        const appServerHead = await appServerCollection(e, { successful: true });
-        if (appServerHead && appServerHead !== request.head) fail('RECOVERY_CANDIDATE_CHANGED');
+        const appServer = await appServerCollection(e, { successful: true });
+        if (appServer && appServer.head !== request.head) fail('RECOVERY_CANDIDATE_CHANGED');
         if (request.executionWarnings !== undefined && !Array.isArray(request.executionWarnings)) fail('EXECUTION_WARNING_INVALID');
         const executionWarnings = [...new Set([...(request.executionWarnings ?? []), ...(r.presentationWarnings ?? [])])];
         if (!Array.isArray(executionWarnings) || executionWarnings.some(code => !['RUNTIME_CLEANUP_FAILED', 'PRESENTATION_REPAIR_UNAVAILABLE', 'WORKTREE_OBSERVATION_INCOMPLETE', ...appServerPresentationWarnings].includes(code)) || executionWarnings.length > 3 + appServerPresentationWarnings.length) fail('EXECUTION_WARNING_INVALID');
         const pr = await existingPullRequest(r);
         if (pr && pr.head.sha !== e.startHead) fail('PR_HEAD_OBSERVATION_STALE');
         const number = pr?.number ?? e.issueNumber;
-        const body = await successfulOutcomeIntent(r, () => automaticOutcomeBody(e, `## Codex Outcome\n\nStatus: IMPLEMENTED_PENDING_FRESH_REVIEW\nThread: ${e.thread}\nAttempt: ${e.attemptId}\nSource/result head: ${e.startHead}\nArtifact: ${pr ? `PR #${pr.number}` : 'No PR; unchanged source'}\nCompletion: COMPLETED\n\n`, `\n\nThe contained worker completed without source changes. No push or artificial PR was required. Independent exact-result review remains required.`, { pr, head: e.startHead, executionWarnings, authorityDrift: r.authorityDrift, taskResult: request.taskResult ?? {}, secrets }), e.startHead, pr?.number ?? null);
+        const body = await successfulOutcomeIntent(r, () => automaticOutcomeBody(e, `## Codex Outcome\n\nStatus: IMPLEMENTED_PENDING_FRESH_REVIEW\nThread: ${e.thread}\nAttempt: ${e.attemptId}\n${appServer ? `${automaticExecutionOutcomeSummary(e, { appServer: appServer.observation })}\n` : ''}Source/result head: ${e.startHead}\nArtifact: ${pr ? `PR #${pr.number}` : 'No PR; unchanged source'}\nCompletion: COMPLETED\n\n`, `\n\nThe contained worker completed without source changes. No push or artificial PR was required. Independent exact-result review remains required.`, { pr, head: e.startHead, executionWarnings, authorityDrift: r.authorityDrift, taskResult: request.taskResult ?? {}, secrets }), e.startHead, pr?.number ?? null);
         let outcome = await commentOnce(r, 'outcome', number, body);
         const expectedBody = outcome.body;
         outcome = await api.get(`/issues/comments/${outcome.id}`);
@@ -1288,8 +1302,8 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
       if (request.operation === 'finish') {
         if (r.outcome && r.outcome.status !== 'BLOCKED') return receipt(r.outcome);
         if (!r.publishedHead || request.head !== r.publishedHead) fail('PUBLISHED_HEAD_REQUIRED');
-        const appServerHead = await appServerCollection(e, { successful: true });
-        if (appServerHead && appServerHead !== request.head) fail('RECOVERY_CANDIDATE_CHANGED');
+        const appServer = await appServerCollection(e, { successful: true });
+        if (appServer && appServer.head !== request.head) fail('RECOVERY_CANDIDATE_CHANGED');
         if (request.executionWarnings !== undefined && !Array.isArray(request.executionWarnings)) fail('EXECUTION_WARNING_INVALID');
         const executionWarnings = [...new Set([...(request.executionWarnings ?? []), ...(r.presentationWarnings ?? [])])];
         if (!Array.isArray(executionWarnings) || executionWarnings.length > 4 + appServerPresentationWarnings.length
@@ -1307,7 +1321,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         const { pr, readiness } = await observeReadiness(r, drafted);
         const warningSummary = [admissionWarningSummary(e.admission?.warnings ?? e.warnings),
           executionWarningSummary(executionWarnings)].filter(Boolean).join('; ');
-        const body = await successfulOutcomeIntent(r, () => automaticOutcomeBody(e, `## Codex Outcome\n\nStatus: IMPLEMENTED_PENDING_FRESH_REVIEW\nThread: ${e.thread}\nCorrelation: ${threadCorrelationIdentity(e.thread)}\nAttempt: ${e.attemptId}\nRequested model: ${e.profile.cliModelId}; effort: ${e.profile.effort}\nActual model/effort: UNAVAILABLE\n${usageOutcomeSummary(request.codexUsage)}\nHistorical reviewed/starting head: ${e.startHead}\nLatest durable candidate head: ${r.publishedHead}\n${readinessOutcomeLines(readiness)}\nCompletion: ${warningSummary ? 'COMPLETED_WITH_WARNINGS' : 'COMPLETED'}${warningSummary ? `\nWarning summary: ${warningSummary}` : ''}\n\n`, `\n\nValidation: automatic worker reported bounded implementation and local validation success; Writer published and controller observed the exact PR head. Native candidate-head CI was not evaluated by automatic completion. Mergeability is a snapshot of the observed base; it does not establish independent acceptance or authorize base reconciliation.\nNative Ready means successful execution handoff only. Independent exact-head validation and review plus safe integration remain required before the authorized squash continuation.`, { pr, head: r.publishedHead, executionWarnings, authorityDrift: r.authorityDrift, taskResult: request.taskResult ?? {}, secrets }), r.publishedHead, pr.number, { readiness });
+        const body = await successfulOutcomeIntent(r, () => automaticOutcomeBody(e, `## Codex Outcome\n\nStatus: IMPLEMENTED_PENDING_FRESH_REVIEW\nThread: ${e.thread}\nCorrelation: ${threadCorrelationIdentity(e.thread)}\nAttempt: ${e.attemptId}\n${automaticExecutionOutcomeSummary(e, { codexUsage: request.codexUsage, appServer: appServer?.observation })}\nHistorical reviewed/starting head: ${e.startHead}\nLatest durable candidate head: ${r.publishedHead}\n${readinessOutcomeLines(readiness)}\nCompletion: ${warningSummary ? 'COMPLETED_WITH_WARNINGS' : 'COMPLETED'}${warningSummary ? `\nWarning summary: ${warningSummary}` : ''}\n\n`, `\n\nValidation: automatic worker reported bounded implementation and local validation success; Writer published and controller observed the exact PR head. Native candidate-head CI was not evaluated by automatic completion. Mergeability is a snapshot of the observed base; it does not establish independent acceptance or authorize base reconciliation.\nNative Ready means successful execution handoff only. Independent exact-head validation and review plus safe integration remain required before the authorized squash continuation.`, { pr, head: r.publishedHead, executionWarnings, authorityDrift: r.authorityDrift, taskResult: request.taskResult ?? {}, secrets }), r.publishedHead, pr.number, { readiness });
         const outcomeReadiness = r.successOutcomeIntent.readiness;
         let outcome;
         if (r.outcome?.status === 'BLOCKED') {

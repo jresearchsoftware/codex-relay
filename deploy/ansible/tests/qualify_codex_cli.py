@@ -363,7 +363,7 @@ try {
 def qualify():
     variables = yaml.safe_load((REPO / "deploy/ansible/group_vars/all.yml").read_text())
     version = variables["relay_codex_cli_version"]
-    assert version == "0.172.0"
+    assert version == "0.173.0"
     # Use native Linux /tmp, not a caller TMPDIR that may inherit a checkout's
     # setgid bit/default ACL and invalidate the production umask probe.
     with tempfile.TemporaryDirectory(prefix="codex-cli-qualification-", dir="/tmp") as temporary:
