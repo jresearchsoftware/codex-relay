@@ -155,6 +155,15 @@ when durable semantics need amendment. A new complete public Task Request is
 unnecessary. Before a substantive Decision, reassess concrete remaining work
 and effective closure disposition within that authoring action.
 
+For `publish_task_authority({repository, record})`, check both schemas.
+The connected tool's advertised wrapper requires the outer `repository` and
+`record` arguments, even when `record.repository` names the same repository.
+Set both repository values to the intended target. For a new Decision, build
+the record from the product v4 schema's `input_schemas.decision` branch with
+`record.schema_version = "4.0"` and `record.kind = "decision"`. If supplied,
+`record.amendments.continuation` requires exactly `hold` and `next`.
+The additional `task_complete` field belongs to the retained v3 variant.
+
 When the owner explicitly instructs the orchestration assistant to start agreed
 work in the bound project, apply the ready label through the available supported
 owner-authenticated GitHub connection. Use `codex-ready-auto` for automatic CLI,
@@ -212,6 +221,11 @@ authority. Execute in the owner-provided suitable manual session; the executor
 does not create, relocate or verify its own chat as a launch requirement.
 Consumer client instructions govern rename tools/readback; report their actual
 result without inventing a new Step or blocking on naming alone.
+
+When the owner asks to wait for the current manual handoff, keep the current
+interaction open and use supported wait, poll or readback on the original
+event and run while pending. Schedule a later check only when the owner asks
+for later follow-up.
 
 For a manual launch, verify Writer's `MANUAL_CODEX_HANDOFF_READY` publication
 on the canonical target for the original run, with its admitted identity and
