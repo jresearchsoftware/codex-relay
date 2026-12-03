@@ -491,7 +491,7 @@ def compile_inputs(c):
                                                         - {consumer['runtimeUser']})
     if 'repositoryAppServerTargets' in consumer:
         result['relay_repository_app_server_targets'] = {
-            repository: {'socketPath': target['socketPath'], 'workspaceRoot': target['workspaceRoot']}
+            repository: dict(target)
             for repository, target in sorted(consumer['repositoryAppServerTargets'].items())
         }
     for role in ['writer', 'reviewer']:

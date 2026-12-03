@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { executeAppServer } from '../src/app-server.mjs';
+import { APP_SERVER_USAGE_SCOPE, APP_SERVER_USAGE_SOURCE, normalizeCodexUsage } from '../src/codex-usage.mjs';
 
 const THREAD = '01a21300-1234-7000-8000-123456789abc';
 const TURN = '01a21300-1234-7000-8000-123456789abd';
@@ -12,6 +13,19 @@ const CHILD = '01a21300-1234-7000-8000-123456789abf';
 const CHILD_TURN = '01a21300-1234-7000-8000-123456789ac0';
 const SEMANTIC = { status: 'success', summary: 'Completed fixture', validation: ['fixture-only'], blockedReason: '' };
 const page = (data = []) => ({ data, nextCursor: null });
+const usageUpdate = (turnId, factor) => ({
+  threadId: THREAD, turnId,
+  tokenUsage: {
+    last: { inputTokens: 7, cachedInputTokens: 0, outputTokens: 1, reasoningOutputTokens: 0, totalTokens: 8 },
+    total: { inputTokens: 100 * factor, cachedInputTokens: 45 * factor, cacheWriteInputTokens: 0,
+      outputTokens: 17 * factor, reasoningOutputTokens: 4 * factor, totalTokens: 117 * factor },
+    modelContextWindow: 196000
+  }
+});
+
+function emitUsage(notify, turnId, factor) {
+  notify('thread/tokenUsage/updated', usageUpdate(turnId, factor));
+}
 
 async function fixture(t, options = {}) {
   const root = await mkdtemp(join(tmpdir(), 'relay-app-server-'));
@@ -36,13 +50,18 @@ async function fixture(t, options = {}) {
     profile: { cliModelId: 'gpt-6.2-sol', effort: 'medium' }, subagentsAllowed: options.subagentsAllowed ?? false,
     inputText: 'Admitted assignment', toolchainRoot: options.toolchainRoot
   };
+  if (options.projectRoot) {
+    args.target.projectRoot = join(root, 'saved-project');
+    await mkdir(args.target.projectRoot);
+  }
+  const threadCwd = args.target.projectRoot ?? cwd;
   const startThread = () => ({
-    id: THREAD, sessionId: THREAD, parentThreadId: null, cwd, ephemeral: false, historyMode: 'paginated', name,
+    id: THREAD, sessionId: THREAD, parentThreadId: null, cwd: threadCwd, ephemeral: false, historyMode: 'paginated', name,
     preview: options.preview ?? '',
     status: { type: turn?.status === 'inProgress' ? 'active' : 'idle' },
     environments: [{ environmentId: 'local', cwd, runtimeWorkspaceRoots: [cwd] }]
   });
-  const connect = async path => {
+  const connect = async (path, { onNotification }) => {
     assert.equal(path, args.target.socketPath);
     connections++;
     return {
@@ -50,6 +69,7 @@ async function fixture(t, options = {}) {
       close() {},
       async request(method, params) {
         requests.push([method, params]);
+        options.onRequest?.(method, params, onNotification, history);
         switch (method) {
           case 'configRequirements/read':
             assert.deepEqual(params, {});
@@ -61,7 +81,7 @@ async function fixture(t, options = {}) {
             if (options.missingPermissionProfile) throw Object.assign(new Error('named profile unavailable'), { code: 'APP_SERVER_REQUEST_REJECTED' });
             if (options.disconnectThread) throw Object.assign(new Error('connection lost'), { reconnectable: true });
             return {
-              cwd, model: params.model, reasoningEffort: params.config.model_reasoning_effort,
+              cwd: threadCwd, model: params.model, reasoningEffort: params.config.model_reasoning_effort,
               approvalPolicy: params.approvalPolicy, activePermissionProfile: { id: options.returnedPermissionProfile ?? params.permissions, extends: null },
               sandbox: { type: 'workspaceWrite', writableRoots: options.writableRoots ?? [cwd, join(cwd, '.git'), join(cwd, '.agents'), join(cwd, '.codex'), join(cwd, '.aws')], networkAccess: options.networkAllowed ?? true,
                 excludeSlashTmp: options.excludeSlashTmp ?? true, excludeTmpdirEnvVar: true },
@@ -74,7 +94,8 @@ async function fixture(t, options = {}) {
             if (options.disconnectReadback && requests.filter(([method]) => method === 'thread/read').length === 2) {
               throw Object.assign(new Error('connection lost'), { reconnectable: true });
             }
-            return { thread: { ...startThread(), ...(options.foreignThreadAfterRename &&
+            return { thread: { ...startThread(), ...(options.wrongLocalEnvironment ? { environments: [] } : {}),
+              ...(options.foreignThreadAfterRename &&
               requests.some(([method]) => method === 'thread/name/set') ? { id: OTHER_TURN } : {}),
               ...(options.foreignSessionAfterDispatch && turn ? { sessionId: OTHER_TURN } : {}) } };
           case 'thread/name/set':
@@ -112,6 +133,7 @@ async function fixture(t, options = {}) {
             input = params.input;
             turn = { id: TURN, rootTurnId: TURN, status: options.active ? 'inProgress' : 'completed' };
             history.push(turn);
+            options.onTurnStart?.(onNotification);
             if (options.disconnectTurn) throw Object.assign(new Error('connection lost'), { reconnectable: true });
             return { turn };
           case 'thread/items/list': {
@@ -143,6 +165,7 @@ async function fixture(t, options = {}) {
                   status: options.continuationActive ? 'inProgress' : 'completed' };
                 history.push(turn);
               }
+              options.onContinuation?.(onNotification, history);
             }
             return { goal: nativeGoal(THREAD, status) };
           }
@@ -248,12 +271,143 @@ test('App Server sends the admitted profile and scoped tools in one named Develo
   assert.equal(turn.outputSchema.properties.status.type, 'string');
   assert.deepEqual(receipt.result, { ...SEMANTIC, threadId: THREAD, sessionId: THREAD });
   assert.equal(receipt.appServer.subagentsUsed, false);
+  assert.deepEqual(receipt.appServer.codexProfile, {
+    selectedModel: 'gpt-6.2-sol', selectedEffort: 'medium', reroutedModels: [], subagentsUsed: false
+  });
+  assert.deepEqual(receipt.codexUsage, normalizeCodexUsage());
   assert.deepEqual(receipt.executionWarnings, []);
   assert.equal(f.checkpoints.filter(checkpoint => checkpoint.phase === 'thread-created' && checkpoint.threadNameAttempted).length, 1);
   assert.equal(receipt.containment, 'turn_completed');
   const reads = f.requests.length;
   assert.deepEqual(await f.run({ mode: 'reconcile', checkpoint: receipt.appServer }), receipt);
   assert.equal(f.requests.length, reads);
+});
+
+test('Desktop project binding keeps the original attempt as the sole execution workspace', async t => {
+  const f = await fixture(t, { projectRoot: true });
+  const receipt = await f.run();
+  const start = f.requests.find(([method]) => method === 'thread/start')[1];
+  const turn = f.requests.find(([method]) => method === 'turn/start')[1];
+  assert.equal(start.cwd, f.args.target.projectRoot);
+  assert.deepEqual(start.runtimeWorkspaceRoots, [f.args.cwd]);
+  assert.deepEqual(start.environments, [{ environmentId: 'local', cwd: f.args.cwd, runtimeWorkspaceRoots: [f.args.cwd] }]);
+  assert.equal(Object.hasOwn(turn, 'cwd'), false);
+  assert.equal(receipt.appServer.projectRoot, f.args.target.projectRoot);
+  const changed = { ...receipt.appServer, projectRoot: f.args.cwd };
+  await assert.rejects(f.run({ mode: 'reconcile', checkpoint: changed }), { code: 'APP_SERVER_CHECKPOINT_INVALID' });
+});
+
+test('a saved project alone cannot identify the original execution workspace', async t => {
+  const f = await fixture(t, { projectRoot: true, wrongLocalEnvironment: true });
+  await assert.rejects(f.run(), { code: 'APP_SERVER_THREAD_BINDING_INVALID' });
+  assert.equal(f.count('turn/start'), 0);
+});
+
+test('App Server reports native cumulative usage and reroute evidence from the original assignment only', async t => {
+  const f = await fixture(t, { onTurnStart(notify) {
+    emitUsage(notify, TURN, 3);
+    emitUsage(notify, TURN, 2);
+    emitUsage(notify, TURN, 3);
+    emitUsage(notify, CHILD_TURN, 20);
+    notify('thread/tokenUsage/updated', { ...usageUpdate(TURN, 99), threadId: CHILD });
+    notify('thread/tokenUsage/updated', { threadId: THREAD, turnId: TURN, tokenUsage: { total: { totalTokens: '600' } } });
+    notify('model/rerouted', { threadId: THREAD, turnId: TURN, fromModel: 'gpt-6.2-sol', toModel: 'native-reroute' });
+    notify('model/rerouted', { threadId: THREAD, turnId: TURN, toModel: 'native-reroute' });
+    notify('model/rerouted', { threadId: THREAD, turnId: CHILD_TURN, toModel: 'other-turn' });
+    notify('model/rerouted', { threadId: CHILD, turnId: TURN, toModel: 'other-thread' });
+    notify('model/rerouted', { threadId: THREAD, turnId: TURN, toModel: 'multiple\nlines' });
+  } });
+  const result = await f.run();
+  assert.deepEqual(result.codexUsage, {
+    source: APP_SERVER_USAGE_SOURCE, scope: APP_SERVER_USAGE_SCOPE, observed_turn_id: TURN,
+    input_tokens: 300, cached_input_tokens: 135, cache_write_input_tokens: 0,
+    output_tokens: 51, reasoning_output_tokens: 12, total_tokens: 351, model_context_window: 196000
+  });
+  assert.deepEqual(result.appServer.codexUsage, result.codexUsage);
+  assert.deepEqual(result.appServer.codexProfile, {
+    selectedModel: 'gpt-6.2-sol', selectedEffort: 'medium', reroutedModels: ['native-reroute'], subagentsUsed: false
+  });
+  assert.equal(result.result.codexUsage, undefined);
+  assert.deepEqual(await f.run({ mode: 'reconcile', checkpoint: result.appServer }), result);
+  assert.equal(f.count('turn/start'), 1);
+});
+
+test('App Server chooses the latest causally bound turn snapshot across notifications and reconnect', async t => {
+  const f = await fixture(t, {
+    continuation: true, disconnectContinuation: true,
+    onTurnStart(notify) { emitUsage(notify, TURN, 1); },
+    onContinuation(notify) {
+      emitUsage(notify, OTHER_TURN, 4);
+      emitUsage(notify, TURN, 2);
+      emitUsage(notify, OTHER_TURN, 3);
+    }
+  });
+  const result = await f.run();
+  assert.equal(result.appServer.latestTurnId, OTHER_TURN);
+  assert.equal(result.codexUsage.observed_turn_id, OTHER_TURN);
+  assert.equal(result.codexUsage.total_tokens, 468);
+  assert.equal(f.connections, 2);
+  assert.equal(f.count('turn/start'), 1);
+  assert.equal(f.count('thread/resume'), 0);
+});
+
+test('App Server retains a proven earlier snapshot when the final continuation has no usage', async t => {
+  const f = await fixture(t, {
+    continuation: true, disconnectTurn: true,
+    onTurnStart(notify) {
+      notify('thread/tokenUsage/updated', { threadId: THREAD, turnId: TURN, tokenUsage: {
+        total: { inputTokens: 13, outputTokens: 3, totalTokens: 16 }
+      } });
+    }
+  });
+  const result = await f.run();
+  assert.equal(result.appServer.latestTurnId, OTHER_TURN);
+  assert.equal(result.codexUsage.observed_turn_id, TURN);
+  assert.equal(result.codexUsage.total_tokens, 16);
+  assert.equal(result.codexUsage.cached_input_tokens, 'UNAVAILABLE');
+  assert.equal(result.codexUsage.cache_write_input_tokens, 'UNAVAILABLE');
+  assert.equal(result.codexUsage.reasoning_output_tokens, 'UNAVAILABLE');
+  assert.equal(result.codexUsage.model_context_window, 'UNAVAILABLE');
+  assert.equal(f.count('turn/start'), 1);
+});
+
+test('App Server retains proven usage on semantic failure and recovers it after a controller restart', async t => {
+  let stopBeforeSettlement = true;
+  const f = await fixture(t, {
+    rootResult: 'no structured result',
+    onTurnStart(notify) { emitUsage(notify, TURN, 2); },
+    onRequest(method) {
+      if (stopBeforeSettlement && method === 'thread/goal/get') throw Object.assign(new Error('fixture stopped'), { code: 'FIXTURE_CHECKPOINT_STOP' });
+    }
+  });
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  stopBeforeSettlement = false;
+  const checkpoint = f.checkpoints.at(-1);
+  assert.equal(checkpoint.phase, 'turn-started');
+  assert.equal(checkpoint.codexUsage.total_tokens, 234);
+  await assert.rejects(f.run({ mode: 'reconcile', checkpoint }), error => {
+    assert.equal(error.code, 'CODEX_RESULT_INVALID');
+    assert.equal(error.details.appServer.phase, 'terminal');
+    assert.deepEqual(error.details.codexUsage, checkpoint.codexUsage);
+    return true;
+  });
+  assert.equal(f.count('turn/start'), 1);
+});
+
+test('App Server distinguishes actual child evidence from an unsuccessful call', async t => {
+  const f = await fixture(t, { subagentsAllowed: true, items(params, { user, final }) {
+    return page([user, { turnId: params.turnId, item: {
+      type: 'collabAgentToolCall', senderThreadId: THREAD, status: 'failed', receiverThreadIds: []
+    } }, final]);
+  } });
+  const result = await f.run();
+  assert.equal(result.appServer.codexProfile.subagentsUsed, false);
+  const child = await fixture(t, { subagentsAllowed: true, items(params, { user, final }) {
+    return page([user, { turnId: params.turnId, item: {
+      type: 'subAgentActivity', agentThreadId: CHILD, kind: 'started'
+    } }, final]);
+  } });
+  assert.equal((await child.run()).appServer.codexProfile.subagentsUsed, true);
 });
 
 test('App Server preserves ordinary capabilities and filters inherited shell settings', async t => {

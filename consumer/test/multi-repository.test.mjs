@@ -99,7 +99,8 @@ test('repository runtime overrides replace only the shared default runtime ident
 });
 
 test('App Server selects the configured target for the admitted repository', () => {
-  const target = { socketPath: '/run/example-codex/app-server.sock', workspaceRoot: '/srv/project-b' };
+  const target = { socketPath: '/run/example-codex/app-server.sock', workspaceRoot: '/srv/project-b',
+    projectRoot: '/srv/Saved Projects/projet β' };
   const legacy = validateConsumer(example);
   assert.equal(resolveAppServerTarget(legacy), undefined);
   const singleton = validateConsumer({ ...example, repositoryAppServerTargets: { [example.repository]: target } });
@@ -125,6 +126,8 @@ test('App Server target validation rejects foreign, invalid or overlapping paths
   for (const invalid of [
     null, [], { '*': target }, { 'foreign/project': target }, { [targets[1].toUpperCase()]: target },
     { [targets[1]]: { ...target, projectId: 'native-project' } },
+    { [targets[1]]: { ...target, projectRoot: '/srv/project/../other' } },
+    { [targets[1]]: { ...target, projectRoot: null } },
     { [targets[1]]: { ...target, socketPath: 'ws://localhost' } },
     { [targets[1]]: { ...target, socketPath: '/' + 'a'.repeat(107) } },
     { [targets[1]]: { ...target, workspaceRoot: '/' } },
@@ -145,7 +148,8 @@ test('App Server socket and workspace changes alter the installation digest', ()
   const digest = consumerDigest(validateConsumer(input));
   input.repositoryAppServerTargets = { [targets[1]]: { workspaceRoot: b.workspaceRoot, socketPath }, [targets[0]]: a };
   assert.equal(digest, consumerDigest(validateConsumer(input)));
-  for (const delta of [{ socketPath: '/run/example-codex-2/app-server.sock' }, { workspaceRoot: '/srv/project-b-2' }]) {
+  for (const delta of [{ socketPath: '/run/example-codex-2/app-server.sock' }, { workspaceRoot: '/srv/project-b-2' },
+    { projectRoot: b.workspaceRoot }]) {
     input.repositoryAppServerTargets[targets[1]] = { ...b, ...delta };
     assert.notEqual(digest, consumerDigest(validateConsumer(input)));
   }

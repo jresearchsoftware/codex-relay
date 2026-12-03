@@ -1,6 +1,6 @@
 import { exactSha, fail } from './execution-contract.mjs';
 import { threadCorrelationIdentity } from './run-name.mjs';
-import { normalizeCodexUsage } from './codex-usage.mjs';
+import { APP_SERVER_USAGE_SOURCE, CODEX_EXEC_USAGE_SOURCE, normalizeAppServerCodexProfile, normalizeCodexUsage } from './codex-usage.mjs';
 import { boundedDiagnosticText, safeFailureDiagnosticReference, safeDiagnosticStoreReference, safeFallbackReference, safeLauncherDiagnosticSummary } from './diagnostics.mjs';
 import { admissionBinding, renderAuthorityRecord } from '../../contracts/src/github-authority.mjs';
 import { safePublicationText } from '../../contracts/src/publication-rendering.mjs';
@@ -168,20 +168,51 @@ function diagnosticCode(diagnostic) {
   return safeCode(diagnostic?.classification?.code ?? diagnostic?.classification);
 }
 
-export function usageOutcomeSummary(value) {
+export function usageOutcomeSummary(value, { finalTurnId } = {}) {
   const usage = normalizeCodexUsage(value);
+  const appServer = usage.source === APP_SERVER_USAGE_SOURCE;
+  const earlierTurn = appServer && finalTurnId && usage.observed_turn_id !== finalTurnId.toLowerCase();
   return [
     `Native token usage: source=${usage.source}; scope=${usage.scope}`,
-    `Tokens: input=${usage.input_tokens}; cached input=${usage.cached_input_tokens}; cache write input=${usage.cache_write_input_tokens}; output=${usage.output_tokens}; reasoning output=${usage.reasoning_output_tokens}; total=${usage.total_tokens}`
+    `Tokens: input=${usage.input_tokens}; cached input=${usage.cached_input_tokens}; cache write input=${usage.cache_write_input_tokens}; output=${usage.output_tokens}; reasoning output=${usage.reasoning_output_tokens}; total=${usage.total_tokens}`,
+    ...(appServer ? [
+      `Latest reported usage snapshot: turn=${usage.observed_turn_id}; model context window=${usage.model_context_window}`
+    ] : []),
+    ...(earlierTurn ? ['Final turn usage snapshot: UNAVAILABLE (the reported snapshot is from an earlier turn).'] : [])
   ].join('\n');
 }
 
-export function terminalOutcomeBody(e, { publishedHead, pr, terminalCode, diagnostic, executionWarnings = [], authorityDrift, secrets } = {}) {
+function formatBoolean(value, on, off) {
+  if (typeof value !== 'boolean') return 'UNAVAILABLE';
+  return value ? on : off;
+}
+
+export function automaticExecutionOutcomeSummary(e, { codexUsage, appServer } = {}) {
+  const requested = `Requested model: ${safeText(e?.profile?.cliModelId)}; effort: ${safeText(e?.profile?.effort)}`;
+  if (e?.backend !== 'app-server') {
+    const cliUsage = codexUsage?.source === CODEX_EXEC_USAGE_SOURCE ? codexUsage : undefined;
+    return [requested, 'Actual model/effort: UNAVAILABLE', usageOutcomeSummary(cliUsage)].join('\n');
+  }
+  const nativeProfile = normalizeAppServerCodexProfile(appServer?.codexProfile ?? { subagentsUsed: appServer?.subagentsUsed });
+  const permission = formatBoolean(e.subagentsAllowed, 'On', 'Off');
+  const subagentsUsed = formatBoolean(nativeProfile.subagentsUsed, 'yes', 'no');
+  const nativeUsage = appServer?.codexUsage?.source === APP_SERVER_USAGE_SOURCE ? appServer.codexUsage : undefined;
+  return [
+    requested,
+    `Server-selected model: ${nativeProfile.selectedModel}; effort: ${nativeProfile.selectedEffort}`,
+    `Observed native model reroutes: ${nativeProfile.reroutedModels.join(', ') || 'UNAVAILABLE'}`,
+    'Actual backend model/effort: UNAVAILABLE',
+    `Subagents: permission=${permission}; observed use=${subagentsUsed}`,
+    `App Server thread ID: ${appServer?.threadId ?? 'UNAVAILABLE'}`,
+    usageOutcomeSummary(nativeUsage, { finalTurnId: appServer?.latestTurnId ?? appServer?.turnId })
+  ].join('\n');
+}
+
+export function terminalOutcomeBody(e, { publishedHead, pr, terminalCode, diagnostic, executionWarnings = [], authorityDrift, secrets, appServer } = {}) {
   const d = diagnostic && typeof diagnostic === 'object' ? diagnostic : {};
   const head = exactSha(publishedHead) ? publishedHead : 'NONE PUBLISHED';
   const integrationBase = exactSha(pr?.base?.sha) ? pr.base.sha : 'UNAVAILABLE';
   const cause = safeCode(d.primaryCause);
-  const profile = e?.profile && typeof e.profile === 'object' ? e.profile : {};
   const warnings = [admissionWarningSummary(e?.admission?.warnings ?? e?.warnings),
     executionWarningSummary(executionWarnings)].filter(Boolean).join('; ');
   const admissionStatus = e?.admissionBlock ? 'BLOCKED_BEFORE_WORKER' : warnings ? 'COMPLETED_WITH_WARNINGS' : 'COMPLETED';
@@ -198,9 +229,7 @@ export function terminalOutcomeBody(e, { publishedHead, pr, terminalCode, diagno
     `Thread: ${safeText(e?.thread)}`,
     `Correlation: ${safeText(threadCorrelationIdentity(e?.thread))}`,
     `Attempt: ${safeText(e?.attemptId)}`,
-    `Requested model: ${safeText(profile.cliModelId)}; effort: ${safeText(profile.effort)}`,
-    'Actual model/effort: UNAVAILABLE',
-    usageOutcomeSummary(d.codexUsage),
+    automaticExecutionOutcomeSummary(e, { codexUsage: d.codexUsage, appServer }),
     `Historical reviewed/starting head: ${exactSha(e?.startHead) ? e.startHead : 'UNAVAILABLE'}`,
     `Durable/published head: ${head}`,
     `Observed integration base: ${integrationBase}`,

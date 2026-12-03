@@ -76,7 +76,16 @@ The trusted controller selects the App Server adapter from the admitted
 backend. It prepares the same task branch and uses the existing worker prompt,
 semantic result schema and Writer collection interface. The native thread
 receives a local attempt workspace, the resolved profile, a task-scoped
-permission profile and a best-effort Task/Step title.
+permission profile and a best-effort Task/Step title. When the repository target
+includes `projectRoot`, `thread/start.cwd` selects the saved Desktop folder.
+The local environment cwd and both runtime workspace root lists select the
+attempt checkout. `turn/start` inherits this verified environment. The adapter
+checks both locations on live thread readback and retains the original assignment
+and turn identity during reconciliation. Unloaded history can omit environments.
+Relay observes it through its existing read-only reconciliation path. On Codex
+0.172.0 a cold native resume can restore a different primary environment cwd
+while retaining the attempt's writable roots. Reopening completed history does
+not require dispatching another turn.
 
 One persistent non-root App Server serves the admitted Relay tasks. It has
 a separate home, native authentication, session history and private control

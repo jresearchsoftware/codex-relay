@@ -15,7 +15,8 @@ For a synthetic `example-relay` namespace, select these existing consumer fields
 "repositoryAppServerTargets": {
   "example-org/sample-project": {
     "socketPath": "/run/example-relay-app-server/control.sock",
-    "workspaceRoot": "/var/lib/example-relay/app-server-work/checkouts"
+    "workspaceRoot": "/var/lib/example-relay/app-server-work/checkouts",
+    "projectRoot": "/srv/projects/sample-project"
   }
 }
 ```
@@ -219,9 +220,33 @@ RELAY_APP_SERVER_SETUP
 Enter the displayed manual code in Codex Desktop's remote connection pairing
 flow. The owner has already demonstrated simultaneous same-hostname personal
 and dedicated connections with separate authentication on Debian; no distinct
-hostname, TCP port or VM is needed. Concrete saved-project placement is observed
-on the first operational execution after separately authorized Deployment and
-Apply, as described in the [execution-target contract](README.md#app-server-execution-targets).
+hostname, TCP port or VM is needed. Select the repository folder on the paired
+connection as described in the [execution-target contract](README.md#app-server-execution-targets).
+
+## Desktop project and thread navigation
+
+1. Complete initial service setup, login and Remote Control pairing once. For
+   an existing installation, use the same paired connection in Desktop.
+2. Select the saved Remote Project for this repository or add its stable
+   remote folder once. Give the project any display name. Copy its absolute
+   folder path from Desktop. A stable repository checkout or an already saved
+   repository-specific checkout parent can serve as the folder. Both the
+   controller and server need access to it on the same host.
+3. Set `projectRoot` in that repository's existing `consumer.repositoryAppServerTargets`
+   entry. Preserve `socketPath` and the protected checkout parent `workspaceRoot`.
+   The example above can place attempts outside the saved project. Apply the
+   accepted product and reviewed configuration through normal Seamless Apply.
+4. Launch an automatic App Server Task normally. Open the saved project on
+   this connection and look for the Task/Step title. The Writer Outcome carries
+   the original native thread UUID. A display-name change needs no new pairing,
+   registration or configuration. Recheck the binding if the path or host changes.
+
+The native thread uses the saved folder for its top-level cwd. Its local
+execution environment, workspace permissions, Git metadata and collection
+stay with the independent checkout at `workspaceRoot/<attempt>`. No server-side
+Project object, native Project ID or linked Git worktree is required. Historical
+threads retain their original location. On the qualified 0.172.0 instance,
+Desktop could group a chat under a saved folder while `project/list` was empty.
 
 ## Qualification and maintenance
 
