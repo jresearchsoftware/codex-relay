@@ -105,10 +105,10 @@ host. This example uses synthetic repository and host paths.
   this directory, and the intended App Server needs access to the resulting
   checkout. Relay binds execution to the configured socket and checkout.
 - Optional `projectRoot` is the canonical absolute path of the folder saved for
-  this repository on the same Desktop Remote Control connection. The folder
-  may be a stable Git project or the existing checkout parent. A run can use
-  a separate directory tree for `workspaceRoot`. Copy the path from the saved
-  project in Desktop and keep the display name of your choice.
+  this repository on the same Desktop Remote Control connection. Give each
+  repository its own stable saved folder. `workspaceRoot` can use that same
+  repository-specific folder or a separate directory tree. Copy the path from
+  the saved project in Desktop and keep the display name of your choice.
 
 Use the accepted product revision containing this contract with the reviewed
 deployment configuration for the ordinary Git-managed installation. The
@@ -117,15 +117,16 @@ digest binds the installed values. Reconcile active attempts with their
 original binding before replacing it.
 
 For the supported Debian setup, set `environment.appServer` to `true` and use
-`/run/<namespace>-app-server/control.sock` with
-`/var/lib/<namespace>/app-server-work/checkouts`. Relay installs one persistent native
-server under a dedicated namespaced non-root identity, separate HOME/CODEX_HOME
-and authentication, a native Developer permission profile, and a private
-systemd socket proxy for the trusted General Runner. It creates the checkout
-parent with mode `2750` beneath a `0750` traversal boundary owned by the runner
-and dedicated service group. Legacy CLI workers cannot traverse that boundary;
-the existing General Runner keeps its groups and lifecycle. The owner performs
-initial activation, login and pairing. Subsequent Seamless Apply operations
+`/run/<namespace>-app-server/control.sock`. The managed setup provisions
+`/var/lib/<namespace>/app-server-work/checkouts` as a common parent where
+repository-specific directories can be provisioned. Relay installs one
+persistent native server under a dedicated namespaced non-root identity,
+separate HOME/CODEX_HOME and authentication, a native Developer permission
+profile, and a private systemd socket proxy for the trusted General Runner.
+The checkout parent has mode `2750` beneath a `0750` traversal boundary owned by
+the runner and dedicated service group. Legacy CLI workers cannot traverse that
+boundary. The existing General Runner keeps its groups and lifecycle. The owner
+performs initial activation, login and pairing. Subsequent Seamless Apply operations
 drain active attempts, apply changed inputs to the running managed server and
 verify the native endpoint before resuming admission.
 Follow the complete [second-server setup and pairing procedure](app-server.md).

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { chmod, mkdir, realpath, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CODEX_RESULT_SCHEMA, normalizeCodexSemanticResult } from '../../runtime/src/codex-result-schema.mjs';
@@ -103,16 +103,16 @@ async function* pages(connection, method, parameters, code) {
   } while (cursor);
 }
 
-async function readThread(connection, state, { allowStartupCwd = false } = {}) {
+async function readThread(connection, state) {
   const t = (await connection.request('thread/read', { threadId: state.threadId, includeTurns: false }))?.thread;
   // Unloaded native history has no current environments. Once dispatch was
   // reserved, its exact thread and original user input still bind recovery.
   const unloaded = t?.status?.type === 'notLoaded' && t.environments == null && state.phase !== 'thread-created';
-  const startupCwd = state.projectRoot ? runtimeDirectory(state.cwd) : state.cwd;
-  const expectedCwd = state.phase === 'thread-created' ? startupCwd : state.projectRoot ?? state.cwd;
-  const cwdMatches = t?.cwd === expectedCwd || (allowStartupCwd && t?.cwd === startupCwd);
-  if (t?.id !== state.threadId || !cwdMatches ||
-      (state.projectRoot && !unloaded && !hasAttemptEnvironment(t.environments, state.cwd)) || t.ephemeral !== false || t.historyMode !== 'paginated' ||
+  // With project association, the thread cwd is separate from the local execution environment.
+  const workspaceMatches = state.projectRoot
+    ? unloaded || hasAttemptEnvironment(t?.environments, state.cwd)
+    : t?.cwd === state.cwd;
+  if (t?.id !== state.threadId || !workspaceMatches || t.ephemeral !== false || t.historyMode !== 'paginated' ||
       (Object.hasOwn(t, 'sessionId') && t.sessionId !== state.threadId) ||
       (Object.hasOwn(t, 'parentThreadId') && t.parentThreadId !== null)) {
     throw failure('APP_SERVER_THREAD_BINDING_INVALID');
@@ -440,10 +440,6 @@ export async function executeAppServer(
     if (!state) {
       if (signal?.aborted) throw failure('APP_SERVER_TURN_NOT_DISPATCHED');
       if (await realpath(cwd) !== cwd || resolve(cwd) !== cwd) throw failure('APP_SERVER_WORKSPACE_UNQUALIFIED');
-      if (projectRoot && (await realpath(projectRoot).catch(() => undefined) !== projectRoot ||
-          !(await stat(projectRoot)).isDirectory())) {
-        throw failure('APP_SERVER_WORKSPACE_UNQUALIFIED', 'The configured Desktop project root must be an existing canonical directory');
-      }
       connection = await open();
       await verifyManagedTarget(connection);
       const messageId = randomUUID();
@@ -548,9 +544,7 @@ export async function executeAppServer(
       }
       try {
         connection ??= await open();
-        // A dispatch acknowledgment can precede application of the native cwd.
-        // Settlement still requires a fresh read of the final project cwd.
-        const thread = await readThread(connection, state, { allowStartupCwd: true });
+        const thread = await readThread(connection, state);
         if (thread.status?.type === 'systemError') throw failure('APP_SERVER_THREAD_UNCERTAIN', 'Native thread reports a system error');
         const inspected = await readExecution(connection, state, executionCache);
         if (inspected.markerVerified) {

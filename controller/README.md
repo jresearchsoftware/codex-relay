@@ -579,11 +579,13 @@ active or its state is uncertain, the gate holds the physical resource and
 the Task's original execution boundary. A reconnect uses the recorded
 assignment and cannot create a replacement turn. The protected journal binds
 terminal status to the original attempt, thread and turn. Writer checks that
-evidence before collection. For a `projectRoot` target the checkpoint binds both
-native thread cwd and the independent execution checkout. Writer displays the
-original thread UUID, the server-selected profile, observed subagent use and
-attributable native usage from the protected journal. The cumulative snapshot
-is identified by its reporting turn. Missing native fields remain `UNAVAILABLE`.
+evidence before collection. The checkpoint retains the independent execution
+checkout and the configured `projectRoot` for targets that use Desktop
+grouping. Settlement and collection use the original execution evidence.
+Writer displays the original thread UUID, the server-selected profile,
+observed subagent use and attributable native usage from the protected journal.
+The cumulative snapshot is identified by its reporting turn. Missing native
+fields remain `UNAVAILABLE`.
 Task/Step naming is best effort: report a harmless
 failure or mismatch and continue on the original bound thread. Do not replace
 it to repair its name. Native identity, assignment and uncertain effects still

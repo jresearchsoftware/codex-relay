@@ -15,7 +15,7 @@ For a synthetic `example-relay` namespace, select these existing consumer fields
 "repositoryAppServerTargets": {
   "example-org/sample-project": {
     "socketPath": "/run/example-relay-app-server/control.sock",
-    "workspaceRoot": "/var/lib/example-relay/app-server-work/checkouts",
+    "workspaceRoot": "/var/lib/example-relay/app-server-work/checkouts/sample-project",
     "projectRoot": "/srv/projects/sample-project"
   }
 }
@@ -227,27 +227,55 @@ connection as described in the [execution-target contract](README.md#app-server-
 
 1. Complete initial service setup, login and Remote Control pairing once. For
    an existing installation, use the same paired connection in Desktop.
-2. Select the saved Remote Project for this repository or add its stable
-   remote folder once. Give the project any display name. Copy its absolute
-   folder path from Desktop. A stable repository checkout or an already saved
-   repository-specific checkout parent can serve as the folder. Both the
-   controller and server need access to it on the same host.
+2. Select or add a distinct stable Remote Project folder for each repository
+   on that connection. If the existing project points to a shared folder,
+   update its registration once to the repository-specific folder and keep the
+   user-chosen label. Copy the absolute folder path from Desktop. The App
+   Server needs access to the saved folder on the same host.
 3. Set `projectRoot` in that repository's existing `consumer.repositoryAppServerTargets`
-   entry. Preserve `socketPath` and the protected checkout parent `workspaceRoot`.
-   The example above can place attempts outside the saved project. Apply the
-   accepted product and reviewed configuration through normal Seamless Apply.
+   entry. Preserve the `socketPath` for the existing server. Set
+   `workspaceRoot` to an appropriate protected checkout parent for that
+   repository. The two roots can coincide or use independent directory
+   trees. Apply the accepted product and reviewed configuration through
+   normal Seamless Apply.
 4. Launch an automatic App Server Task normally. Open the saved project on
    this connection and look for the Task/Step title. The Writer Outcome carries
    the original native thread UUID. A display-name change needs no new pairing,
    registration or configuration. Recheck the binding if the path or host changes.
 
-The first turn records the saved folder as the native thread cwd. At launch,
+The first turn supplies the saved folder as the native thread cwd for Desktop
+grouping. Relay settles and recovers the original execution using its native
+identity and execution evidence independently of that grouping. At launch,
 Codex loads instructions and project configuration from the independent checkout
 at `workspaceRoot/<attempt>`. The original turn uses that checkout for its local
 execution environment, workspace permissions, Git metadata and collection. No server-side
 Project object, native Project ID or linked Git worktree is required. Historical
 threads retain their original location. On the qualified 0.172.0 instance,
 Desktop could group a chat under a saved folder while `project/list` was empty.
+
+### Codex Relay Deployment handoff
+
+The Task #310 Desktop experiment used the shared folder
+`/var/lib/codex-relay/app-server-work/checkouts`. For the per-repository setup,
+use the following example for `consumer.repositoryAppServerTargets`. It reuses
+the observed socket and places the saved folder and checkout parent at the
+same repository-specific path.
+
+```json
+{
+  "jresearchsoftware/codex-relay": {
+    "socketPath": "/run/codex-relay-app-server/control.sock",
+    "workspaceRoot": "/var/lib/codex-relay/app-server-work/checkouts/codex-relay",
+    "projectRoot": "/var/lib/codex-relay/app-server-work/checkouts/codex-relay"
+  }
+}
+```
+
+Other repositories use their own stable saved folders. Each repository can use
+a separate protected checkout tree if appropriate. Provisioning these paths,
+configuring the target and running Seamless Apply belong to the Deployment
+project. The repository-specific folder and updated Desktop registration in
+this example still need to be provisioned and verified there.
 
 ## Qualification and maintenance
 

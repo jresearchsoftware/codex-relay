@@ -35,7 +35,6 @@ async function fixture(t, options = {}) {
   await mkdir(join(cwd, '.git'), { recursive: true, mode: 0o700 });
 
   let state, name = null, turn, input, pendingTerminals = options.pendingTerminals ?? false;
-  let startupReadsAfterDispatch = options.startupReadsAfterDispatch ?? 0;
   const history = [];
   let goalReads = 0, goalStatus = options.goalStatus ?? null, stoppedGoal = false, continued = false, disconnected = false, paused = false;
   let childGoalStatus = options.activeDescendantGoal ? 'active' : null;
@@ -96,11 +95,14 @@ async function fixture(t, options = {}) {
             if (options.disconnectReadback && requests.filter(([method]) => method === 'thread/read').length === 2) {
               throw Object.assign(new Error('connection lost'), { reconnectable: true });
             }
-            const stillAtStartup = !turn || options.unprojectedThread || startupReadsAfterDispatch > 0;
-            if (turn && startupReadsAfterDispatch > 0) startupReadsAfterDispatch--;
-            return { thread: { ...threadView(stillAtStartup ? startupCwd : projectCwd),
+            const thread = threadView(turn ? projectCwd : startupCwd);
+            if (turn && Object.hasOwn(options, 'presentationCwd')) {
+              if (options.presentationCwd === 'absent') delete thread.cwd;
+              else thread.cwd = options.presentationCwd === 'startup' ? startupCwd : join(root, 'other-project');
+            }
+            return { thread: { ...thread,
               ...(options.unloadedAfterDispatch && turn ? { status: { type: 'notLoaded' }, environments: null } : {}),
-              ...(options.wrongLocalEnvironment ? { environments: [] } : {}),
+              ...(options.wrongLocalEnvironment === (turn ? 'after dispatch' : 'before dispatch') ? { environments: [] } : {}),
               ...(options.foreignThreadAfterRename &&
               requests.some(([method]) => method === 'thread/name/set') ? { id: OTHER_TURN } : {}),
               ...(options.foreignSessionAfterDispatch && turn ? { sessionId: OTHER_TURN } : {}) } };
@@ -307,35 +309,51 @@ test('Desktop project binding keeps the original attempt as the sole execution w
   await assert.rejects(f.run({ mode: 'reconcile', checkpoint: changed }), { code: 'APP_SERVER_CHECKPOINT_INVALID' });
 });
 
-for (const disconnectTurn of [false, true]) test(`Desktop project projection can follow dispatch ${disconnectTurn ? 'with a lost response' : 'acknowledgment'}`, async t => {
-  const f = await fixture(t, { projectRoot: true, startupReadsAfterDispatch: 1, disconnectTurn });
+test('the first turn still sends the project path without a Desktop directory preflight', async t => {
+  const f = await fixture(t, { projectRoot: true, disconnectTurn: true });
+  await rm(f.args.target.projectRoot, { recursive: true });
   const receipt = await f.run();
-  assert.equal(receipt.appServer.projectRoot, f.args.target.projectRoot);
+  const [, turn] = f.requests.find(([method]) => method === 'turn/start');
+  assert.equal(turn.cwd, f.args.target.projectRoot);
+  assert.equal(receipt.containment, 'turn_completed');
   assert.equal(f.count('thread/start'), 1);
   assert.equal(f.count('turn/start'), 1);
 });
 
-test('Desktop project reconciliation can collect the original projected unloaded thread', async t => {
-  const f = await fixture(t, { projectRoot: true, pauseAfterDispatch: true, unloadedAfterDispatch: true });
+for (const presentationCwd of ['startup', 'absent', 'different']) {
+  test(`a project-bound result settles when the presentation cwd is ${presentationCwd}`, async t => {
+    const f = await fixture(t, { projectRoot: true, presentationCwd });
+    const receipt = await f.run();
+    assert.equal(receipt.containment, 'turn_completed');
+    assert.equal(receipt.result.threadId, THREAD);
+    assert.deepEqual(receipt.executionWarnings, []);
+    assert.equal(f.count('thread/start'), 1);
+    assert.equal(f.count('turn/start'), 1);
+  });
+}
+
+test('read-only recovery collects the original unloaded thread without a presentation cwd', async t => {
+  const f = await fixture(t, { projectRoot: true, pauseAfterDispatch: true, unloadedAfterDispatch: true,
+    presentationCwd: 'absent' });
   await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  const before = f.requests.length;
   const receipt = await f.run({ mode: 'reconcile', checkpoint: f.checkpoints.at(-1) });
+  assert.equal(receipt.containment, 'turn_completed');
+  assert.equal(receipt.result.threadId, THREAD);
   assert.equal(receipt.appServer.projectRoot, f.args.target.projectRoot);
-  assert.equal(f.count('thread/start'), 1);
-  assert.equal(f.count('turn/start'), 1);
+  assert.deepEqual(receipt.executionWarnings, []);
+  const recoveryMethods = f.requests.slice(before).map(([method]) => method);
+  assert.ok(recoveryMethods.includes('thread/read'));
+  assert.ok(recoveryMethods.every(method => method === 'thread/read' || method.endsWith('/list') || method.endsWith('/get')));
 });
 
-test('a project-bound result requires a final read from the projected project cwd', async t => {
-  const f = await fixture(t, { projectRoot: true, unprojectedThread: true });
-  await assert.rejects(f.run(), { code: 'APP_SERVER_THREAD_BINDING_INVALID' });
-  assert.equal(f.count('turn/start'), 1);
-  assert.equal(f.checkpoints.at(-1).phase, 'turn-started');
-});
-
-test('a saved project alone cannot identify the original execution workspace', async t => {
-  const f = await fixture(t, { projectRoot: true, wrongLocalEnvironment: true });
-  await assert.rejects(f.run(), { code: 'APP_SERVER_THREAD_BINDING_INVALID' });
-  assert.equal(f.count('turn/start'), 0);
-});
+for (const wrongLocalEnvironment of ['before dispatch', 'after dispatch']) {
+  test(`a saved project cannot substitute for the original execution workspace ${wrongLocalEnvironment}`, async t => {
+    const f = await fixture(t, { projectRoot: true, wrongLocalEnvironment });
+    await assert.rejects(f.run(), { code: 'APP_SERVER_THREAD_BINDING_INVALID' });
+    assert.equal(f.count('turn/start'), wrongLocalEnvironment === 'before dispatch' ? 0 : 1);
+  });
+}
 
 test('App Server reports native cumulative usage and reroute evidence from the original assignment only', async t => {
   const f = await fixture(t, { onTurnStart(notify) {
