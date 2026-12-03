@@ -7,11 +7,11 @@ sha256 = "2d6597c764cef32cb7d7435fcb7d742767ee219f52094ddcb4f8c655ecfb8bd2"
 
 [[file]]
 path = "PROVENANCE.json"
-sha256 = "6862f9f5c8dda1ac444644a7d5eec7b8991ab3638d5efaac1a3e40237236e3b1"
+sha256 = "0ab5335876a1081e4bcac7d775d6f1d0d81939d4340395962f38d852025b4514"
 
 [[file]]
 path = "SKILL.md"
-sha256 = "b2d8a0c3586181c3715786105f6ca34b038f9907fbd1cccf3d79f7b6ce9e661c"
+sha256 = "81a49babbc562126d5d5cab267c7bcb4a381c06b074bbf3b8dbdfca6cba975d5"
 
 [[file]]
 path = "references/compatibility.md"
@@ -19,7 +19,7 @@ sha256 = "39adbea0fdba6b07d99b20e835152f6c4b83ad55b4f43916c1b0af4f2de38820"
 
 [[file]]
 path = "references/diagnostics.md"
-sha256 = "ba2ccab734c66bf9770541767f693380d0c1acb687f5576160748e162b0eb0e6"
+sha256 = "ef741ced995845827fb6de636cd1d9c7023ff0cef08a97bbeeb5f6f39c8cca09"
 
 [[file]]
 path = "references/examples.md"
@@ -27,7 +27,7 @@ sha256 = "f63f5a0c568bf53a1a3c60cfaea3c89c6756d3d23111fa94c52a76b494690c67"
 
 [[file]]
 path = "references/installation.md"
-sha256 = "9ba9770847af9d9f2834148b7a3fbfbf1051190911761f1f70f915a89899e062"
+sha256 = "14ecd16eebbf4929a37a9974226bd5df1aa826231ff82161aec934513bbd02b3"
 
 [[file]]
 path = "references/product/contract.json"
@@ -51,4 +51,4 @@ sha256 = "835ffe880a4ca6ac1d072c4852f16decd778c0a557a9930124720ff70862a492"
 
 [[file]]
 path = "references/workflow.md"
-sha256 = "499af1794be1bb8031efc361e7058da0cebba4e79f5bbd3245aa2ed66ed8a44c"
+sha256 = "91005319e91f6ba6bfa6cc80cb97cc653bb0b8b3efb130e6141685509a678991"

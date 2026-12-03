@@ -62,6 +62,14 @@ residue is disposable or accepted. Unknown collection, containment, authority,
 evidence or publication remains a failure. Do not discard/commit arbitrary
 bytes, widen permissions or launch another worker to make status green.
 
+A deterministic input/schema rejection before dispatch calls for a caller
+correction. Inspect the reported field path against the advertised wrapper
+and the selected record schema. Correct only the invalid input and submit
+the corrected call. Such a rejection alone establishes neither a Relay outage
+nor a `BLOCKED` result. Report actual authority, permission or transport
+failures with their native diagnostic. If dispatch or publication is uncertain,
+verify the original effect on the canonical target before any retry.
+
 Publication recovery reconciles the same reserved operation, native marker,
 exact body/digest and original target. Read back uncertain POST/push outcomes;
 do not blindly repeat mutations, replace a PR, infer no publication from a

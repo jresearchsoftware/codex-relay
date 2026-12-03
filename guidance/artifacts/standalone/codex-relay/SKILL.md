@@ -5,7 +5,7 @@ description: Author and carry out Codex Relay governed Tasks, handoffs, Change R
 
 # Codex Relay
 
-This Skill supplies Relay product guidance version **11.1.0** as a source
+This Skill supplies Relay product guidance version **11.1.1** as a source
 candidate; the version alone is not a release or acceptance claim. Its accompanying
 provenance identifies the product source, delivery form and shared protocol source. Guidance
 availability does not prove an installed service, workflow or connected App is
@@ -35,7 +35,10 @@ candidate Skill/AGENTS/boot changes. Their complete protocol routes follow.
   [examples](references/examples.md). After assembly, read the bundled exact
   schemas `references/product/github-authority-v4.json` and retained
   `references/product/github-authority-v1.json`, not copied JSON from an old
-  conversation. Use the connected tool's compatible advertised schema.
+  conversation. When reading the authored Skill directly from Relay source,
+  find the unbundled v4 schema at `contracts/src/github-authority-v4.json`
+  in the same frozen, independently accepted Relay revision. Use the
+  connected tool's compatible advertised schema.
 - To obtain, install, update, roll back or remove this guidance, or explicitly
   bootstrap ChatGPT instructions, read [installation](references/installation.md).
 
