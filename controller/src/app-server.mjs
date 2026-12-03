@@ -18,9 +18,10 @@ const THREAD_NAME_WARNINGS = new Set([
 ]);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const failure = (code, message = code) => Object.assign(new Error(message), { code });
+const runtimeDirectory = cwd => join(cwd, '.git', 'relay-runtime');
 
 async function threadConfiguration(cwd, profile, subagentsAllowed, toolchainRoot) {
-  const scratch = join(cwd, '.git', 'relay-runtime');
+  const scratch = runtimeDirectory(cwd);
   // The controller may run with umask 077. The admitted model identity needs
   // the inherited checkout group to create its own sandbox runtime files.
   await mkdir(scratch, { mode: 0o700 });
@@ -102,12 +103,15 @@ async function* pages(connection, method, parameters, code) {
   } while (cursor);
 }
 
-async function readThread(connection, state) {
+async function readThread(connection, state, { allowStartupCwd = false } = {}) {
   const t = (await connection.request('thread/read', { threadId: state.threadId, includeTurns: false }))?.thread;
   // Unloaded native history has no current environments. Once dispatch was
   // reserved, its exact thread and original user input still bind recovery.
   const unloaded = t?.status?.type === 'notLoaded' && t.environments == null && state.phase !== 'thread-created';
-  if (t?.id !== state.threadId || t.cwd !== (state.projectRoot ?? state.cwd) ||
+  const startupCwd = state.projectRoot ? runtimeDirectory(state.cwd) : state.cwd;
+  const expectedCwd = state.phase === 'thread-created' ? startupCwd : state.projectRoot ?? state.cwd;
+  const cwdMatches = t?.cwd === expectedCwd || (allowStartupCwd && t?.cwd === startupCwd);
+  if (t?.id !== state.threadId || !cwdMatches ||
       (state.projectRoot && !unloaded && !hasAttemptEnvironment(t.environments, state.cwd)) || t.ephemeral !== false || t.historyMode !== 'paginated' ||
       (Object.hasOwn(t, 'sessionId') && t.sessionId !== state.threadId) ||
       (Object.hasOwn(t, 'parentThreadId') && t.parentThreadId !== null)) {
@@ -392,7 +396,9 @@ export async function executeAppServer(
         cwd !== join(target.workspaceRoot, attemptId) || typeof inputText !== 'string' ||
         typeof taskTitle !== 'string' || !taskTitle.trim() || !profile?.cliModelId || !profile.effort ||
         typeof subagentsAllowed !== 'boolean') throw failure('APP_SERVER_EXECUTION_INVALID');
-    const threadCwd = target.projectRoot ?? cwd;
+    const { projectRoot } = target;
+    const startupCwd = projectRoot ? runtimeDirectory(cwd) : cwd;
+    const environments = [{ environmentId: 'local', cwd, runtimeWorkspaceRoots: [cwd] }];
     if (state && (state.attemptId !== attemptId || state.cwd !== cwd || state.socketPath !== target.socketPath ||
         state.projectRoot !== target.projectRoot ||
         state.taskTitle !== taskTitle || state.model !== profile.cliModelId || state.effort !== profile.effort ||
@@ -434,8 +440,8 @@ export async function executeAppServer(
     if (!state) {
       if (signal?.aborted) throw failure('APP_SERVER_TURN_NOT_DISPATCHED');
       if (await realpath(cwd) !== cwd || resolve(cwd) !== cwd) throw failure('APP_SERVER_WORKSPACE_UNQUALIFIED');
-      if (target.projectRoot && (await realpath(threadCwd).catch(() => undefined) !== threadCwd ||
-          !(await stat(threadCwd)).isDirectory())) {
+      if (projectRoot && (await realpath(projectRoot).catch(() => undefined) !== projectRoot ||
+          !(await stat(projectRoot)).isDirectory())) {
         throw failure('APP_SERVER_WORKSPACE_UNQUALIFIED', 'The configured Desktop project root must be an existing canonical directory');
       }
       connection = await open();
@@ -446,16 +452,19 @@ export async function executeAppServer(
       await makeCheckpoint({ attemptId, socketPath: target.socketPath, serverHome: connection.codexHome, cwd,
         ...(target.projectRoot ? { projectRoot: target.projectRoot } : {}), messageId, inputSha256: hash(inputText), phase: 'thread-starting', taskTitle,
         model: profile.cliModelId, effort: profile.effort, subagentsAllowed });
+      // Start inside the checkout so Codex loads its project configuration and
+      // trust. A startup cwd distinct from the workspace root also preserves
+      // the saved writable roots when the first turn changes the thread cwd.
       const started = await connection.request('thread/start', {
-        cwd: threadCwd, model: profile.cliModelId, allowProviderModelFallback: false, runtimeWorkspaceRoots: [cwd],
-        environments: [{ environmentId: 'local', cwd, runtimeWorkspaceRoots: [cwd] }],
+        cwd: startupCwd, model: profile.cliModelId, allowProviderModelFallback: false, runtimeWorkspaceRoots: [cwd],
+        environments,
         permissions: permissionId, approvalPolicy: 'never', config, ephemeral: false, historyMode: 'paginated',
         daybreakEnabled: false, daybreakProgramPropagationEnrolled: false
       });
       if (NATIVE_ID.test(started?.thread?.id ?? '')) {
         await makeCheckpoint({ phase: 'thread-created', threadId: started.thread.id, permissionId });
       }
-      verifyStart(started, cwd, threadCwd, profile, permissionId);
+      verifyStart(started, cwd, startupCwd, profile, permissionId);
       await makeCheckpoint({ policyVerified: true, codexProfile: normalizeAppServerCodexProfile({
         selectedModel: started.model, selectedEffort: started.reasoningEffort
       }) });
@@ -509,9 +518,10 @@ export async function executeAppServer(
       await makeCheckpoint({ phase: 'turn-starting' });
       try {
         const started = (await connection.request('turn/start', {
-          // A turn cwd override replaces the native thread's project directory.
-          // Project-bound turns inherit the verified attempt-local environment.
-          ...(target.projectRoot ? {} : { cwd }), model: profile.cliModelId, effort: profile.effort, threadId: state.threadId,
+          // Persist the Desktop project cwd and keep the original attempt as
+          // the only execution environment in this same native write.
+          cwd: projectRoot ?? cwd, ...(projectRoot ? { environments } : {}),
+          model: profile.cliModelId, effort: profile.effort, threadId: state.threadId,
           approvalPolicy: 'never', permissions: state.permissionId, clientUserMessageId: state.messageId,
           input: [{ type: 'text', text: inputText, text_elements: [] }], outputSchema: CODEX_RESULT_SCHEMA
         }))?.turn;
@@ -538,7 +548,9 @@ export async function executeAppServer(
       }
       try {
         connection ??= await open();
-        const thread = await readThread(connection, state);
+        // A dispatch acknowledgment can precede application of the native cwd.
+        // Settlement still requires a fresh read of the final project cwd.
+        const thread = await readThread(connection, state, { allowStartupCwd: true });
         if (thread.status?.type === 'systemError') throw failure('APP_SERVER_THREAD_UNCERTAIN', 'Native thread reports a system error');
         const inspected = await readExecution(connection, state, executionCache);
         if (inspected.markerVerified) {

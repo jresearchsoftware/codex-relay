@@ -35,6 +35,7 @@ async function fixture(t, options = {}) {
   await mkdir(join(cwd, '.git'), { recursive: true, mode: 0o700 });
 
   let state, name = null, turn, input, pendingTerminals = options.pendingTerminals ?? false;
+  let startupReadsAfterDispatch = options.startupReadsAfterDispatch ?? 0;
   const history = [];
   let goalReads = 0, goalStatus = options.goalStatus ?? null, stoppedGoal = false, continued = false, disconnected = false, paused = false;
   let childGoalStatus = options.activeDescendantGoal ? 'active' : null;
@@ -54,8 +55,9 @@ async function fixture(t, options = {}) {
     args.target.projectRoot = join(root, 'saved-project');
     await mkdir(args.target.projectRoot);
   }
-  const threadCwd = args.target.projectRoot ?? cwd;
-  const startThread = () => ({
+  const startupCwd = args.target.projectRoot ? join(cwd, '.git', 'relay-runtime') : cwd;
+  const projectCwd = args.target.projectRoot ?? cwd;
+  const threadView = (threadCwd = startupCwd) => ({
     id: THREAD, sessionId: THREAD, parentThreadId: null, cwd: threadCwd, ephemeral: false, historyMode: 'paginated', name,
     preview: options.preview ?? '',
     status: { type: turn?.status === 'inProgress' ? 'active' : 'idle' },
@@ -81,23 +83,28 @@ async function fixture(t, options = {}) {
             if (options.missingPermissionProfile) throw Object.assign(new Error('named profile unavailable'), { code: 'APP_SERVER_REQUEST_REJECTED' });
             if (options.disconnectThread) throw Object.assign(new Error('connection lost'), { reconnectable: true });
             return {
-              cwd: threadCwd, model: params.model, reasoningEffort: params.config.model_reasoning_effort,
+              cwd: startupCwd, model: params.model, reasoningEffort: params.config.model_reasoning_effort,
               approvalPolicy: params.approvalPolicy, activePermissionProfile: { id: options.returnedPermissionProfile ?? params.permissions, extends: null },
               sandbox: { type: 'workspaceWrite', writableRoots: options.writableRoots ?? [cwd, join(cwd, '.git'), join(cwd, '.agents'), join(cwd, '.codex'), join(cwd, '.aws')], networkAccess: options.networkAllowed ?? true,
                 excludeSlashTmp: options.excludeSlashTmp ?? true, excludeTmpdirEnvVar: true },
-              runtimeWorkspaceRoots: [cwd], thread: startThread()
+              runtimeWorkspaceRoots: [cwd], thread: threadView()
             };
-          case 'thread/read':
+          case 'thread/read': {
             if (options.readbackUnavailable && requests.filter(([method]) => method === 'thread/read').length === (options.disconnectReadback ? 3 : 2)) {
               throw Object.assign(new Error('readback unavailable'), { code: 'APP_SERVER_REQUEST_REJECTED' });
             }
             if (options.disconnectReadback && requests.filter(([method]) => method === 'thread/read').length === 2) {
               throw Object.assign(new Error('connection lost'), { reconnectable: true });
             }
-            return { thread: { ...startThread(), ...(options.wrongLocalEnvironment ? { environments: [] } : {}),
+            const stillAtStartup = !turn || options.unprojectedThread || startupReadsAfterDispatch > 0;
+            if (turn && startupReadsAfterDispatch > 0) startupReadsAfterDispatch--;
+            return { thread: { ...threadView(stillAtStartup ? startupCwd : projectCwd),
+              ...(options.unloadedAfterDispatch && turn ? { status: { type: 'notLoaded' }, environments: null } : {}),
+              ...(options.wrongLocalEnvironment ? { environments: [] } : {}),
               ...(options.foreignThreadAfterRename &&
               requests.some(([method]) => method === 'thread/name/set') ? { id: OTHER_TURN } : {}),
               ...(options.foreignSessionAfterDispatch && turn ? { sessionId: OTHER_TURN } : {}) } };
+          }
           case 'thread/name/set':
             assert.equal(state.threadId, THREAD);
             options.onName?.();
@@ -288,13 +295,40 @@ test('Desktop project binding keeps the original attempt as the sole execution w
   const receipt = await f.run();
   const start = f.requests.find(([method]) => method === 'thread/start')[1];
   const turn = f.requests.find(([method]) => method === 'turn/start')[1];
-  assert.equal(start.cwd, f.args.target.projectRoot);
+  assert.equal(start.cwd, join(f.args.cwd, '.git', 'relay-runtime'));
   assert.deepEqual(start.runtimeWorkspaceRoots, [f.args.cwd]);
   assert.deepEqual(start.environments, [{ environmentId: 'local', cwd: f.args.cwd, runtimeWorkspaceRoots: [f.args.cwd] }]);
-  assert.equal(Object.hasOwn(turn, 'cwd'), false);
+  assert.equal(turn.cwd, f.args.target.projectRoot);
+  assert.deepEqual(turn.environments, start.environments);
+  assert.equal(Object.hasOwn(turn, 'runtimeWorkspaceRoots'), false);
+  assert.equal(f.count('thread/settings/update'), 0);
   assert.equal(receipt.appServer.projectRoot, f.args.target.projectRoot);
   const changed = { ...receipt.appServer, projectRoot: f.args.cwd };
   await assert.rejects(f.run({ mode: 'reconcile', checkpoint: changed }), { code: 'APP_SERVER_CHECKPOINT_INVALID' });
+});
+
+for (const disconnectTurn of [false, true]) test(`Desktop project projection can follow dispatch ${disconnectTurn ? 'with a lost response' : 'acknowledgment'}`, async t => {
+  const f = await fixture(t, { projectRoot: true, startupReadsAfterDispatch: 1, disconnectTurn });
+  const receipt = await f.run();
+  assert.equal(receipt.appServer.projectRoot, f.args.target.projectRoot);
+  assert.equal(f.count('thread/start'), 1);
+  assert.equal(f.count('turn/start'), 1);
+});
+
+test('Desktop project reconciliation can collect the original projected unloaded thread', async t => {
+  const f = await fixture(t, { projectRoot: true, pauseAfterDispatch: true, unloadedAfterDispatch: true });
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  const receipt = await f.run({ mode: 'reconcile', checkpoint: f.checkpoints.at(-1) });
+  assert.equal(receipt.appServer.projectRoot, f.args.target.projectRoot);
+  assert.equal(f.count('thread/start'), 1);
+  assert.equal(f.count('turn/start'), 1);
+});
+
+test('a project-bound result requires a final read from the projected project cwd', async t => {
+  const f = await fixture(t, { projectRoot: true, unprojectedThread: true });
+  await assert.rejects(f.run(), { code: 'APP_SERVER_THREAD_BINDING_INVALID' });
+  assert.equal(f.count('turn/start'), 1);
+  assert.equal(f.checkpoints.at(-1).phase, 'turn-started');
 });
 
 test('a saved project alone cannot identify the original execution workspace', async t => {
@@ -617,7 +651,7 @@ test('a harmless rename failure cannot authorize another turn on an already used
 
 test('recovery before turn dispatch does not repeat a normalized Task/Step rename', async t => {
   const abort = new AbortController();
-  const f = await fixture(t, { normalizedName: 'Normalized title', onName: () => abort.abort() });
+  const f = await fixture(t, { projectRoot: true, normalizedName: 'Normalized title', onName: () => abort.abort() });
   await assert.rejects(f.run({ signal: abort.signal }), { code: 'APP_SERVER_TURN_NOT_DISPATCHED' });
   const checkpoint = f.checkpoints.at(-1);
   assert.equal(checkpoint.phase, 'thread-created');

@@ -241,9 +241,10 @@ connection as described in the [execution-target contract](README.md#app-server-
    the original native thread UUID. A display-name change needs no new pairing,
    registration or configuration. Recheck the binding if the path or host changes.
 
-The native thread uses the saved folder for its top-level cwd. Its local
-execution environment, workspace permissions, Git metadata and collection
-stay with the independent checkout at `workspaceRoot/<attempt>`. No server-side
+The first turn records the saved folder as the native thread cwd. At launch,
+Codex loads instructions and project configuration from the independent checkout
+at `workspaceRoot/<attempt>`. The original turn uses that checkout for its local
+execution environment, workspace permissions, Git metadata and collection. No server-side
 Project object, native Project ID or linked Git worktree is required. Historical
 threads retain their original location. On the qualified 0.172.0 instance,
 Desktop could group a chat under a saved folder while `project/list` was empty.

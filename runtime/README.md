@@ -77,15 +77,19 @@ backend. It prepares the same task branch and uses the existing worker prompt,
 semantic result schema and Writer collection interface. The native thread
 receives a local attempt workspace, the resolved profile, a task-scoped
 permission profile and a best-effort Task/Step title. When the repository target
-includes `projectRoot`, `thread/start.cwd` selects the saved Desktop folder.
-The local environment cwd and both runtime workspace root lists select the
-attempt checkout. `turn/start` inherits this verified environment. The adapter
-checks both locations on live thread readback and retains the original assignment
-and turn identity during reconciliation. Unloaded history can omit environments.
-Relay observes it through its existing read-only reconciliation path. On Codex
-0.172.0 a cold native resume can restore a different primary environment cwd
-while retaining the attempt's writable roots. Reopening completed history does
-not require dispatching another turn.
+includes `projectRoot`, the thread starts inside the checkout’s existing
+`.git/relay-runtime` directory. Codex loads the checkout’s instructions and
+project configuration. The first `turn/start` sets the thread cwd to the saved
+Desktop folder and supplies the checkout again as its local environment and
+only runtime workspace root. Starting in a distinct directory also preserves
+the explicit writable roots on cold resume.
+
+The adapter checks the original assignment, thread, turn and workspace during
+reconciliation. Unloaded history can omit its environment. On Codex 0.172.0
+and 0.173.0 an explicit cold native resume can select the saved folder as its
+primary cwd and reload its project configuration while preserving attempt-only
+writable roots. Relay uses read-only reconciliation to observe the original
+execution, including completed history.
 
 One persistent non-root App Server serves the admitted Relay tasks. It has
 a separate home, native authentication, session history and private control

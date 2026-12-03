@@ -42,7 +42,7 @@
     "references/shared/vibevm/vibespecs/protocols/self-adoption.md": "d49a3a8bdb648cfbc24a823e7f6e9abb6315f71ded6677453c0260849255ece4",
     "references/shared/vibevm/vibespecs/protocols/small-improvements.md": "e0a80b9dce4c8ace409b17eae0e19725c637c944012fab98ea4b5cfc7381882b",
     "references/shared/vibevm/vibespecs/protocols/task-handoff.md": "86941ea291ef79dd3fbff9f9bee682a280345fc03501d95bd6a20ffb93da0222",
-    "references/workflow.md": "531eeb5c814800aa46aa96e3bca0ddff3457fcc7c312fb20c41bf8fbc48dc94e",
+    "references/workflow.md": "765968e009d0df673849c500f5d05f191d8b7c84e3e9f26d6b1fb00862bd7b56",
     "scripts/project.py": "7dbfe6e0de6fb45ca8b8aaf1a1039d6bf6779ee69818852ca3e9228115605d8b"
   },
   "generator": "scripts/build-relay-guidance.py",
@@ -71,7 +71,7 @@
     "packages/codex-relay/skill/references/examples.md": "93de870bc097786606cc4b0c3925e232b58fa47616fbad6b7cbdc239cb83a2b1",
     "packages/codex-relay/skill/references/installation.md": "aba7ab0a3cc783f0128082264400280d1944ae51a52dc60ec9242778b41c796f",
     "packages/codex-relay/skill/references/shared-protocols.md": "835ffe880a4ca6ac1d072c4852f16decd778c0a557a9930124720ff70862a492",
-    "packages/codex-relay/skill/references/workflow.md": "531eeb5c814800aa46aa96e3bca0ddff3457fcc7c312fb20c41bf8fbc48dc94e",
+    "packages/codex-relay/skill/references/workflow.md": "765968e009d0df673849c500f5d05f191d8b7c84e3e9f26d6b1fb00862bd7b56",
     "scripts/build-relay-guidance.py": "fefd0f46d07d352230e7f25679ca0bfaea06726279e7d2996a364a73ee06c834",
     "toolchain/vibevm.json": "234120b2b2529620b1800dd34eb84545db11ab74f2d54fb69285f00e03186d82"
   },

@@ -260,8 +260,9 @@ For available Developer features and shared-service boundaries, see the
 
 For saved Remote Project placement, provision and pair the dedicated server
 once. In Codex Desktop, reuse or create a Remote Project on that connection
-using an existing stable Git folder for the repository. Choose any display
-name. Set the target's optional `projectRoot` to the exact canonical absolute
+using an existing stable Git folder for the repository or its already saved
+repository-specific checkout parent. Choose any display name. Set the target's
+optional `projectRoot` to the exact canonical absolute
 folder saved in Desktop on the remote host. The deployment owner applies the
 updated target through the normal Relay Apply workflow. Reuse this setup for
 later launches and verify it again when the connection or folder changes.
@@ -270,6 +271,8 @@ later launches and verify it again when the connection or folder changes.
 Writer binds the backend and protected target to the same attempt and profile.
 The adapter records the native thread and turn identities and uses an independent
 checkout beneath `workspaceRoot` for Developer tools, Git collection and recovery.
+At initial launch, Codex loads the attempt's repository instructions and project
+configuration from that checkout.
 Desktop placement uses the thread's configured project folder. Targets without
 `projectRoot` use the attempt checkout as the thread folder. Native goal turns
 continue the original assignment under one Step. The adapter has no execution
