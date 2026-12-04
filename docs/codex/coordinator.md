@@ -6,6 +6,14 @@ The role uses the chat's current model and effort. The owner selects the next Ta
 
 The Coordinator recovers directly from native records and needs no separate ChatGPT handoff. The existing full manual Developer handoff remains the execution entry on that route. Writer's Step identifies an authorized execution cycle, including its historical title and bindings. The roadmap tracks progress separately.
 
+## Give a bounded assignment to a Developer
+
+For in-session work within the owner's authorized scope, ask the Coordinator to use a native subagent as the Developer. For example, in the normal project chat say “Act as Coordinator for this project. Spawn a Developer to inspect the App Server admission tests and show what distinguishes verified Developer activity from a launch acknowledgement. Read its findings and explain what to check next if the Writer result is unavailable.” This requires a session that exposes native subagents and permits delegation. [Codex subagent documentation](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+
+Give the Developer the task, accepted source or fixture, allowed effects and evidence to return. The Developer works in a separate native agent conversation and returns its findings through Codex. Use the existing agent identity for a follow-up when you need more evidence. Act on the result within the current authorization. Relay launch, verified Writer publication and independent acceptance each require their own evidence and authority. The native assignment does not create a Relay admission or a Step.
+
+The [Task #315 exchange](../qualification/task-315-native-thread-delivery.md#step-4-hosted-role-exchange) records the observed path and what still needs owner-project qualification.
+
 ## Start or recover the selected Task
 
 The evidence below describes current admission. Follow the [compatibility contract](../../packages/codex-relay/skill/references/compatibility.md) and original evidence for an already admitted older attempt.
@@ -27,10 +35,8 @@ The evidence below describes current admission. Follow the [compatibility contra
 
 ## Re-enter or replace a chat
 
-Use supported read-only observation in the current turn while possible. If a conversation ends before delivery, “Follow Task #N” in that conversation re-enters the original attempt. State the last verified boundary and next read when an automated wake is unavailable. The [native delivery investigation](../qualification/task-315-native-thread-delivery.md) exercised a client-mediated wake on App Server. Relay does not yet connect that transport to lifecycle events in the owner's Remote Project.
+Use supported read-only observation in the current turn while possible. If a conversation ends before the result, “Follow Task #N” in that conversation re-enters readback of the original attempt. Report the last verified boundary and next useful read.
 
 An owner-requested [same-chat schedule](https://learn.chatgpt.com/docs/automations?surface=app#schedule-a-task-inside-a-chat) is an interim readback option where the saved Remote Project supports it. Reuse the existing follow-up for the attempt, verify both the destination and read access, and scope the prompt to the repository, Task URL and known event, run and attempt IDs. Ask it to read the original attempt, report changes or warnings and pause after the verified Writer result or an actionable stop. Scheduled turns check for changes on a cadence. Native GitHub event triggers documented for web and mobile do not establish Desktop Remote Project availability.
 
 To replace a chat, start a fresh chat in the same Remote Project and say “Act as Coordinator for this project. Follow Task #N.” Recover the original operation and any published result from the live Task and native records without copying the old transcript. Use the exact native IDs or the Writer permalink to disambiguate concurrent or historical attempts if needed. Compare the original event, run and attempt across both chats and the Writer comment ID and current body when delivering a result. If the owner was using an interim schedule, pause it on the old chat before setting it up on the replacement. Readback can return the same Writer comment without a second publication.
-
-For installed qualification, use an ordinary project chat and an authorized TEST attempt. The [operational observations](../qualification/task-315-native-thread-delivery.md#remaining-operational-qualification) identify the needed evidence at each boundary.

@@ -5,6 +5,14 @@ deployment contract. Installation still uses `--release` and verifies the exact
 version. Runtime and installation never follow a floating latest or self-update.
 Routine source maintenance follows the separate development policy below.
 
+Task #315 checked official stable [0.174.0](https://github.com/openai/codex/releases/tag/rust-v0.174.0)
+on 2026-12-04 and retained 0.173.0. The official 0.174.0 binary passed the
+disposable Step 3 loopback queue probe. Its CLI rollout did not retain
+the expected `never` approval policy with Relay's existing launch arguments.
+The same isolated CLI check passed that assertion on 0.173.0. Qualify explicit
+noninteractive CLI behavior and the managed App Server path before changing the
+shared pin.
+
 Task #310 selected official stable [0.173.0](https://github.com/openai/codex/releases/tag/rust-v0.173.0)
 on 2026-12-03. The exact official installer, six Linux CLI loopback cases and
 native Unix control/profile probe passed under an ordinary UID. The installer
