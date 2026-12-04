@@ -8,7 +8,7 @@ The Coordinator recovers directly from native records and needs no separate Chat
 
 ## Give a bounded assignment to a Developer
 
-For in-session work within the owner's authorized scope, ask the Coordinator to use a native subagent as the Developer. For example, in the normal project chat say “Act as Coordinator for this project. Spawn a Developer to run the App Server admission tests in this checkout, then read the result and explain what the evidence supports.” Use a checkout the assignment may inspect and run tests in. This requires a session that exposes native subagents and permits delegation.
+For in-session work within the owner's authorized scope, ask the Coordinator to use a native subagent as the Developer. For example, in the normal project chat say “Act as Coordinator for this project. Spawn a Developer to inspect the App Server admission tests and show what distinguishes verified Developer activity from a launch acknowledgement. Read its findings and explain what to check next if the Writer result is unavailable.” This requires a session that exposes native subagents and permits delegation. [Codex subagent documentation](https://learn.chatgpt.com/docs/agent-configuration/subagents)
 
 Give the Developer the task, accepted source or fixture, allowed effects and evidence to return. The Developer works in a separate native agent conversation and returns its findings through Codex. Use the existing agent identity for a follow-up when you need more evidence. Act on the result within the current authorization. Relay launch, verified Writer publication and independent acceptance each require their own evidence and authority. The native assignment does not create a Relay admission or a Step.
 
