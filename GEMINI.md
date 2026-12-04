@@ -67,3 +67,6 @@ order from the accepted project snapshot selected for this work. This authored
 scope takes precedence over the generated router's personal and override lanes,
 memory routing, lane receipts and subagent quiet clause. Those features supply
 no additional instruction sources or exceptions to required project reading.
+
+For intellectual work, follow [Using FPF Library](docs/using-fpf-library.md)
+at substantive decision points.

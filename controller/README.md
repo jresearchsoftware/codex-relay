@@ -1588,6 +1588,15 @@ operator command or debug-mode switch is introduced.
 
 ### Actionable terminal failures and safe request recovery
 
+The original routing job emits a `Relay admission` notice when Writer returns
+the admitted attempt. It carries the run, attempt, Task, Step, launch target
+and route, plus the ready-event ID when the admission used a label command.
+App Server routing emits `Relay Developer activity` with that binding and
+the native thread and root turn IDs after the controller verifies the
+original assignment and observes attributable model activity. These notices
+are diagnostic evidence. The job, Writer handoff or Outcome, and protected
+original-attempt inspection retain their respective lifecycle authority.
+
 Read the Actions error first. An ordinary terminal result identifies the
 original run and its trusted target when available. The Outcome carries the
 same cause on a bound target. If delivery itself fails, Actions identifies

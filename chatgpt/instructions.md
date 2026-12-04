@@ -22,6 +22,8 @@ Load relevant full detail just in time. VibeVM owns dependency resolution, versi
 
 Read docs/relay-guidance-ownership.md and the Relay Skill with complete triggered protocols from locked Shared 12.5.0.
 
+Apply docs/using-fpf-library.md at substantive decisions.
+
 Apply the local SI binding at the first suitable source Task, first source Step after analysis, relevant CR or newly commencing PR. Inspect all pages of `repo:jresearchsoftware/codex-relay is:issue is:open label:small-improvement`. Include all eligible same-repository candidates, including unrelated topics, under standing delegation. Record IDs, scope and provenance in the receiving records. Freeze native scope at admission. Honor exclusions, revocations, prior admissions, approved PRs and protected limits. Keep unfinished work open and labeled with reasons. Skip analysis-only and unchanged work. Refresh on material change. Report discovery gaps.
 
 GH-014 applies to GitHub onboarding/bootstrap and relevant settings decisions. Ask and record each explicit Yes or No with observed value or unknown, impact and recommendation. Reuse unchanged attributable choices. A package update alone triggers no settings questions or writes.

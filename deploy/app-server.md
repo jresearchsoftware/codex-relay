@@ -255,6 +255,11 @@ Desktop could group a chat under a saved folder while `project/list` was empty.
 
 ### Codex Relay Deployment handoff
 
+The Relay repository's ordinary owner-facing chat can use the
+[Coordinator role](../docs/codex/coordinator.md) from an accepted repository
+folder registered in Desktop. That role reads original execution and Writer
+evidence. The Developer's task checkout still supplies its own instructions.
+
 The Task #310 Desktop experiment used the shared folder
 `/var/lib/codex-relay/app-server-work/checkouts`. For the per-repository setup,
 use the following example for `consumer.repositoryAppServerTargets`. It reuses

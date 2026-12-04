@@ -77,7 +77,7 @@ export async function prepareCheckout(e, { root, remote = REMOTE, token = proces
   await grantSharedCheckoutAccess(cwd);
   return cwd;
 }
-export async function executeCodex(e, { runTask = runGovernedCodexTask, signal, checkpoint, saveCheckpoint, mode } = {}) {
+export async function executeCodex(e, { runTask = runGovernedCodexTask, signal, checkpoint, saveCheckpoint, mode, onDeveloperActivity } = {}) {
   const remediation = e.target === 'pull_request';
   const evidence = { codexChildStarted: false };
   try {
@@ -108,7 +108,7 @@ export async function executeCodex(e, { runTask = runGovernedCodexTask, signal, 
         ? await readLauncherToolchainRoot(executionConsumer(e.executionSlot).paths.launcher) : undefined;
       const returned = await executeAppServer({ ...options, target: e.appServerTarget,
         subagentsAllowed: e.subagentsAllowed, toolchainRoot },
-        { checkpoint, saveCheckpoint, mode, signal });
+        { checkpoint, saveCheckpoint, mode, signal, onDeveloperActivity });
       return { version: e.version, attemptId: e.attemptId, ...returned, child: 'started' };
     }
     const result = await runTask(options);
