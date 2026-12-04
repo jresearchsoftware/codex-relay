@@ -162,13 +162,18 @@ checkout and native IDs bind the execution.
 The [Coordinator role](codex/coordinator.md) resolves the original
 event, routing run, admitted attempt and Writer comment from native records.
 An ordinary project chat can be replaced without affecting these identities.
-Where available, a native same-chat schedule checks for new lifecycle evidence
-after a turn ends. The schedule performs readback. The existing owner,
-controller and Writer paths perform launch, execution and publication.
-Safety across lost acknowledgements comes from the original native bindings and
-Writer reservations. Continued delivery depends on the client scheduling a
-turn and retaining read access to those bindings. A repeated observation can
-return the same Writer comment without repeating any effect.
+The [native delivery investigation](qualification/task-315-native-thread-delivery.md)
+demonstrates an idle chat wake through App Server's queue in an isolated
+instance. The intended lifecycle wake uses internal native delivery, while
+GitHub remains the authority and durable evidence integration. Installed
+Coordinator delivery still needs an authorized producer and a verified
+recipient binding. The worker's access to its attempt workspace grants no
+access to the service control socket. Any delivery only prompts readback of
+the bound attempt. The existing owner, controller and Writer paths perform
+launch, execution and publication. Recovery uses the original native bindings
+and Writer reservations. A repeated observation can return the same Writer
+comment without repeating any effect. Owner-requested same-chat scheduling,
+where available, supplies interim readback.
 
 Relay’s dedicated persistent App Server runs under a non-root identity with
 its own authentication and session history. Its native permissions bind each
