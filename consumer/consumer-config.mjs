@@ -118,9 +118,11 @@ export function validateConsumer(c) {
     requireConfig(identity.name !== c.reviewerApp.slug && !identity.email.includes(c.reviewerApp.expectedActor), field, 'separate-reviewer-commit-identity', 'commit identity distinct from Reviewer actor', true);
   }
   const profile = c.defaultProfile;
-  if (!profile || !keys(profile, Object.hasOwn(profile, 'effort') ? ['cliModelId', 'effort'] : ['cliModelId'])
-    || !text(c.defaultProfile.cliModelId, /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
-    || (Object.hasOwn(profile, 'effort') && !text(profile.effort, /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/))) reject('defaultProfile', 'execution-profile', 'exact cliModelId with optional bounded effort', profile);
+  if (!profile || !keys(profile, ['cliModelId', ...['effort', 'speed'].filter(field => Object.hasOwn(profile, field))])
+    || !text(profile.cliModelId, /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
+    || (Object.hasOwn(profile, 'effort') && !text(profile.effort, /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/))) reject('defaultProfile', 'execution-profile', 'exact cliModelId with optional bounded effort and speed', profile);
+  if (Object.hasOwn(profile, 'speed')) requireConfig(['standard', 'fast'].includes(profile.speed),
+    'defaultProfile.speed', 'execution-speed', 'standard or fast', profile.speed);
   if (!keys(c.paths, ['workRoot', 'attemptRoot', 'dispatch', 'writerHelper', 'launcher', 'diagnosticsConfig',
     'diagnosticsStore', 'diagnosticsRoot', 'credentialEnv', 'credentialKeyFile', 'claimRoot'])
     ) reject('paths', 'exact-path-fields', 'complete declared installed path fields', c.paths);

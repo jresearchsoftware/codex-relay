@@ -504,6 +504,8 @@ def compile_inputs(c):
     result['relay_default_model'] = consumer['defaultProfile']['cliModelId']
     if 'effort' in consumer['defaultProfile']:
         result['relay_default_effort'] = consumer['defaultProfile']['effort']
+    if 'speed' in consumer['defaultProfile']:
+        result['relay_default_speed'] = consumer['defaultProfile']['speed']
     mapping = {'workRoot':'dispatch_work_root', 'dispatch':'codex_dispatch_path', 'writerHelper':'writer_helper_path',
                'launcher':'codex_launcher_path', 'diagnosticsConfig':'diagnostics_config_path',
                'diagnosticsStore':'diagnostics_store_path', 'diagnosticsRoot':'diagnostics_root',

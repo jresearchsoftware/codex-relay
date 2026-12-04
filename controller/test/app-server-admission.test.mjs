@@ -9,6 +9,7 @@ test('Writer binds App Server execution to the selected repository and original 
   const root = await mkdtemp(join(tmpdir(), 'relay-app-server-admission-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const config = JSON.parse(await readFile(new URL('../../consumer/fixtures/example.json', import.meta.url), 'utf8'));
+  config.defaultProfile.speed = 'fast';
   const first = config.repository;
   const selected = 'second-org/second-project';
   const target = { socketPath: '/run/test-relay/selected.sock', workspaceRoot: '/srv/test-relay/selected', projectRoot: '/srv/test-relay/project' };
@@ -68,14 +69,18 @@ test('Writer binds App Server execution to the selected repository and original 
   assert.deepEqual(e.appServerTarget, target);
   assert.equal(e.route, 'auto');
   assert.equal(e.readyLabel, 'codex-ready-app-server');
-  assert.deepEqual(e.profile, { cliModelId: 'gpt-5.6-luna', effort: 'high' });
+  assert.deepEqual(e.profile, { cliModelId: 'gpt-5.6-luna', effort: 'high', speed: 'fast' });
   assert.equal(e.subagentsAllowed, false);
   assert.match(e.thread, /^Task 42 — Step 2 — CR-42-001/);
   assert.equal(e.request.backend, 'app-server');
+  assert.equal(e.request.speed, 'fast');
   assert.equal(e.request.app_server_target_sha256, sha256Body(canonicalAuthorityJson(target)));
   assert.ok(!JSON.stringify(e.request).includes(target.socketPath));
   assert.ok(!JSON.stringify(e.request).includes(target.workspaceRoot));
   assert.equal(validateEnvelope(e), e);
+  assert.throws(() => validateEnvelope({ ...e, profile: { ...e.profile, speed: 'standard' } }),
+    { code: 'EXECUTION_ENVELOPE_INVALID' });
+  assert.throws(() => validateAdmissionSnapshot({ ...e.request, speed: 'ultrafast' }), { code: 'AUTHORITY_ADMISSION_INVALID' });
   assert.throws(() => validateAdmissionSnapshot({ ...e.request, route: 'manual' }), { code: 'AUTHORITY_ADMISSION_INVALID' });
   assert.throws(() => validateEnvelope({ ...e, appServerTarget: config.repositoryAppServerTargets[first] }),
     { code: 'APP_SERVER_TARGET_BINDING_CHANGED' });
@@ -93,7 +98,37 @@ test('Writer binds App Server execution to the selected repository and original 
   assert.equal(replay.resumed, true);
   assert.equal(replay.admissionUnstarted, undefined);
   assert.equal(replay.envelope.step, e.step);
+  assert.equal(replay.envelope.profile.speed, 'fast');
   assert.deepEqual(admissionCalls, ['open', 'primary', 42]);
+
+  await t.test('automatic CLI passes pinned speed through the admitted argument builder', async t => {
+    const { executeCodex } = await import('../src/attempt-runtime.mjs');
+    const { resolveCodexProfile } = await import('../../runtime/src/codex-profile.mjs');
+    for (const remediation of [false, true]) {
+      for (const [speed, tier] of [[undefined, undefined], ['standard', 'default'], ['fast', 'priority'], ['standard', 'default']]) {
+        const f = await fixture(t, { route: 'auto', remediation });
+        assert.equal(f.envelope.request.speed, 'fast');
+        const request = { ...f.envelope.request };
+        const profile = { ...f.envelope.profile };
+        if (speed === undefined) {
+          delete request.speed;
+          delete profile.speed;
+        } else {
+          request.speed = speed;
+          profile.speed = speed;
+        }
+        await executeCodex({ ...f.envelope, request, profile }, { runTask: async options => {
+          const args = options.buildArgs({ inputPath: '/fixture/task.md', cwd: options.cwd,
+            profile: resolveCodexProfile(options.profile) });
+          assert.equal(args[args.indexOf('--model') + 1], profile.cliModelId);
+          assert.equal(args[args.indexOf('--effort') + 1], profile.effort);
+          assert.equal(args.includes('--service-tier'), tier !== undefined);
+          if (tier !== undefined) assert.deepEqual(args.slice(-2), ['--service-tier', tier]);
+          return { status: 'success' };
+        } });
+      }
+    }
+  });
 
   const { createAdmissionControl } = await import('../src/admission-control.mjs');
   const { runAttempt } = await import('../src/attempt.mjs');

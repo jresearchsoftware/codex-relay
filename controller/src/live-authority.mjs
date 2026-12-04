@@ -154,6 +154,7 @@ async function resolveAuthority(api, { target, issueNumber, issue, pr }, { targe
   const priorContext = appendPriorOutcomeContext(typed.input, priorOutcome, { unavailable: priorUnavailable });
   const q = snapshot ? validateAdmissionSnapshot(snapshot, { step, route, attempt: `run-${runId}` })
     : createAdmissionSnapshot(typed, { step, route, runId, attempt: `run-${runId}`, lineage, ...continuationState,
+      speed: route === 'auto' ? CONSUMER.defaultProfile.speed : undefined,
       ...(appServerTarget ? { backend: 'app-server', app_server_target_sha256: sha256Body(canonicalAuthorityJson(appServerTarget)) } : {}) });
   const noSource = q.route === 'manual' && q.branch === null && q.base_sha === null && q.starting_head === null;
   if (!noSource && (!q.branch || !exactSha(q.base_sha) || !exactSha(q.starting_head))) fail('AUTHORITY_STARTING_STATE_INVALID');
@@ -179,7 +180,7 @@ async function resolveAuthority(api, { target, issueNumber, issue, pr }, { targe
   const thread = `Task ${issueNumber} — Step ${q.step} — ${semantic.kind === 'change-request' ? `${semantic.change_request_id} — ` : ''}${q.purpose}`;
   const execution = { issue, ...(pr ? { pr, review: { ...typed.record, commit_id: semantic.reviewed_head_sha } } : {}),
     issueNumber, branch: q.branch, historicalBase: q.base_sha, startHead: q.starting_head,
-    profile: { cliModelId: q.model, effort: q.effort }, subagentsAllowed: q.subagents,
+    profile: { cliModelId: q.model, effort: q.effort, ...(q.speed === undefined ? {} : { speed: q.speed }) }, subagentsAllowed: q.subagents,
     thread, title: `Task ${issueNumber} · Step ${q.step}${semantic.kind === 'change-request' ? ` · ${semantic.change_request_id}` : ''} · ${q.purpose}`,
     // Execution cannot prove whole-Task completion. The trusted owner may
     // designate a final closing link only after independent acceptance and

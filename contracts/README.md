@@ -120,6 +120,12 @@ Step only when it durably admits a new execution under the existing lock.
 Replay/recovery of that attempt retains its snapshot and Step; a genuinely new
 execution after `BLOCKED` receives the next Step.
 
+For automatic routes, the internal admission snapshot optionally records
+`speed` from the installed consumer profile. Reader and Writer bind that value
+to the execution envelope. Older snapshots omit the field and replay with their
+original native behavior. Speed is a consumer default and requires no Task
+Decision, CR override or manual handoff input.
+
 The qualified v4 pair rejects fresh unmarked Task admission with
 `CURRENT_PROTOCOL_REQUIRED`. New work on an older Task requires current native
 charter authority or explicitly owner-authorized migration; typed comments, Step
@@ -132,7 +138,8 @@ They cannot create another execution or qualify a component upgrade.
 
 The shared [schema-v4 definition](src/github-authority-v4.json) has public
 `decision`, `change-request`, `outcome`, `task-approval` and `task-review` records,
-plus the internal `admission_schema`. Historical v3 Requests/CRs are opaque to
+plus the base internal `admission_schema`. The [runtime admission validator](src/github-authority.mjs)
+adds the optional consumer speed field. Historical v3 Requests/CRs are opaque to
 current Node admission: it selects no old Request, inherits no old execution
 fields and imposes no new Decision requirement merely because that history exists.
 Original old attempts retain their selector and exact replay/publication rules

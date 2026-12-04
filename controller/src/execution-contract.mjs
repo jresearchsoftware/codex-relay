@@ -78,7 +78,7 @@ export const isAdmissionDomainBlock = value => {
 // ambiguous mutation and unknown internal failures remain exceptional. Never
 // classify by Error.name, message text, or a worker-supplied success flag alone.
 const WORKER_DOMAIN_CODES = new Set(['CODEX_JSON_INVALID', 'CODEX_RESULT_MISSING', 'CODEX_RESULT_INVALID',
-  'CODEX_NONZERO_EXIT', 'CODEX_OUTPUT_TOO_LARGE', 'CODEX_RUNTIME_TIMEOUT']);
+  'CODEX_NONZERO_EXIT', 'CODEX_OUTPUT_TOO_LARGE', 'CODEX_RUNTIME_TIMEOUT', 'CODEX_SERVICE_TIER_UNSUPPORTED']);
 export function safeDomainTerminal(error, record, stage) {
   const execution = record.execution;
   const lifecycle = safeRuntimeLifecycle(execution?.diagnostic?.runtime ?? error?.details?.failureDiagnostic ?? error?.details);
@@ -142,6 +142,7 @@ export function validateEnvelope(e) {
   if (e.request.step !== e.step || e.request.route !== e.route || e.request.branch !== e.branch
     || e.request.starting_head !== e.startHead || e.request.base_sha !== e.historicalBase
     || e.request.model !== e.profile.cliModelId || e.request.effort !== e.profile.effort
+    || e.request.speed !== e.profile.speed
     || e.request.subagents !== e.subagentsAllowed || !e.requestReference
     || !/^[a-f0-9]{64}$/.test(e.requestReference.sha256 ?? '')) fail('EXECUTION_ENVELOPE_INVALID');
   if (e.request.authority.sha256 !== e.authorityDigest

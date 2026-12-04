@@ -52,7 +52,7 @@ checks the request's configured target before importing repository-bound code.
 | `writerApp`, `reviewerApp` | Separate App slugs, numeric App/installation IDs and expected bot actors |
 | `writerIdentity`, `remediationIdentity` | Worker commit author/committer and trusted object validation |
 | `routingWorkflow`, `recoveryWorkflow`, `validationWorkflow` | Exact native workflow identity checks and lookups |
-| `defaultProfile` | Required consumer-owned model; optional effort override for omitted authoring fields |
+| `defaultProfile` | Required consumer-owned model, optional effort override, and optional automatic execution speed |
 | `paths`, `runtimeUser` | Installed helpers, state/credential locations and non-root worker identity |
 | Optional `workGroup` | Primary launch group for a serial worker; must match deployment `environment.codexWorkGroup` |
 | Optional `validationNames` | Up to 32 unique bounded consumer check IDs; declare the same list in Reviewer config |
@@ -69,7 +69,7 @@ requires reconciliation before cutover. The bounded
 [SERIAL-to-pool transition](../docs/serial-pool-migration.md) instead seals and
 preserves the complete original attempt set and readers. Do not invent a digest
 or discard publication reservations. An admitted worker executes its
-resolved explicit model/effort. Relay never reads a moving Model Landscape.
+resolved model, effort and any selected automatic speed. Relay never reads a moving Model Landscape.
 For a managed pool only, changing `generalRunnerPool.desiredCapacity` preserves
 the execution digest. All repository, identity, path and security fields remain
 bound, including the complete repository list and runtime-user map. Its internal

@@ -591,7 +591,8 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
       let saved;
       try { saved = await journal?.get(e.runId, e.repository); }
       catch { /* The original terminal error keeps its diagnostic. */ }
-      if (containedExecutionJournal(saved, e) && saved.execution.child === 'started')
+      if (containedExecutionJournal(saved, e) && (saved.execution.child === 'started'
+        || terminalCode === 'CODEX_SERVICE_TIER_UNCONFIRMED' && saved.execution.appServer?.speed === e.profile.speed))
         appServer = saved.execution.appServer;
     }
     const body = terminalOutcomeBody(e, { publishedHead: publishedHead ?? r.publishedHead, pr, terminalCode,
@@ -1224,7 +1225,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         const pr = await existingPullRequest(r);
         if (pr && pr.head.sha !== e.startHead) fail('PR_HEAD_OBSERVATION_STALE');
         const number = pr?.number ?? e.issueNumber;
-        const body = await successfulOutcomeIntent(r, () => automaticOutcomeBody(e, `## Codex Outcome\n\nStatus: IMPLEMENTED_PENDING_FRESH_REVIEW\nThread: ${e.thread}\nAttempt: ${e.attemptId}\n${appServer ? `${automaticExecutionOutcomeSummary(e, { appServer: appServer.observation })}\n` : ''}Source/result head: ${e.startHead}\nArtifact: ${pr ? `PR #${pr.number}` : 'No PR; unchanged source'}\nCompletion: COMPLETED\n\n`, `\n\nThe contained worker completed without source changes. No push or artificial PR was required. Independent exact-result review remains required.`, { pr, head: e.startHead, executionWarnings, authorityDrift: r.authorityDrift, taskResult: request.taskResult ?? {}, secrets }), e.startHead, pr?.number ?? null);
+        const body = await successfulOutcomeIntent(r, () => automaticOutcomeBody(e, `## Codex Outcome\n\nStatus: IMPLEMENTED_PENDING_FRESH_REVIEW\nThread: ${e.thread}\nAttempt: ${e.attemptId}\n${appServer || e.profile.speed !== undefined ? `${automaticExecutionOutcomeSummary(e, { appServer: appServer?.observation })}\n` : ''}Source/result head: ${e.startHead}\nArtifact: ${pr ? `PR #${pr.number}` : 'No PR; unchanged source'}\nCompletion: COMPLETED\n\n`, `\n\nThe contained worker completed without source changes. No push or artificial PR was required. Independent exact-result review remains required.`, { pr, head: e.startHead, executionWarnings, authorityDrift: r.authorityDrift, taskResult: request.taskResult ?? {}, secrets }), e.startHead, pr?.number ?? null);
         let outcome = await commentOnce(r, 'outcome', number, body);
         const expectedBody = outcome.body;
         outcome = await api.get(`/issues/comments/${outcome.id}`);

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { executeAppServer } from '../src/app-server.mjs';
+import { automaticExecutionOutcomeSummary } from '../src/outcome.mjs';
 import { APP_SERVER_USAGE_SCOPE, APP_SERVER_USAGE_SOURCE, normalizeCodexUsage } from '../src/codex-usage.mjs';
 
 const THREAD = '01a21300-1234-7000-8000-123456789abc';
@@ -83,6 +84,8 @@ async function fixture(t, options = {}) {
             if (options.disconnectThread) throw Object.assign(new Error('connection lost'), { reconnectable: true });
             return {
               cwd: startupCwd, model: params.model, reasoningEffort: params.config.model_reasoning_effort,
+              ...(Object.hasOwn(options, 'returnedServiceTier') || params.serviceTier !== undefined
+                ? { serviceTier: Object.hasOwn(options, 'returnedServiceTier') ? options.returnedServiceTier : params.serviceTier } : {}),
               approvalPolicy: params.approvalPolicy, activePermissionProfile: { id: options.returnedPermissionProfile ?? params.permissions, extends: null },
               sandbox: { type: 'workspaceWrite', writableRoots: options.writableRoots ?? [cwd, join(cwd, '.git'), join(cwd, '.agents'), join(cwd, '.codex'), join(cwd, '.aws')], networkAccess: options.networkAllowed ?? true,
                 excludeSlashTmp: options.excludeSlashTmp ?? true, excludeTmpdirEnvVar: true },
@@ -248,6 +251,62 @@ async function fixture(t, options = {}) {
     })
   };
 }
+
+test('App Server applies omitted and Standard → Fast → Standard speed without changing model or effort', async t => {
+  for (const [speed, tier] of [[undefined, undefined], ['standard', 'default'], ['fast', 'priority'], ['standard', 'default']]) {
+    const f = await fixture(t);
+    if (speed !== undefined) f.args.profile.speed = speed;
+    const result = await f.run();
+    const [, start] = f.requests.find(([method]) => method === 'thread/start');
+    const [, turn] = f.requests.find(([method]) => method === 'turn/start');
+    assert.equal(start.serviceTier, tier);
+    assert.equal(turn.serviceTier, tier);
+    assert.equal(start.config['features.fast_mode'], speed === 'fast' ? true : undefined);
+    assert.equal(start.model, 'gpt-6.2-sol');
+    assert.equal(turn.model, start.model);
+    assert.equal(start.config.model_reasoning_effort, 'medium');
+    assert.equal(turn.effort, 'medium');
+    assert.equal(result.appServer.codexProfile.selectedServiceTier, tier);
+    assert.equal(result.appServer.speed, speed);
+    if (speed === 'fast') {
+      const observed = automaticExecutionOutcomeSummary({ backend: 'app-server', ...f.args },
+        { appServer: result.appServer });
+      assert.match(observed, /Requested speed: fast/);
+      assert.match(observed, /Server-selected service tier at thread start: priority/);
+      assert.match(observed, /Actual backend service tier: UNAVAILABLE/);
+      const cli = automaticExecutionOutcomeSummary(f.args);
+      assert.match(cli, /Requested speed: fast/);
+      assert.match(cli, /Actual backend service tier: UNAVAILABLE/);
+      assert.doesNotMatch(cli, /priority/);
+      f.args.profile.speed = 'standard';
+      await assert.rejects(f.run({ checkpoint: result.appServer }), { code: 'APP_SERVER_CHECKPOINT_INVALID' });
+      assert.equal(f.count('turn/start'), 1);
+    }
+  }
+});
+
+test('App Server verifies requested tier before dispatch and reports native fallback during execution', async t => {
+  for (const returnedServiceTier of [undefined, null, 'ultrafast']) {
+    const f = await fixture(t, { returnedServiceTier });
+    f.args.profile.speed = 'fast';
+    await assert.rejects(f.run(), { code: 'CODEX_SERVICE_TIER_UNCONFIRMED' });
+    assert.equal(f.count('turn/start'), 0);
+  }
+  const standard = await fixture(t, { returnedServiceTier: null });
+  standard.args.profile.speed = 'standard';
+  assert.equal((await standard.run()).appServer.codexProfile.selectedServiceTier, null);
+
+  const message = 'Configured service tier `priority` is not advertised as supported for model `gpt-6.2-sol` and will be omitted from requests.';
+  for (const threadId of [OTHER_TURN, THREAD]) {
+    const f = await fixture(t, { onTurnStart: notify => notify('warning', { threadId, message }) });
+    f.args.profile.speed = 'fast';
+    if (threadId === THREAD) {
+      await assert.rejects(f.run(), error => error.code === 'CODEX_SERVICE_TIER_UNSUPPORTED' &&
+        error.details.containment === 'turn_completed');
+    } else await f.run();
+    assert.equal(f.count('turn/start'), 1);
+  }
+});
 
 test('App Server sends the admitted profile and scoped tools in one named Developer turn', async t => {
   const f = await fixture(t, { pendingTerminals: true });

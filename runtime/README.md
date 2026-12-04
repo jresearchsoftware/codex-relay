@@ -70,6 +70,13 @@ that execution check. Execution and cleanup share one fixed sudo argument builde
 This changes process credentials only, without changing account settings or
 repairing source metadata. Explicit private modes remain private.
 
+Automatic CLI execution passes the admitted native tier through the fixed
+launcher's optional `--service-tier default|priority` argument. The launcher
+sets Codex `service_tier` only when Relay has an explicit speed selection.
+An observed Codex warning that the model dropped the requested Fast tier
+blocks result acceptance, even when Codex exits successfully. See [automatic
+execution speed](../deploy/README.md#automatic-execution-speed).
+
 ## App Server execution
 
 The trusted controller selects the App Server adapter from the admitted
@@ -107,6 +114,14 @@ Subagents setting. Other checkouts, service authentication and control sockets
 are outside the Developer’s filesystem view. Writer owns authenticated
 source publication. The [deployment contract](../deploy/README.md#app-server-execution-targets)
 describes instance setup, pairing and repository binding.
+
+When speed is specified, the adapter sets native `serviceTier` on both
+`thread/start` and `turn/start`. The latter persists the selection for native
+goal continuations. Relay verifies the server's thread-start readback before
+dispatch. A null readback is valid for explicit Standard when the Codex tier
+feature is disabled. Outcome telemetry labels the readback as the server's
+initial selection. Later native notifications can expose an unsupported Fast
+tier, while per-request backend processing remains unobservable.
 
 The adapter records the assignment identity and thread/turn checkpoints in
 the controller journal around native start operations. On disconnect it

@@ -366,7 +366,7 @@ export async function runGovernedCodexTask({
   };
   const publicState = () => { const { causalEvidence, secondaryEvidence, recorderFailure, ...safe } = state; return safe; };
   let stdoutCapture = createBoundedUtf8Capture(MAX_NORMAL_DIAGNOSTIC_BYTES);
-  const jsonlParser = createCodexJsonlParser(evidence, secrets);
+  const jsonlParser = createCodexJsonlParser(evidence, secrets, { speed: profile?.speed });
   let stderrCapture = createBoundedUtf8Capture(MAX_NORMAL_DIAGNOSTIC_BYTES);
   let stdoutCapturedBytes = 0;
   let stderrCapturedBytes = 0;

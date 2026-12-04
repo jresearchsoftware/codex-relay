@@ -2,11 +2,12 @@ import { normalizeCodexSemanticResult, isBoundedCodexRuntimeIdentifier } from '.
 import { boundedDiagnosticText, captureCausalDiagnostic } from '../../controller/src/diagnostics.mjs';
 import { WriterBlockedError } from './contracts.mjs';
 import { normalizeCodexUsage, usageFromCodexJsonLines } from '../../controller/src/codex-usage.mjs';
+import { isUnsupportedFastTierWarning } from './codex-profile.mjs';
 
 // Bound individual records and retained state, not the lifetime event stream.
 // A lengthy valid tool log must not hide a later small semantic result.
 export const MAX_CODEX_JSONL_RECORD_BYTES = 16 * 1024 * 1024;
-export function createCodexJsonlParser(evidence = {}, secrets = {}) {
+export function createCodexJsonlParser(evidence = {}, secrets = {}, { speed } = {}) {
   let buffer = Buffer.alloc(4096), bytes = 0, count = 0, invalid, invalidCause, invalidObservation;
   const append = fragment => {
     const required = bytes + fragment.length;
@@ -20,6 +21,7 @@ export function createCodexJsonlParser(evidence = {}, secrets = {}) {
   let nativeAgentMessageCount = 0, nativeAgentMessageBytes = 0;
   const eventTypes = new Set(), usageEvents = [], usageCounts = new Map();
   const errorEvents = [];
+  let unsupportedTier = false;
   let omittedErrors = 0;
   const identifier = (event, names) => names.map(name => event[name]).find(value =>
     typeof value === 'string' && isBoundedCodexRuntimeIdentifier(value.trim()) &&
@@ -39,6 +41,8 @@ export function createCodexJsonlParser(evidence = {}, secrets = {}) {
       if (n < 2) usageEvents.push(event.type === 'turn.completed' ? { type: event.type, usage: event.usage && typeof event.usage === 'object' && !Array.isArray(event.usage) ? normalizeCodexUsage({ ...event.usage, source: 'codex-exec-turn-completed', scope: 'native-session-total' }) : undefined } : { type: event.type });
     }
     const message = event.type === 'error' ? event.message : event.type === 'turn.failed' ? event.error?.message : undefined;
+    if (speed === 'fast' && event.type === 'item.completed' && event.item?.type === 'error'
+        && isUnsupportedFastTierWarning(event.item.message)) unsupportedTier = true;
     if (['error', 'turn.failed'].includes(event.type)) {
       // Redact before clipping so an incomplete retained key/token cannot
       // become visible merely because its closing delimiter was truncated.
@@ -96,6 +100,7 @@ export function createCodexJsonlParser(evidence = {}, secrets = {}) {
       evidence.codexNativeAgentMessageCount = nativeAgentMessageCount;
       evidence.codexNativeAgentMessageBytes = nativeAgentMessageBytes;
       if (invalid) throw Object.assign(new WriterBlockedError(invalid, invalid === 'CODEX_OUTPUT_TOO_LARGE' ? 'Codex JSONL record exceeded the bounded byte limit' : 'Codex emitted an invalid JSON event'), { cause: invalidCause, observation: invalidObservation });
+      if (unsupportedTier) throw new WriterBlockedError('CODEX_SERVICE_TIER_UNSUPPORTED', 'Codex dropped the requested Fast tier for the selected model');
       if (!count) throw new WriterBlockedError('CODEX_JSON_INVALID', 'Codex must return structured JSON events');
       if (semanticInvalid) throw Object.assign(new WriterBlockedError('CODEX_RESULT_INVALID', 'Codex semantic result does not match the unified result contract'), { cause: semanticCause });
       if (!semanticResult) throw new WriterBlockedError('CODEX_RESULT_MISSING', 'Codex did not emit a structured semantic task result');
