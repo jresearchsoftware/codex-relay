@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CONSUMER, EXECUTION_SLOT } from '../../consumer/consumer.mjs';
 import { OWNER, REPOSITORY, VERSION } from '../src/execution-contract.mjs';
-import { main } from '../src/entrypoint.mjs';
+import { main, routingLifecycleNotice } from '../src/entrypoint.mjs';
 import { currentEnvelope, memoryStore } from './fixture.mjs';
 
 const event = { repository: { full_name: REPOSITORY }, sender: { login: OWNER },
@@ -20,9 +20,25 @@ function options(overrides = {}) {
 }
 
 test('dispatcher construction failure precedes automatic admission', async () => {
-  const f = options({ createDispatcher: () => { throw new Error('synthetic dispatcher setup failure'); } });
+  const notices = [];
+  const f = options({ writeLifecycle: notice => notices.push(notice),
+    createDispatcher: () => { throw new Error('synthetic dispatcher setup failure'); } });
   await assert.rejects(main(f), /synthetic dispatcher setup failure/);
   assert.equal(f.admissions(), 0);
+  assert.deepEqual(notices, []);
+});
+
+test('admission and confirmed native activity carry the same original command and attempt', () => {
+  const e = { runId: 99, attemptId: 'event-45', issueNumber: 42, step: 7,
+    target: 'issue', number: 42, route: 'auto', backend: 'app-server', readyEventId: 45 };
+  const binding = 'run=99 attempt=event-45 task=42 step=7 target=issue/42 route=app-server ready-event=45';
+  const threadId = '01a21300-1234-7000-8000-123456789ab0';
+  const turnId = '01a21300-1234-7000-8000-123456789ab1';
+  assert.equal(routingLifecycleNotice(e, 'Relay admission'), `::notice title=Relay admission::${binding}\n`);
+  assert.equal(routingLifecycleNotice(e, 'Relay Developer activity', { threadId, turnId }),
+    `::notice title=Relay Developer activity::${binding} thread=${threadId} turn=${turnId}\n`);
+  assert.equal(routingLifecycleNotice({ ...e, route: 'manual', backend: undefined }, 'Relay Developer activity', { threadId, turnId }), undefined);
+  assert.equal(routingLifecycleNotice(e, 'Relay Developer activity', { threadId }), undefined);
 });
 
 test('journal construction failure precedes automatic admission', async () => {

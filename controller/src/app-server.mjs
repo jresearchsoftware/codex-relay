@@ -6,7 +6,7 @@ import { CODEX_RESULT_SCHEMA, normalizeCodexSemanticResult } from '../../runtime
 import { nativeServiceTier } from '../../runtime/src/codex-profile.mjs';
 import { connectAppServer, verifyManagedTarget } from './app-server-connection.mjs';
 import { appServerTelemetry } from './app-server-telemetry.mjs';
-import { APP_SERVER_NATIVE_ID as NATIVE_ID, normalizeAppServerCodexProfile, normalizeCodexUsage } from './codex-usage.mjs';
+import { APP_SERVER_NATIVE_ID as NATIVE_ID, APP_SERVER_USAGE_SOURCE, normalizeAppServerCodexProfile, normalizeCodexUsage } from './codex-usage.mjs';
 
 const TERMINAL = new Set(['completed', 'interrupted', 'failed']);
 // Provisioned by the dedicated Relay App Server, never injected into a personal server.
@@ -153,6 +153,7 @@ async function inspectTurn(connection, state, turnId, first, previous) {
   let cursor = previous?.cursor;
   let semanticMessage = previous?.prefix?.semanticMessage;
   let markerVerified = previous?.prefix?.markerVerified ?? false;
+  let developerActivity = previous?.prefix?.developerActivity ?? false;
   let usedSubagents = previous?.prefix?.usedSubagents ?? false;
   let observedSubagents = previous?.prefix?.observedSubagents ?? false;
   const seen = new Set();
@@ -161,7 +162,7 @@ async function inspectTurn(connection, state, turnId, first, previous) {
       threadId: state.threadId, turnId, sortDirection: 'asc', limit: 25, cursor,
       deferOutput: { commandExecution: true, mcpToolCall: true }
     }), 'APP_SERVER_HISTORY_UNVERIFIED');
-    const prefix = { markerVerified, semanticMessage, usedSubagents, observedSubagents };
+    const prefix = { markerVerified, developerActivity, semanticMessage, usedSubagents, observedSubagents };
     const rows = page.data;
     for (const row of rows) {
       const item = row?.item;
@@ -173,6 +174,9 @@ async function inspectTurn(connection, state, turnId, first, previous) {
           throw failure('APP_SERVER_TURN_BINDING_INVALID', 'App Server did not return the original Relay assignment as the first turn input');
         }
         markerVerified = true;
+      }
+      if (['agentMessage', 'reasoning', 'commandExecution', 'mcpToolCall', 'dynamicToolCall'].includes(item.type)) {
+        developerActivity = true;
       }
       if (item.type === 'agentMessage' && (item.phase === 'final_answer' || item.phase == null)) semanticMessage = item.text;
       if (item.type === 'subAgentActivity' || item.type === 'collabAgentToolCall') usedSubagents = true;
@@ -188,7 +192,7 @@ async function inspectTurn(connection, state, turnId, first, previous) {
     // can grow or change. Re-reading it must begin with the state from before
     // that page, so its original marker is not a duplicate and its old final
     // text cannot survive an updated native payload.
-    if (!page.nextCursor) return { markerVerified, semanticMessage, usedSubagents, observedSubagents,
+    if (!page.nextCursor) return { markerVerified, developerActivity, semanticMessage, usedSubagents, observedSubagents,
       cursor: first && !markerVerified ? undefined : cursor, prefix: first && !markerVerified ? undefined : prefix };
     if (seen.has(page.nextCursor)) throw failure('APP_SERVER_HISTORY_UNVERIFIED');
     seen.add(page.nextCursor);
@@ -249,6 +253,7 @@ async function readExecution(connection, state, cache) {
     const inspected = await inspectTurn(connection, state, turn.id, index === 0,
       cache.active?.id === turn.id ? cache.active.inspected : undefined);
     if (index === 0) cache.markerVerified = inspected.markerVerified;
+    cache.developerActivity ||= inspected.developerActivity;
     cache.usedSubagents ||= inspected.usedSubagents;
     cache.observedSubagents ||= inspected.observedSubagents;
     cache.latest = inspected;
@@ -257,7 +262,7 @@ async function readExecution(connection, state, cache) {
       cache.active = undefined;
     } else cache.active = { id: turn.id, inspected };
   }
-  return { turns, markerVerified: cache.markerVerified, usedSubagents: cache.usedSubagents,
+  return { turns, markerVerified: cache.markerVerified, developerActivity: cache.developerActivity, usedSubagents: cache.usedSubagents,
     observedSubagents: cache.observedSubagents, semanticMessage: cache.latest?.semanticMessage };
 }
 
@@ -378,11 +383,12 @@ function resultFromCheckpoint(state) {
 // persists every checkpoint before we send its corresponding write to the server.
 export async function executeAppServer(
   { attemptId, target, cwd, taskTitle, profile, subagentsAllowed, inputText, toolchainRoot },
-  { checkpoint, saveCheckpoint, signal, mode = 'execute', connect = connectAppServer, pollMs = POLL_MS } = {}
+  { checkpoint, saveCheckpoint, signal, onDeveloperActivity, mode = 'execute', connect = connectAppServer, pollMs = POLL_MS } = {}
 ) {
   let state = checkpoint;
   let connection;
   let executionCache;
+  let reportedDeveloperActivity = false;
   const telemetry = appServerTelemetry();
   const makeCheckpoint = async fields => {
     const next = { ...state, ...fields };
@@ -569,6 +575,11 @@ export async function executeAppServer(
               JSON.stringify(observed.codexUsage) !== JSON.stringify(state.codexUsage) ||
               JSON.stringify(observed.codexProfile) !== JSON.stringify(state.codexProfile)) {
             await makeCheckpoint(observed);
+          }
+          const usedModel = observed.codexUsage.source === APP_SERVER_USAGE_SOURCE && observed.codexUsage.total_tokens > 0;
+          if (!reportedDeveloperActivity && (inspected.developerActivity || usedModel)) {
+            reportedDeveloperActivity = true;
+            onDeveloperActivity?.({ threadId: state.threadId, turnId: state.turnId });
           }
           const goal = await readGoal(connection, state.threadId);
           const descendants = subagentsAllowed || inspected.usedSubagents || state.cancellationRequested ||

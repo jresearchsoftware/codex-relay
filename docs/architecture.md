@@ -63,6 +63,7 @@ explains the current human path.
 | Component | Owns | Does not own |
 | --- | --- | --- |
 | Consumer/owner | Task scope, model/effort policy, launch commands, deployment, merge and release decisions | Reviewer verdict identity |
+| Codex Coordinator | Owner-facing follow-through on one selected Task using native execution and result evidence | Task selection authority, Developer work, Writer publication or independent review |
 | Routing controller | Event binding, one execution reservation, attempt journal and terminal handoff | New task authority or retry permission |
 | Lifecycle admission | Durable automatic admission gate and full controller drain under the Writer lock | Task authority, new executions, deployment acceptance or implicit resume |
 | Codex runtime/worker | Isolated task checkout, local commits, semantic result and validation claims | GitHub credentials, publication or review acceptance |
@@ -71,7 +72,7 @@ explains the current human path.
 | Rust Reviewer publication service | Bounded exact-head GitHub evidence reads, trusted Decision/native review/check publication and duplicate recovery; narrow enabled manual-result transport to Writer | Substantive review authorship, implementation, Step allocation, launch commands, Writer credentials, merge or closure |
 
 The owner or an explicitly owner-authorized orchestration client submits
-`codex-ready-auto` or `codex-ready-manual` on the canonical Issue or
+`codex-ready-auto`, `codex-ready-app-server` or `codex-ready-manual` on the canonical Issue or
 remediation PR through GitHub as the configured owner. See the
 [admission workflow](../packages/codex-relay/skill/references/workflow.md#author-and-admit-current-work).
 The trusted workflow uses the configured base branch,
@@ -157,6 +158,17 @@ one fresh checkout per attempt. The [deployment binding](../deploy/README.md#app
 describes checkout access and the pilot's first-operational-use Desktop
 placement observation. Desktop grouping helps users locate a thread. The socket,
 checkout and native IDs bind the execution.
+
+The [Coordinator role](codex/coordinator.md) resolves the original
+event, routing run, admitted attempt and Writer comment from native records.
+An ordinary project chat can be replaced without affecting these identities.
+Where available, a native same-chat schedule checks for new lifecycle evidence
+after a turn ends. The schedule performs readback. The existing owner,
+controller and Writer paths perform launch, execution and publication.
+Safety across lost acknowledgements comes from the original native bindings and
+Writer reservations. Continued delivery depends on the client scheduling a
+turn and retaining read access to those bindings. A repeated observation can
+return the same Writer comment without repeating any effect.
 
 Relay’s dedicated persistent App Server runs under a non-root identity with
 its own authentication and session history. Its native permissions bind each

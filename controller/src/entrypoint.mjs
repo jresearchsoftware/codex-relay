@@ -15,6 +15,7 @@ import { failureExplanation, failureFacts } from './failure-report.mjs';
 import { ownerRunRejectionReason } from './owner-run-rejection.mjs';
 import { randomUUID } from 'node:crypto';
 import { traceRuntimeOperation } from './transition-timing.mjs';
+import { APP_SERVER_NATIVE_ID } from './codex-usage.mjs';
 
 export async function main(options = {}) {
   const cancellation = new AbortController();
@@ -58,7 +59,8 @@ async function runRouting({ env = process.env, readEvent = path => readFile(path
   createWriter = createLocalWriterAdapter, createDispatcher = createOnDemandDispatchAdapter,
   createJournal = () => createAttemptStore(EXECUTION_CONSUMER.paths.attemptRoot),
   resolveSlot = runnerExecutionSlot,
-  persistFailure = persistAttemptFailureDiagnostic, prepare = prepareCheckout, collect, signal, progress = {} } = {}) {
+  persistFailure = persistAttemptFailureDiagnostic, prepare = prepareCheckout, collect, signal, progress = {},
+  writeLifecycle = env.GITHUB_ACTIONS === 'true' ? value => process.stdout.write(value) : undefined } = {}) {
   const rawEvent = await readEvent(env.GITHUB_EVENT_PATH);
   progress.lastSuccessfulBoundary = 'event-read';
   let event;
@@ -75,6 +77,7 @@ async function runRouting({ env = process.env, readEvent = path => readFile(path
   progress.lastSuccessfulBoundary = 'owner-event';
   const launch = env.GITHUB_EVENT_NAME === 'workflow_dispatch' ? parseLaunchInputs(event.inputs)
     : parseLabelLaunch(event, env.GITHUB_EVENT_NAME);
+  progress.target = { kind: launch.target, number: launch.number };
   progress.lastSuccessfulBoundary = 'route-parse';
   const executionSlot = resolveSlot({ runnerName: env.RUNNER_NAME });
   if (CONSUMER.executionSlots && executionSlot !== EXECUTION_SLOT) fail('EXECUTION_SLOT_IDENTITY_INVALID');
@@ -114,6 +117,14 @@ async function runRouting({ env = process.env, readEvent = path => readFile(path
   progress.target = { kind: envelope?.target, number: envelope?.number };
   const warning = admitted.envelope?.admission?.warnings ?? admitted.envelope?.warnings;
   if (admitted.status === 'BLOCKED') { emitAdmissionWarnings(warning); return { ...admitted, runId: Number(env.GITHUB_RUN_ID), phase: 'pre-worker-admission', worker: 'not_started' }; }
+  const reportLifecycle = (title, activity) => {
+    const notice = routingLifecycleNotice(envelope, title, activity);
+    if (notice) {
+      // These read-only projections do not own any launch or publication effect.
+      try { writeLifecycle?.(notice); } catch { /* The original native evidence remains authoritative. */ }
+    }
+  };
+  reportLifecycle('Relay admission');
   let failure;
   let result;
   try {
@@ -123,7 +134,8 @@ async function runRouting({ env = process.env, readEvent = path => readFile(path
       journal, persistFailure,
       prepare: e => traceRuntimeOperation('checkout-prepare', () => prepare(e)),
       execute: (e, lifecycle) => traceRuntimeOperation('governed-runtime', () => e.backend === 'app-server'
-        ? executeCodex(e, { ...lifecycle, signal })
+        ? executeCodex(e, { ...lifecycle, signal,
+          onDeveloperActivity: activity => reportLifecycle('Relay Developer activity', activity) })
         : dispatcher.dispatch(e)),
       collect: collect ? e => traceRuntimeOperation('collect-progress', () => collect(e)) : (e => broker.invoke({
         operation: 'collect-progress', runId: e.runId, attemptId: e.attemptId })) });
@@ -175,6 +187,20 @@ async function runRouting({ env = process.env, readEvent = path => readFile(path
   return result?.status === 'BLOCKED'
     ? { ...result, runId: envelope.runId, target: result.target ?? progress.target }
     : result;
+}
+
+export function routingLifecycleNotice(envelope, title, activity) {
+  const { runId, attemptId, issueNumber, step, target, number, route, backend, readyEventId } = envelope;
+  if (![runId, issueNumber, step, number].every(positive) || !/^(?:run|event)-[1-9][0-9]*$/.test(attemptId) ||
+      !['issue', 'pull_request'].includes(target) || !['auto', 'manual'].includes(route) ||
+      !['Relay admission', 'Relay Developer activity'].includes(title)) return undefined;
+  const launch = backend === 'app-server' ? backend : route;
+  const event = positive(readyEventId) ? ` ready-event=${readyEventId}` : '';
+  const binding = `run=${runId} attempt=${attemptId} task=${issueNumber} step=${step} target=${target}/${number} route=${launch}${event}`;
+  if (title === 'Relay admission') return `::notice title=${title}::${binding}\n`;
+  if (backend !== 'app-server' || !APP_SERVER_NATIVE_ID.test(activity?.threadId ?? '')
+      || !APP_SERVER_NATIVE_ID.test(activity?.turnId ?? '')) return undefined;
+  return `::notice title=${title}::${binding} thread=${activity.threadId} turn=${activity.turnId}\n`;
 }
 export async function reportRoutingResult(run, options = {}) {
   const { write = value => process.stdout.write(value), writeError = value => process.stderr.write(value),

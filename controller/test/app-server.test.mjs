@@ -606,17 +606,23 @@ test('App Server reconciles long histories and paginated descendants on the orig
 
 test('lost turn-start response reconciles original user input and never resubmits a turn', async t => {
   const f = await fixture(t, { disconnectTurn: true });
-  const receipt = await f.run();
+  const observed = [];
+  const receipt = await f.run({ onDeveloperActivity: value => {
+    assert.equal(f.checkpoints.at(-1).turnId, TURN);
+    observed.push(value);
+  } });
   assert.equal(f.connections, 2);
   assert.equal(f.count('thread/start'), 1);
   assert.equal(f.count('turn/start'), 1);
   assert.equal(receipt.appServer.turnId, TURN);
   assert.equal(receipt.appServer.status, 'completed');
+  assert.deepEqual(observed, [{ threadId: THREAD, turnId: TURN }]);
 });
 
 test('reconciliation refuses a foreign turn even when it has a successful result', async t => {
   const f = await fixture(t, { disconnectTurn: true, foreignInput: true });
-  await assert.rejects(f.run(), error => {
+  const observed = [];
+  await assert.rejects(f.run({ onDeveloperActivity: value => observed.push(value) }), error => {
     assert.equal(error.code, 'APP_SERVER_TURN_BINDING_INVALID');
     assert.equal(error.details.containment, 'unknown');
     assert.equal(error.details.appServer.phase, 'turn-starting');
@@ -625,6 +631,29 @@ test('reconciliation refuses a foreign turn even when it has a successful result
   assert.equal(f.count('turn/start'), 1);
   assert.equal(f.count('turn/interrupt'), 0);
   assert.equal(f.count('thread/backgroundTerminals/clean'), 0);
+  assert.deepEqual(observed, []);
+});
+
+test('a materialized assignment without model activity does not emit a Developer start observation', async t => {
+  const f = await fixture(t, { items: (_params, { user }) => page([user]) });
+  const observed = [];
+  await assert.rejects(f.run({ onDeveloperActivity: value => observed.push(value) }));
+  assert.equal(f.count('turn/start'), 1);
+  assert.deepEqual(observed, []);
+});
+
+test('active model work is reported before the original turn completes', { timeout: 5000 }, async t => {
+  const f = await fixture(t, { active: true,
+    items: (_params, { user }) => page([user, { turnId: TURN, item: { type: 'commandExecution' } }]) });
+  const cancel = new AbortController();
+  const observed = [];
+  await assert.rejects(f.run({ signal: cancel.signal, onDeveloperActivity: value => {
+    assert.equal(f.count('turn/interrupt'), 0);
+    observed.push(value);
+    cancel.abort();
+  } }), { code: 'APP_SERVER_TURN_INTERRUPTED' });
+  assert.deepEqual(observed, [{ threadId: THREAD, turnId: TURN }]);
+  assert.equal(f.count('turn/start'), 1);
 });
 
 test('reconciliation rejects another turn and does not issue a broad stop', async t => {
