@@ -35,6 +35,20 @@ test('configuration rejections identify deterministic checks without exposing ra
   assert.equal(failure(() => selectRepositoryConsumer(fixture, 'private-source-value')).observation.field, 'repositorySelection');
 });
 
+test('execution speed is optional and accepts only standard and fast', () => {
+  const defaultProfile = { ...fixture.defaultProfile, effort: 'medium' };
+  assert.deepEqual(validateConsumer({ ...fixture, defaultProfile }).defaultProfile, defaultProfile);
+  for (const speed of ['standard', 'fast']) {
+    const selected = { ...defaultProfile, speed };
+    assert.deepEqual(validateConsumer({ ...fixture, defaultProfile: selected }).defaultProfile, selected);
+  }
+  for (const speed of [undefined, null, true, 'Fast', 'fast\n', 'ultrafast', 'priority']) {
+    const error = failure(() => validateConsumer({ ...fixture, defaultProfile: { ...defaultProfile, speed } }));
+    assert.equal(error.observation.field, 'defaultProfile.speed');
+    assert.equal(error.observation.check, 'execution-speed');
+  }
+});
+
 test('load retains original filesystem/parser causes only on the protected causal property', async t => {
   const root = await mkdtemp(join(tmpdir(), 'relay-consumer-causes-'));
   t.after(() => rm(root, { recursive: true, force: true }));

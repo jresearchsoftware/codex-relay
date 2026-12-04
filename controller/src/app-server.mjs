@@ -3,6 +3,7 @@ import { chmod, mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CODEX_RESULT_SCHEMA, normalizeCodexSemanticResult } from '../../runtime/src/codex-result-schema.mjs';
+import { nativeServiceTier } from '../../runtime/src/codex-profile.mjs';
 import { connectAppServer, verifyManagedTarget } from './app-server-connection.mjs';
 import { appServerTelemetry } from './app-server-telemetry.mjs';
 import { APP_SERVER_NATIVE_ID as NATIVE_ID, normalizeAppServerCodexProfile, normalizeCodexUsage } from './codex-usage.mjs';
@@ -396,12 +397,15 @@ export async function executeAppServer(
         cwd !== join(target.workspaceRoot, attemptId) || typeof inputText !== 'string' ||
         typeof taskTitle !== 'string' || !taskTitle.trim() || !profile?.cliModelId || !profile.effort ||
         typeof subagentsAllowed !== 'boolean') throw failure('APP_SERVER_EXECUTION_INVALID');
+    const tier = nativeServiceTier(profile.speed);
+    const tierSelection = tier === undefined ? {} : { serviceTier: tier };
     const { projectRoot } = target;
     const startupCwd = projectRoot ? runtimeDirectory(cwd) : cwd;
     const environments = [{ environmentId: 'local', cwd, runtimeWorkspaceRoots: [cwd] }];
     if (state && (state.attemptId !== attemptId || state.cwd !== cwd || state.socketPath !== target.socketPath ||
         state.projectRoot !== target.projectRoot ||
         state.taskTitle !== taskTitle || state.model !== profile.cliModelId || state.effort !== profile.effort ||
+        state.speed !== profile.speed ||
         state.subagentsAllowed !== subagentsAllowed ||
         state.inputSha256 !== hash(inputText) || !NATIVE_ID.test(state.messageId ?? '') ||
         typeof state.serverHome !== 'string' || !state.serverHome.startsWith('/') ||
@@ -445,15 +449,17 @@ export async function executeAppServer(
       const messageId = randomUUID();
       const permissionId = DEVELOPER_PERMISSIONS;
       const config = await threadConfiguration(cwd, profile, subagentsAllowed, toolchainRoot);
+      if (tier === 'priority') config['features.fast_mode'] = true;
       await makeCheckpoint({ attemptId, socketPath: target.socketPath, serverHome: connection.codexHome, cwd,
         ...(target.projectRoot ? { projectRoot: target.projectRoot } : {}), messageId, inputSha256: hash(inputText), phase: 'thread-starting', taskTitle,
-        model: profile.cliModelId, effort: profile.effort, subagentsAllowed });
+        model: profile.cliModelId, effort: profile.effort,
+        ...(profile.speed === undefined ? {} : { speed: profile.speed }), subagentsAllowed });
       // Start inside the checkout so Codex loads its project configuration and
       // trust. A startup cwd distinct from the workspace root also preserves
       // the saved writable roots when the first turn changes the thread cwd.
       const started = await connection.request('thread/start', {
         cwd: startupCwd, model: profile.cliModelId, allowProviderModelFallback: false, runtimeWorkspaceRoots: [cwd],
-        environments,
+        environments, ...tierSelection,
         permissions: permissionId, approvalPolicy: 'never', config, ephemeral: false, historyMode: 'paginated',
         daybreakEnabled: false, daybreakProgramPropagationEnrolled: false
       });
@@ -461,9 +467,16 @@ export async function executeAppServer(
         await makeCheckpoint({ phase: 'thread-created', threadId: started.thread.id, permissionId });
       }
       verifyStart(started, cwd, startupCwd, profile, permissionId);
-      await makeCheckpoint({ policyVerified: true, codexProfile: normalizeAppServerCodexProfile({
-        selectedModel: started.model, selectedEffort: started.reasoningEffort
+      // On the qualified native release, explicit default suppresses the
+      // inherited tier even if the native tier feature is disabled (null).
+      const tierMatches = tier === undefined || started.serviceTier === tier || tier === 'default' && started.serviceTier === null;
+      await makeCheckpoint({ policyVerified: tierMatches, codexProfile: normalizeAppServerCodexProfile({
+        selectedModel: started.model, selectedEffort: started.reasoningEffort,
+        selectedServiceTier: tier === undefined ? undefined : started.serviceTier
       }) });
+      if (!tierMatches) {
+        throw failure('CODEX_SERVICE_TIER_UNCONFIRMED', 'App Server did not confirm the admitted service tier before turn dispatch');
+      }
     }
     if (state.phase === 'thread-created') {
       if (state.policyVerified !== true) throw failure('APP_SERVER_THREAD_POLICY_UNVERIFIED');
@@ -517,7 +530,7 @@ export async function executeAppServer(
           // Persist the Desktop project cwd and keep the original attempt as
           // the only execution environment in this same native write.
           cwd: projectRoot ?? cwd, ...(projectRoot ? { environments } : {}),
-          model: profile.cliModelId, effort: profile.effort, threadId: state.threadId,
+          model: profile.cliModelId, effort: profile.effort, threadId: state.threadId, ...tierSelection,
           approvalPolicy: 'never', permissions: state.permissionId, clientUserMessageId: state.messageId,
           input: [{ type: 'text', text: inputText, text_elements: [] }], outputSchema: CODEX_RESULT_SCHEMA
         }))?.turn;
@@ -552,7 +565,8 @@ export async function executeAppServer(
           const observed = telemetry.capture(inspected.turns, state);
           if (state.phase === 'turn-starting' || state.latestTurnId !== turn.id) {
             await makeCheckpoint({ phase: 'turn-started', turnId: inspected.turns[0].id, latestTurnId: turn.id, ...observed });
-          } else if (JSON.stringify(observed.codexUsage) !== JSON.stringify(state.codexUsage) ||
+          } else if (observed.unsupportedTier !== state.unsupportedTier ||
+              JSON.stringify(observed.codexUsage) !== JSON.stringify(state.codexUsage) ||
               JSON.stringify(observed.codexProfile) !== JSON.stringify(state.codexProfile)) {
             await makeCheckpoint(observed);
           }
@@ -570,6 +584,7 @@ export async function executeAppServer(
           if (state.cancellationRequested && active) {
             await stopOwnedWork(connection, state, goal, descendants);
           } else if (!active && await verifySettled(connection, { ...state, status: turn.status }, descendants)) {
+            const finalTelemetry = telemetry.capture(inspected.turns, state);
             let result, failureCode;
             try { result = normalizeCodexSemanticResult(JSON.parse(inspected.semanticMessage)); }
             catch { /* Native automatic turns do not inherit outputSchema; validate their actual final text. */ }
@@ -578,10 +593,10 @@ export async function executeAppServer(
             if (usedSubagents && !subagentsAllowed) failureCode = 'APP_SERVER_UNAUTHORIZED_SUBAGENTS';
             else if (turn.status !== 'completed') failureCode = `APP_SERVER_TURN_${turn.status.toUpperCase()}`;
             else if (state.cancellationRequested) failureCode = 'APP_SERVER_EXECUTION_INTERRUPTED';
+            else if (finalTelemetry.unsupportedTier) failureCode = 'CODEX_SERVICE_TIER_UNSUPPORTED';
             else if (unfinished && result?.status !== 'blocked') {
               failureCode = 'APP_SERVER_GOAL_' + unfinished.status.replace(/[A-Z]/g, c => '_' + c).toUpperCase();
             } else if (!result) failureCode = 'CODEX_RESULT_INVALID';
-            const finalTelemetry = telemetry.capture(inspected.turns, state);
             const observedSubagents = inspected.observedSubagents || descendants.length > 0;
             await makeCheckpoint({ phase: 'terminal', status: turn.status, containment: `turn_${turn.status}`,
               ...finalTelemetry, codexProfile: { ...finalTelemetry.codexProfile, subagentsUsed: observedSubagents },

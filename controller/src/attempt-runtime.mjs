@@ -6,6 +6,7 @@ import { git, collectProgress, REMOTE } from './trusted-git.mjs';
 import { fail, validateEnvelope } from './execution-contract.mjs';
 import { establishCanonicalCheckout } from './canonical-checkout.mjs';
 import { normalizeCodexUsage } from './codex-usage.mjs';
+import { nativeServiceTier } from '../../runtime/src/codex-profile.mjs';
 import { grantSharedCheckoutAccess, runGovernedCodexTask, CODEX_WRITER_IDENTITY, CODEX_REMEDIATION_IDENTITY } from '../../runtime/src/codex-runtime.mjs';
 
 export const WORK_ROOT = EXECUTION_CONSUMER.paths.workRoot;
@@ -90,9 +91,12 @@ export async function executeCodex(e, { runTask = runGovernedCodexTask, signal, 
       existingFallback: true, signal,
       gitIdentity: remediation ? CODEX_REMEDIATION_IDENTITY : CODEX_WRITER_IDENTITY,
       inputText: `${e.input}${launchMetadata}\n\nTrusted execution boundary:\nWork in the governed repository checkout toward the admitted task-branch result. The admitted goal permits changes to any repository file necessary to complete it. Preserve repository, security, and authority boundaries. Use local tools and task dependency downloads within this checkout and its contained environment. GitHub publication, PR integration, Issue closure and independent review belong to trusted actors; hand the local candidate to Writer without using GitHub credentials. The local Git metadata is untrusted and will be imported as object bytes only. Keep hooks/config/remotes local and credential-free; trusted Writer does not execute them. Preserve useful commits even when blocked.${integration}\nCapability-owned validation: run applicable unprivileged local checks and report checks you cannot execute. Root/sudo-only installed-runtime proof belongs to native Exact-head CI after Writer publication; do not attempt privilege escalation or claim that proof passed. Pending native proof alone does not block an otherwise completed local implementation.\nSubagents: ${e.subagentsAllowed === true ? 'On, within the resolved execution permission; use is discretionary and evidence-driven' : 'Off'}\nReturn only JSON with status (success or blocked), summary, validation (array of claims), and blockedReason. Keep the summary concise and decision-bearing. Record substantive validation evidence and material limitations. Deliver any separately requested large artifact through the Task’s authorized route. Do not reconstruct Git/publication metadata.`,
-      buildArgs: ({ inputPath, cwd, profile }) => remediation
-        ? ['exec', '--operation', 'review-remediation', '--json', '--model', profile.cliModelId, '--effort', profile.effort, '--input-file', inputPath, '--cwd', cwd, '--pull-request', String(e.number)]
-        : ['exec', '--json', '--model', profile.cliModelId, '--effort', profile.effort, '--input-file', inputPath, '--cwd', cwd, '--issue', String(e.number)]
+      buildArgs: ({ inputPath, cwd, profile }) => {
+        const tier = nativeServiceTier(profile.speed);
+        return ['exec', ...(remediation ? ['--operation', 'review-remediation'] : []),
+          '--json', '--model', profile.cliModelId, '--effort', profile.effort, '--input-file', inputPath, '--cwd', cwd,
+          remediation ? '--pull-request' : '--issue', String(e.number), ...(tier === undefined ? [] : ['--service-tier', tier])];
+      }
     };
     if (e.backend === 'app-server') {
       const { executeAppServer } = await import('./app-server.mjs');

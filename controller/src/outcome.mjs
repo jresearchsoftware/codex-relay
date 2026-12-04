@@ -189,9 +189,12 @@ function formatBoolean(value, on, off) {
 
 export function automaticExecutionOutcomeSummary(e, { codexUsage, appServer } = {}) {
   const requested = `Requested model: ${safeText(e?.profile?.cliModelId)}; effort: ${safeText(e?.profile?.effort)}`;
+  const speed = e?.profile?.speed;
+  const requestedSpeed = ['standard', 'fast'].includes(speed) ? [`Requested speed: ${speed}`] : [];
   if (e?.backend !== 'app-server') {
     const cliUsage = codexUsage?.source === CODEX_EXEC_USAGE_SOURCE ? codexUsage : undefined;
-    return [requested, 'Actual model/effort: UNAVAILABLE', usageOutcomeSummary(cliUsage)].join('\n');
+    return [requested, ...requestedSpeed, 'Actual model/effort: UNAVAILABLE',
+      ...(requestedSpeed.length ? ['Actual backend service tier: UNAVAILABLE'] : []), usageOutcomeSummary(cliUsage)].join('\n');
   }
   const nativeProfile = normalizeAppServerCodexProfile(appServer?.codexProfile ?? { subagentsUsed: appServer?.subagentsUsed });
   const permission = formatBoolean(e.subagentsAllowed, 'On', 'Off');
@@ -199,7 +202,12 @@ export function automaticExecutionOutcomeSummary(e, { codexUsage, appServer } = 
   const nativeUsage = appServer?.codexUsage?.source === APP_SERVER_USAGE_SOURCE ? appServer.codexUsage : undefined;
   return [
     requested,
+    ...requestedSpeed,
     `Server-selected model: ${nativeProfile.selectedModel}; effort: ${nativeProfile.selectedEffort}`,
+    ...(requestedSpeed.length || nativeProfile.selectedServiceTier !== undefined ? [
+      `Server-selected service tier at thread start: ${nativeProfile.selectedServiceTier === null ? 'none' : nativeProfile.selectedServiceTier ?? 'UNAVAILABLE'}`,
+      'Actual backend service tier: UNAVAILABLE'
+    ] : []),
     `Observed native model reroutes: ${nativeProfile.reroutedModels.join(', ') || 'UNAVAILABLE'}`,
     'Actual backend model/effort: UNAVAILABLE',
     `Subagents: permission=${permission}; observed use=${subagentsUsed}`,

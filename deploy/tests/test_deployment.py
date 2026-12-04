@@ -174,6 +174,32 @@ class ConfigurationTests(unittest.TestCase):
             else:
                 self.assertEqual(values['relay_default_effort'], effort)
 
+    def test_compiler_renders_omitted_and_explicit_speed_in_consumer_profile(self):
+        from source_stage import render_consumer
+
+        c = json.loads((ROOT / 'deploy/example.json').read_text())
+        profile = c['consumer']['defaultProfile']
+        profile['cliModelId'] = 'gpt-6.2-sol'
+        for effort in [None, 'medium']:
+            if effort is not None:
+                profile['effort'] = effort
+            for speed in [None, 'standard', 'fast', 'standard']:
+                with self.subTest(effort=effort, speed=speed):
+                    if speed is None:
+                        profile.pop('speed', None)
+                    else:
+                        profile['speed'] = speed
+                    config.validate(c, ROOT)
+                    values = config.compile_inputs(c)
+                    if speed is None:
+                        self.assertNotIn('relay_default_speed', values)
+                    else:
+                        self.assertEqual(values['relay_default_speed'], speed)
+                    self.assertEqual(json.loads(render_consumer(ROOT, values))['defaultProfile'], profile)
+        profile['speed'] = 'ultrafast'
+        with self.assertRaises(config.InvalidConfig):
+            config.validate(c, ROOT)
+
     def test_alternate_consumer_passes_the_actual_codex_runtime_contract(self):
         import yaml
         from ansible.parsing.dataloader import DataLoader

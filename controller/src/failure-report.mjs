@@ -187,6 +187,8 @@ const otherObservations = {
   CODEX_RESULT_INVALID: 'The Codex result did not meet the required schema.',
   CODEX_RESULT_MISSING: 'The runtime did not produce the required Codex result.',
   CODEX_NONZERO_EXIT: 'The Codex process reported an unsuccessful exit.',
+  CODEX_SERVICE_TIER_UNCONFIRMED: 'App Server did not confirm the admitted service tier before dispatch.',
+  CODEX_SERVICE_TIER_UNSUPPORTED: 'Codex reported that the selected model does not advertise the requested service tier.',
   CODEX_OUTPUT_TOO_LARGE: 'The Codex result exceeded the bounded output limit.',
   CODEX_RUNTIME_TIMEOUT: 'The Codex execution reached its runtime deadline.',
   SEMANTIC_RESULT_BLOCKED: 'Codex returned a blocked Task result.',

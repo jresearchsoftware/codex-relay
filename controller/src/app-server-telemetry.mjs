@@ -2,6 +2,7 @@ import {
   APP_SERVER_NATIVE_ID, APP_SERVER_USAGE_SCOPE, APP_SERVER_USAGE_SOURCE,
   normalizeAppServerCodexProfile, normalizeCodexUsage
 } from './codex-usage.mjs';
+import { isUnsupportedFastTierWarning } from '../../runtime/src/codex-profile.mjs';
 
 const MAX_PENDING_TURNS = 128;
 
@@ -24,11 +25,14 @@ function latestUsage(previous, received) {
 
 export function appServerTelemetry() {
   const pending = new Map();
+  let unsupportedTier = false;
   return {
     receive(state, method, params) {
-      if (!['turn-starting', 'turn-started'].includes(state?.phase) ||
-          params?.threadId !== state.threadId || typeof params.turnId !== 'string' ||
-          !APP_SERVER_NATIVE_ID.test(params.turnId)) return;
+      if (!['turn-starting', 'turn-started'].includes(state?.phase) || params?.threadId !== state.threadId) return;
+      if (method === 'warning' && state.speed === 'fast' && isUnsupportedFastTierWarning(params.message)) {
+        unsupportedTier = true;
+      }
+      if (typeof params.turnId !== 'string' || !APP_SERVER_NATIVE_ID.test(params.turnId)) return;
       const turnId = params.turnId.toLowerCase();
       const observation = pending.get(turnId) ?? {};
       if (method === 'thread/tokenUsage/updated') {
@@ -64,7 +68,8 @@ export function appServerTelemetry() {
         for (const model of observation.reroutedModels ?? []) reroutedModels.add(model);
         pending.delete(id);
       }
-      return { codexUsage: usage, codexProfile: normalizeAppServerCodexProfile({ ...profile, reroutedModels: [...reroutedModels] }) };
+      return { codexUsage: usage, codexProfile: normalizeAppServerCodexProfile({ ...profile, reroutedModels: [...reroutedModels] }),
+        ...(unsupportedTier || state.unsupportedTier === true ? { unsupportedTier: true } : {}) };
     }
   };
 }

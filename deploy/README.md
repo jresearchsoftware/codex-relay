@@ -152,6 +152,47 @@ available. A `codex-ready-app-server` request without that repository's entry
 requires the deployment owner to supply and install its binding before a fresh
 request can execute.
 
+### Automatic execution speed
+
+Set `consumer.defaultProfile.speed` in the deployment document to select speed
+for new automatic CLI and App Server attempts. For example, switch to Fast:
+
+```json
+{
+  "cliModelId": "gpt-6.2-sol",
+  "effort": "medium",
+  "speed": "fast"
+}
+```
+
+To switch back, set an explicit Standard selection in the same profile:
+
+```json
+{
+  "cliModelId": "gpt-6.2-sol",
+  "effort": "medium",
+  "speed": "standard"
+}
+```
+
+Use the normal reviewed deployment configuration and Apply process for either
+change. Writer binds the selection at admission. Omit `speed` to continue using
+the route's native defaults. Manual execution retains its own speed settings.
+
+On the qualified Codex 0.173.0 interface, Relay sends `priority` for Fast,
+the tier advertised as Fast for GPT-6.2 Sol, and sends `default` to reset
+Codex to Standard. The native Standard selection clears any inherited Codex
+tier override and Codex omits the tier from provider requests. Provider-side
+defaults still apply. Ultrafast has its own tier and credit rates. [Codex model catalog](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/models-manager/models.json)
+
+Speed selects a service tier. Reasoning effort controls the model's reasoning
+budget and can be set independently. Fast may consume more usage allowance
+or credits for the same work, subject to the model, account and plan.
+Writer reports the requested speed and, on App Server when available, the
+server's selected tier at thread start. Backend processing and billing tier are
+unavailable through these Relay execution interfaces. Native refusals and
+observed tier drops surface through the ordinary failed execution route.
+
 ### Shared managed General Runner pool
 
 Set `consumer.generalRunnerPool.desiredCapacity` to the desired number of

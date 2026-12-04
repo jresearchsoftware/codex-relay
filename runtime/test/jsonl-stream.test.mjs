@@ -13,6 +13,18 @@ import { CODEX_RESULT_SCHEMA, normalizeCodexSemanticResult } from '../src/codex-
 const result = { status: 'success', summary: 'complete', validation: [], blockedReason: '' };
 const frame = value => Buffer.from(JSON.stringify(value) + '\n');
 
+test('CLI reports a dropped native Fast tier even if the worker emitted a successful result', () => {
+  const message = 'Configured service tier `priority` is not advertised as supported for model `fixture-model` and will be omitted from requests.';
+  for (const [speed, type, blocked] of [[undefined, 'error', false], ['standard', 'error', false],
+    ['fast', 'command_execution', false], ['fast', 'error', true]]) {
+    const parser = createCodexJsonlParser({}, {}, { speed });
+    parser.push(frame({ type: 'item.completed', item: { type, message } }));
+    parser.push(frame({ type: 'task_result', result }));
+    if (blocked) assert.throws(() => parser.finish(), { code: 'CODEX_SERVICE_TIER_UNSUPPORTED' });
+    else assert.equal(parser.finish().status, 'success');
+  }
+});
+
 test('long event streams retain a small late result and native usage without a lifetime capture limit', () => {
   const evidence = {}, parser = createCodexJsonlParser(evidence);
   parser.push(frame({ type: 'thread.started', thread_id: 'native-thread' }));

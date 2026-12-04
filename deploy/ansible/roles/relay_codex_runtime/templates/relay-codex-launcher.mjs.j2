@@ -86,6 +86,7 @@ async function main() {
   if (!diagnosticsConfig || diagnosticsConfig.schemaVersion !== "1.0" || !["normal", "debug"].includes(diagnosticsConfig.mode)) fail("DIAGNOSTICS_CONFIG_INVALID");
   diagnosticMode = diagnosticsConfig.mode;
   const argv = process.argv.slice(2);
+  const serviceTier = argv.at(-2) === "--service-tier" ? argv.splice(-2)[1] : undefined;
   const issueMode = argv.length === 12 && argv[0] === "exec" && argv[1] === "--json" && argv[2] === "--model" && argv[4] === "--effort" && argv[6] === "--input-file" && argv[8] === "--cwd" && argv[10] === "--issue";
   const remediationMode = argv.length === 14 && argv[0] === "exec" && argv[1] === "--operation" && argv[2] === "review-remediation" && argv[3] === "--json" && argv[4] === "--model" && argv[6] === "--effort" && argv[8] === "--input-file" && argv[10] === "--cwd" && argv[12] === "--pull-request";
   const ownerSmokeMode = argv.length === 11 && argv[0] === "exec" && argv[1] === "--json" && argv[2] === "--model" && argv[4] === "--effort" && argv[6] === "--input-file" && argv[8] === "--cwd" && argv[10] === "--owner-smoke";
@@ -97,6 +98,7 @@ async function main() {
   const cwdArg = argv[remediationMode ? 11 : 9];
   const targetNumber = argv[remediationMode ? 13 : 11];
   if (!safeModel(model) || !safeEffort(effort) || (!ownerSmokeMode && !/^[1-9][0-9]*$/.test(targetNumber))) fail("ARGUMENT_VALUE_INVALID");
+  if (serviceTier !== undefined && (ownerSmokeMode || !["default", "priority"].includes(serviceTier))) fail("ARGUMENT_VALUE_INVALID");
 
   let workRoot = WORK_ROOT;
   let tokenFile = TOKEN_FILE;
@@ -221,7 +223,10 @@ async function main() {
   try {
     // The relay runner and relay-codex share one governed checkout; keep new Git objects group-writable for the handoff.
     process.umask(0o0007);
-    const args = ["exec", "--json", "--sandbox", "danger-full-access", "--output-schema", schema, "--model", model, "-c", `model_reasoning_effort=${effort}`, "--cd", cwd, "-"];
+    const args = ["exec", "--json", "--sandbox", "danger-full-access", "--output-schema", schema, "--model", model,
+      "-c", `model_reasoning_effort=${effort}`,
+      ...(serviceTier === undefined ? [] : ["-c", `service_tier=${JSON.stringify(serviceTier)}`]),
+      ...(serviceTier === "priority" ? ["-c", "features.fast_mode=true"] : []), "--cd", cwd, "-"];
     const spec = process.env.RELAY_ISOLATED_SLOT === '1'
       ? isolatedCodexProcess({ binary: CODEX_BINARY, packageRoot: CODEX_PACKAGE_ROOT, cwd,
         toolchainRoot: TOOLCHAIN_ROOT, args })

@@ -45,6 +45,8 @@ export function normalizeAppServerCodexProfile(value) {
   return {
     selectedModel: profileId(value?.selectedModel),
     selectedEffort: profileId(value?.selectedEffort),
+    ...([null, 'default', 'priority', 'flex', 'ultrafast'].includes(value?.selectedServiceTier)
+      ? { selectedServiceTier: value.selectedServiceTier } : {}),
     reroutedModels: [...reroutedModels],
     subagentsUsed: typeof value?.subagentsUsed === 'boolean' ? value.subagentsUsed : 'UNAVAILABLE'
   };

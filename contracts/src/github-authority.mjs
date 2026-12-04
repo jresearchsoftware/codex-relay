@@ -6,6 +6,13 @@ import { renderPublication } from './publication-rendering.mjs';
 // Rust includes this same definition at compile time. It is product source,
 // never caller-supplied schema, a credential selector or an authority ledger.
 export const AUTHORITY_DEFINITION = JSON.parse(readFileSync(new URL('./github-authority-v4.json', import.meta.url), 'utf8'));
+// The protected runtime snapshot extends the frozen authority schema with
+// the installed consumer's optional execution setting. Public records
+// continue to bind the full snapshot through its admission digest.
+const ADMISSION_SCHEMA = {
+  ...AUTHORITY_DEFINITION.admission_schema,
+  properties: { ...AUTHORITY_DEFINITION.admission_schema.properties, speed: { type: 'string', enum: ['standard', 'fast'] } }
+};
 // A pending admitted v4 result still selects an exact historical Decision.
 // This schema is read-only provenance support, never an old execution selector.
 const RETAINED_DECISION_SCHEMA = JSON.parse(readFileSync(new URL('./github-authority-v1.json', import.meta.url), 'utf8')).input_schemas.decision;
@@ -375,10 +382,10 @@ export function resolveOutcomeAuthority(authority, nativeRecords, binding) {
 }
 
 export function validateAdmissionSnapshot(snapshot, binding = {}) {
-  if (!conforms(snapshot, AUTHORITY_DEFINITION.admission_schema)
+  if (!conforms(snapshot, ADMISSION_SCHEMA)
     || bytes(canonicalAuthorityJson(snapshot)) > AUTHORITY_DEFINITION.max_payload_bytes) fail('AUTHORITY_ADMISSION_INVALID');
   if (Object.hasOwn(snapshot, 'backend') !== Object.hasOwn(snapshot, 'app_server_target_sha256')
-    || snapshot.backend === 'app-server' && snapshot.route !== 'auto') fail('AUTHORITY_ADMISSION_INVALID');
+    || (snapshot.backend === 'app-server' || Object.hasOwn(snapshot, 'speed')) && snapshot.route !== 'auto') fail('AUTHORITY_ADMISSION_INVALID');
   if (snapshot.repository !== (binding.repository ?? snapshot.repository) || snapshot.task !== (binding.task ?? snapshot.task)
     || snapshot.parent.kind !== 'issue' || snapshot.parent.number !== snapshot.task) fail('AUTHORITY_TARGET_MISMATCH');
   if (snapshot.authority.sha256 !== authoritySourceDigest(snapshot.authority)
@@ -416,7 +423,7 @@ export function createAdmissionSnapshot(resolved, admission) {
     lineage: admission.lineage ?? null,
     ...(resolved.resolution ? { authority_resolution: validateAuthorityResolution(resolved.resolution) } : {}),
     ...Object.fromEntries(['change_request_id', 'reviewed_head_sha'].filter(field => q[field] !== undefined).map(field => [field, q[field]])),
-    ...Object.fromEntries(['branch', 'base_sha', 'starting_head', 'existing_pr', 'backend', 'app_server_target_sha256'].filter(field => admission[field] !== undefined)
+    ...Object.fromEntries(['branch', 'base_sha', 'starting_head', 'existing_pr', 'backend', 'app_server_target_sha256', 'speed'].filter(field => admission[field] !== undefined)
       .map(field => [field, admission[field]])) };
   return validateAdmissionSnapshot(snapshot, { authority: resolved.authority });
 }
