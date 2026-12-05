@@ -4,7 +4,7 @@
 
 ## Step 4 hosted role exchange
 
-In the governed Debian App Server Task #315 Step 4 session, a fresh Coordinator agent loaded the accepted project and Coordinator instructions from commit `e4f1d191f9d7fc428a6d123df7a0c1861f09262e`. From its own context it used native collaboration to start a fresh Developer, wait for the return and read the completed agent's result. The native tool identified the two contexts as `/root/coordinator_probe` and `/root/coordinator_probe/developer_probe`. The requests selected `gpt-6.2-sol / medium` for both. The tool exposed agent identities and completion, with no raw App Server thread/turn UUIDs or actual backend profile telemetry.
+In the governed Debian App Server Task #315 Step 4 session, a fresh Coordinator agent loaded the accepted project and Coordinator instructions from commit `e4f1d191f9d7fc428a6d123df7a0c1861f09262e`. From its own context it used native collaboration to start a fresh Developer, wait for the return and read the completed agent's result. The native tool identified the two contexts as `/root/coordinator_probe` and `/root/coordinator_probe/developer_probe`. The requests selected `gpt-6.2-sol / medium` for both. The tool exposed agent identities and completion, with no raw App Server thread/turn UUIDs or actual backend profile telemetry. These role names described the assignments. The hosted trace and the owner's December 5 exchange did not establish the selected native types or TOML instruction injection.
 
 The Developer examined the accepted App Server admission fixture and the controller's activity detection. It counted 11 test entries in [the admission suite](../../controller/test/app-server-admission.test.mjs). It found that unknown turn state prevented collection and publication, and that reconciliation used the original attempt. It also found that a foreign turn and a matching user item alone could not prove attributable Developer activity. The Coordinator matched those findings to the accepted controller source. It concluded that an attributable activity notice supports reporting the original thread and turn, then readback of that attempt for a Writer result. If the result remains unavailable, the Coordinator reports the last verified boundary and next read for the same attempt. An agent's returned result can inform that decision before external publication. The hosted exchange used Codex's own collaboration messages, without Desktop, Writer, GitHub, a Relay launch or a human transferring the assignment or result.
 
@@ -14,11 +14,101 @@ For [#314](https://github.com/jresearchsoftware/codex-relay/issues/314), the fre
 
 Native agent scope supplied the identity, substantive result and evidence the Coordinator needed to decide its next action. These observations satisfy the in-session exchange identified using CMP.14. The experimental queue adapter had no installed producer. The Step 4 candidate removes it and restores the standalone Step 2 probe. Evidence for the hosted role exchange covers an active agent tree, with a separate Developer conversation in the same project. The queue research below covers its own top-level thread transport.
 
-### Repeat from the owner’s Remote Project
+## Step 5 pinned native role initialization
 
-Open a chat in the existing Remote Project with accepted instructions and use the [Coordinator invocation](../codex/coordinator.md#give-a-bounded-assignment-to-a-developer). Ask it to send the read-only admission fixture assignment to one Developer agent, then have the Coordinator read the result and explain what it supports about Developer activity and Writer publication. Observe the Developer identity, returned result and Coordinator interpretation. If the environment lacks native delegation, record the missing tool or actual refusal. The existing delegation interface is the first route to qualify on the owner project. It uses no control-socket access from the role.
+An isolated App Server stdio run on the installed `codex-cli 0.173.0`
+binary used a disposable Git project with the candidate `.codex/agents/`
+files, a disposable Codex home, and a credential-free loopback Responses
+fixture. The trusted project advertised both custom types in
+`multi_agent_v1.spawn_agent`. An otherwise equivalent explicitly untrusted
+project did not advertise them.
 
-Keep #315 open pending the intended project exchange or an owner disposition, independent exact-result acceptance and integration, and any deployment or guidance reconciliation actually needed. The Step 4 path calls for no changed installed component. The earlier Remote Project socket denial occurred before sending a create or send request. That evidence applies to the private control endpoint.
+Root `thread/start` accepted an extra `agentType: "coordinator"` field
+without selecting the role. Its returned source was `vscode`, the role was
+null, and the request to the loopback provider contained neither role's
+`developer_instructions`. The pinned `ThreadStartParams` schema has no
+custom role field. A client can supply root `developerInstructions` as text,
+which is a separate interface from selecting a named TOML role. The pinned
+spawn tool supports `agent_type`, and the tested fresh-fork requests used
+`fork_context: false`. Use a fresh fork to select either type explicitly.
+[Root parameter contract](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/app-server-protocol/src/protocol/v2/thread.rs)
+[Child role and profile resolution](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/core/src/agent/child_config.rs)
+
+The trusted run allowed two delegation levels. Both spawn calls omitted
+model and effort overrides. Native spawn events and the seven local
+Responses requests reported the fixture profile `gpt-5.2 / medium` from the
+root. That is a request to the fixture and does not establish a hosted
+backend profile. The native tool exposed no separate task-name argument.
+The assignment text went in `message`. Thread names were unset, and
+`thread/read` exposed separate nicknames and native role metadata.
+
+| Turn | Native thread and selection | Assignment |
+| --- | --- | --- |
+| Root, `01a247a0-7f4e-76d0-91af-bfab78b4c66b` | `01a247a0-7f26-7e11-89b6-a502ac83871a`, ordinary root | Native role probe. Read-only fixture. |
+| Coordinator, `01a247a0-806e-70d2-8830-897c6c98605e` | `01a247a0-800a-7c40-8883-b962d1873f2a`, `coordinator` at depth 1 | Coordinator fixture: reconcile synthetic attempt R1 with attributable Developer start observed and Writer result pending. Ask a Developer to inspect that evidence. Read-only. |
+| Developer | `01a247a0-80f1-7d02-bc2b-ebbdeeae1289`, `developer` at depth 2 | Developer fixture: inspect synthetic attempt R1 with attributable Developer start observed and Writer result pending. Report the evidence boundary. Read-only. |
+
+Native readback matched both parent IDs and role types. The first provider
+request for each child contained that role's TOML instruction text. The
+Developer request contained its own assignment and omitted the Coordinator's
+assignment. The Developer's scripted result established R1 activity within
+the fixture and left publication pending. Native wait completion delivered
+that result to Coordinator, which returned the next read for the same
+attempt to the root. Both children used the same project cwd. No GitHub,
+Writer, Desktop, hosted provider or manual transfer participated.
+
+The first run with the normal workspace environment failed during AGENTS
+load, before model access, with a Bubblewrap command-build error
+(`No such file or directory`). The successful run used
+`thread/start.environments: []`. It establishes configuration discovery,
+TOML instruction injection and native return in isolation. It leaves
+automatic AGENTS inclusion, explicit Markdown reads and autonomous model
+application in the actual Remote Project to owner qualification. App Server
+returned public thread metadata and collaboration items. It did not expose a
+complete effective prompt. Instruction evidence here came directly from the
+disposable loopback provider's inputs.
+
+### FPF application and remaining evidence
+
+The admitted investigation followed the standing [FPF route](../using-fpf-library.md)
+and retrieved the complete SYSE.38 and CMP.14 patterns at the guide's pinned
+edition. SYSE.38 led to testing the next reachable boundary after the
+workspace helper refusal, with the environment-free run preserving the
+distinction between TOML injection and project guidance reads. CMP.14 led to
+checking the role type and parent ID against the captured instruction and
+result for each native thread. Two successful spawns on their own would leave
+the Coordinator's ability to receive and use the exact Developer result
+unresolved. Prior hosted model application remains in the Step 4 record.
+The scripted Step 5 roles supply no new model application evidence for
+[#314](https://github.com/jresearchsoftware/codex-relay/issues/314).
+
+### Qualify in the owner Remote Project
+
+After accepted integration, open a fresh chat in the existing trusted Remote
+Project on the accepted checkout and send the following read-only assignment.
+Use the normal connection and existing scope. The nested exchange requires
+two delegation levels. A missing role, missing tool or depth refusal is a
+qualification result to return with the visible evidence.
+
+> Act as Coordinator for this project. For a read-only role qualification,
+> explicitly select native agent type `coordinator` with a fresh context.
+> Ask it to explicitly select native agent type `developer` with a fresh
+> context and inspect the App Server admission fixture for what verifies
+> Developer activity after a lost launch acknowledgement. Have each child
+> follow its own native instructions and project guidance. Ask the Coordinator
+> to reconcile the Developer's findings with what could establish Writer
+> publication for the same attempt, using a complete relevant FPF method if
+> needed. Return through Codex. Include the exact tool arguments and native
+> role metadata you can observe, the files actually read, any method retrieved
+> and applied, what the returned evidence supports, and any refusal or missing
+> observation. Keep the exercise read-only and use fixture evidence.
+
+Compare the role metadata and call arguments with the returned findings. The
+owner can supply the chat link and its visible role/result trace together as
+the qualification record. Keep #315 and #314 open for their outstanding
+conditions. The source change adds project role files and guidance. It
+requires the accepted checkout to reach the saved project folder and does
+not change an installed Relay component.
 
 ## Step 2 queue observations
 
