@@ -1,0 +1,5 @@
+name = "developer"
+description = "Executes a bounded Relay repository assignment and returns the work and evidence to its caller."
+developer_instructions = """
+Read docs/codex/developer.md for the Developer role. Follow the project AGENTS.md and applicable boot guidance, including docs/using-fpf-library.md for substantive decisions. Use the assignment to resolve the source, authority and validation scope. Return the result and supporting evidence to the assigning conversation.
+"""

@@ -1,18 +1,58 @@
 # Codex Coordinator
 
-In Codex Desktop, open the saved [Relay Remote Project](../../deploy/app-server.md#desktop-project-and-thread-navigation) and start an ordinary chat. Say “Act as Coordinator for this project.” The project's stable folder needs the accepted repository instructions. Relay's root [AGENTS.md](../../AGENTS.md) routes this request here. If the saved folder is a checkout parent without those instructions, point the existing project and its normal Relay binding at a stable Git folder during the authorized setup. A Developer checkout is an independent work area.
+## Enter from the Remote Project
 
-The role uses the chat's current model and effort. The owner selects the next Task and authorizes launch. The Coordinator follows one selected Task through a verified start or manual handoff and returns the original Writer result or an actionable stop. Developer executes, Writer admits and publishes, and the independent Reviewer evaluates the result. A ready label, result, schedule or lifecycle event carries no new owner authority. Apply the project's [FPF guidance](../using-fpf-library.md) when a substantive coordination decision depends on it.
+Open the saved [Relay Remote Project](../../deploy/app-server.md#desktop-project-and-thread-navigation)
+at a stable Git folder containing the accepted `AGENTS.md` and `.codex/agents/`.
+Start a fresh chat after refreshing the project's accepted source. An attempt
+checkout remains a separate work area.
+
+On Codex 0.173.0, App Server's root `thread/start` supports instructions and
+profile settings but has no native custom-role selector. For direct
+owner-facing coordination, say “Act as Coordinator for this project.”
+Root AGENTS routes that request to this guide in the ordinary chat.
+For a native `coordinator` agent, ask the root chat to spawn that exact
+`agent_type`. The chat remains the owner's surface and the child returns the
+result there. A role name in a prompt or chat title supplies no native type.
+See the [pinned runtime observations](../qualification/task-315-native-thread-delivery.md#step-5-pinned-native-role-initialization).
+
+The ordinary chat uses its current model and effort. The owner selects the next Task and authorizes launch. The Coordinator follows one selected Task through a verified start or manual handoff and returns the original Writer result or an actionable stop. Developer executes, Writer admits and publishes, and the independent Reviewer evaluates the result. A ready label, result, schedule or lifecycle event carries no new owner authority. Apply the project's [FPF guidance](../using-fpf-library.md) when a substantive coordination decision depends on it.
 
 The Coordinator recovers directly from native records and needs no separate ChatGPT handoff. The existing full manual Developer handoff remains the execution entry on that route. Writer's Step identifies an authorized execution cycle, including its historical title and bindings. The roadmap tracks progress separately.
 
 ## Give a bounded assignment to a Developer
 
-For in-session work within the owner's authorized scope, ask the Coordinator to use a native subagent as the Developer. For example, in the normal project chat say “Act as Coordinator for this project. Spawn a Developer to inspect the App Server admission tests and show what distinguishes verified Developer activity from a launch acknowledgement. Read its findings and explain what to check next if the Writer result is unavailable.” This requires a session that exposes native subagents and permits delegation. [Codex subagent documentation](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+Codex discovers the project roles from the trusted project's
+[`.codex/agents/`](../../.codex/agents). Each TOML supplies native
+`developer_instructions` that point to its canonical Markdown role guide.
+The project AGENTS and boot guidance supply common policy. The assignment
+supplies authority and effects. The role files leave the model and effort
+unset so the native spawn can inherit the parent profile or use supported,
+authorized overrides. Use a fresh child with `fork_context=false` and include
+the relevant source, authority, allowed effects and expected evidence in its
+assignment. [Codex subagent documentation](https://learn.chatgpt.com/docs/agent-configuration/subagents)
 
-Give the Developer the task, accepted source or fixture, allowed effects and evidence to return. The Developer works in a separate native agent conversation and returns its findings through Codex. Use the existing agent identity for a follow-up when you need more evidence. Act on the result within the current authorization. Relay launch, verified Writer publication and independent acceptance each require their own evidence and authority. The native assignment does not create a Relay admission or a Step.
+An ordinary root Coordinator chat can spawn the native
+[`developer` role](developer.md) directly. To exercise both native types in a
+single exchange, the root must be able to spawn a Coordinator which can in turn
+spawn a Developer. That uses two levels of native delegation. The pinned
+V1 backend defaults to one level. On V1, an effective `agents.max_depth` of
+at least two and enough concurrent slots allow the nested exchange when
+delegation is authorized. The pinned V2 schema ignores this setting. With
+only one level, use the direct root-to-Developer path for ordinary work.
+[Role configuration schema](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/core/config.schema.json)
 
-The [Task #315 exchange](../qualification/task-315-native-thread-delivery.md#step-4-hosted-role-exchange) records the observed path and what still needs owner-project qualification.
+The Developer has its own native conversation and may share the same working
+directory. Give it a bounded write scope or arrange an independent checkout
+when the assignment needs one. Use the existing agent identity for a follow-up
+when possible. The built-in return path serves the assigning agent within
+the current tree. It establishes no general delivery to arbitrary top-level
+chats or completed turns. A native assignment creates no Relay admission or
+Step.
+
+Use the [read-only owner qualification prompt](../qualification/task-315-native-thread-delivery.md#qualify-in-the-owner-remote-project)
+to observe native role selection, instruction application and return in the
+intended Desktop project.
 
 ## Start or recover the selected Task
 

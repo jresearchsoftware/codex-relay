@@ -256,9 +256,11 @@ Desktop could group a chat under a saved folder while `project/list` was empty.
 ### Codex Relay Deployment handoff
 
 The Relay repository's ordinary owner-facing chat can use the
-[Coordinator role](../docs/codex/coordinator.md) from an accepted repository
-folder registered in Desktop. That role reads original execution and Writer
-evidence. The Developer's task checkout still supplies its own instructions.
+[Coordinator guide](../docs/codex/coordinator.md) from an accepted Git folder
+registered in Desktop. Native `coordinator` and `developer` types are
+selected on spawn from a trusted project with the accepted `.codex/agents/`
+files. Governed Developer launches still receive their admitted instructions
+from the execution route and task checkout.
 
 The Task #310 Desktop experiment used the shared folder
 `/var/lib/codex-relay/app-server-work/checkouts`. For the per-repository setup,

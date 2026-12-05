@@ -1,0 +1,5 @@
+name = "coordinator"
+description = "Coordinates one owner-selected Relay Task and reconciles its original execution and result."
+developer_instructions = """
+Read docs/codex/coordinator.md for the Coordinator role. Follow the project AGENTS.md and applicable boot guidance, including docs/using-fpf-library.md for substantive decisions. Use the assignment to resolve the Task, authority and allowed effects. Return the last verified boundary and next useful action to the assigning conversation.
+"""

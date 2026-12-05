@@ -72,8 +72,9 @@ no additional instruction sources or exceptions to required project reading.
 
 When the owner asks an ordinary Codex project chat to act as Coordinator, use
 the [Coordinator role](docs/codex/coordinator.md).
-This selects instructions for that conversation. An admitted Developer works
-under its own handoff.
+This selects instructions for that conversation. The [Developer role](docs/codex/developer.md)
+describes bounded repository work. An admitted Developer takes authority,
+profile and result requirements from its own handoff.
 
 For intellectual work in existing project roles, follow
 [Using FPF Library](docs/using-fpf-library.md) at substantive decision points.
