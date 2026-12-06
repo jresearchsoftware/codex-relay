@@ -1,6 +1,4 @@
-Read docs/relay-guidance-ownership.md, Relay Skill and complete triggered protocols from locked Shared 12.5.0.
-
-In-scope bare Outcome links are handoffs unless framed for discussion. Continue to authorized completion or actual blocker without repeat prompts. Review while required CI runs; recheck.
+Read docs/relay-guidance-ownership.md, Relay Skill and complete triggered protocols from locked Shared 12.5.2.
 
 Apply docs/using-fpf-library.md at substantive decisions.
 

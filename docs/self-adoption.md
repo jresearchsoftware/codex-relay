@@ -2,14 +2,14 @@
 
 Relay authors and consumes its product Skill. Portable producer/candidate
 semantics belong to the complete adopted pinned
-[Self Adoption protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.0/vibevm/vibespecs/protocols/self-adoption.md).
+[Self Adoption protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/self-adoption.md).
 This document supplies the native materialization, accepted-source binding and
 recovery mechanics. [AGENTS](../AGENTS.md) and the
 [ownership mapping](relay-guidance-ownership.md) bind the other adopted topics.
 
 The first-party `org.jresearch.ai/codex-relay` **11.2.0** candidate uses the
 native export. Registry, slot, lock, boot index and projected native Skill travel
-together. Root [AGENTS](../AGENTS.md) adopts Shared **12.5.0**, independently
+together. Root [AGENTS](../AGENTS.md) adopts Shared **12.5.2**, independently
 pinned at the exact Git identity in [the identity contract](vibevm.md#selected-immutable-identities).
 The native product's `>=12.1.0` floor covers GH-014 and HC-001–003. Standalone
 and publisher evidence include exact 12.1.0. The
@@ -124,7 +124,7 @@ bytes in Git for fresh checkouts.
 The single `build-relay-guidance.py` builder reads the pinned Shared 12.1.0
 release-evidence slot directly under `guidance/dependency-closure`; it needs no
 disposable input adapter or unselected root slot. This retains the accepted
-builder provenance mechanism while preserving frozen older registry payloads. The active root policy graph selects Shared 12.5.0.
+builder provenance mechanism while preserving frozen older registry payloads. The active root policy graph selects Shared 12.5.2.
 The verifier
 compares the complete standalone snapshot with its own accepted distribution
 and separately validates the root consumer lock/slot. Native install prunes retired active slots. Git and the frozen registry
@@ -174,7 +174,7 @@ The structural verifier binds the exact project requirements, the native
 Shared lower bound, selected Shared payload/receipt, first-party native
 export/registry/slot equality, native metadata, boot order, managed blocks and
 project Skill/receipt. The full pinned 12.1.0 publisher snapshot remains inert
-in the first-party package and the active native route selects Shared 12.5.0. It checks that native shared routing reads this project's
+in the first-party package and the active native route selects Shared 12.5.2. It checks that native shared routing reads this project's
 selected dependency rather than a standalone bundle. A native install/check exit
 code alone cannot establish those invariants. Use the existing checks:
 

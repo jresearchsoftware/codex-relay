@@ -1,10 +1,10 @@
 # Shared governance and Relay product bindings
 
-This repository deliberately adopts Shared Governance **12.5.0** as the single
+This repository deliberately adopts Shared Governance **12.5.2** as the single
 canonical source of its portable development governance. The immutable
 producer is
-`f51fd0ab22ff61fab48bd1e5af96918d77af1ec6`; the distribution is
-`e19ceeaa3ffe608fe078d37171ddd7cd5a940dda`. Root [AGENTS](../AGENTS.md)
+`d17349760d881bad43d7e50f313ef8e53920b797`; the distribution is
+`ba48b4cd587c4d42a3241d7b85a115964964bb39`. Root [AGENTS](../AGENTS.md)
 explicitly adopts all eleven complete applicable protocols. Their conditional boot
 pointer selects reading, never individual clauses. The authored
 [product Skill](../packages/codex-relay/skill/SKILL.md) preserves the product
@@ -46,6 +46,12 @@ copyable admitted prompt and profile remain available; its snapshot is subordina
 to live canonical authority. Exact thread-title/readback is a client binding.
 
 ## Result and acceptance bindings
+
+Relay ChatGPT's shared Outcome handoff section applies under this project's
+adopted Task Handoff workflow. Review available material while required CI
+runs and refresh required checks before dependent acceptance or integration.
+Use the native Writer and Reviewer bindings below for result identity, replay,
+warnings, protected continuation and actual effects.
 
 Task Handoff owns Direct/Deliberative verdict timing. The evaluator resolves the
 current strategy from effective Task authority and TH-022–025 before native
@@ -118,7 +124,7 @@ compact handoff in that project's own context even when requested. Explicitly
 accepted multi-repository scope and already authorized local work remain intact.
 CL-003 defaults unqualified backlog/status/priority queries to Relay. TH-001
 uses RA-007 before treating a link as a continuation or review trigger. The
-[Shared onboarding guide](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.0/vibevm/vibespecs/guides/onboarding.md#how-owners-and-assistants-discuss-results)
+[Shared onboarding guide](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/guides/onboarding.md#how-owners-and-assistants-discuss-results)
 describes result-led discussion. Record any resulting Decisions, links and
 handoffs through existing Relay authority.
 
@@ -150,7 +156,7 @@ component, environment and runtime entrypoints.
 
 ## Small Improvements binding
 
-Relay development adopts the complete [SI-001–SI-008 protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.0/vibevm/vibespecs/protocols/small-improvements.md)
+Relay development adopts the complete [SI-001–SI-008 protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/small-improvements.md)
 through Task [#273](https://github.com/jresearchsoftware/codex-relay/issues/273),
 effective after normal independent exact-head acceptance and integration of
 this adoption. This supersedes the related-candidate and advance-notice
@@ -208,7 +214,7 @@ runtime, convening of a new Task from the queue or separate approval stage.
 
 ## Human command interaction binding
 
-Relay adopts the complete [HC-001–003 protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.0/vibevm/vibespecs/protocols/human-command-interaction.md)
+Relay adopts the complete [HC-001–003 protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/human-command-interaction.md)
 for project and product interactions asking a person to run shell commands or
 perform administrative work. The [Skill workflow](../packages/codex-relay/skill/references/workflow.md#human-command-interaction)
 binds the next action and copyback to actual capability and authority. Compose
@@ -317,9 +323,17 @@ registry/slot/projection commands, byte checks, rollback and the known client
 sandbox boundary. Structural/tool probes establish files and native discovery,
 not model compliance or production installation.
 
+Routine synchronization of the persistent Project Root follows the current
+canonical accepted `main` through the established owner update. It can rely on
+the accepted integration process within its scope. The governing revision stays
+frozen for an admitted effort. Independent acceptance, exact reproduction,
+installed-version claims and protected operations still need the evidence and
+authority required by their own bindings. Resolve a concrete gap before acting
+on it.
+
 Shared GitHub Governance owns workflow/protection choices, one-time adoption
 inspection and event-driven rechecks. At applicable onboarding/bootstrap or
-settings decisions, apply [GH-014](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.0/vibevm/vibespecs/protocols/github-repository-governance.md#GH-014).
+settings decisions, apply [GH-014](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/github-repository-governance.md#GH-014).
 Preserve current authorized paths and previously attributable unchanged choices.
 Adopting this update triggers no settings review or mutation on its own. Relay
 source uses PRs, exact-head public

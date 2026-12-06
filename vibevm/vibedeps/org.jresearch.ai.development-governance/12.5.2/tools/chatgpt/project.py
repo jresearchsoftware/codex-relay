@@ -14,6 +14,14 @@ STATIC = "vibevm/vibespecs/boot/STATIC.md"
 PERMISSIONS = {"discussion", "assessment", "orchestration", "authorized-publication",
                "authorized-integration", "authorized-continuation"}
 
+OUTCOME_HANDOFF = """## Outcome handoff
+
+Apply only where accepted project guidance adopts the Task/Outcome workflow. Treat an in-scope bare Outcome link as a handoff unless explicitly framed for discussion. Reconcile exact result, current authority and existing effects. Route reviewable results to applicable independent assessment. For partial, BLOCKED or historical results, use actual evidence to identify authorized correction or the missing condition. Prevent duplicate publication and terminal replay.
+
+Carry already-authorized assessment, native acceptance, integration, closure or other continuation through to completion or a concrete blocker. Skip routine prompts and reconfirmation. Honor Direct/Deliberative strategy, independent actor and exact-head boundaries, explicit holds, local rules for negative publication, native authority, required checks and native capability. Pending required CI gates dependent acceptance/integration. Continue available independent work and recheck when useful. If the turn cannot finish, report the exact remaining condition and action. Avoid background promises and polling duties.
+
+"""
+
 
 def require(condition, message):
     if not condition:
@@ -169,8 +177,9 @@ def project(source_repository, binding, custom, accepted_sha, authority_anchor):
         paths.update(binding["cache_selection"])
     inputs = {path: digest(source.read(path)) for path in sorted(paths)}
     template = TEMPLATE.read_text(encoding="utf-8")
-    require(template.count("{{BINDING}}") == template.count("{{CUSTOM}}") == 1,
-            "Expected one binding and one custom template marker")
+    require(all(template.count(marker) == 1
+                for marker in ("{{BINDING}}", "{{OUTCOME_HANDOFF}}", "{{CUSTOM}}")),
+            "Expected one of each template marker")
     navigation = f'https://github.com/{binding["repository"]}/blob/{binding["navigation_ref"]}/AGENTS.md'
     block = (f'Repository: `{binding["repository"]}`. Client mode: {binding["mode"]}.\n'
              f'Role: {binding["role"]}\n\n'
@@ -179,7 +188,9 @@ def project(source_repository, binding, custom, accepted_sha, authority_anchor):
              'Additional local/product entry paths (read at the independently frozen accepted revision): '
              + (", ".join('`' + path + '`' for path in binding["local_sources"]) or "AGENTS discovery") + ".")
     require(custom.strip(), "Custom Markdown must not be empty")
-    text = MARKER + template.replace("{{BINDING}}", block).replace("{{CUSTOM}}", custom.rstrip())
+    handoff = OUTCOME_HANDOFF if binding["mode"] == "orchestration-review" else ""
+    text = MARKER + (template.replace("{{OUTCOME_HANDOFF}}", handoff)
+                     .replace("{{BINDING}}", block).replace("{{CUSTOM}}", custom.rstrip()))
     require("{{" not in text and "}}" not in text, "Unresolved template markers")
     require(len(text) < binding["character_budget"], "Full Instructions exceed budget; never truncate")
     artifacts = {"instructions.md": text.encode()}

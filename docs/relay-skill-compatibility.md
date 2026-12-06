@@ -2,9 +2,46 @@
 
 Task #273 prepared Relay **10.0.0** with a native dependency floor of
 **`>=12.1.0`** and an exact **12.1.0** standalone and publisher snapshot.
-The first-party development root selects **12.5.0** in Task #295.
+The first-party development root selects **12.5.2** in Task #325.
 Native product guidance reads the consumer lock. Each consumer retains its own
 policy and compatibility review.
+
+## Task 325: Shared 12.5.0 through 12.5.2
+
+The admitted frontier is the owner-integrated [PR #324](https://github.com/jresearchsoftware/codex-relay/pull/324)
+commit `436afb06c7e3e6136a65fca54553c4fe42e0a5f3`. Its recorded independently
+accepted governing source is `eccf16996d919efdffef141842e6740b6b4760dc`,
+the owner integration of the [independently approved PR #323](https://github.com/jresearchsoftware/codex-relay/pull/323#pullrequestreview-6209551847).
+Use that frozen governing revision for this adoption and treat #324's overlay
+as the admitted source to reconcile. The [selected identities](vibevm.md#selected-immutable-identities)
+bind the new Shared source, distribution and lock.
+
+| Published change | Relay disposition |
+| --- | --- |
+| 12.5.1 · Outcome handoff | The shared projector emits the section for orchestration-review and omits it for preview. It gates on accepted workflow adoption, routes a bare local Outcome to the exact result, distinguishes discussion, and carries authorized actions to completion or a concrete blocker. Its pending-CI guidance covers advancing available review and rechecking before acceptance or integration. Remove the duplicate #324 paragraph. Retain Relay's actual check and warning disposition, independent Reviewer identity, Writer admission, Deliberative Decision, replay protection and closure/merge rules. |
+| 12.5.1 · Compact bootstrap and settings | The common text retains foreign scope resolution, canonical reads, complete JIT routes, capability limits and TH-029 full-text owner reconciliation. Relay keeps its local scopes, applicable settings decisions, skill/shell routing and live evidence requirements. |
+| 12.5.2 · Governing revision and scoped guarantees | Routine Project Root synchronization follows current canonical accepted main, allowing accepted parallel integrations. An admitted effort keeps its frozen governing guidance. Independent assessment and exact reproduction pin the relevant result. Candidate files, caches and navigation links supply no new acceptance. Evidence gaps hold dependent work and protected checks still apply. |
+| Whole published payload | The license, complete eleven protocols, guides and native boot pointer are byte-identical to 12.5.0. The differences are the manifest version, changelog, distribution receipt, and common ChatGPT template, projector and interface documentation. |
+
+Complete public tag enumeration found Shared 12.5.2 as the latest stable
+release and confirmed both Landscape packages still at 1.1.0 at their pinned
+commits. Relay 11.2.0 is the latest version in both the local producer registry
+and the [public distribution](https://github.com/jrs-vibevm/org.jresearch.ai.codex-relay/tree/v11.2.0).
+The pinned native fresh solve selects exactly those four versions. The existing
+Landscape recommendation and delegation bindings and execution profiles continue
+to apply. Exact-label refresh found only [#314](https://github.com/jresearchsoftware/codex-relay/issues/314).
+PR #323 already supplied its bounded source correction. Its outstanding
+role/access qualification and applicable live-settings reconciliation retain
+their open and labeled disposition.
+
+PV-018 impact is **NONE** for Relay 11.2.0. The native floor, package manifest,
+frozen local export, product Skill, standalone Shared 12.1.0 snapshot and
+publisher closure keep their existing bytes and supported contract. Native
+delivery continues to read the consumer's selected compatible protocols. This
+change affects the Relay project's root dependency and ChatGPT Instructions.
+The complete Instructions change and require [owner live reconciliation](../chatgpt/README.md#acceptance-and-owner-settings-handoff)
+after independent acceptance and integration, including the outstanding live
+evidence from #324 where applicable.
 
 ## Task 295: Shared 12.1.0 through 12.5.0
 

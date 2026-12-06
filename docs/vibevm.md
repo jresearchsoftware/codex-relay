@@ -1,13 +1,13 @@
 # Pinned development guidance and first-party Skill consumption
 
-Relay selects Shared Governance **12.5.0** for project-wide adoption under
-[Task #295](https://github.com/jresearchsoftware/codex-relay/issues/295).
+Relay selects Shared Governance **12.5.2** for project-wide adoption under
+[Task #325](https://github.com/jresearchsoftware/codex-relay/issues/325).
 Human-owned [AGENTS](../AGENTS.md) adopts all eleven complete topics and the
 [ownership mapping](relay-guidance-ownership.md) retains native actors, trust
 boundaries, local-only SI adoption and the qualified legacy transition.
 Relay **11.2.0** has a native floor of **`>=12.1.0`** and carries exact 12.1.0
 standalone and publisher evidence. The
-[compatibility assessment](relay-skill-compatibility.md#task-295-shared-1210-through-1250)
+[compatibility assessment](relay-skill-compatibility.md#task-325-shared-1250-through-1252)
 explains this development dependency update. Candidate guidance remains
 proposal data until independently accepted.
 
@@ -150,7 +150,7 @@ repair from accepted Git, never fallback to the removed copy or a different slot
 
 ## Selected immutable identities
 
-The [manifest](../vibe.toml) pins Shared `=12.5.0` by anonymous public Git
+The [manifest](../vibe.toml) pins Shared `=12.5.2` by anonymous public Git
 source and exact commit. The local registry supplies Relay `=11.2.0`, whose
 `>=12.1.0` edge resolves to that explicit root. The exact root selection is
 project policy. The schema-7 [lock](../vibe.lock), complete slots, receipt,
@@ -158,10 +158,10 @@ boot index and projected Skill belong to the same reviewed source change.
 
 | Identity | Selected value |
 | --- | --- |
-| Shared accepted producer source | `jresearchsoftware/shared-governance` `f51fd0ab22ff61fab48bd1e5af96918d77af1ec6` |
-| Shared public distribution | `jrs-vibevm/org.jresearch.ai.development-governance` `e19ceeaa3ffe608fe078d37171ddd7cd5a940dda` |
-| Shared annotated tag | `v12.5.0`, tag object `8e66c0af8179ce0c2ceb7479642e6718ed97208b`, peels to that distribution |
-| Complete native distribution tree hash | `sha256:57792a91e04ccf0e40e22e8778e10304d93a408f23376ae5627b23df2bfd9258` |
+| Shared accepted producer source | `jresearchsoftware/shared-governance` `d17349760d881bad43d7e50f313ef8e53920b797` |
+| Shared public distribution | `jrs-vibevm/org.jresearch.ai.development-governance` `ba48b4cd587c4d42a3241d7b85a115964964bb39` |
+| Shared annotated tag | `v12.5.2`, tag object `b21b738ed06554256264d065ed2d41d8b62f3a1c`, peels to that distribution |
+| Complete native distribution tree hash | `sha256:7a12844e5fe394ab4f0b747922fc4849ef95f0674e6b20b81c716a131f27819a` |
 | Relay guidance contract source | `source-tree`, actual input hashes in provenance, accepted baseline `9df7cd70e8b863a377c02c12c89668679502f8cc` |
 
 The public receipt's payload digest and native tree hash use different recipes.
@@ -239,7 +239,7 @@ line. Ignored `.vibe/` state and the persistent boot transaction lock are not
 runtime authority. Follow [self-adoption](self-adoption.md) for the first-party
 export and projection commands.
 
-The standalone exporter selects exact Shared 12.1.0. The project lock selects 12.5.0.
+The standalone exporter selects exact Shared 12.1.0. The project lock selects 12.5.2.
 The single `build-relay-guidance.py` builder reads the immutable release closure
 directly through the existing builder, preserving its source-tree input-hash
 provenance mechanism. No unselected root 5.0.0 slot is needed; frozen accepted
@@ -251,7 +251,7 @@ a runtime/policy fallback. Report actual native warnings and their impact.
 Task #199 retains the exact accepted 7.0.0 slot, and Task #194 retains the
 previous 7.0.1 slot, at their original paths as inactive history. They are absent from the root lock and generated boot;
 native readers must
-use selected 12.5.0. The verifier accepts only those exact historical bytes when
+use selected 12.5.2. The verifier accepts only those exact historical bytes when
 present and rejects a missing selected slot. Native `install` prunes inactive
 slots in disposable copies; preserving this source evidence does not require
 rewriting native output or making the historical slot a fallback. Preserve the
