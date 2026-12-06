@@ -345,7 +345,7 @@ class GeneratedTests(unittest.TestCase):
         self.assertEqual(old_info["shared_version"], "5.0.0")
         self.assertIn("including a later expressly authorized Apply", old_workflow)
         self.assertIn("Closure requires effective `close-authorized`", old_workflow)
-        shared = ROOT / "vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.0"
+        shared = ROOT / "vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2"
         handoff = " ".join((shared / "vibevm/vibespecs/protocols/task-handoff.md").read_text().split())
         self.assertIn("closes on successful merge of the designated completing PR", handoff)
         self.assertIn("close-on-final-result` (equivalently `close-authorized`)", handoff)

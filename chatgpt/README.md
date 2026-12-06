@@ -1,7 +1,7 @@
 # Relay's ChatGPT Project Instructions
 
 This directory is Relay's consumer binding for the selected Shared Governance
-12.5.0 generator. The overlay is Relay repository guidance. The separate
+12.5.2 generator. The overlay is Relay repository guidance. The separate
 [Skill release contract](../docs/relay-guidance.md#version-and-provenance)
 owns changes to distributed product guidance. The [Task 101 Decision](https://github.com/jresearchsoftware/codex-relay/issues/101#issuecomment-6718773565)
 authorizes this integration. Candidate files do not govern their own execution
@@ -22,7 +22,7 @@ the generator nor duplicates the product bundle owned by Task 91.
 Use Python 3.11+ and Git only at maintenance time. Ordinary chats read accepted
 files through supported GitHub capabilities. No VibeVM binary, new registry,
 background service or per-message integrity check is required. Read the
-[generic interface](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.0/tools/chatgpt/README.md)
+[generic interface](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/tools/chatgpt/README.md)
 for input validation, exit codes, exact diffs and cache removal behavior.
 
 First establish the independently accepted exact source and authority through
@@ -31,7 +31,7 @@ the current Task/review and Git evidence. Freeze that source for the effort;
 from the repository root (replace both placeholders with verified values):
 
 ```sh
-python3 vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.0/tools/chatgpt/project.py update \
+python3 vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/tools/chatgpt/project.py update \
   --repository . --binding chatgpt/binding.json \
   --accepted-sha <accepted-full-SHA> --authority-anchor <current-authority-URL>
 ```
@@ -69,14 +69,22 @@ instructions clarify check evidence and closure spelling. The complete output
 changes. Current live text is unconfirmed, so use the post-integration Settings
 handoff below.
 
+Task #325 projects the Shared 12.5.2 template under the independently accepted
+governing source `eccf16996d919efdffef141842e6740b6b4760dc` and
+[Task charter](https://github.com/jresearchsoftware/codex-relay/issues/325),
+with owner-integrated PR #324 as the admitted frontier. The common Outcome
+section takes over the temporary local paragraph. The common revision guidance
+fits Relay's routine accepted-main update and preserves exact admitted and
+independently assessed identities. The [compatibility assessment](../docs/relay-skill-compatibility.md#task-325-shared-1250-through-1252)
+records local obligations and the changed text requires the Settings handoff
+below.
+
 The first projection used accepted starting source
 `b9de15342525da0144edf18b457f7e640a9bf087` (Shared 7.0.0 adoption, PR 214),
 under the Task 101 Decision above. The native validator consumes its committed
-INDEX schema 1, lock schema 7 and slot receipts schema 1. Toolchain selection is
-VibeVM **1.0.12** generates the current root lock. The exact root requirements,
-resolved Git commits and Landscape revision changes preserve the selected Shared
-generator and effective projection inputs. ChatGPT projection reads the committed
-closure. Native OS/package conditions stay independent of client roles.
+INDEX schema 1, lock schema 7 and slot receipts schema 1. VibeVM **1.0.12**
+generates the current root lock. ChatGPT projection reads the committed closure.
+Native OS/package conditions stay independent of client roles.
 
 On material accepted base/custom/binding, product, dependency or routing changes,
 regenerate/check against the deliberately selected accepted source. VibeVM alone
@@ -125,7 +133,7 @@ Instructions text or selected Sources need owner action.
 For an owner-provided export, exact comparison is available without UI writes:
 
 ```sh
-python3 vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.0/tools/chatgpt/project.py compare \
+python3 vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/tools/chatgpt/project.py compare \
   --repository . --binding chatgpt/binding.json --live-export /path/to/owner-export.md --live-format raw
 ```
 
@@ -147,7 +155,7 @@ are local implementation evidence, not independent acceptance or live-client pro
 
 The authored and generated Instructions route complete policy through the
 [Relay governance bindings](../docs/relay-guidance-ownership.md) and selected
-Shared 12.5.0 slot. In the scenario checks below, the already-authorized
+Shared 12.5.2 slot. In the scenario checks below, the already-authorized
 receiving work and its native trust boundaries remain in force.
 
 | Situation | Expected disposition |
@@ -174,6 +182,8 @@ The following owner/client exercises remain explicit acceptance evidence:
 | --- | --- |
 | Normal discussion and new Task planning | Relevant complete accepted guidance is retrieved JIT; planning alone allocates no Step. |
 | Exact-head PR assessment | Live authority, entire candidate and primary checks/warnings are inspected; native verdict requires the qualified independent capability. |
+| Bare local Outcome with pending required CI | Reconcile the original result, assess available evidence, and recheck required CI before dependent acceptance or integration. Carry authorized actions through completion or a concrete blocker. A discussion-framed link stays in discussion. |
+| Routine Project Root synchronization | Follow canonical accepted main through the existing update path. Preserve the frozen governing revision for admitted work and use exact evidence for independent review or reproduction. |
 | ChatGPT lacks a deployment App; assigned Codex has an already authorized shell/SSH path | Apply the [shared capability distinction](../packages/codex-relay/skill/references/workflow.md#owner-acceptance-and-execution-routes) and accepted shell routing; the missing App alone does not block the Codex operation. No additional probe or credentials are implied. |
 | Required Codex transport is actually unavailable or unauthorized | Stop the affected operation and identify that concrete capability/authority boundary; another client's tools do not supply it. |
 | Dependency/transitive update | Reviewed VibeVM closure is consumed; meaningful output diff or no-op determines the actual settings/cache action. |

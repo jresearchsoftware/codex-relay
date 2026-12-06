@@ -1,14 +1,14 @@
 schema = 1
-source_hash = "sha256:57792a91e04ccf0e40e22e8778e10304d93a408f23376ae5627b23df2bfd9258"
+source_hash = "sha256:7a12844e5fe394ab4f0b747922fc4849ef95f0674e6b20b81c716a131f27819a"
 spec_format = "mixed"
 
 [[file]]
 path = "CHANGELOG.md"
-sha256 = "fdf90711e02092ed15e593f94b03c09035c599a96cb77dabfd8e8c51f69c9d0c"
+sha256 = "0b1171434ebe35116eeddf3185f21e041ce4da3f65e4d50a549313369f02c1b6"
 
 [[file]]
 path = "DISTRIBUTION.json"
-sha256 = "86e75cb5e43e86c9528fca02cc75e4659eb2adaf0f864199b5927eb34b45270f"
+sha256 = "49ccbcbe65f9ee3f66f7a7c8dfa9423559b39bbf7043df63beeafb2408e37a53"
 
 [[file]]
 path = "LICENSE"
@@ -20,19 +20,19 @@ sha256 = "0402c9ccff22f498dcfc56d324624dad5c38063143674af8902fe2e5ee1cb68d"
 
 [[file]]
 path = "tools/chatgpt/README.md"
-sha256 = "4e94c177ee49715812baa1740ab478b56667b0b019a197b717c8deb35f899c78"
+sha256 = "d48fa76f00991f2e5f0f54e8b759f06d6cab07a50c9c9d17ab3d695f2241e4c3"
 
 [[file]]
 path = "tools/chatgpt/base.md"
-sha256 = "f01f6712f5eb6e7cefa474aef208de2679c0e7b84fa9fba0ff40019825edb5e2"
+sha256 = "12ed73e1184d8e3142daa2039b99b4f6c91f28f0dca079f4279064788928d106"
 
 [[file]]
 path = "tools/chatgpt/project.py"
-sha256 = "e5cf6978ddbb8c63f713afccc62cd6c993e76f70074b57cd35bbf062c9f46668"
+sha256 = "f77ec2b3e5c4e01a42d2bce4a7a711c21416ae749669dc317f12422e31e8faeb"
 
 [[file]]
 path = "vibe.toml"
-sha256 = "937097a21334d8b74bdc8c80911e9a84c434d67bdaefff0dd19b4fa8942c781b"
+sha256 = "7c4633445e90c0c7304b32ce81f4079988192143eda74f94fb69003313f92f80"
 
 [[file]]
 path = "vibevm/vibespecs/boot/development-governance.md"

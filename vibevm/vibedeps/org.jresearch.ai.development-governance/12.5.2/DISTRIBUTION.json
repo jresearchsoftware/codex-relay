@@ -1,15 +1,15 @@
 {
   "package": "org.jresearch.ai/development-governance",
-  "payload_sha256": "4c0738f63d3169ea6ae460e0af0bc24e83218172d69e6e7cd54df92db121f854",
+  "payload_sha256": "e69876dab2748fd884262ffff519f624c66a12f3ebc3fff889e666b1f36e5e2f",
   "schema": 1,
   "sha256": {
-    "CHANGELOG.md": "fdf90711e02092ed15e593f94b03c09035c599a96cb77dabfd8e8c51f69c9d0c",
+    "CHANGELOG.md": "0b1171434ebe35116eeddf3185f21e041ce4da3f65e4d50a549313369f02c1b6",
     "LICENSE": "89a08ec77ff61e57c9e2da6d604d696bbe894f7f6f70de0d557022b2a9a8b853",
     "README.md": "0402c9ccff22f498dcfc56d324624dad5c38063143674af8902fe2e5ee1cb68d",
-    "tools/chatgpt/README.md": "4e94c177ee49715812baa1740ab478b56667b0b019a197b717c8deb35f899c78",
-    "tools/chatgpt/base.md": "f01f6712f5eb6e7cefa474aef208de2679c0e7b84fa9fba0ff40019825edb5e2",
-    "tools/chatgpt/project.py": "e5cf6978ddbb8c63f713afccc62cd6c993e76f70074b57cd35bbf062c9f46668",
-    "vibe.toml": "937097a21334d8b74bdc8c80911e9a84c434d67bdaefff0dd19b4fa8942c781b",
+    "tools/chatgpt/README.md": "d48fa76f00991f2e5f0f54e8b759f06d6cab07a50c9c9d17ab3d695f2241e4c3",
+    "tools/chatgpt/base.md": "12ed73e1184d8e3142daa2039b99b4f6c91f28f0dca079f4279064788928d106",
+    "tools/chatgpt/project.py": "f77ec2b3e5c4e01a42d2bce4a7a711c21416ae749669dc317f12422e31e8faeb",
+    "vibe.toml": "7c4633445e90c0c7304b32ce81f4079988192143eda74f94fb69003313f92f80",
     "vibevm/vibespecs/boot/development-governance.md": "6b8ffe45ed4e38617f76ce73908f7c9d6916ac11bf3b7f9a6a559553aac47688",
     "vibevm/vibespecs/guides/engineering-methods.md": "01103c8d52ab6ebd1acfecbce35e7b425db4d747094c6a2ac76289b875906248",
     "vibevm/vibespecs/guides/human-command-interaction.md": "7591ac240ea5da1f352ba6746557dc028260029367811c066b3e5e4dde58d390",
@@ -30,6 +30,6 @@
   },
   "source_path": "packages/development-governance",
   "source_repository": "https://github.com/jresearchsoftware/shared-governance",
-  "source_revision": "f51fd0ab22ff61fab48bd1e5af96918d77af1ec6",
-  "version": "12.5.0"
+  "source_revision": "d17349760d881bad43d7e50f313ef8e53920b797",
+  "version": "12.5.2"
 }

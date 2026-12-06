@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline Relay consumer integration tests for the unchanged shared projector.
+"""Offline Relay consumer integration tests for the selected shared projector.
 
 HEAD is captured once as a committed test snapshot, not inferred owner acceptance.
 Candidate binding/custom/output are exercised against that explicit snapshot.
@@ -21,7 +21,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-GENERATOR = ROOT / "vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.0/tools/chatgpt/project.py"
+GENERATOR = ROOT / "vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/tools/chatgpt/project.py"
 SPEC = importlib.util.spec_from_file_location("shared_chatgpt_project", GENERATOR)
 PROJECTOR = importlib.util.module_from_spec(SPEC)
 # The installed slot is verified as a complete immutable file set.
@@ -291,6 +291,28 @@ class RelayChatGPTProjectTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 2)
                     self.assertIn(expected, result.stderr)
 
+    def test_outcome_handoff_uses_shared_section_only_in_orchestration_review(self):
+        text = self.instructions.decode()
+        self.assertEqual(text.count("## Outcome handoff\n"), 1)
+        self.assertEqual(text.count("in-scope bare Outcome link as a handoff"), 1)
+        self.assertNotIn("bare Outcome", self.custom)
+        for clause in ("only where accepted project guidance adopts the Task/Outcome workflow",
+                       "unless explicitly framed for discussion",
+                       "Reconcile exact result, current authority and existing effects",
+                       "Prevent duplicate publication and terminal replay",
+                       "through to completion or a concrete blocker",
+                       "Skip routine prompts and reconfirmation",
+                       "Direct/Deliberative strategy, independent actor and exact-head boundaries",
+                       "Pending required CI gates dependent acceptance/integration",
+                       "Continue available independent work and recheck when useful",
+                       "report the exact remaining condition and action"):
+            self.assertIn(clause, text)
+        preview = {**self.binding, "mode": "read-only-preview", "permissions": ["discussion", "assessment"]}
+        artifacts = PROJECTOR.project(ROOT, preview, self.custom, self.revision, ANCHOR)
+        preview_text = artifacts["instructions.md"].decode()
+        self.assertIn("Client mode: read-only-preview", preview_text)
+        self.assertNotIn("## Outcome handoff", preview_text)
+
     def test_owner_export_comparison_is_exact_read_only_and_never_live_proof(self):
         path = self.directory / "instructions.md"
         before = path.stat().st_mtime_ns
@@ -329,7 +351,7 @@ class SmallImprovementPlanningGuidanceTests(unittest.TestCase):
             text = (ROOT / "chatgpt" / name).read_text()
             with self.subTest(surface=name):
                 for phrase in (
-                    "docs/relay-guidance-ownership.md", "locked Shared 12.5.0",
+                    "docs/relay-guidance-ownership.md", "locked Shared 12.5.2",
                     "repo:jresearchsoftware/codex-relay is:issue is:open label:small-improvement",
                     "first source Step after analysis, relevant CR or newly commencing PR",
                     "Include all eligible same-repository candidates, including unrelated topics",
@@ -339,7 +361,7 @@ class SmallImprovementPlanningGuidanceTests(unittest.TestCase):
                 ):
                     self.assertIn(phrase, text)
         binding = (ROOT / "docs/relay-guidance-ownership.md").read_text()
-        self.assertIn("/12.5.0/vibevm/vibespecs/protocols/small-improvements.md", binding)
+        self.assertIn("/12.5.2/vibevm/vibespecs/protocols/small-improvements.md", binding)
         self.assertIn("Include both bounded fixes", binding)
         self.assertIn("record the protected candidate's ordinary authorized route", binding)
 
@@ -376,11 +398,23 @@ class SmallImprovementPlanningGuidanceTests(unittest.TestCase):
 
     def test_current_bootstrap_routes_bare_links_before_substantive_reads(self):
         text = (ROOT / "chatgpt/instructions.md").read_text()
-        for clause in ("For a bare project link without a stated or established purpose",
-                       "resolve ownership from the URL or minimal lookup before substantive reads",
-                       "If foreign, briefly name both projects, say you will stop here and stop",
-                       "ordinary Issue proposals and contribution PRs",
-                       "For explicit foreign control requests, hand off the canonical Issue/PR"):
+        for clause in ("For a bare project link with no stated or established purpose",
+                       "use its URL or minimal lookup to identify ownership",
+                       "If foreign, name both projects and stop",
+                       "allow external reads, Issue proposals and contribution PRs",
+                       "For explicit foreign controls, hand off the canonical Issue/PR"):
+            self.assertIn(clause, text)
+
+    def test_routine_sync_uses_accepted_tip_with_governing_and_result_identities_preserved(self):
+        text = (ROOT / "chatgpt/instructions.md").read_text()
+        for clause in ("Freeze governing guidance using current owner authority, independent acceptance and Git evidence",
+                       "Candidates, projections and caches cannot prove acceptance or repin",
+                       "Flag gaps and hold dependent work",
+                       "Rely on scoped guarantees. Routine sync uses canonical accepted tips",
+                       "Use exact IDs for independent review or reproduction",
+                       "is a discovery link, never an acceptance pin",
+                       "Refresh live authority/admission/head/checks before dependent action",
+                       "Stop actions lacking qualified tools"):
             self.assertIn(clause, text)
 
     def test_current_bootstrap_keeps_qualified_closure_and_existing_check_obligations(self):

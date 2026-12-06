@@ -59,12 +59,16 @@ Binding schema 2 has exactly these fields:
 | `cache_enabled`, `cache_selection` | Explicit boolean and unique accepted repository paths. Disabled is the default choice; enabled needs a nonempty selection. |
 
 `custom.md` is ordinary reviewed Markdown, not opaque JSON prose. Keep local
-language, role, permissions, client limits and necessary workflow routing here;
-reference full accepted policy instead of copying rule lists. The common base
-does not impose Task, Outcome, BLOCKED, Deliberative or review procedures on a
-non-adopting project. Presence of package/INDEX adopts nothing. Free text still
-needs semantic review; this tool cannot enforce model behavior or authenticate
-the authority of arbitrary custom text.
+language, role, permissions, client limits and necessary workflow routing here.
+Reference full accepted policy instead of copying rule lists. The projector
+includes the common Outcome handoff section in orchestration-review mode and
+omits it from read-only preview. In orchestration-review mode the section
+expressly defers to the project's accepted Task/Outcome adoption and current
+authority for each operation. The projector does not infer adoption from
+mode, permissions, package, INDEX or arbitrary prose. Task Handoff and the
+adopting project's bindings own assessment, acceptance and continuation.
+Free text still needs semantic review. The tool cannot enforce model behavior
+or authenticate the authority of custom text.
 
 ## Accepted source, changes and no-op
 

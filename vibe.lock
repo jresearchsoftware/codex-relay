@@ -1,10 +1,10 @@
 [meta]
 generated_by = "vibe 1.0.12"
-generated_at = "2026-12-03T09:52:00Z"
+generated_at = "2026-12-06T10:56:19Z"
 schema_version = 7
 root_dependencies = [
     "flow:org.jresearch.ai/codex-relay@=11.2.0",
-    "org.jresearch.ai/development-governance@=12.5.0",
+    "org.jresearch.ai/development-governance@=12.5.2",
     "org.jresearch.ai/landscape-model-guidance@=1.1.0",
     "org.jresearch.ai/landscape-subagents@=1.1.0",
 ]
@@ -14,10 +14,10 @@ kind = "flow"
 name = "codex-relay"
 group = "org.jresearch.ai"
 version = "11.2.0"
-source_url = "file:///tmp/relay-task310-guidance.1xmgE6/native-revision.c6R53p/vibevm/vibepacks/org.jresearch.ai/codex-relay/v11.2.0"
+source_url = "file:///var/lib/codex-relay/app-server-work/checkouts/codex-relay/run-47640937990/.vibe/task325/staging/vibevm/vibepacks/org.jresearch.ai/codex-relay/v11.2.0"
 content_hash = "sha256:ec61dc23d4ab8331956c08835a4c1207ef3b1de11940247926597a2715151e2d"
 files_written = []
-dependencies = ["org.jresearch.ai/development-governance@=12.5.0"]
+dependencies = ["org.jresearch.ai/development-governance@=12.5.2"]
 admitted_by = "root-edge"
 source_kind = "local"
 
@@ -25,11 +25,11 @@ source_kind = "local"
 kind = "flow"
 name = "development-governance"
 group = "org.jresearch.ai"
-version = "12.5.0"
+version = "12.5.2"
 source_url = "https://github.com/jrs-vibevm/org.jresearch.ai.development-governance.git"
-source_ref = "e19ceeaa3ffe608fe078d37171ddd7cd5a940dda"
-resolved_commit = "e19ceeaa3ffe608fe078d37171ddd7cd5a940dda"
-content_hash = "sha256:57792a91e04ccf0e40e22e8778e10304d93a408f23376ae5627b23df2bfd9258"
+source_ref = "ba48b4cd587c4d42a3241d7b85a115964964bb39"
+resolved_commit = "ba48b4cd587c4d42a3241d7b85a115964964bb39"
+content_hash = "sha256:7a12844e5fe394ab4f0b747922fc4849ef95f0674e6b20b81c716a131f27819a"
 files_written = []
 admitted_by = "root-edge"
 source_kind = "git"
