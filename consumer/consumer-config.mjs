@@ -66,8 +66,14 @@ export function validateConsumer(c) {
       requireConfig(configuredRepositories(c).includes(repository), field, 'configured-repository',
         'exact configured repository name', repository);
       const hasProjectRoot = target != null && Object.hasOwn(target, 'projectRoot');
-      requireConfig(keys(target, ['socketPath', 'workspaceRoot', ...(hasProjectRoot ? ['projectRoot'] : [])]),
-        field, 'exact-target-fields', 'socketPath and workspaceRoot with optional projectRoot', target);
+      const hasTeamWorkflow = target != null && Object.hasOwn(target, 'teamWorkflow');
+      requireConfig(keys(target, ['socketPath', 'workspaceRoot', ...(hasProjectRoot ? ['projectRoot'] : []),
+        ...(hasTeamWorkflow ? ['teamWorkflow'] : [])]),
+        field, 'exact-target-fields', 'socketPath and workspaceRoot with optional projectRoot and teamWorkflow', target);
+      if (hasTeamWorkflow) {
+        requireConfig(target.teamWorkflow === 'coordinator-developer-v1', `${field}.teamWorkflow`,
+          'supported-team-workflow', 'coordinator-developer-v1', target.teamWorkflow);
+      }
       if (hasProjectRoot) {
         const root = target.projectRoot;
         requireConfig(typeof root === 'string' && root.startsWith('/') && !/[\x00-\x1f\x7f]/.test(root) &&
@@ -181,8 +187,9 @@ export function validateConsumer(c) {
     // installation is reconstructed. Keep target map digest ordering stable.
     resolved.repositoryAppServerTargets = Object.fromEntries(Object.keys(repositoryAppServerTargets).sort()
       .map(repository => {
-        const { socketPath, workspaceRoot, projectRoot } = repositoryAppServerTargets[repository];
-        return [repository, { socketPath, workspaceRoot, ...(projectRoot ? { projectRoot } : {}) }];
+        const { socketPath, workspaceRoot, projectRoot, teamWorkflow } = repositoryAppServerTargets[repository];
+        return [repository, { socketPath, workspaceRoot, ...(projectRoot ? { projectRoot } : {}),
+          ...(teamWorkflow ? { teamWorkflow } : {}) }];
       }));
   }
   resolved.defaultProfile.effort = resolveExecutionDefaults(profile).effort;

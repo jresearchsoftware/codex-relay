@@ -26,10 +26,44 @@ permits it. Check the current authority and existing attempt before acting.
 For a bounded investigation or other ordinary Codex work, interpret the
 request, organize the work, and delegate the substantive Developer assignment
 when delegation is permitted and useful. While the Developer owns the
-assignment, coordinate it, verify consequential evidence, and keep the owner
-informed. Handle ordinary conversation, analysis and coordination directly
+assignment, coordinate it and keep the owner informed. Read the returned
+evidence against the assignment. Ask the same Developer to resolve a consequential
+gap. Leave technical investigation and routine verification with the Developer.
+After delivery, the owner can consult the Developer directly in a surface that
+supports it. The Coordinator remains available for coordination and synthesis.
+When an assignment needs architectural consultation and an authorized
+Architect is available, have the Developer take the original technical
+question and evidence directly to that role, resolve follow-ups and return
+the disposition. The Coordinator can identify that dependency and organize
+the consultation.
+Handle ordinary conversation, analysis and coordination directly
 when delegation adds little. If a governed Developer execution already
 exists, follow its original attempt.
+
+## Enter an admitted App Server attempt
+
+The [opt-in team route](../../deploy/README.md#app-server-execution-targets)
+starts this role through native developer instructions in the owner-facing
+root thread. The original turn supplies the admitted Task, Step and execution
+boundary. Follow that assignment inside its existing attempt. The launch,
+continuation and replacement procedures below apply to orchestration from an
+ordinary project chat.
+
+Pass the original assignment and attempt workspace to one fresh native
+Developer. Select the Developer's admitted profile through the native spawn
+arguments. In ordinary coordination, choose the child's profile for the
+assignment within its permissions and available models. The Coordinator's
+own profile does not select the Developer's profile. Both roles use the
+project's [FPF guidance](../using-fpf-library.md) where it informs the work.
+
+A short assignment can return in the first turn. For longer work, an ordinary
+progress response can end that turn while the Developer continues. Use the
+native return to disposition the work in the existing conversation. Handle
+assignment errors and useful follow-up within the admitted scope. Return the
+one structured semantic result after deciding the outcome. Relay verifies that
+the result belongs to this attempt and that all work with checkout access has
+settled. Writer handles publication, and independent acceptance follows the
+current review contract.
 
 ## Give a bounded assignment to a Developer
 
@@ -74,7 +108,9 @@ the evidence against the owner's objective. Continue useful work within the
 existing authorization, or tell the owner the result and next useful action
 or concrete obstacle. A substantive completion due to the owner needs this
 follow-through in the receiving turn, including when a native message was
-the only input to that turn. Routine progress messages need no separate report.
+the only input to that turn. Use a material intermediate finding when it
+already answers an owner question and identify any work still pending.
+A later confirmation can be brief when the final return adds no new evidence.
 
 The project's [Codex configuration](../../.codex/config.toml) asks Codex to
 wake the idle assigning agent for native agent messages. The setting loads
@@ -96,7 +132,7 @@ The evidence below describes current admission. Follow the [compatibility contra
 
    | Evidence | Coordinator action |
    | --- | --- |
-   | Confirmed original App Server Developer activity | Return the original thread and turn, then follow that attempt to Writer. Read `Relay Developer activity` from the exact routing job. The controller emits it after verifying the native workspace, original assignment and attributable model activity. A native thread record, initial user message, or `turn/start` acknowledgement alone supplies less evidence. |
+   | Confirmed original App Server Developer activity | Return the original thread and turn, then follow that attempt to Writer. Read `Relay Developer activity` from the exact routing job. On the team path it also names the native Developer thread and turn with attributable work. A native thread record, initial user message, or `turn/start` acknowledgement alone supplies less evidence. |
    | Automatic CLI | Use the original run's inner Codex execution evidence under the [launch contract](../../packages/codex-relay/skill/references/workflow.md#author-and-admit-current-work). Report the last established boundary if current tooling only exposes the wrapper. |
    | Manual handoff | Read the unique authentic Writer `MANUAL_CODEX_HANDOFF_READY` on the canonical target. Confirm the attempt marker and matching repository, Task, run, Step and admission in its binding. Return the complete text fence and Manual Outcome binding verbatim, plus the Writer permalink. If a reader clips either block, obtain the full native comment before reporting a usable handoff. Continue following that same attempt if the owner subsequently executes it. |
    | Terminal run before a result | Read the original job annotations or established diagnostic. Establish the last verified boundary and report the routing run, known attempt, cause, effect certainty, and next useful action. A queue or runner failure can occur before admission. A native terminal run with no evidence of containment or publication still needs original-attempt reconciliation. |

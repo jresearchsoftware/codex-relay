@@ -79,6 +79,12 @@ independently assessed identities. The [compatibility assessment](../docs/relay-
 records local obligations and the changed text requires the Settings handoff
 below.
 
+Task #328 projects the FPF advice, framing and review guidance from [#330](https://github.com/jresearchsoftware/codex-relay/issues/330)
+against accepted Relay `0b05f1bbde55758944ad959bd15f0904ceb8fc0b` and the
+[owner Decision](https://github.com/jresearchsoftware/codex-relay/issues/328#issuecomment-7458435594).
+The effective text changes within the existing character budget. Follow the
+post-integration Settings handoff below.
+
 The first projection used accepted starting source
 `b9de15342525da0144edf18b457f7e640a9bf087` (Shared 7.0.0 adoption, PR 214),
 under the Task 101 Decision above. The native validator consumes its committed

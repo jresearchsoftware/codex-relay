@@ -200,7 +200,10 @@ export function routingLifecycleNotice(envelope, title, activity) {
   if (title === 'Relay admission') return `::notice title=${title}::${binding}\n`;
   if (backend !== 'app-server' || !APP_SERVER_NATIVE_ID.test(activity?.threadId ?? '')
       || !APP_SERVER_NATIVE_ID.test(activity?.turnId ?? '')) return undefined;
-  return `::notice title=${title}::${binding} thread=${activity.threadId} turn=${activity.turnId}\n`;
+  const developer = APP_SERVER_NATIVE_ID.test(activity.developerThreadId ?? '') &&
+    APP_SERVER_NATIVE_ID.test(activity.developerTurnId ?? '')
+    ? ` developer-thread=${activity.developerThreadId} developer-turn=${activity.developerTurnId}` : '';
+  return `::notice title=${title}::${binding} thread=${activity.threadId} turn=${activity.turnId}${developer}\n`;
 }
 export async function reportRoutingResult(run, options = {}) {
   const { write = value => process.stdout.write(value), writeError = value => process.stderr.write(value),

@@ -21,6 +21,17 @@ read-only assignment can return findings directly through Codex. The role
 supplies no Relay admission, Step, credentials, publication or independent
 acceptance authority.
 
+A native Developer in a governed Coordinator attempt receives the original
+assignment including its admitted profile, Task/Step, authority, scope and
+authorized checkout. Implement and validate there. Preserve the useful Git
+result and return the semantic result and supporting evidence directly to
+the Coordinator through native collaboration. The Coordinator handles the
+disposition, and the original attempt's Writer handles publication. Subsequent
+technical consultation can go directly to the Developer where the client
+supports it. When technical work needs an Architect and the role and
+consultation are authorized, bring the question and its evidence directly
+to the Architect, resolve follow-ups and return the disposition.
+
 A governed Developer execution uses its admitted CLI, App Server or manual
 handoff. Its actual profile, Task/Step, authority, checkout and result format
 come from that handoff and Relay's [execution contract](../../controller/README.md).

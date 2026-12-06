@@ -586,6 +586,21 @@ Writer displays the original thread UUID, the server-selected profile,
 observed subagent use and attributable native usage from the protected journal.
 The cumulative snapshot is identified by its reporting turn. Missing native
 fields remain `UNAVAILABLE`.
+
+An admitted team target with Subagents On initializes a Coordinator in the
+root thread with a separate profile. The Coordinator owns the assignment,
+native return, follow-up and final disposition. Native Codex delivers agent
+messages and wakes the Coordinator. The controller reads the canonical
+structured result from the admitted root and confirms that task-owned turns,
+goals and background terminals have settled before handing the result to
+Writer. An idle interval after a progress response holds the existing
+reservation. A failed child turn can be part of a valid Coordinator
+disposition once all work settles. Root usage and any observed Developer
+profile selection are reported separately. Reconciliation reads the original
+attempt, and cancellation uses its bound root and descendant turn IDs.
+An observed spawn whose thread is missing from native inventory leaves
+settlement unresolved.
+
 Task/Step naming is best effort: report a harmless
 failure or mismatch and continue on the original bound thread. Do not replace
 it to repair its name. Native identity, assignment and uncertain effects still
@@ -1593,7 +1608,8 @@ the admitted attempt. It carries the run, attempt, Task, Step, launch target
 and route, plus the ready-event ID when the admission used a label command.
 App Server routing emits `Relay Developer activity` with that binding and
 the native thread and root turn IDs after the controller verifies the
-original assignment and observes attributable model activity. These notices
+original assignment and observes attributable model activity. On the team path
+the notice includes the Developer thread and turn supplying that activity. These notices
 are diagnostic evidence. The job, Writer handoff or Outcome, and protected
 original-attempt inspection retain their respective lifecycle authority.
 

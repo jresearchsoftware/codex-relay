@@ -1,5 +1,13 @@
 import { join } from 'node:path';
 
+// Clean Reinstall also embeds this classifier to read retained receipts.
+// Keep its attempt binding independent of role instructions and install state.
+export const TEAM_WORKFLOW = 'coordinator-developer-v1';
+
+export function appServerTeamEnabled(target, subagentsAllowed) {
+  return target?.teamWorkflow === TEAM_WORKFLOW && subagentsAllowed === true;
+}
+
 const nativeId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // A native turn receipt and a reaped CLI process prove different lifecycles.
@@ -14,6 +22,7 @@ export function executionEnded(envelope, execution) {
   if (envelope?.backend !== 'app-server') return execution.containment === 'reaped';
   const native = execution.appServer;
   return native?.phase === 'terminal' && native.attemptId === envelope.attemptId
+    && native.teamWorkflow === (appServerTeamEnabled(envelope.appServerTarget, envelope.subagentsAllowed) ? TEAM_WORKFLOW : undefined)
     && nativeId.test(native.threadId) && nativeId.test(native.turnId)
     && (!Object.hasOwn(native, 'latestTurnId') || nativeId.test(native.latestTurnId))
     && (!Object.hasOwn(native, 'goalStatus') ||
@@ -34,7 +43,7 @@ export function terminalObservation(envelope, execution) {
   const appServer = { phase, attemptId, threadId, turnId, status, socketPath, cwd, containment };
   // Preserve the optional Desktop binding and continuing-turn evidence
   // only when the original attempt recorded them.
-  for (const key of ['projectRoot', 'latestTurnId', 'goalStatus']) {
+  for (const key of ['projectRoot', 'latestTurnId', 'goalStatus', 'teamWorkflow']) {
     if (Object.hasOwn(execution.appServer, key)) appServer[key] = execution.appServer[key];
   }
   return { child, containment, appServer };

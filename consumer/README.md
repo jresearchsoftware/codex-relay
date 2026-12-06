@@ -84,7 +84,9 @@ or bypass their original admission and recovery bindings.
 
 `repositoryAppServerTargets` accepts exact configured repository keys with
 required `socketPath` and `workspaceRoot` and optional `projectRoot`, all absolute paths.
-The latter matches the saved folder on the paired Desktop connection. The full installation
+`projectRoot` matches the saved folder on the paired Desktop connection. Optional
+`teamWorkflow: "coordinator-developer-v1"` selects the opt-in team behavior for
+admissions that permit subagents. The full installation
 digest binds every configured target. A repository view retains only its own
 entry. The App Server route requires an entry for the selected repository.
 See the [deployment configuration example](../deploy/README.md#app-server-execution-targets)

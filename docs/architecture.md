@@ -181,18 +181,24 @@ activation intent under the existing admission snapshot. After drain it adopts
 the selected shared Codex release and service inputs, and verifies the running
 instance before resuming admission. The personal App Server has its own lifecycle.
 
-The trusted controller connects to the configured Relay App Server, gives a
-new Developer thread a best-effort Task/Step title and sends the admitted
-assignment once with the resolved model, effort and Subagents permission.
+The trusted controller connects to the configured Relay App Server, gives the
+new root thread a best-effort Task/Step title and sends the admitted assignment
+once. A participating repository with Subagents On gets native Coordinator
+instructions in the root. The Coordinator delegates within that same attempt,
+and the native Developer uses the admitted implementation profile. A direct
+Developer root uses that profile itself.
 Native goals may continue that assignment across turns. The controller checks
 the original user message, native thread and causal root on reconnect. A naming
-warning leaves that identity intact. A missing reply or an unattributable turn
-keeps the original reservation for reconciliation. Cancellation pauses the active
-goal and interrupts the bound work. Only settled task-owned work and the final
-semantic result can reach successful publication. The daemon can keep serving unrelated sessions throughout
-completion, collection and publication. Apply includes the reservation in
-its usual drain. Writer collects and publishes through the same bounded Git
-importer and canonical Outcome path used for automatic CLI execution.
+warning leaves that identity intact. In a team attempt, Codex delivers native
+returns and the Coordinator owns assignments, evidence, error handling and
+the final result. The controller accepts the attributable root disposition
+after verifying that task-owned activity has settled. A missing reply or an
+unattributable turn keeps the original reservation for reconciliation.
+Cancellation pauses active goals and interrupts bound work. The daemon can
+keep serving unrelated sessions throughout completion, collection and
+publication. Apply includes the reservation in its usual drain. Writer
+collects and publishes through the same bounded Git importer and canonical
+Outcome path used for automatic CLI execution.
 
 After containment, the routing controller asks the fixed root Writer to collect
 the admission-derived checkout. Writer independently reads the matching runner
