@@ -399,6 +399,7 @@ _CHECK_ACTIONS = {
     'git-selected-config-invalid': 'Correct the selected consumer configuration commit against the selected product schema.',
     'git-consumer-readback-mismatch': 'Verify the selected consumer configuration commit and receipt through target inventory.',
     'lifecycle-public-primitive-failed': 'Run the supported read-only deployment diagnostic for the same target before repeating this operation.',
+    'target-identity-or-debian-capability-unproven': 'Verify access and the configured identity of the selected target before retrying diagnosis.',
     'root-required': 'Use the installed owner lifecycle entrypoint with its configured host authorization.',
 }
 _READ_ONLY_PHASES = frozenset({'check', 'post-check', 'inventory', 'workflow-project', 'workflow-verify',

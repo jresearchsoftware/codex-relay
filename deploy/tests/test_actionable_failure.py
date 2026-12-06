@@ -218,6 +218,7 @@ def test_owner_apply_preserves_a_failed_post_check_and_the_original_log(monkeypa
     assert 'Runtime activation is unverified' in output.err
     assert 'Admission state is unverified' in output.err
     assert 'diagnostic_log set to ' + log in output.err
+    assert 'RELAY_OWNER_LIFECYCLE_BLOCKED=installed-identity-proof;' in output.err
     assert SECRET not in output.out + output.err
     assert json.loads(output.out.split('RELAY_OWNER_LIFECYCLE_REPORT=')[1]) in output.err
 

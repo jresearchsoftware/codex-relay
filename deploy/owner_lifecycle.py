@@ -20,7 +20,7 @@ from installed_config import verify as installed_config, read_protected, protect
 from lifecycle import (execute, require, progress, report_failure, failure_reporting_source,
                        start_failure_observation, stop_failure_observation, observe_failure_state,
                        observe_target_mutation, print_terminal_failure, LifecycleCheckError,
-                       deployment_diagnosis, read_post_check, public_log_reference)
+                       deployment_diagnosis, read_post_check, public_log_reference, child_post_check)
 from lifecycle_process import run as run_child, retain_failure
 import git_intent
 import repository_source
@@ -752,6 +752,9 @@ def main(arguments=None, token_stream=None):
         from git_intent import GitIntentError
         known = isinstance(error, (LifecycleCheckError, GitIntentError, repository_source.ConsumerSourceError))
         code = str(error).split(';', 1)[0] if known else 'input-or-io'
+        if (isinstance(error, subprocess.CalledProcessError)
+                and getattr(error, 'deployment_dependency', None) == 'public-deployment-primitive'):
+            code = child_post_check(error.stderr) or code
         if not re.fullmatch(r'[A-Za-z][A-Za-z-]{0,79}|WORKFLOW_REVIEW_REQUIRED|MANAGED_POOL_[A-Z_]{1,100}|GIT_INTENT_[A-Z_]{1,100}|CONSUMER_SOURCE_[A-Z0-9_]{1,100}', code):
             code = 'input-or-io'
         print(f'RELAY_OWNER_LIFECYCLE_BLOCKED={code};inspect-state-and-protected-deployment-log', file=sys.stderr)
