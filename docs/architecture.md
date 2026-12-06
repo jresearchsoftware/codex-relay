@@ -181,9 +181,12 @@ activation intent under the existing admission snapshot. After drain it adopts
 the selected shared Codex release and service inputs, and verifies the running
 instance before resuming admission. The personal App Server has its own lifecycle.
 
-The trusted controller connects to the configured Relay App Server, gives a
-new Developer thread a best-effort Task/Step title and sends the admitted
-assignment once with the resolved model, effort and Subagents permission.
+The trusted controller connects to the configured Relay App Server, gives the
+new root thread a best-effort Task/Step title and sends the admitted assignment
+once. A participating repository with Subagents On gets native Coordinator
+instructions in the root. The Coordinator delegates within that same attempt,
+and the native Developer uses the admitted implementation profile. A direct
+Developer root uses that profile itself.
 Native goals may continue that assignment across turns. The controller checks
 the original user message, native thread and causal root on reconnect. A naming
 warning leaves that identity intact. A missing reply or an unattributable turn

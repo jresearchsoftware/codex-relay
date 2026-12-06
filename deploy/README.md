@@ -109,6 +109,15 @@ host. This example uses synthetic repository and host paths.
   repository its own stable saved folder. `workspaceRoot` can use that same
   repository-specific folder or a separate directory tree. Copy the path from
   the saved project in Desktop and keep the display name of your choice.
+- Optional `teamWorkflow: "coordinator-developer-v1"` adopts the
+  Coordinator–Developer pilot for this repository. Supply a trusted native
+  `developer` role in the project configuration. Use the existing
+  `codex-ready-app-server` command for each Task. With Subagents On, it opens
+  the Coordinator in the original attempt and delegates implementation at the
+  admitted profile. Subagents Off uses the direct route. The pilot requires
+  native V2 delegation and idle wake, and rejects an explicitly admitted Fast
+  profile. The [runtime contract](../runtime/README.md#app-server-execution)
+  describes the role and settlement evidence.
 
 Use the accepted product revision containing this contract with the reviewed
 deployment configuration for the ordinary Git-managed installation. The

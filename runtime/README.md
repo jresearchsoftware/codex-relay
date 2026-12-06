@@ -99,6 +99,25 @@ project configuration while preserving attempt-only writable roots. Relay uses
 read-only reconciliation to observe the original execution, including completed
 history.
 
+On a repository target with `teamWorkflow: "coordinator-developer-v1"` and
+Subagents On, the adapter initializes the root through native
+`thread/start.developerInstructions`. The root selects `gpt-6-luna / high`
+for the Coordinator pilot. Native V2 uses the admitted implementation profile
+as the Developer spawn default and the Coordinator supplies that profile
+explicitly. Relay checks the native Developer role, causal turns and resolved
+spawn profile. Explicit Fast is unsupported on the team path because native
+V2 shares the parent service tier and can drop it for an incompatible child.
+The direct path, including an opted-in target with Subagents Off, retains its
+original profile and result schema.
+
+Both roles share the original execution boundary. For the team path, a root
+turn can finish with progress while the Developer is working. The adapter
+tracks the completed Developer turn and the Coordinator disposition in native
+history before it settles the result. A short same-turn return and a native
+idle wake use the same result boundary. A quiet gap before disposition keeps
+the attempt reserved for original-attempt readback or interruption. Writer
+receives the existing semantic result and containment receipt.
+
 One persistent non-root App Server serves the admitted Relay tasks. It has
 a separate home, native authentication, session history and private control
 socket. The deployment supplies its native `relay-developer` profile. Codex

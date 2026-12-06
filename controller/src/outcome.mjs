@@ -1,6 +1,7 @@
 import { exactSha, fail } from './execution-contract.mjs';
 import { threadCorrelationIdentity } from './run-name.mjs';
-import { APP_SERVER_USAGE_SOURCE, CODEX_EXEC_USAGE_SOURCE, normalizeAppServerCodexProfile, normalizeCodexUsage } from './codex-usage.mjs';
+import { APP_SERVER_NATIVE_ID, APP_SERVER_USAGE_SOURCE, CODEX_EXEC_USAGE_SOURCE, normalizeAppServerCodexProfile, normalizeCodexUsage } from './codex-usage.mjs';
+import { TEAM_WORKFLOW } from './app-server-team.mjs';
 import { boundedDiagnosticText, safeFailureDiagnosticReference, safeDiagnosticStoreReference, safeFallbackReference, safeLauncherDiagnosticSummary } from './diagnostics.mjs';
 import { admissionBinding, renderAuthorityRecord } from '../../contracts/src/github-authority.mjs';
 import { safePublicationText } from '../../contracts/src/publication-rendering.mjs';
@@ -200,10 +201,16 @@ export function automaticExecutionOutcomeSummary(e, { codexUsage, appServer } = 
   const permission = formatBoolean(e.subagentsAllowed, 'On', 'Off');
   const subagentsUsed = formatBoolean(nativeProfile.subagentsUsed, 'yes', 'no');
   const nativeUsage = appServer?.codexUsage?.source === APP_SERVER_USAGE_SOURCE ? appServer.codexUsage : undefined;
+  const team = appServer?.teamWorkflow === TEAM_WORKFLOW;
+  const developer = normalizeAppServerCodexProfile({ selectedModel: appServer?.developerSelection?.model,
+    selectedEffort: appServer?.developerSelection?.effort });
+  const developerThread = appServer?.developerSelection?.threadId;
   return [
-    requested,
+    team ? `Developer requested model: ${safeText(e?.profile?.cliModelId)}; effort: ${safeText(e?.profile?.effort)}` : requested,
     ...requestedSpeed,
-    `Server-selected model: ${nativeProfile.selectedModel}; effort: ${nativeProfile.selectedEffort}`,
+    `${team ? 'Coordinator server-selected' : 'Server-selected'} model: ${nativeProfile.selectedModel}; effort: ${nativeProfile.selectedEffort}`,
+    ...(team ? [`Developer native spawn selected model: ${developer.selectedModel}; effort: ${developer.selectedEffort}`] : []),
+    ...(team && APP_SERVER_NATIVE_ID.test(developerThread ?? '') ? [`Native Developer thread ID: ${developerThread}`] : []),
     ...(requestedSpeed.length || nativeProfile.selectedServiceTier !== undefined ? [
       `Server-selected service tier at thread start: ${nativeProfile.selectedServiceTier === null ? 'none' : nativeProfile.selectedServiceTier ?? 'UNAVAILABLE'}`,
       'Actual backend service tier: UNAVAILABLE'
@@ -212,6 +219,7 @@ export function automaticExecutionOutcomeSummary(e, { codexUsage, appServer } = 
     'Actual backend model/effort: UNAVAILABLE',
     `Subagents: permission=${permission}; observed use=${subagentsUsed}`,
     `App Server thread ID: ${appServer?.threadId ?? 'UNAVAILABLE'}`,
+    ...(team ? ['Native usage scope: Coordinator root thread'] : []),
     usageOutcomeSummary(nativeUsage, { finalTurnId: appServer?.latestTurnId ?? appServer?.turnId })
   ].join('\n');
 }

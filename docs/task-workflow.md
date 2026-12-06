@@ -32,6 +32,17 @@ can instead use the exact head authorized by the Task or retained by Writer.
 A different branch tip or conflicting open PR needs reconciliation. See the
 [Writer branch contract](../controller/README.md#issue-authorized-implementation-continuation).
 
+### Governed App Server with a Coordinator
+
+After an owner adopts the [team target](../deploy/README.md#app-server-execution-targets),
+use the ordinary `codex-ready-app-server` command on the agreed target.
+Open the Task/Step thread to follow the Coordinator's assignment and
+disposition. Its native Developer uses the same admitted attempt. The
+original routing run and Writer Outcome carry the durable result. Use the
+[Coordinator guide](codex/coordinator.md#enter-an-admitted-app-server-attempt)
+for role behavior and the [controller contract](../controller/README.md#lifecycle-admission-and-drain)
+for the original-attempt recovery path.
+
 ## Relay development model recommendations
 
 For this repository's Task budget recommendations and their evidence, follow

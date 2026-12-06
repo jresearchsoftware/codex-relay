@@ -586,6 +586,17 @@ Writer displays the original thread UUID, the server-selected profile,
 observed subagent use and attributable native usage from the protected journal.
 The cumulative snapshot is identified by its reporting turn. Missing native
 fields remain `UNAVAILABLE`.
+
+An admitted team target with Subagents On initializes a Coordinator in the
+root thread. The same attempt records the native Developer and its selected
+implementation profile. Child completion can append an item to an already
+completed root turn. The adapter reads that history again and waits for a
+settled, causally attributed Coordinator disposition before it exposes a
+semantic result to Writer. It distinguishes root usage from available
+Developer selection evidence. Reconciliation reads the same tree. Cancellation
+uses the original root and descendant turn IDs. An unresolved child or
+disposition holds the existing reservation for continued reconciliation.
+
 Task/Step naming is best effort: report a harmless
 failure or mismatch and continue on the original bound thread. Do not replace
 it to repair its name. Native identity, assignment and uncertain effects still
@@ -1593,7 +1604,8 @@ the admitted attempt. It carries the run, attempt, Task, Step, launch target
 and route, plus the ready-event ID when the admission used a label command.
 App Server routing emits `Relay Developer activity` with that binding and
 the native thread and root turn IDs after the controller verifies the
-original assignment and observes attributable model activity. These notices
+original assignment and observes attributable model activity. On the team path
+the notice includes the Developer thread and turn supplying that activity. These notices
 are diagnostic evidence. The job, Writer handoff or Outcome, and protected
 original-attempt inspection retain their respective lifecycle authority.
 

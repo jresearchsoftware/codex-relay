@@ -6,6 +6,7 @@ import { CODEX_RESULT_SCHEMA, normalizeCodexSemanticResult } from '../../runtime
 import { nativeServiceTier } from '../../runtime/src/codex-profile.mjs';
 import { connectAppServer, verifyManagedTarget } from './app-server-connection.mjs';
 import { appServerTelemetry } from './app-server-telemetry.mjs';
+import { appServerTeamEnabled, COORDINATOR_PROFILE, coordinatorInstructions } from './app-server-team.mjs';
 import { APP_SERVER_NATIVE_ID as NATIVE_ID, APP_SERVER_USAGE_SOURCE, normalizeAppServerCodexProfile, normalizeCodexUsage } from './codex-usage.mjs';
 
 const TERMINAL = new Set(['completed', 'interrupted', 'failed']);
@@ -140,7 +141,8 @@ async function readTurns(connection, state, threadId = state.threadId) {
   } catch (error) {
     // Naming can fail before native Codex materializes the thread. Only the
     // checkpoint preceding the first dispatch may treat that as empty history.
-    if (state.phase === 'thread-created' && error.code === 'APP_SERVER_THREAD_UNMATERIALIZED') return [];
+    if (error.code === 'APP_SERVER_THREAD_UNMATERIALIZED' &&
+        (state.phase === 'thread-created' || state.teamWorkflow && threadId !== state.threadId)) return [];
     throw error;
   }
   if (turns.slice(0, -1).some(turn => !TERMINAL.has(turn.status))) {
@@ -156,13 +158,15 @@ async function inspectTurn(connection, state, turnId, first, previous) {
   let developerActivity = previous?.prefix?.developerActivity ?? false;
   let usedSubagents = previous?.prefix?.usedSubagents ?? false;
   let observedSubagents = previous?.prefix?.observedSubagents ?? false;
+  let finalTime = previous?.prefix?.finalTime;
+  let teamActivity = previous?.prefix?.teamActivity ?? [];
   const seen = new Set();
   for (;;) {
     const page = checkedPage(await connection.request('thread/items/list', {
       threadId: state.threadId, turnId, sortDirection: 'asc', limit: 25, cursor,
       deferOutput: { commandExecution: true, mcpToolCall: true }
     }), 'APP_SERVER_HISTORY_UNVERIFIED');
-    const prefix = { markerVerified, developerActivity, semanticMessage, usedSubagents, observedSubagents };
+    const prefix = { markerVerified, developerActivity, semanticMessage, usedSubagents, observedSubagents, finalTime, teamActivity };
     const rows = page.data;
     for (const row of rows) {
       const item = row?.item;
@@ -178,7 +182,14 @@ async function inspectTurn(connection, state, turnId, first, previous) {
       if (['agentMessage', 'reasoning', 'commandExecution', 'mcpToolCall', 'dynamicToolCall'].includes(item.type)) {
         developerActivity = true;
       }
-      if (item.type === 'agentMessage' && (item.phase === 'final_answer' || item.phase == null)) semanticMessage = item.text;
+      if (item.type === 'agentMessage' && (item.phase === 'final_answer' || item.phase == null)) {
+        semanticMessage = item.text;
+        finalTime = row.completedAtMs;
+      }
+      if (state.teamWorkflow && item.type === 'subAgentActivity' && ['started', 'completed'].includes(item.kind)) {
+        teamActivity = [...teamActivity, { id: item.id, kind: item.kind, threadId: item.agentThreadId,
+          model: item.model, effort: item.reasoningEffort, time: row.completedAtMs }];
+      }
       if (item.type === 'subAgentActivity' || item.type === 'collabAgentToolCall') usedSubagents = true;
       if ((item.type === 'subAgentActivity' && typeof item.agentThreadId === 'string' &&
           NATIVE_ID.test(item.agentThreadId) && item.agentThreadId !== state.threadId) ||
@@ -192,7 +203,7 @@ async function inspectTurn(connection, state, turnId, first, previous) {
     // can grow or change. Re-reading it must begin with the state from before
     // that page, so its original marker is not a duplicate and its old final
     // text cannot survive an updated native payload.
-    if (!page.nextCursor) return { markerVerified, developerActivity, semanticMessage, usedSubagents, observedSubagents,
+    if (!page.nextCursor) return { markerVerified, developerActivity, semanticMessage, usedSubagents, observedSubagents, finalTime, teamActivity,
       cursor: first && !markerVerified ? undefined : cursor, prefix: first && !markerVerified ? undefined : prefix };
     if (seen.has(page.nextCursor)) throw failure('APP_SERVER_HISTORY_UNVERIFIED');
     seen.add(page.nextCursor);
@@ -257,13 +268,17 @@ async function readExecution(connection, state, cache) {
     cache.usedSubagents ||= inspected.usedSubagents;
     cache.observedSubagents ||= inspected.observedSubagents;
     cache.latest = inspected;
+    if (state.teamWorkflow) cache.teamActivity.set(turn.id, inspected.teamActivity);
     if (TERMINAL.has(turn.status) && (index > 0 || cache.markerVerified)) {
-      cache.terminal.set(turn.id, turn.status);
+      // V2 can append a child completion to an already completed origin turn.
+      // Keep reading team turns until the final disposition is settled.
+      if (!state.teamWorkflow) cache.terminal.set(turn.id, turn.status);
       cache.active = undefined;
     } else cache.active = { id: turn.id, inspected };
   }
   return { turns, markerVerified: cache.markerVerified, developerActivity: cache.developerActivity, usedSubagents: cache.usedSubagents,
-    observedSubagents: cache.observedSubagents, semanticMessage: cache.latest?.semanticMessage };
+    observedSubagents: cache.observedSubagents, semanticMessage: cache.latest?.semanticMessage, finalTime: cache.latest?.finalTime,
+    teamActivity: [...cache.teamActivity.values()].flat() };
 }
 
 async function readDescendants(connection, state) {
@@ -358,12 +373,61 @@ async function verifySettled(connection, state, descendants) {
       (await readGoal(connection, state.threadId))?.status === 'active') {
     return false;
   }
-  if (descendants.length) {
+  if (state.teamWorkflow || descendants.length) {
     const after = await readDescendants(connection, state);
     if (after.length !== descendants.length || after.some(child =>
       !descendants.some(previous => previous.id === child.id) || child.status.type === 'active' || child.goal?.status === 'active')) return false;
+    if (state.teamWorkflow) {
+      for (const child of after) {
+        const latest = (await readTurns(connection, state, child.id)).at(-1);
+        const previous = descendants.find(entry => entry.id === child.id).latestTurn;
+        if (latest?.id !== previous?.id || latest?.status !== previous?.status || latest?.status === 'inProgress') return false;
+      }
+    }
   }
   return true;
+}
+
+async function inspectTeam(connection, state, inspected, descendants) {
+  for (const child of descendants) {
+    if (child.environments != null && !hasAttemptEnvironment(child.environments, state.cwd)) {
+      throw failure('APP_SERVER_TURN_BINDING_INVALID', 'Native team work reported a different execution workspace');
+    }
+    const turns = await readTurns(connection, state, child.id);
+    if (turns.some(turn => turn.rootTurnId !== state.turnId)) {
+      throw failure('APP_SERVER_TURN_BINDING_INVALID', 'Native team work is outside the admitted causal root');
+    }
+    child.latestTurn = turns.at(-1);
+  }
+  const direct = descendants.filter(child => child.parentThreadId === state.threadId);
+  const started = inspected.teamActivity.filter(item => item.kind === 'started');
+  const developer = direct.find(child => child.agentRole === 'developer');
+  const selection = started.find(item => item.threadId === developer?.id);
+  const latest = developer?.latestTurn;
+  const completion = latest && inspected.teamActivity.find(item => item.kind === 'completed' &&
+    item.threadId === developer.id && item.id === `subagent-completed-${latest.id}`);
+  const activity = latest ? {
+    threadId: developer.id, turnId: latest.id, ...(selection ? { model: selection.model, effort: selection.effort } : {})
+  } : undefined;
+  return {
+    activity,
+    developerCompleted: latest?.status === 'completed',
+    missing: started.some(item => !descendants.some(child => child.id === item.threadId)),
+    profileMatches: direct.length === 1 &&
+      selection?.model === state.model && selection?.effort === state.effort,
+    returned: latest?.status === 'completed' && Number.isSafeInteger(completion?.time) &&
+      Number.isSafeInteger(inspected.finalTime) && completion.time < inspected.finalTime
+  };
+}
+
+async function hasDeveloperActivity(connection, { threadId, turnId }) {
+  for await (const rows of pages(connection, 'thread/items/list', {
+    threadId, turnId, limit: 25, deferOutput: { commandExecution: true, mcpToolCall: true }
+  }, 'APP_SERVER_HISTORY_UNVERIFIED')) {
+    if (rows.some(row => row?.turnId === turnId &&
+      ['agentMessage', 'reasoning', 'commandExecution', 'mcpToolCall', 'dynamicToolCall'].includes(row.item?.type))) return true;
+  }
+  return false;
 }
 
 function resultFromCheckpoint(state) {
@@ -383,7 +447,8 @@ function resultFromCheckpoint(state) {
 // persists every checkpoint before we send its corresponding write to the server.
 export async function executeAppServer(
   { attemptId, target, cwd, taskTitle, profile, subagentsAllowed, inputText, toolchainRoot },
-  { checkpoint, saveCheckpoint, signal, onDeveloperActivity, mode = 'execute', connect = connectAppServer, pollMs = POLL_MS } = {}
+  { checkpoint, saveCheckpoint, signal, onDeveloperActivity, mode = 'execute', connect = connectAppServer,
+    pollMs = POLL_MS, recoveryMs = RECOVERY_MS } = {}
 ) {
   let state = checkpoint;
   let connection;
@@ -403,6 +468,13 @@ export async function executeAppServer(
         cwd !== join(target.workspaceRoot, attemptId) || typeof inputText !== 'string' ||
         typeof taskTitle !== 'string' || !taskTitle.trim() || !profile?.cliModelId || !profile.effort ||
         typeof subagentsAllowed !== 'boolean') throw failure('APP_SERVER_EXECUTION_INVALID');
+    const teamWorkflow = appServerTeamEnabled(target, subagentsAllowed) ? target.teamWorkflow : undefined;
+    const rootProfile = teamWorkflow ? COORDINATOR_PROFILE : profile;
+    // The pinned V2 selector inherits the parent service tier and can drop it
+    // when the child's model cannot use it. The team pilot qualifies Standard.
+    if (teamWorkflow && profile.speed === 'fast') {
+      throw failure('APP_SERVER_TEAM_FAST_UNSUPPORTED', 'The Coordinator team path supports Standard. Select the direct path or admit a Standard execution.');
+    }
     const tier = nativeServiceTier(profile.speed);
     const tierSelection = tier === undefined ? {} : { serviceTier: tier };
     const { projectRoot } = target;
@@ -413,6 +485,7 @@ export async function executeAppServer(
         state.taskTitle !== taskTitle || state.model !== profile.cliModelId || state.effort !== profile.effort ||
         state.speed !== profile.speed ||
         state.subagentsAllowed !== subagentsAllowed ||
+        state.teamWorkflow !== teamWorkflow ||
         state.inputSha256 !== hash(inputText) || !NATIVE_ID.test(state.messageId ?? '') ||
         typeof state.serverHome !== 'string' || !state.serverHome.startsWith('/') ||
         (state.latestTurnId !== undefined && !NATIVE_ID.test(state.latestTurnId)) ||
@@ -444,7 +517,7 @@ export async function executeAppServer(
       // Reconstruct inspection evidence from native history after reconnect.
       // Cache only terminal identity/status and the latest final text in memory;
       // the protected checkpoint has no lifetime history or body inventory.
-      executionCache = { terminal: new Map(), markerVerified: false, usedSubagents: false, observedSubagents: false };
+      executionCache = { terminal: new Map(), teamActivity: new Map(), markerVerified: false, usedSubagents: false, observedSubagents: false };
       return client;
     };
     if (!state) {
@@ -454,25 +527,42 @@ export async function executeAppServer(
       await verifyManagedTarget(connection);
       const messageId = randomUUID();
       const permissionId = DEVELOPER_PERMISSIONS;
-      const config = await threadConfiguration(cwd, profile, subagentsAllowed, toolchainRoot);
+      const config = await threadConfiguration(cwd, rootProfile, subagentsAllowed, toolchainRoot);
+      if (teamWorkflow) Object.assign(config, {
+        'features.wake_on_agent_messages': true,
+        'agents.default_subagent_model': profile.cliModelId,
+        'agents.default_subagent_reasoning_effort': profile.effort
+      });
       if (tier === 'priority') config['features.fast_mode'] = true;
       await makeCheckpoint({ attemptId, socketPath: target.socketPath, serverHome: connection.codexHome, cwd,
         ...(target.projectRoot ? { projectRoot: target.projectRoot } : {}), messageId, inputSha256: hash(inputText), phase: 'thread-starting', taskTitle,
-        model: profile.cliModelId, effort: profile.effort,
+        model: profile.cliModelId, effort: profile.effort, ...(teamWorkflow ? { teamWorkflow } : {}),
         ...(profile.speed === undefined ? {} : { speed: profile.speed }), subagentsAllowed });
       // Start inside the checkout so Codex loads its project configuration and
       // trust. A startup cwd distinct from the workspace root also preserves
       // the saved writable roots when the first turn changes the thread cwd.
       const started = await connection.request('thread/start', {
-        cwd: startupCwd, model: profile.cliModelId, allowProviderModelFallback: false, runtimeWorkspaceRoots: [cwd],
+        cwd: startupCwd, model: rootProfile.cliModelId, allowProviderModelFallback: false, runtimeWorkspaceRoots: [cwd],
         environments, ...tierSelection,
+        ...(teamWorkflow ? { developerInstructions: coordinatorInstructions({ attemptId, cwd, profile }) } : {}),
         permissions: permissionId, approvalPolicy: 'never', config, ephemeral: false, historyMode: 'paginated',
         daybreakEnabled: false, daybreakProgramPropagationEnrolled: false
       });
       if (NATIVE_ID.test(started?.thread?.id ?? '')) {
         await makeCheckpoint({ phase: 'thread-created', threadId: started.thread.id, permissionId });
       }
-      verifyStart(started, cwd, startupCwd, profile, permissionId);
+      verifyStart(started, cwd, startupCwd, rootProfile, permissionId);
+      if (teamWorkflow) {
+        const enabled = new Set();
+        for await (const features of pages(connection, 'experimentalFeature/list', {
+          threadId: state.threadId, limit: 100
+        }, 'APP_SERVER_TEAM_UNSUPPORTED')) {
+          for (const feature of features) if (feature?.enabled === true) enabled.add(feature.name);
+        }
+        if (!enabled.has('multi_agent_v2') || !enabled.has('wake_on_agent_messages')) {
+          throw failure('APP_SERVER_TEAM_UNSUPPORTED', 'The App Server must enable native V2 delegation and idle wake for the Coordinator thread');
+        }
+      }
       // On the qualified native release, explicit default suppresses the
       // inherited tier even if the native tier feature is disabled (null).
       const tierMatches = tier === undefined || started.serviceTier === tier || tier === 'default' && started.serviceTier === null;
@@ -536,9 +626,10 @@ export async function executeAppServer(
           // Persist the Desktop project cwd and keep the original attempt as
           // the only execution environment in this same native write.
           cwd: projectRoot ?? cwd, ...(projectRoot ? { environments } : {}),
-          model: profile.cliModelId, effort: profile.effort, threadId: state.threadId, ...tierSelection,
+          model: rootProfile.cliModelId, effort: rootProfile.effort, threadId: state.threadId, ...tierSelection,
           approvalPolicy: 'never', permissions: state.permissionId, clientUserMessageId: state.messageId,
-          input: [{ type: 'text', text: inputText, text_elements: [] }], outputSchema: CODEX_RESULT_SCHEMA
+          input: [{ type: 'text', text: inputText, text_elements: [] }],
+          ...(teamWorkflow ? {} : { outputSchema: CODEX_RESULT_SCHEMA })
         }))?.turn;
         if (!NATIVE_ID.test(started?.id ?? '')) throw failure('APP_SERVER_TURN_START_UNVERIFIED');
         await makeCheckpoint({ phase: 'turn-started', turnId: started.id });
@@ -551,13 +642,13 @@ export async function executeAppServer(
       }
     }
 
-    let unavailableUntil = Date.now() + RECOVERY_MS;
-    let stopUntil;
+    let unavailableUntil = Date.now() + recoveryMs;
+    let stopUntil, dispositionUntil;
     for (;;) {
       if ((mode === 'interrupt' || signal?.aborted) && !state.cancellationRequested) {
         await makeCheckpoint({ cancellationRequested: true });
       }
-      if (state.cancellationRequested) stopUntil ??= Date.now() + RECOVERY_MS;
+      if (state.cancellationRequested) stopUntil ??= Date.now() + recoveryMs;
       if (Date.now() > (stopUntil ?? unavailableUntil)) {
         throw failure('APP_SERVER_TURN_UNCERTAIN', 'App Server did not settle the original turn within the reconciliation window');
       }
@@ -577,7 +668,7 @@ export async function executeAppServer(
             await makeCheckpoint(observed);
           }
           const usedModel = observed.codexUsage.source === APP_SERVER_USAGE_SOURCE && observed.codexUsage.total_tokens > 0;
-          if (!reportedDeveloperActivity && (inspected.developerActivity || usedModel)) {
+          if (!teamWorkflow && !reportedDeveloperActivity && (inspected.developerActivity || usedModel)) {
             reportedDeveloperActivity = true;
             onDeveloperActivity?.({ threadId: state.threadId, turnId: state.turnId });
           }
@@ -586,24 +677,47 @@ export async function executeAppServer(
             (TERMINAL.has(turn.status) && goal?.status !== 'active')
             ? await readDescendants(connection, state) : [];
           const usedSubagents = inspected.usedSubagents || descendants.length > 0;
+          const team = teamWorkflow ? await inspectTeam(connection, state, inspected, descendants) : undefined;
+          if (team?.activity && team.profileMatches && !reportedDeveloperActivity &&
+              await hasDeveloperActivity(connection, team.activity)) {
+            reportedDeveloperActivity = true;
+            onDeveloperActivity?.({ threadId: state.threadId, turnId: state.turnId,
+              developerThreadId: team.activity.threadId, developerTurnId: team.activity.turnId });
+          }
           // A healthy continuing goal or child is ordinary execution. Only loss
           // of verifiable native evidence uses the transport recovery window.
-          unavailableUntil = Date.now() + RECOVERY_MS;
+          unavailableUntil = Date.now() + recoveryMs;
           const active = !TERMINAL.has(turn.status) || goal?.status === 'active' ||
             !['idle', 'notLoaded'].includes(thread.status?.type) || descendants.some(child =>
-              child.status.type === 'active' || child.goal?.status === 'active');
+              child.status.type === 'active' || child.goal?.status === 'active' || child.latestTurn?.status === 'inProgress');
+          let result;
+          if (!active && turn.status === 'completed') {
+            try { result = normalizeCodexSemanticResult(JSON.parse(inspected.semanticMessage)); }
+            catch { /* An intermediate turn may report progress in ordinary language. */ }
+          }
+          // A completed dispatch is not a disposition. Wait for the native
+          // return and a subsequent final response, even across a brief idle gap.
+          const awaitingDisposition = team && (!state.cancellationRequested || team.developerCompleted) && turn.status === 'completed' &&
+            !(result && (team.returned || !usedSubagents && result.status === 'blocked'));
+          if (active || (!awaitingDisposition && !team?.missing)) dispositionUntil = undefined;
+          else {
+            dispositionUntil ??= Date.now() + recoveryMs;
+            if (Date.now() >= dispositionUntil) {
+              throw failure('APP_SERVER_TEAM_RESULT_UNVERIFIED', 'Native Developer work or the Coordinator disposition is unverified. Reconcile or interrupt the original attempt.');
+            }
+          }
           if (state.cancellationRequested && active) {
             await stopOwnedWork(connection, state, goal, descendants);
-          } else if (!active && await verifySettled(connection, { ...state, status: turn.status }, descendants)) {
+          } else if (!active && !awaitingDisposition && !team?.missing &&
+              await verifySettled(connection, { ...state, status: turn.status }, descendants)) {
             const finalTelemetry = telemetry.capture(inspected.turns, state);
-            let result, failureCode;
-            try { result = normalizeCodexSemanticResult(JSON.parse(inspected.semanticMessage)); }
-            catch { /* Native automatic turns do not inherit outputSchema; validate their actual final text. */ }
+            let failureCode;
             const unfinished = [goal, ...descendants.map(child => child.goal)]
               .find(item => item && item.status !== 'complete');
             if (usedSubagents && !subagentsAllowed) failureCode = 'APP_SERVER_UNAUTHORIZED_SUBAGENTS';
             else if (turn.status !== 'completed') failureCode = `APP_SERVER_TURN_${turn.status.toUpperCase()}`;
             else if (state.cancellationRequested) failureCode = 'APP_SERVER_EXECUTION_INTERRUPTED';
+            else if (team && usedSubagents && !team.profileMatches) failureCode = 'APP_SERVER_TEAM_DEVELOPER_UNVERIFIED';
             else if (finalTelemetry.unsupportedTier) failureCode = 'CODEX_SERVICE_TIER_UNSUPPORTED';
             else if (unfinished && result?.status !== 'blocked') {
               failureCode = 'APP_SERVER_GOAL_' + unfinished.status.replace(/[A-Z]/g, c => '_' + c).toUpperCase();
@@ -612,12 +726,13 @@ export async function executeAppServer(
             await makeCheckpoint({ phase: 'terminal', status: turn.status, containment: `turn_${turn.status}`,
               ...finalTelemetry, codexProfile: { ...finalTelemetry.codexProfile, subagentsUsed: observedSubagents },
               subagentsUsed: observedSubagents, goalStatus: goal?.status ?? null,
+              ...(team?.activity?.model && team.activity.effort ? { developerSelection: team.activity } : {}),
               ...(unfinished ? { unfinishedGoal: { threadId: unfinished.threadId, status: unfinished.status } } : {}),
               ...(failureCode ? { failureCode } : { result }) });
             return resultFromCheckpoint(state);
           }
           if (mode === 'reconcile' && !state.cancellationRequested) {
-            throw failure('APP_SERVER_TURN_ACTIVE', 'The admitted native execution still has active or continuing work');
+            throw failure('APP_SERVER_TURN_ACTIVE', 'The admitted native execution has continuing work or settlement is still unverified');
           }
         }
       } catch (error) {

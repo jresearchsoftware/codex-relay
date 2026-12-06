@@ -100,7 +100,7 @@ test('repository runtime overrides replace only the shared default runtime ident
 
 test('App Server selects the configured target for the admitted repository', () => {
   const target = { socketPath: '/run/example-codex/app-server.sock', workspaceRoot: '/srv/project-b',
-    projectRoot: '/srv/Saved Projects/projet β' };
+    projectRoot: '/srv/Saved Projects/projet β', teamWorkflow: 'coordinator-developer-v1' };
   const legacy = validateConsumer(example);
   assert.equal(resolveAppServerTarget(legacy), undefined);
   const singleton = validateConsumer({ ...example, repositoryAppServerTargets: { [example.repository]: target } });
@@ -128,6 +128,8 @@ test('App Server target validation rejects foreign, invalid or overlapping paths
     { [targets[1]]: { ...target, projectId: 'native-project' } },
     { [targets[1]]: { ...target, projectRoot: '/srv/project/../other' } },
     { [targets[1]]: { ...target, projectRoot: null } },
+    { [targets[1]]: { ...target, teamWorkflow: true } },
+    { [targets[1]]: { ...target, teamWorkflow: 'other-team' } },
     { [targets[1]]: { ...target, socketPath: 'ws://localhost' } },
     { [targets[1]]: { ...target, socketPath: '/' + 'a'.repeat(107) } },
     { [targets[1]]: { ...target, workspaceRoot: '/' } },
