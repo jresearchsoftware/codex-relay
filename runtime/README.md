@@ -104,19 +104,18 @@ Subagents On, the adapter initializes the root through native
 `thread/start.developerInstructions`. The root selects `gpt-6-luna / high`
 for the Coordinator pilot. Native V2 uses the admitted implementation profile
 as the Developer spawn default and the Coordinator supplies that profile
-explicitly. Relay checks the native Developer role, causal turns and resolved
-spawn profile. Explicit Fast is unsupported on the team path because native
-V2 shares the parent service tier and can drop it for an incompatible child.
-The direct path, including an opted-in target with Subagents Off, retains its
-original profile and result schema.
+explicitly. Relay checks causal attribution and an observed Developer profile
+against the admission. The direct path, including an opted-in target with
+Subagents Off, retains its original profile and result schema.
 
 Both roles share the original execution boundary. For the team path, a root
-turn can finish with progress while the Developer is working. The adapter
-tracks the completed Developer turn and the Coordinator disposition in native
-history before it settles the result. A short same-turn return and a native
-idle wake use the same result boundary. A quiet gap before disposition keeps
-the attempt reserved for original-attempt readback or interruption. Writer
-receives the existing semantic result and containment receipt.
+turn can finish with progress while the Developer is working. Native Codex
+delivers returns and wakes the Coordinator. The Coordinator owns the
+assignment, error recovery and final semantic result. The adapter checks the
+disposition's attempt identity and verifies that the root and its scoped
+descendant work have settled before returning the existing result and
+containment receipt to Writer. A quiet gap before disposition keeps the
+attempt reserved for original-attempt readback or interruption.
 
 One persistent non-root App Server serves the admitted Relay tasks. It has
 a separate home, native authentication, session history and private control
@@ -138,9 +137,12 @@ When speed is specified, the adapter sets native `serviceTier` on both
 `thread/start` and `turn/start`. The latter persists the selection for native
 goal continuations. Relay verifies the server's thread-start readback before
 dispatch. A null readback is valid for explicit Standard when the Codex tier
-feature is disabled. Outcome telemetry labels the readback as the server's
-initial selection. Later native notifications can expose an unsupported Fast
-tier, while per-request backend processing remains unobservable.
+feature is disabled. In the V2 team route Codex shares the requested tier and
+filters it against each model. For Fast, the adapter rejects an admitted
+Developer model whose native catalog entry explicitly lacks priority.
+Outcome telemetry labels the root readback as the server's initial selection.
+The Developer's selected tier and per-request backend processing remain
+unavailable in the production protocol evidence used by Relay.
 
 The adapter records the assignment identity and thread/turn checkpoints in
 the controller journal around native start operations. On disconnect it

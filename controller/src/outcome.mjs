@@ -1,7 +1,7 @@
 import { exactSha, fail } from './execution-contract.mjs';
 import { threadCorrelationIdentity } from './run-name.mjs';
 import { APP_SERVER_NATIVE_ID, APP_SERVER_USAGE_SOURCE, CODEX_EXEC_USAGE_SOURCE, normalizeAppServerCodexProfile, normalizeCodexUsage } from './codex-usage.mjs';
-import { TEAM_WORKFLOW } from './app-server-team.mjs';
+import { TEAM_WORKFLOW } from './execution-completion.mjs';
 import { boundedDiagnosticText, safeFailureDiagnosticReference, safeDiagnosticStoreReference, safeFallbackReference, safeLauncherDiagnosticSummary } from './diagnostics.mjs';
 import { admissionBinding, renderAuthorityRecord } from '../../contracts/src/github-authority.mjs';
 import { safePublicationText } from '../../contracts/src/publication-rendering.mjs';
@@ -213,6 +213,7 @@ export function automaticExecutionOutcomeSummary(e, { codexUsage, appServer } = 
     ...(team && APP_SERVER_NATIVE_ID.test(developerThread ?? '') ? [`Native Developer thread ID: ${developerThread}`] : []),
     ...(requestedSpeed.length || nativeProfile.selectedServiceTier !== undefined ? [
       `Server-selected service tier at thread start: ${nativeProfile.selectedServiceTier === null ? 'none' : nativeProfile.selectedServiceTier ?? 'UNAVAILABLE'}`,
+      ...(team ? ['Developer selected service tier: UNAVAILABLE'] : []),
       'Actual backend service tier: UNAVAILABLE'
     ] : []),
     `Observed native model reroutes: ${nativeProfile.reroutedModels.join(', ') || 'UNAVAILABLE'}`,

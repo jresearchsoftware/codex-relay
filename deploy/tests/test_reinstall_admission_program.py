@@ -18,6 +18,15 @@ def inputs():
     return load(ROOT / 'deploy/example.json', ROOT)
 
 
+def fixture_environment(tmp_path):
+    config = tmp_path / 'consumer.json'
+    config.write_bytes((ROOT / 'consumer/fixtures/example.json').read_bytes())
+    config.chmod(0o600)
+    environment = {key: value for key, value in os.environ.items() if not key.startswith('RELAY_')}
+    environment['RELAY_CONSUMER_CONFIG'] = str(config)
+    return environment
+
+
 @pytest.mark.skipif(not shutil.which('node'), reason='Node required')
 def test_generated_candidate_admission_has_one_consumer_binding_and_valid_module_syntax():
     source = clean_reinstall.recovery_admission_program(inputs())
@@ -36,10 +45,8 @@ def test_generated_recovery_module_links_all_dependencies_from_retained_source(t
     # Stop before the privileged state reader: this needs no root, gate or API.
     source = source.split('assertRootConsumer(process.env.RELAY_CONSUMER_CONFIG);', 1)[0]
     source += '\nconsole.log("REINSTALL_ADMISSION_MODULE_LINKED");\n'
-    environment = {key: value for key, value in os.environ.items() if not key.startswith('RELAY_')}
-    environment['RELAY_CONSUMER_CONFIG'] = str(ROOT / 'consumer/fixtures/example.json')
     result = subprocess.run(['node', '--input-type=module'], input=source, cwd=tmp_path,
-                            env=environment, capture_output=True, text=True)
+                            env=fixture_environment(tmp_path), capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == 'REINSTALL_ADMISSION_MODULE_LINKED'
 
@@ -89,11 +96,35 @@ def test_generated_singleton_recovery_uses_retained_metadata_without_new_retaine
     source = clean_reinstall.recovery_admission_program(inputs(), source_base=retained.as_uri() + '/')
     source = source.split('assertRootConsumer(process.env.RELAY_CONSUMER_CONFIG);', 1)[0]
     slot = consumer['executionSlots'][-1]['id']
-    source += '\nconsole.log(JSON.stringify(verifiedPendingLocation({repository:CONSUMER.repository,executionSlot:' + json.dumps(slot) + '})));'
+    source += '\nconst location = verifiedPendingLocation({repository:CONSUMER.repository,executionSlot:' + json.dumps(slot) + '});\n'
+    source += """
+const attemptId = 'run-101';
+const workspaceRoot = '/srv/fixture/work';
+const socketPath = '/srv/fixture/app-server.sock';
+const teamWorkflow = 'coordinator-developer-v1';
+const envelope = {backend: 'app-server', attemptId, subagentsAllowed: true,
+  appServerTarget: {workspaceRoot, socketPath, teamWorkflow}};
+const execution = {child: 'started', containment: 'turn_completed', appServer: {
+  phase: 'terminal', attemptId, teamWorkflow, socketPath, cwd: workspaceRoot + '/' + attemptId,
+  threadId: '01234567-89ab-cdef-0123-456789abcdef', turnId: '12345678-9abc-def0-1234-56789abcdef0',
+  status: 'completed', containment: 'turn_completed',
+}};
+const teamEnded = executionEnded(envelope, execution);
+const directEnvelope = {...envelope, subagentsAllowed: false};
+const mismatchedTeamEnded = executionEnded(directEnvelope, execution);
+delete execution.appServer.teamWorkflow;
+const directEnded = executionEnded(directEnvelope, execution);
+console.log(JSON.stringify({location, teamEnded, mismatchedTeamEnded, directEnded}));
+"""
     result = subprocess.run(['node', '--input-type=module'], input=source, cwd=tmp_path,
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == {'repository': consumer['repository'], 'executionSlot': slot}
+    assert json.loads(result.stdout) == {
+        'location': {'repository': consumer['repository'], 'executionSlot': slot},
+        'teamEnded': True,
+        'mismatchedTeamEnded': False,
+        'directEnded': True,
+    }
 
 
 @pytest.mark.skipif(not shutil.which('node'), reason='Node required')
@@ -101,9 +132,7 @@ def test_generated_singleton_recovery_does_not_invent_missing_or_foreign_locatio
     source = clean_reinstall.recovery_admission_program(inputs(), source_base=ROOT.as_uri() + '/')
     source = source.split('assertRootConsumer(process.env.RELAY_CONSUMER_CONFIG);', 1)[0]
     source += '\nconsole.log(JSON.stringify([verifiedPendingLocation({repository:CONSUMER.repository}),verifiedPendingLocation({repository:"foreign/private",executionSlot:"primary"})]));'
-    environment = {key: value for key, value in os.environ.items() if not key.startswith('RELAY_')}
-    environment['RELAY_CONSUMER_CONFIG'] = str(ROOT / 'consumer/fixtures/example.json')
     result = subprocess.run(['node', '--input-type=module'], input=source, cwd=tmp_path,
-                            env=environment, capture_output=True, text=True)
+                            env=fixture_environment(tmp_path), capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [{'repository': 'example-org/sample-project'}, {}]

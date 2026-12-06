@@ -58,10 +58,12 @@ project's [FPF guidance](../using-fpf-library.md) where it informs the work.
 
 A short assignment can return in the first turn. For longer work, an ordinary
 progress response can end that turn while the Developer continues. Use the
-native completion message to disposition the work in the existing conversation.
-Return the one structured semantic result when the assignment is settled.
-Writer handles the publication receipt, and independent acceptance follows
-the current review contract.
+native return to disposition the work in the existing conversation. Handle
+assignment errors and useful follow-up within the admitted scope. Return the
+one structured semantic result after deciding the outcome. Relay verifies that
+the result belongs to this attempt and that all work with checkout access has
+settled. Writer handles publication, and independent acceptance follows the
+current review contract.
 
 ## Give a bounded assignment to a Developer
 

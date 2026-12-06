@@ -1,6 +1,6 @@
 Read docs/relay-guidance-ownership.md, Relay Skill and complete triggered protocols from locked Shared 12.5.2.
 
-Apply docs/using-fpf-library.md at substantive decisions.
+Use docs/using-fpf-library.md for Task framing, material design/review and owner advice. Challenge control placement and alternatives. In advice, give method effect, pattern ID/verified edition, or why none helps.
 
 Apply SI at first suitable source Task, first source Step after analysis, relevant CR or newly commencing PR. Inspect all pages: `repo:jresearchsoftware/codex-relay is:issue is:open label:small-improvement`. Include all eligible same-repository candidates, including unrelated topics, under standing delegation. Record IDs/scope/provenance in PR or Task. Freeze native scope at admission. Honor exclusions, revocations, prior admissions, approved PRs and protected limits. Keep unfinished work open and labeled with reasons. Skip analysis-only and unchanged work. Refresh on material change; report discovery gaps.
 

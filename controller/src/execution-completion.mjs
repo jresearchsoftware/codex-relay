@@ -1,5 +1,12 @@
 import { join } from 'node:path';
-import { appServerTeamEnabled, TEAM_WORKFLOW } from './app-server-team.mjs';
+
+// Clean Reinstall also embeds this classifier to read retained receipts.
+// Keep its attempt binding independent of role instructions and install state.
+export const TEAM_WORKFLOW = 'coordinator-developer-v1';
+
+export function appServerTeamEnabled(target, subagentsAllowed) {
+  return target?.teamWorkflow === TEAM_WORKFLOW && subagentsAllowed === true;
+}
 
 const nativeId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

@@ -1,9 +1,4 @@
-export const TEAM_WORKFLOW = 'coordinator-developer-v1';
 export const COORDINATOR_PROFILE = Object.freeze({ cliModelId: 'gpt-6-luna', effort: 'high' });
-
-export function appServerTeamEnabled(target, subagentsAllowed) {
-  return target?.teamWorkflow === TEAM_WORKFLOW && subagentsAllowed === true;
-}
 
 export function coordinatorInstructions({ attemptId, cwd, profile }) {
   return `You are the owner-facing Coordinator for this already admitted Relay execution (${attemptId}).

@@ -76,8 +76,10 @@ This selects instructions for that conversation. The [Developer role](docs/codex
 describes bounded repository work. An admitted Developer takes authority,
 profile and result requirements from its own handoff.
 
-For intellectual work in existing project roles, follow
-[Using FPF Library](docs/using-fpf-library.md) at substantive decision points.
+Use [Using FPF Library](docs/using-fpf-library.md) when framing or materially
+revising a Task, advising the owner on a substantive choice, making a significant
+design decision, or independently reviewing a material solution. Assess applicability
+and challenge the framing, alternatives and allocation of responsibility.
 
 These instructions govern **owner-admitted Relay/Codex development**. The
 [product user manual](packages/codex-relay/skill/references/workflow.md#owner-acceptance-and-execution-routes)

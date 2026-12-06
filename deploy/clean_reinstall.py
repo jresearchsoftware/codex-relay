@@ -1340,8 +1340,8 @@ def recovery_admission_program(config, *, source_base=None):
                 + "process.stdout.write(JSON.stringify(await admission.status()) + '\\n');\n")
     controller = Path(__file__).resolve().parents[1] / 'controller/src'
     source = (controller / 'admission-control.mjs').read_text()
-    # The candidate's completion classifier is part of this program. Older
-    # retained sources need not contain that module. Its only import is native.
+    # Embed the candidate's standalone completion classifier. It uses only
+    # native Node imports, so retained releases need no new role modules or exports.
     completion = base64.b64encode((controller / 'execution-completion.mjs').read_bytes()).decode('ascii')
     for relative, absolute in [('../../consumer/consumer-config.mjs', base + 'consumer/consumer-config.mjs'),
                                ('../../consumer/consumer.mjs', base + 'consumer/consumer.mjs'),

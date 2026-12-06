@@ -92,7 +92,7 @@ implementation](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-
 | Hooks and legacy notifications | Codex honors native hook trust and the service's notification command. Project configuration cannot supply legacy `notify`. Eligible commands execute with the dedicated service identity. Choose commands whose effects are authorized for tasks on that service. |
 | MCP servers | Trusted project and service MCP declarations follow native administrator policy. A stdio server runs as a child of the daemon. Its access can differ from a command's checkout-scoped filesystem view. The approved integration and its existing credentials determine the operations it can perform. |
 | Memories | When enabled in Codex, the service shares knowledge between its tasks. Its native background memory writer runs with service-wide checkout read access and writes to the shared memory directory. Native administrator rules protect service credentials and control resources. A Developer still works in its admitted checkout. Remembered information supplies context. The current admission supplies authority. |
-| Goals | Codex can schedule further turns in the original Developer thread to finish an admitted goal. Relay follows that execution until the goal and its work settle, with one Step and one Writer Outcome. Native Actions cancellation targets that execution. A lost connection preserves the reservation for recovery. |
+| Goals | Codex can schedule further turns in the admitted root thread to finish a goal. On a team target, native Developer returns can also wake the Coordinator. Relay follows the original execution until its work settles, with one Step and one Writer Outcome. Native Actions cancellation targets that execution. A lost connection preserves the reservation for recovery. |
 
 The admission binds the model, reasoning effort, Subagents permission, local
 workspace and original assignment. The App Server adapter has no execution
@@ -290,8 +290,8 @@ The installer checks namespace types, applies the declared ownership and modes,
 verifies the pinned public Codex distribution through the CLI runtime identity,
 and composes the selected native requirements without relaxing host policy.
 After activation, the adapter checks the managed native requirements markers
-before starting a Developer thread. These checks do not claim Desktop pairing
-or live native development qualification.
+before starting the admitted root thread. Desktop pairing and live native
+development qualification have their own evidence.
 
 Product qualification of this route covers ordinary native command execution, uncached dependency download,
 workspace and `.agents` writes, task-scoped stop/reconnect/collection, concurrent

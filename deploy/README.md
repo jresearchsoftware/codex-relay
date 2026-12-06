@@ -115,8 +115,10 @@ host. This example uses synthetic repository and host paths.
   `codex-ready-app-server` command for each Task. With Subagents On, it opens
   the Coordinator in the original attempt and delegates implementation at the
   admitted profile. Subagents Off uses the direct route. The pilot requires
-  native V2 delegation and idle wake, and rejects an explicitly admitted Fast
-  profile. The [runtime contract](../runtime/README.md#app-server-execution)
+  native V2 delegation and idle wake. Fast and Standard use the native
+  service-tier selection. An explicit Fast profile requires the native
+  Coordinator selection to confirm priority and the advertised Developer tier
+  to support it. The [runtime contract](../runtime/README.md#app-server-execution)
   describes the role and settlement evidence.
 
 Use the accepted product revision containing this contract with the reviewed

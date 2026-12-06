@@ -37,8 +37,11 @@ A different branch tip or conflicting open PR needs reconciliation. See the
 After an owner adopts the [team target](../deploy/README.md#app-server-execution-targets),
 use the ordinary `codex-ready-app-server` command on the agreed target.
 Open the Task/Step thread to follow the Coordinator's assignment and
-disposition. Its native Developer uses the same admitted attempt. The
-original routing run and Writer Outcome carry the durable result. Use the
+disposition. Its native Developer uses the same admitted attempt at the
+resolved implementation profile. Codex wakes the Coordinator for the
+Developer's return. The original routing run and Writer Outcome carry the
+durable result after the Coordinator returns its disposition and the controller
+verifies that work in the attempt has settled. Use the
 [Coordinator guide](codex/coordinator.md#enter-an-admitted-app-server-attempt)
 for role behavior and the [controller contract](../controller/README.md#lifecycle-admission-and-drain)
 for the original-attempt recovery path.

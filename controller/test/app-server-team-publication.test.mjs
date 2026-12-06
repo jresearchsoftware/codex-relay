@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { TEAM_WORKFLOW } from '../src/app-server-team.mjs';
+import { TEAM_WORKFLOW } from '../src/execution-completion.mjs';
 import { canonicalAuthorityJson, sha256Body } from '../../contracts/src/github-authority.mjs';
 
 test('one team admission holds Writer and drain until the original attempt settles', async t => {

@@ -38,7 +38,7 @@ async function fixture(t, options = {}) {
   let state, name = null, turn, input, pendingTerminals = options.pendingTerminals ?? false;
   const history = [];
   let goalReads = 0, goalStatus = options.goalStatus ?? null, stoppedGoal = false, continued = false, disconnected = false, paused = false;
-  let childGoalStatus = options.activeDescendantGoal ? 'active' : null;
+  let childGoalStatus = options.childGoalStatus ?? (options.activeDescendantGoal ? 'active' : null);
   const childTurn = { id: CHILD_TURN, rootTurnId: options.foreignChildRoot ? OTHER_TURN : TURN, status: 'inProgress' };
   const team = options.team;
   const nativeGoal = (threadId, status) => status ? { threadId, objective: 'Admitted fixture goal', status,
@@ -85,7 +85,7 @@ async function fixture(t, options = {}) {
             if (options.missingPermissionProfile) throw Object.assign(new Error('named profile unavailable'), { code: 'APP_SERVER_REQUEST_REJECTED' });
             if (options.disconnectThread) throw Object.assign(new Error('connection lost'), { reconnectable: true });
             return {
-              cwd: startupCwd, model: params.model, reasoningEffort: params.config.model_reasoning_effort,
+              cwd: startupCwd, model: params.model, modelProvider: 'fixture', reasoningEffort: params.config.model_reasoning_effort,
               ...(Object.hasOwn(options, 'returnedServiceTier') || params.serviceTier !== undefined
                 ? { serviceTier: Object.hasOwn(options, 'returnedServiceTier') ? options.returnedServiceTier : params.serviceTier } : {}),
               approvalPolicy: params.approvalPolicy, activePermissionProfile: { id: options.returnedPermissionProfile ?? params.permissions, extends: null },
@@ -123,9 +123,10 @@ async function fixture(t, options = {}) {
             return {};
           case 'thread/turns/list':
             if (params.threadId === CHILD) {
-              if (team?.completed && childTurn.status === 'inProgress') childTurn.status = 'completed';
-              return page([childTurn]);
+              if (team?.completed && childTurn.status === 'inProgress') childTurn.status = team.childStatus ?? 'completed';
+              return page([childTurn, ...(team?.childFollowup ? [{ id: OTHER_TURN, rootTurnId: TURN, status: 'completed' }] : [])]);
             }
+            if (team?.additionalDescendant && params.threadId === OTHER_TURN) return page();
             assert.equal(params.threadId, THREAD);
             if (options.unmaterialized && !turn) {
               throw Object.assign(new Error('no first message'), { code: 'APP_SERVER_THREAD_UNMATERIALIZED' });
@@ -137,7 +138,7 @@ async function fixture(t, options = {}) {
               disconnected = true;
               throw Object.assign(new Error('connection lost'), { reconnectable: true });
             }
-            if (team?.wake && !continued) {
+            if (team?.wake && turn && !continued) {
               continued = true;
               turn = { id: OTHER_TURN, rootTurnId: TURN, status: 'completed' };
               history.push(turn);
@@ -159,25 +160,30 @@ async function fixture(t, options = {}) {
             if (options.disconnectTurn) throw Object.assign(new Error('connection lost'), { reconnectable: true });
             return { turn };
           case 'thread/items/list': {
-            if (team && params.threadId === CHILD) return page(team.activity ?
-              [{ turnId: CHILD_TURN, item: { type: 'commandExecution' } }] : []);
+            if (team && params.threadId === CHILD) {
+              if (team.activityUnavailable) {
+                throw Object.assign(new Error('child item bodies unavailable'), { code: 'APP_SERVER_REQUEST_REJECTED' });
+              }
+              return page(team.activity ? [{ turnId: params.turnId, item: { type: 'commandExecution' } }] : []);
+            }
             assert.equal(params.threadId, THREAD);
             assert.ok(history.some(item => item.id === params.turnId));
             const first = params.turnId === TURN;
             const user = { turnId: params.turnId, item: { type: 'userMessage', clientId: options.foreignInput ? OTHER_TURN : state.messageId, content: input } };
-            const semantic = first ? options.rootResult ?? SEMANTIC : options.continuationResult ?? { ...SEMANTIC, summary: 'Completed native continuation' };
+            const semantic = first
+              ? options.rootResult ?? (team && args.subagentsAllowed && !team.sameTurn ? 'Developer dispatched.' : SEMANTIC)
+              : options.continuationResult ?? { ...SEMANTIC, summary: 'Completed native continuation' };
             const final = { turnId: params.turnId, item: { type: 'agentMessage', phase: 'final_answer', text: typeof semantic === 'string' ? semantic : JSON.stringify(semantic) } };
             if (team && args.subagentsAllowed) {
               if (!first) return page([{ ...final, completedAtMs: 40 }]);
               const completion = { turnId: TURN, completedAtMs: 30, item: { type: 'subAgentActivity', kind: 'completed',
                 id: `subagent-completed-${CHILD_TURN}`, agentThreadId: CHILD } };
               return page([user,
-                ...(team.noSpawn ? [] : [{ turnId: TURN, completedAtMs: 10, item: { type: 'subAgentActivity', kind: 'started',
+                ...(team.noSpawn || team.omitStartItem ? [] : [{ turnId: TURN, completedAtMs: 10, item: { type: 'subAgentActivity', kind: 'started',
                   id: 'spawn', agentThreadId: CHILD, model: team.childModel ?? args.profile.cliModelId,
                   reasoningEffort: args.profile.effort } }]),
-                ...(team.completed && team.sameTurn ? [completion] : []),
                 { ...final, completedAtMs: team.sameTurn ? 40 : 20 },
-                ...(team.completed && !team.sameTurn ? [completion] : [])]);
+                ...(team.completed && !team.omitCompletionItem ? [completion] : [])]);
             }
             if (options.items) return options.items(params, { user, final, turn });
             if (!options.historyPages || !first) return page([...(first || options.foreignContinuationInput ? [user] : []), final]);
@@ -205,6 +211,9 @@ async function fixture(t, options = {}) {
             }
             return { goal: nativeGoal(THREAD, status) };
           }
+          case 'model/list':
+            assert.equal(params.modelProvider, 'fixture');
+            return page(options.nativeModels ?? [{ model: 'gpt-6.2-sol', serviceTiers: [{ id: 'priority' }] }]);
           case 'experimentalFeature/list':
             assert.equal(params.threadId, THREAD);
             if (team && args.subagentsAllowed) return page([
@@ -228,10 +237,12 @@ async function fixture(t, options = {}) {
             return {};
           case 'thread/list':
             assert.equal(params.ancestorThreadId, THREAD);
-            if (team && args.subagentsAllowed && !team.noSpawn) return team.hidden ? page() : page([{
-              id: CHILD, parentThreadId: THREAD, agentRole: team.role ?? 'developer', ephemeral: true,
-              status: { type: !team.completed && childTurn.status === 'inProgress' ? 'active' : 'idle' }
-            }]);
+            if (team && args.subagentsAllowed && !team.noSpawn) return team.hidden ? page() : page([
+              { id: CHILD, parentThreadId: THREAD, agentRole: team.role ?? 'developer', ephemeral: childGoalStatus === null,
+                status: { type: !team.laggingStatus && !team.completed && childTurn.status === 'inProgress' ? 'active' : 'idle' } },
+              ...(team.additionalDescendant ? [{ id: OTHER_TURN, parentThreadId: THREAD, ephemeral: true,
+                status: { type: 'idle' } }] : [])
+            ]);
             if (options.activeDescendant) return page([{ id: CHILD, parentThreadId: THREAD,
               status: { type: childTurn.status === 'inProgress' ? 'active' : 'idle' } }]);
             if (options.descendantPages) {
@@ -241,11 +252,16 @@ async function fixture(t, options = {}) {
             }
             return page();
           case 'thread/backgroundTerminals/list':
-            if (params.threadId === CHILD) return page();
-            if (options.descendantPages && params.threadId === OTHER_TURN) return page();
+            if (params.threadId === CHILD) return page(team?.pendingChildTerminal ? [{ processId: 'child-fixture' }] : []);
+            if ((options.descendantPages || team?.additionalDescendant) && params.threadId === OTHER_TURN) return page();
             assert.equal(params.threadId, THREAD);
             return page(pendingTerminals ? [{ processId: 'fixture' }] : []);
           case 'thread/backgroundTerminals/clean':
+            if (params.threadId === CHILD) {
+              assert.equal(team?.pendingChildTerminal, true);
+              team.pendingChildTerminal = false;
+              return {};
+            }
             assert.equal(params.threadId, THREAD);
             pendingTerminals = false;
             return {};
@@ -333,6 +349,51 @@ test('team launch accepts a short same-turn return and rejects silent profile su
   assert.equal(wrong.checkpoints.at(-1).containment, 'turn_completed');
 });
 
+test('a settled Coordinator result can disposition a failed child and alternate follow-up', async t => {
+  const team = { completed: true, childStatus: 'failed', wake: true, omitCompletionItem: true,
+    additionalDescendant: true, activityUnavailable: true };
+  const f = await fixture(t, { team, subagentsAllowed: true, childGoalStatus: 'blocked',
+    continuationResult: { ...SEMANTIC, summary: 'Handled the failed assignment and verified the follow-up.' } });
+  const result = await f.run();
+  assert.equal(result.result.summary, 'Handled the failed assignment and verified the follow-up.');
+  assert.equal(f.count('turn/start'), 1);
+  assert.ok(f.requests.some(([method, params]) => method === 'thread/backgroundTerminals/list' && params.threadId === OTHER_TURN));
+});
+
+test('settlement rechecks a descendant follow-up and a root wake that arrive during cleanup', async t => {
+  const team = { completed: true, activity: true, sameTurn: true };
+  let descendantReads = 0;
+  const f = await fixture(t, { team, subagentsAllowed: true,
+    onRequest(method) {
+      if (method !== 'thread/list') return;
+      descendantReads++;
+      if (descendantReads === 2) {
+        team.childFollowup = true;
+        team.pendingChildTerminal = true;
+      }
+      if (descendantReads === 4) team.wake = true;
+    }
+  });
+  const result = await f.run();
+  assert.equal(result.appServer.latestTurnId, OTHER_TURN);
+  assert.equal(result.result.summary, 'Completed native continuation');
+  assert.ok(f.requests.some(([method, params]) => method === 'thread/backgroundTerminals/clean' && params.threadId === CHILD));
+  assert.equal(f.count('turn/start'), 1);
+});
+
+test('a valid root result cannot release collection while a descendant turn is still active', async t => {
+  const team = { laggingStatus: true, sameTurn: true, omitStartItem: true };
+  const f = await fixture(t, { team, subagentsAllowed: true, pauseAfterDispatch: true });
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  const checkpoint = f.checkpoints.at(-1);
+  await assert.rejects(f.run({ checkpoint, mode: 'reconcile' }), { code: 'APP_SERVER_TURN_ACTIVE' });
+  assert.equal(f.count('thread/backgroundTerminals/list'), 0);
+  team.childStatus = 'interrupted';
+  team.completed = true;
+  assert.equal((await f.run({ checkpoint, mode: 'reconcile' })).result.status, 'success');
+  assert.equal(f.count('turn/start'), 1);
+});
+
 test('team launch holds collection on missing disposition and interrupts only its original developer', async t => {
   const team = { completed: true };
   const f = await fixture(t, { team, subagentsAllowed: true });
@@ -358,13 +419,48 @@ test('team opt-in preserves direct execution when subagents are off and stops if
   const incompatible = await fixture(t, { team: { disableWake: true }, subagentsAllowed: true });
   await assert.rejects(incompatible.run(), { code: 'APP_SERVER_TEAM_UNSUPPORTED' });
   assert.equal(incompatible.count('turn/start'), 0);
-  const fast = await fixture(t, { team: {}, subagentsAllowed: true });
-  fast.args.profile.speed = 'fast';
-  await assert.rejects(fast.run(), { code: 'APP_SERVER_TEAM_FAST_UNSUPPORTED' });
-  assert.equal(fast.count('thread/start'), 0);
   const refusal = { status: 'blocked', summary: 'Native spawn was refused.', validation: [], blockedReason: 'No Developer role.' };
   const noSpawn = await fixture(t, { team: { noSpawn: true }, subagentsAllowed: true, rootResult: refusal });
   assert.deepEqual((await noSpawn.run()).result, { ...refusal, threadId: THREAD, sessionId: THREAD });
+});
+
+test('team launch passes the admitted speed to native Codex with separate role profiles', async t => {
+  for (const [speed, tier] of [['fast', 'priority'], ['standard', 'default']]) {
+    const f = await fixture(t, { team: { completed: true, activity: true, sameTurn: true }, subagentsAllowed: true });
+    f.args.profile.speed = speed;
+    const { appServer } = await f.run();
+    const [, start] = f.requests.find(([method]) => method === 'thread/start');
+    const [, turn] = f.requests.find(([method]) => method === 'turn/start');
+    assert.equal(start.serviceTier, tier);
+    assert.equal(turn.serviceTier, tier);
+    assert.equal(start.config['features.fast_mode'], speed === 'fast' ? true : undefined);
+    assert.equal(start.model, 'gpt-6-luna');
+    assert.equal(turn.model, 'gpt-6-luna');
+    assert.equal(turn.effort, 'high');
+    assert.equal(start.config['agents.default_subagent_model'], 'gpt-6.2-sol');
+    assert.equal(start.config['agents.default_subagent_reasoning_effort'], 'medium');
+    assert.equal(appServer.codexProfile.selectedServiceTier, tier);
+    assert.equal(appServer.speed, speed);
+    const outcome = automaticExecutionOutcomeSummary({ backend: 'app-server', ...f.args }, { appServer });
+    assert.match(outcome, new RegExp(`Requested speed: ${speed}`));
+    assert.match(outcome, new RegExp(`Server-selected service tier at thread start: ${tier}`));
+    assert.match(outcome, /Developer selected service tier: UNAVAILABLE/);
+    assert.match(outcome, /Actual backend service tier: UNAVAILABLE/);
+    assert.equal(f.count('model/list'), speed === 'fast' ? 1 : 0);
+  }
+  const unsupported = await fixture(t, { team: {}, subagentsAllowed: true, returnedServiceTier: null });
+  unsupported.args.profile.speed = 'fast';
+  await assert.rejects(unsupported.run(), { code: 'CODEX_SERVICE_TIER_UNCONFIRMED' });
+  assert.equal(unsupported.count('thread/start'), 1);
+  assert.equal(unsupported.count('turn/start'), 0);
+
+  const incompatibleDeveloper = await fixture(t, { team: {}, subagentsAllowed: true,
+    nativeModels: [{ model: 'gpt-6.2-sol', serviceTiers: [] }] });
+  incompatibleDeveloper.args.profile.speed = 'fast';
+  await assert.rejects(incompatibleDeveloper.run(), { code: 'APP_SERVER_TEAM_FAST_UNSUPPORTED' });
+  assert.equal(incompatibleDeveloper.count('thread/start'), 1);
+  assert.equal(incompatibleDeveloper.count('turn/start'), 0);
+  assert.equal(incompatibleDeveloper.checkpoints.at(-1).policyVerified, false);
 });
 
 test('App Server applies omitted and Standard → Fast → Standard speed without changing model or effort', async t => {

@@ -6,7 +6,7 @@ candidate starts from accepted `0b05f1bbde55758944ad959bd15f0904ceb8fc0b`.
 It reuses the [Task #315 native return evidence](task-315-native-thread-delivery.md)
 and the original Writer attempt. It keeps the independent review route.
 
-## What the tests observed
+## Native evidence from the initial implementation
 
 - On a disposable native Codex 0.173.0 daemon with a deterministic Responses
   fixture, `thread/start.developerInstructions` reached the root provider
@@ -44,13 +44,53 @@ managed workspace inheritance and live Writer publication need the installed
 qualification below. The profile observations are native selections and fixture
 requests. Actual hosted backend model and effort are unavailable here.
 
-The [FPF CMP.14 pattern](https://fpf.tools/CMP.14?expected_snapshot=20261205T220251Z-4ee795ab02ac87f5)
-at edition `36dfaa5ca9a938db2e62bcd6253bc5d1f2426264` informed the settlement
-condition. The same causal root and native child turn connect dispatch to
-completion and disposition. Parent history can gain completion evidence
-after a dispatch turn finishes, so an idle root with an old final response
-cannot release collection. Reconciliation reads the same attempt and leaves
-effect deduplication to the original Writer reservation.
+## CR-328-001 qualification
+
+We compared three allocations using FPF
+[SYSE.6](https://fpf.tools/SYSE.6?expected_snapshot=20261205T220251Z-4ee795ab02ac87f5)
+and [CMP.14](https://fpf.tools/CMP.14?expected_snapshot=20261205T220251Z-4ee795ab02ac87f5)
+at verified source edition `36dfaa5ca9a938db2e62bcd6253bc5d1f2426264`,
+with Shared Governance PC-014. A Controller rule requiring a successful
+Developer and a particular return order can veto legitimate recovery.
+Accepting root JSON alone can let collection race a descendant's writes.
+The selected boundary gives the Coordinator semantic disposition and native
+Codex the delivery and wake. Relay binds the result to the original request,
+observes scoped turns, goals and background terminals, and rechecks the
+settled state around cleanup. Writer retains the existing reservation for
+collection and deduplication. A progress-only root turn keeps the request
+pending. If native wake or settlement cannot be established, retain the
+original attempt for readback or scoped interruption.
+
+The corrected fixtures accept a valid root result after a failed or
+interrupted child and a follow-up assignment. They hold collection when
+observed child work is active or missing from the native inventory. They
+also exercise a new turn during settlement, original-attempt reconnect,
+scoped cancellation and drain, Direct compatibility, and one Writer result
+on replay. The retained Clean Reinstall fixtures exercise the standalone
+candidate completion classifier with historical metadata and location
+bindings, including refusal of missing or foreign locations.
+
+The [Codex 0.173.0 catalog](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/models-manager/models.json)
+and native `model/list` advertised `priority` for both Luna and Sol. The
+[pinned child configuration](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/core/src/agent/child_config.rs)
+shares the root's tier preference and filters it against the child model.
+Relay sends the admitted tier through the native interface, checks the root
+selection and reports an explicit incompatibility when the native catalog
+entry for the admitted Developer lacks Fast.
+
+On the pinned binary with a deterministic loopback provider, the root
+selected Luna/High and the spawned Developer used Sol/Medium in the provider
+request. With Fast, both requests used `priority`. With Standard, root startup
+reported `default` and both requests omitted the provider tier field. Both
+runs observed a root progress turn, the Developer return and an automatic
+root disposition without another owner turn. The fixture used direct tool
+exposure in its local model catalog and no execution environment. This
+measures native request routing, including actual loopback request fields.
+Removing priority from only the Sol fixture catalog entry reproduced Codex
+omitting it for the Developer while Luna still sent it.
+Hosted tier, hosted model decisions, and managed workspace behavior still
+require separate evidence. A disposable local workspace probe again stopped
+before the provider request at Bubblewrap AGENTS loading.
 
 ## Small improvements and installed follow-through
 
@@ -72,6 +112,15 @@ and a simple case without extra ritual where the installed task naturally
 supplies them. Future roles and separate unresolved client/access
 qualification remain with #314.
 
+[Issue #330](https://github.com/jresearchsoftware/codex-relay/issues/330)
+adds the explicit applicability and architecture challenge to the standing
+FPF route, including the generated ChatGPT Project Instructions. The
+architecture decision above records the method contribution. Routine Step
+readback uses the current native evidence directly. The generated source
+change still needs independent integration and the TH-029 live comparison
+and owner reconciliation described in the
+[ChatGPT handoff](../../chatgpt/README.md#acceptance-and-owner-settings-handoff).
+
 After independent exact-head acceptance and separately authorized activation,
 exercise one ordinary `codex-ready-app-server` launch on the adopted target in
 authorized TEST. Use a bounded source change with an independently checkable
@@ -90,6 +139,8 @@ opt in through the existing deployment map and review/Apply route. The
 versioned 11.2.0 Skill and its self-adopted package continue to describe their
 accepted release. A future Skill release that documents team adoption is a
 MINOR change. Candidate source and tests confer no release authority.
-The native runtime remains pinned at 0.173.0. Local managed-environment
-qualification was unavailable for the relevant native path when checking
-[upstream 0.174.0](https://github.com/openai/codex/releases/tag/rust-v0.174.0).
+The native runtime remains pinned at 0.173.0. Routine maintenance confirmed
+[0.174.0](https://github.com/openai/codex/releases/tag/rust-v0.174.0) is the
+current stable release. The prior 0.174.0 approval-policy regression still
+applies to the integration decision, and local managed-environment
+qualification is unavailable.

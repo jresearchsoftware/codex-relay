@@ -588,14 +588,18 @@ The cumulative snapshot is identified by its reporting turn. Missing native
 fields remain `UNAVAILABLE`.
 
 An admitted team target with Subagents On initializes a Coordinator in the
-root thread. The same attempt records the native Developer and its selected
-implementation profile. Child completion can append an item to an already
-completed root turn. The adapter reads that history again and waits for a
-settled, causally attributed Coordinator disposition before it exposes a
-semantic result to Writer. It distinguishes root usage from available
-Developer selection evidence. Reconciliation reads the same tree. Cancellation
-uses the original root and descendant turn IDs. An unresolved child or
-disposition holds the existing reservation for continued reconciliation.
+root thread with a separate profile. The Coordinator owns the assignment,
+native return, follow-up and final disposition. Native Codex delivers agent
+messages and wakes the Coordinator. The controller reads the canonical
+structured result from the admitted root and confirms that task-owned turns,
+goals and background terminals have settled before handing the result to
+Writer. An idle interval after a progress response holds the existing
+reservation. A failed child turn can be part of a valid Coordinator
+disposition once all work settles. Root usage and any observed Developer
+profile selection are reported separately. Reconciliation reads the original
+attempt, and cancellation uses its bound root and descendant turn IDs.
+An observed spawn whose thread is missing from native inventory leaves
+settlement unresolved.
 
 Task/Step naming is best effort: report a harmless
 failure or mismatch and continue on the original bound thread. Do not replace
