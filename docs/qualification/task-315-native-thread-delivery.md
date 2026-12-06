@@ -1,6 +1,10 @@
 # Task 315 native Coordinator–Developer exchange
 
-[Task #315](https://github.com/jresearchsoftware/codex-relay/issues/315) Step 4 uses a native Codex agent conversation for a bounded Developer assignment and its result. The earlier App Server queue experiments addressed independent top-level threads. Their observations remain available for future work that needs that transport.
+[Task #315](https://github.com/jresearchsoftware/codex-relay/issues/315) uses
+native Codex agent conversations for bounded Developer assignments and their
+results. The earlier App Server queue experiments addressed independent
+top-level threads. The [Step 6 owner observations](#step-6-owner-remote-project-observations)
+cover the ordinary Remote Project chat and native wake path.
 
 ## Step 4 hosted role exchange
 
@@ -84,8 +88,10 @@ The scripted Step 5 roles supply no new model application evidence for
 
 ### Qualify in the owner Remote Project
 
-After accepted integration, open a fresh chat in the existing trusted Remote
-Project on the accepted checkout and send the following read-only assignment.
+This is the Step 5 explicit role-selection probe. For ordinary use of the
+Step 6 role guidance, use the [follow-up below](#qualify-ordinary-follow-through).
+To repeat the role-selection probe, open a fresh chat in the existing trusted
+Remote Project on the accepted checkout and send the following read-only assignment.
 Use the normal connection and existing scope. The nested exchange requires
 two delegation levels. A missing role, missing tool or depth refusal is a
 qualification result to return with the visible evidence.
@@ -105,10 +111,148 @@ qualification result to return with the visible evidence.
 
 Compare the role metadata and call arguments with the returned findings. The
 owner can supply the chat link and its visible role/result trace together as
-the qualification record. Keep #315 and #314 open for their outstanding
-conditions. The source change adds project role files and guidance. It
-requires the accepted checkout to reach the saved project folder and does
-not change an installed Relay component.
+the qualification record.
+
+## Step 6 owner Remote Project observations
+
+The owner reported the following December 5–6, 2026 observations and remote
+chat results in the [trusted Task Decision](https://github.com/jresearchsoftware/codex-relay/issues/315#issuecomment-7447360555).
+The UI observations and chat reports are owner-supplied evidence. The
+independently inspected pinned source and loopback fixtures are described
+above and linked below.
+
+- The owner advanced the Debian Project Root at
+  `/var/lib/codex-relay/app-server-work/projects/codex-relay` from `fc654ce`
+  to `80eeccd` using Git pull. An existing chat exposed a generic
+  `collaboration.spawn_agent` without `agent_type`. A fresh chat exposed
+  `coordinator`, `developer`, `default`, `explorer` and `worker`.
+  The remote chat reported
+  `collaboration.spawn_agent(agent_type=coordinator, fork_turns=none, task_name=coordinator)`
+  and `/root/coordinator`. The owner saw the child as a subagent in the
+  root's UI. The root reused the child through `collaboration.followup_task`,
+  and the child spawned its native Developer and returned the result.
+  A nested follow-up addresses that agent, within the root conversation's
+  tree.
+- A fresh ordinary root chat followed the Coordinator project guide and
+  directly delegated to the native Developer. This observed ordinary root
+  entry by role prompt and native child selection. The effective root prompt
+  was unavailable, and the root's Coordinator role came from project guidance.
+- In the lost-launch-acknowledgement investigation the native Developer
+  reported running 88 local tests. The root Coordinator checked four
+  additional scenarios and distinguished attributable Developer activity
+  from Writer Outcome publication. The exercise used fixtures and created
+  no Relay admission or Writer result. Both roles reported reading the FPF
+  guidance. Neither reported retrieving or applying a complete specific method.
+- In a subsequent read-only investigation, the Developer continued after the
+  Coordinator finished its dispatch turn and the owner could keep talking to
+  the Coordinator. With the original configuration the Developer completed
+  and no autonomous Coordinator turn was visible. The next owner message
+  recovered the report. The research distinguished mail processing during
+  an active turn from waking an idle root.
+
+The owner then added project-local `.codex/config.toml` with
+`[features]` and `wake_on_agent_messages = true` directly in the Project
+Root after the agent could not write there. The owner started a fresh root
+Coordinator chat without restarting the server or changing global settings.
+
+| Prague time | First wake trial as reported by the remote chat |
+| --- | --- |
+| 23:16:49 | The Coordinator finished the dispatch turn. |
+| 23:19:36 | The Developer completed and its full report reached a separate automatic Coordinator turn. |
+| 23:19:38 | The automatic turn finished with an empty final response. |
+| 23:21:43 | A user-triggered turn inspected both histories and reported the sequence. |
+
+The effective feature value was unavailable. The project configuration and
+observed automatic turn support the inference that native wake was enabled.
+In the follow-up experiment the Coordinator assigned a new investigation to
+the same Developer and returned control. The Developer's result woke the
+Coordinator, which evaluated the report and gave the owner a recommendation
+without another owner message. That trial included an explicit follow-through
+instruction. It established useful continuation on native delivery under
+that condition. Ordinary instruction-led follow-through with the finalized
+guidance remains to be observed. A result arriving while the owner discusses
+a different Task remains unqualified.
+
+The Step 6 design used the complete CMP.14 pattern from FPF edition
+`36dfaa5ca9a938db2e62bcd6253bc5d1f2426264`. Its observation and progress
+steps separate the Developer's completion, report delivery, automatic turn
+and useful owner-visible response. The first wake trial got through delivery
+and the automatic turn. The change addresses the missing useful response
+by having the Coordinator assess and act on the return in the receiving
+turn. The demonstrated native transport suffices for this path.
+
+A fresh native Developer in the governed Step 6 session investigated the
+accepted project routes for [#314](https://github.com/jresearchsoftware/codex-relay/issues/314).
+The assignment supplied no pattern ID. The Developer reported following the
+standing guidance, retrieving complete SYSE.46 and SYSE.38 at the accepted
+guide's edition `86d0ecef4dd67d3a92fc560b358f856908f72501`, and applying them
+to the evidence required for qualification. It distinguished discoverable
+instructions, complete retrieval in the actual context, and a method changing
+a judgment about the case. That informed the neutral ordinary-investigation
+prompt below and the separate record of remaining owner-project evidence.
+This was a hosted child result received during the active Step 6 turn.
+
+The root AGENTS, native role TOMLs, authored Claude and Gemini routes, and
+the ChatGPT projection already route to the canonical FPF guide. The local
+ChatGPT projection check reported no instruction content change and disabled
+Sources. The live settings remained unverified. These source updates require
+no regeneration or new ChatGPT settings reconciliation.
+
+### Project configuration and reconciliation
+
+The tracked [project configuration](../../.codex/config.toml) requests the
+setting in the trusted Project Root. Codex 0.173.0 marks it
+`UnderDevelopment` and defaults it to off. A managed feature requirement can
+constrain the effective setting. Use the existing trusted Remote Project
+and a fresh root chat to load the updated configuration.
+[Pinned feature declaration](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/features/src/lib.rs#L1750-L1755)
+[Pinned managed feature resolution](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/core/src/config/managed_features.rs)
+
+If the earlier untracked experiment file is still in the Project Root,
+move it to a backup before updating the checkout to current shared `main`.
+Compare the backup with the tracked file after the update. Keep the tracked
+wake setting and reconcile any additional project settings from the backup
+in the existing configuration, preserving their table structure. An
+identical backup requires no merge of settings. Use a fresh session to
+load the configuration. The Project Root follows shared `main`, including
+other accepted merges. The setting and role guides load from the repository
+checkout and require no Relay Apply.
+[Project Root policy](https://github.com/jresearchsoftware/codex-relay/issues/301#issuecomment-7445619015)
+
+For guidance-only updates, the owner-tested investigation recommended
+explicitly rereading the current Coordinator guide and applicable AGENTS
+and boot guidance when changed. This retains the existing root conversation
+and history. The investigation reported loaded-session AGENTS caching and
+AGENTS reload on cold restore in the inspected version. The feature
+configuration is session-scoped. Reload of injected TOML
+`developer_instructions` in an existing child remains unestablished. See
+the [Coordinator refresh instructions](../codex/coordinator.md#refresh-an-existing-coordinator-chat).
+
+### Qualify ordinary follow-through
+
+After integration, update the saved Project Root to current shared `main`
+and open a fresh ordinary chat in that project. Use the shipped guidance by
+sending an ordinary read-only request such as this one.
+
+> Act as Coordinator for this project. Investigate what we can tell the
+> owner when a Task's App Server launch acknowledgement is lost but its
+> routing job still exists. Use the existing fixtures and source, and keep
+> the investigation read-only.
+
+Observe whether the Coordinator delegates to the native Developer, returns
+control while the work runs, and autonomously gives a useful, evidence-based
+result after the Developer returns. Use the chat link and visible dispatch,
+return and owner-facing result as one record. If the flow stops earlier,
+include the last observed event and any diagnostic. No real Task launch
+is needed for this exercise. Independent source acceptance and integration
+remain separate from this owner-project observation.
+
+[#314](https://github.com/jresearchsoftware/codex-relay/issues/314) retains
+the remaining ordinary Remote Project FPF application and live ChatGPT
+instruction reconciliation evidence. The hosted Step 4 record already
+supplies substantive method application. The same ordinary investigation can
+supply additional evidence if either role retrieves and applies a complete
+relevant method and the visible record shows how it informed the work.
 
 ## Step 2 queue observations
 

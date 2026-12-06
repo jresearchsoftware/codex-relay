@@ -1,0 +1,2 @@
+[features]
+wake_on_agent_messages = true

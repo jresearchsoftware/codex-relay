@@ -12,7 +12,8 @@ checkout and starting head, preserve other people's work, and carry the change
 through applicable validation and in-scope corrections. Preserve and hand back
 useful partial work when an execution boundary prevents completion. Report the
 result, evidence, and any material limits or unresolved behavior to the caller
-through the assignment's existing route.
+through the assignment's existing route. Identify the assignment and relevant
+revision or attempt so the caller can assess an asynchronous return in context.
 
 A native `developer` assignment supplies only its stated authority. Use the
 assigned workspace and coordinate overlapping writes with the caller. A
