@@ -656,17 +656,42 @@ if a[a.index('-i')+2].endswith('relay-production-bootstrap-disposition.yml'):
         finally:
             dirty.unlink()
 
-    def test_post_check_rejects_config_drift_even_with_valid_identity_receipt(self):
+    def test_post_check_reports_the_first_failed_predicate_after_a_zero_backend_exit(self):
         backend = self.bin / 'ansible-playbook'
         original = backend.read_text()
-        try:
-            backend.write_text(original.replace('changed=0', 'changed=1'))
-            result = self.invoke('--phase', 'post-check', '--requested-revision', self.revision)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn('post-check-drift', result.stderr)
-            self.assertNotIn('RELAY_INSTALL_RESULT=PASS', result.stdout)
-        finally:
-            backend.write_text(original)
+        args = ('--phase', 'post-check', '--requested-revision', self.revision)
+        passed = self.invoke(*args)
+        self.assertEqual(passed.returncode, 0, passed.stderr)
+        self.assertIn('RELAY_INSTALL_RESULT=PASS', passed.stdout)
+        for before, after, code in [
+            ('failed=0', 'recap-omitted', 'backend-recap'),
+            ('changed=0', 'changed=1', 'post-check-drift'),
+            ('RELAY_INSTALLED_REVISION=', 'wrong-proof=', 'installed-identity-proof'),
+            ('previous=none', 'previous=', 'previous-revision-proof'),
+        ]:
+            with self.subTest(code=code):
+                try:
+                    backend.write_text(original.replace(before, after))
+                    result = self.invoke(*args)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f'RELAY_DEPLOYMENT_POST_CHECK={code};backend_exit=0', result.stderr)
+                    self.assertIn('Ansible exited with code 0 before the deployment post-check failed', result.stderr)
+                    self.assertNotIn('RELAY_INSTALL_RESULT=PASS', result.stdout)
+                    self.assertTrue(json.loads(self.capture.read_text())['_test_check_mode'])
+                finally:
+                    backend.write_text(original)
+
+    def test_deployment_diagnose_without_task_uses_only_target_reads(self):
+        original = self.config.read_bytes()
+        result = self.invoke('--phase', 'diagnose')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Read-only deployment diagnosis', result.stdout)
+        self.assertIn('installed product unknown', result.stdout)
+        self.assertIn('Admission phase: recovery-required', result.stdout)
+        self.assertIn('documented recovery assessment', result.stdout)
+        self.assertNotIn('RELAY_INSTALLED_REVISION', result.stdout)
+        self.assertFalse(self.capture.exists())
+        self.assertEqual(original, self.config.read_bytes())
 
     def test_lifecycle_flags_are_separate_from_version_selection(self):
         for args in [('--phase','activate'), ('--phase','general-runner-enable'), ('--phase','apply','--authorize-runner-enable'),

@@ -24,7 +24,8 @@ from git_source_locator import expected_locator, resume_receipt
 from lifecycle import (progress, report_failure, public_log_reference, start_failure_observation,
                        stop_failure_observation, print_terminal_failure, observe_failure_state,
                        observe_admission_call, observe_admission_result, observe_backend_start,
-                       observe_target_mutation, admission_failure_receipt, LifecycleCheckError)
+                       observe_target_mutation, admission_failure_receipt, LifecycleCheckError,
+                       deployment_diagnosis, log_post_check, post_check_receipt)
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / 'deploy/ansible'
@@ -609,7 +610,9 @@ def run(args, *, reservation_token=None):
             require(not any([args.stale_apply_shape, args.stale_completed_phase, args.stale_state_hash]), 'stale-flags')
     else:
         require(not any([args.stale_phase, args.stale_head, args.stale_completed_phase, args.stale_state_hash, args.stale_apply_shape]), 'stale-flags')
-    if args.phase == 'diagnose':
+    task_diagnostic = any(value not in (None, '') for value in (args.issue_number, args.issue_body_sha256,
+        args.pull_request, args.review_id, args.reviewed_head, args.change_request_id, args.branch, args.base_branch_sha))
+    if args.phase == 'diagnose' and task_diagnostic:
         if args.issue_number:
             require(args.issue_number > 0 and not any([args.pull_request, args.review_id, args.reviewed_head,
                 args.change_request_id, args.branch, args.base_branch_sha]), 'diagnostic-target')
@@ -685,6 +688,24 @@ def run(args, *, reservation_token=None):
     observe_failure_state(boundary='host-preflight')
     install_flow = args.phase in ['bootstrap', 'reinstall']
     pool_reinstall_proof = None
+    if args.phase == 'diagnose' and not task_diagnostic:
+        from inventory import remote_inventory
+        try:
+            observed = remote_inventory(target, key, config)
+        except RuntimeError as error:
+            if not str(error).startswith('RELAY_INVENTORY_UNAVAILABLE;'):
+                raise
+            observed = {}
+        try:
+            gate_result = run_target(target, key, [values['relay_install_root'] + '/relay-admission', 'status'], timeout=45)
+            gate = json.loads(gate_result.stdout) if gate_result.returncode == 0 else None
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+            gate = None
+        installed = observed.get('installed', {}).get('revision')
+        configuration = observed.get('configuration', {}).get('status', 'unknown')
+        print(deployment_diagnosis(installed, configuration, gate, blockers=bool(observed.get('blockers'))),
+              flush=True)
+        return
     if args.phase == 'inventory' or install_flow:
         from inventory import remote_inventory
         observed = remote_inventory(target, key, config, **({'git_desired': True} if intent_install else {}))
@@ -858,6 +879,10 @@ def run(args, *, reservation_token=None):
     lock_name = hashlib.sha256((target['host'] + values['relay_install_root']).encode()).hexdigest()[:24]
     lock_path = (Path(values['relay_state_root']) if args.local_reconcile else Path(tempfile.gettempdir())) / ('relay-deploy-' + lock_name + '.lock')
     with os.fdopen(log_fd, 'w') as log, tempfile.TemporaryDirectory(prefix='relay-deploy-') as temporary:
+        dispatch = getattr(args, '_diagnostic_git_intent', None)
+        nonce = uuid.uuid4().hex if args.phase == 'post-check' and dispatch else None
+        if nonce:
+            log.write('RELAY_DEPLOYMENT_PROOF_LOG=' + nonce + '\n')
         log.write('protected_log=' + log_name + '\n')
         log.flush()
         work = Path(temporary)
@@ -1470,6 +1495,9 @@ def run(args, *, reservation_token=None):
                     if args.phase in ['apply', 'upgrade', 'bootstrap', 'reinstall'] and not completed_pool_reinstall:
                         observe_target_mutation()
                         progress('APPLY', revision)
+                    if args.phase == 'post-check':
+                        log.flush()
+                        post_check_offset = os.fstat(log.fileno()).st_size
                     if fast_source:
                         args._intent_mutation_started = True
                         source_proof = preparation.promote_source_reuse(config, guard, pool_guard)
@@ -1663,10 +1691,20 @@ def run(args, *, reservation_token=None):
                     if guard is not None and owns_guard:
                         release_guard(guard)
             log.flush()
-            evidence = Path(log_name).read_text()
             if returncode:
                 raise RuntimeError(f'BACKEND_FAILED;phase={args.phase};log={log_ref};next=diagnose-operation-before-retry')
-            if not fast_source:
+            with open(log_name, 'rb') as evidence_stream:
+                if args.phase == 'post-check':
+                    evidence_stream.seek(post_check_offset)
+                evidence = evidence_stream.read().decode()
+            if args.phase == 'post-check':
+                try:
+                    post_check_previous = verify_post_check(evidence, revision, consumer_revision)
+                except LifecycleCheckError as error:
+                    if nonce:
+                        log_post_check(log, nonce, str(error), dispatch, revision, args._diagnostic_readonly_verify)
+                    raise
+            elif not fast_source:
                 require('failed=0' in evidence, 'backend-recap')
             if args.phase == 'tls-check':
                 require(f'TLS_BOOTSTRAP_CHECK=PASS;head={revision}' in evidence, 'tls-check-proof')
@@ -1677,8 +1715,6 @@ def run(args, *, reservation_token=None):
                 if args.phase == role + '-credentials':
                     require(f'{role.upper()}_CREDENTIAL_STAGE=PASS;head={revision}' in evidence,
                             role + '-credential-proof')
-            if args.phase == 'post-check':
-                require(not re.search(r'changed=[1-9][0-9]*', evidence), 'post-check-drift')
             if args.phase == 'check':
                 if ('PRODUCTION_RECOVERY_CLASSIFICATION=' in evidence
                         or 'PRODUCTION_RECONCILIATION_STATE=RECOVERY_REQUIRED' in evidence):
@@ -1697,6 +1733,8 @@ def run(args, *, reservation_token=None):
                             and source_proof['previousRevision'] == args.intent_expected_installed_revision,
                             'source-upgrade-final-proof')
                     previous_revision = source_proof['previousRevision']
+                elif args.phase == 'post-check':
+                    previous_revision = post_check_previous
                 else:
                     require(f'RELAY_INSTALLED_REVISION={revision};consumer={consumer_revision};' in evidence, 'installed-identity-proof')
                     previous = re.search(r'RELAY_INSTALLED_REVISION=[0-9a-f]{40};consumer=[0-9a-f]{40};previous=([a-z0-9]+)', evidence)
@@ -1722,6 +1760,24 @@ def run(args, *, reservation_token=None):
             print(f'RELAY_DEPLOYMENT_RESULT=PASS;phase={args.phase};elapsed_seconds={int(time.monotonic()-started)};log={log_ref}')
         finally:
             os.close(lock)
+
+
+def verify_post_check(evidence, revision, consumer_revision):
+    recaps = re.findall(r'(?m)^\S+[ \t]+:[ \t]+ok=[0-9]+[ \t]+changed=([0-9]+)[ \t]+unreachable=0[ \t]+failed=0(?:[ \t]|$)',
+                       evidence)
+    checks = [
+        ('backend-recap', recaps),
+        ('post-check-drift', all(changed == '0' for changed in recaps)),
+        ('installed-identity-proof', f'RELAY_INSTALLED_REVISION={revision};consumer={consumer_revision};' in evidence),
+    ]
+    for name, passed in checks:
+        if not passed:
+            raise LifecycleCheckError(name)
+    previous = re.search(
+        rf'RELAY_INSTALLED_REVISION={revision};consumer={consumer_revision};previous=([a-z0-9]+)', evidence)
+    if previous is None:
+        raise LifecycleCheckError('previous-revision-proof')
+    return previous[1]
 
 
 def main():
@@ -1763,6 +1819,10 @@ def main():
             elif type(error).__name__ == 'PoolError':
                 known = re.fullmatch(r'MANAGED_POOL_[A-Z_]{1,100}', code)
             message = code if known else type(error).__name__
+        cause = error.__cause__ if candidate.startswith('RELAY_INSTALL_FAILED;') else error
+        receipt = post_check_receipt(str(cause)) if isinstance(cause, LifecycleCheckError) else None
+        if receipt:
+            print(receipt, file=sys.stderr)
         print('RELAY_DEPLOYMENT_BLOCKED=' + message, file=sys.stderr)
         return 1
     finally:

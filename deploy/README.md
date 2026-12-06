@@ -1659,24 +1659,52 @@ The report identifies the last acknowledged admission gate state or marks it
 unverified. In particular, a lost acknowledgement while resuming admission
 does not invalidate earlier verified installation and activation.
 
-For example, a failed upgrade can report that Ansible exited with code 7
-while reporting `controller-entrypoints`, the last acknowledged gate state
-was closed, and installation and activation are unverified. Run the supported
-read-only `relay-deploy.py --phase diagnose` against the same target using the
-existing selected deployment inputs. Reconcile the original operation before
-using the supported recovery or Resume path. An input validation failure
-instead names the failed field and the correction to make before another
-command. CLI diagnostics report the existing Actions run and protected
-admission operation when those identifiers are available. A drain failure
-also reports the deadline or unresolved inventory counts when known.
-Use protected `relay-admission status` on that original operation before
-choosing recovery.
+An unchanged-pair Apply can finish Ansible with exit code 0 and still fail
+`post-check`. The report names the first rejected proof when it is available.
+A nonzero change count indicates observed drift. A missing backend recap or
+installed identity receipt means verification failed and leaves drift
+unconfirmed. The failed run and its Actions summary carry the same operator
+explanation and next action.
+
+For a Git-managed deployment, open **Actions → Owner Relay lifecycle → Run
+workflow** on the protected configuration branch and select **diagnose**.
+Leave **diagnostic_log** blank to inspect the installed target. To correlate a
+failed post-check, copy its exact log basename into **diagnostic_log**, omitting
+the `protected-log/` prefix. The workflow reads only its own host's protected
+log directory and reports the recorded product, configuration commit and
+original Actions run ID. The basename identifies the invocation even when an
+Actions run was retried. Older logs, missing logs and early failures may have
+no bound post-check record. Diagnose reports unavailable evidence explicitly.
+
+For the ordinary CLI, use the same deployment configuration and trusted target
+transport as the original command. Add the same connection override if the
+original command used one.
+
+```sh
+python3 deploy/relay-deploy.py --config /path/to/relay-deployment.json --phase diagnose
+```
+
+This form reads current target inventory and admission status. Existing Issue
+or PR diagnostic selectors still use the Task diagnostic. For the same Git
+lifecycle report on the host, use the existing protected owner helper with
+`diagnose:INSTALLED_PRODUCT_SHA` or
+`diagnose:INSTALLED_PRODUCT_SHA:LOG_BASENAME` as its single argument. Supply
+the current installed release SHA and, if available, the basename from the
+failed Apply. Use the existing owner command authorization.
+
+Diagnosis reads current state and can report an older failed check
+independently. Current installed provenance and an open gate do not establish
+live activation or retroactively verify the failed run. When diagnosis
+reports drift, reconcile it with the reviewed configuration. If diagnosis
+reports a retained operation or recovery blocker, use the matching protected
+recovery procedure and its existing authorization. If no cause or safe
+recovery can be established, share the safe diagnosis and original run with
+the Relay support operator. Diagnose neither retries Apply nor reopens
+admission. The workflow action requires both a compatible installed owner
+helper and the reviewed deployment workflow projection for this release.
 
 The terminal `RELAY_DEPLOYMENT_BLOCKED` and `RELAY_OWNER_LIFECYCLE_BLOCKED`
-lines retain named validation codes alongside the explanation. For example,
-`lifecycle-verification-unproven` identifies missing verification of the
-operation, and `accepted-main-unavailable` can identify a malformed GitHub
-response while resolving the selected repository's trusted main commit.
+lines retain named validation codes alongside the explanation when available.
 
 The fixed GitHub reads used to resolve the selected owner workflow inputs,
 repository and refs use the same bounded attempt, backoff and provider
@@ -1685,12 +1713,11 @@ guidance described in the
 Relay does not repeat Apply, activation, runner registration or credential
 mutations when their effects are unconfirmed.
 
-If more detail is needed, use the authorized host shell or SSH channel to
-read the exact basename from the command’s configured protected log root.
-For an early failure recorded in the host journal, use the
-`codex-relay-deployment` identifier and correlate the invocation time and
-available run ID. A `causal` fallback basename identifies a private temporary
-log on the controller host. Keep the evidence in the protected session.
+Support operators can use the existing protected host channels for detailed
+evidence. The log basename identifies the configured protected log, and early
+failures may be correlated with the `codex-relay-deployment` journal identifier.
+A `causal` fallback basename identifies a private temporary log on the
+controller. Keep this evidence in the protected session.
 
 Failed Python deployment, owner lifecycle, host preflight and source/package
 qualification operations retain bounded original messages, stacks, OS causes and

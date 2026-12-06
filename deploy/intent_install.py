@@ -734,6 +734,8 @@ def run(args, primitive, root, identity, *, guard_factory=None):
                 inner = phase_arguments(args, phase, attested_receipt, consumer, expected, guard, pool_guard,
                                         fresh=bool(completion), slot=slot)
                 inner._intent_installation_state = pending if fresh else retained_state
+                inner._diagnostic_git_intent = receipt
+                inner._diagnostic_readonly_verify = selected['strategy'] == 'verify'
                 if recovery is not None:
                     inner.authorize_lifecycle_recovery = True
                     inner.lifecycle_recovery_operation = recovery['operationId']

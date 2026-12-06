@@ -19,7 +19,8 @@ from deployment_lock import acquire
 from installed_config import verify as installed_config, read_protected, protected_parents
 from lifecycle import (execute, require, progress, report_failure, failure_reporting_source,
                        start_failure_observation, stop_failure_observation, observe_failure_state,
-                       observe_target_mutation, print_terminal_failure, LifecycleCheckError)
+                       observe_target_mutation, print_terminal_failure, LifecycleCheckError,
+                       deployment_diagnosis, read_post_check, public_log_reference)
 from lifecycle_process import run as run_child, retain_failure
 import git_intent
 import repository_source
@@ -446,12 +447,12 @@ def run_git(request, token, *, installed_source=None):
     require(os.geteuid() == 0 and match is not None, 'git-argument-contract')
     action, installed, config_sha, run_id = match.groups()
     owner_started = time.monotonic()
-    observe_failure_state(phase=action, run=run_id, config=config_sha)
+    observe_failure_state(phase=action, run=run_id, config=config_sha, git_owner=True)
     progress('PREFLIGHT', installed)
     require(installed_source is None or action == 'recover', 'recovery-bootstrap-route-only')
     install, binding, previous_manifest = (git_anchor(installed) if installed_source is None
                                           else git_anchor(installed, installed_source))
-    observe_failure_state(boundary='installed-anchor', installed=installed)
+    observe_failure_state(boundary='installed-anchor', installed=installed, installed_anchor=installed)
     frozen = git_intent.resolve_pair(binding, {'action': action, 'configSha': config_sha, 'runId': int(run_id)}, token)
     maintenance = git_intent.recovery_declaration(binding, config_sha, token) if action == 'recover' else None
     # Public product Git never receives the private native token.
@@ -579,7 +580,11 @@ def run_git(request, token, *, installed_source=None):
             public_primitive(argv, env=clean_environment())
         progress('VERIFY_INSTALLED', target)
         git_result(install, target, verified_receipt, desired)
-        require(gate('status')['phase'] == 'open', 'git-apply-admission-not-open')
+        observe_failure_state(boundary='installed', installed=target)
+        state = gate('status')
+        if state['phase'] in ['quiesced', 'drained', 'applying', 'verified', 'recovery-required']:
+            observe_failure_state(admission='closed', operation_id=state.get('operationId'))
+        require(state['phase'] == 'open', 'git-apply-admission-not-open')
         if verified_receipt != receipt:
             print('RELAY_GIT_RECOVERY_CONTROLLER=' + receipt['product_sha']
                   + ';dispatch-config=' + config_sha, flush=True)
@@ -681,6 +686,42 @@ def run(request):
             print(f'RELAY_OWNER_LIFECYCLE_RESULT=OPEN;requested={target};config={consumer_head};installed={target};installed_config=unknown', flush=True)
 
 
+def run_diagnosis(request):
+    match = re.fullmatch(r'diagnose:([0-9a-f]{40})(?::([^:]+))?', request)
+    require(os.geteuid() == 0 and match is not None, 'argument-contract')
+    expected, log = match.groups()
+    require(log is None or public_log_reference(log) == 'protected-log/' + log, 'argument-contract')
+    observe_failure_state(phase='diagnose')
+    install = ROOT.parent.parent.parent
+    installed, configuration, gate = None, 'unknown', None
+    try:
+        anchored_install, _, manifest = git_anchor(expected)
+        require(install == anchored_install, 'installed-release-path')
+        installed = expected
+        try:
+            _, digest, _ = installed_config(ROOT, expected, require_local_apply=False)
+            pair = manifest.get('gitConfigReceipt')
+            if (isinstance(pair, dict) and pair.get('product_sha') == expected and pair.get('config_sha256') == digest
+                    and isinstance(pair.get('config_sha'), str) and re.fullmatch('[0-9a-f]{40}', pair['config_sha'])):
+                configuration = pair['config_sha']
+        except (OSError, ValueError):
+            pass
+        try:
+            result = run_child([str(install / 'relay-admission'), 'status'], env=clean_environment(),
+                               phase='owner-admission', dependency='admission-gate', timeout=45)
+            gate = json.loads(result.stdout)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            pass
+        # A concurrent release switch defeats this observation round.
+        require(git_anchor(expected)[2] == manifest, 'git-current-readback-mismatch')
+    except (OSError, ValueError):
+        installed, configuration, gate = None, 'unknown', None
+    proof = read_post_check(Path('/var/log') / install.name / 'owner-lifecycle' / log) if log else None
+    message = deployment_diagnosis(installed, configuration, gate, log=log, proof=proof)
+    print(message, flush=True)
+    print('RELAY_OWNER_LIFECYCLE_REPORT=' + json.dumps(message, ensure_ascii=True), flush=True)
+
+
 def main(arguments=None, token_stream=None):
     arguments = sys.argv[1:] if arguments is None else arguments
     previous_termination = None
@@ -693,7 +734,9 @@ def main(arguments=None, token_stream=None):
     try:
         require(len(arguments) == 1 or (len(arguments) == 3 and arguments[0].startswith('git:recover:')
                 and arguments[1] == '--installed-source' and Path(arguments[2]).is_absolute()), 'argument-contract')
-        if arguments[0].startswith('git:'):
+        if arguments[0].startswith('diagnose:'):
+            run_diagnosis(arguments[0])
+        elif arguments[0].startswith('git:'):
             token = git_intent.read_token(sys.stdin.buffer if token_stream is None else token_stream)
             if len(arguments) == 3:
                 run_git(arguments[0], token, installed_source=arguments[2])
@@ -703,7 +746,7 @@ def main(arguments=None, token_stream=None):
             run(arguments[0])
         return 0
     except (Exception, KeyboardInterrupt) as error:
-        print_terminal_failure(error, 'owner-lifecycle', report_failure)
+        print_terminal_failure(error, 'owner-lifecycle', report_failure, owner_summary=True)
         # Protected logs retain backend evidence; no private config or transport
         # stderr is copied into public errors. Admission is never reopened here.
         from git_intent import GitIntentError

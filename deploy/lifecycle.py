@@ -5,16 +5,20 @@ deployment backend; a missing/uncertain proof leaves the gate closed.
 """
 from contextvars import ContextVar
 import json
+import os
 import re
 import sys
 import uuid
+
+
+_LOG_NAME = r'relay-[0-9a-f]{12}-[a-z-]{1,40}-[A-Za-z0-9_-]{6,32}\.log'
 
 
 def public_log_reference(path):
     """Expose a minted log identity without publishing its host location."""
     from pathlib import Path
     name = Path(path).name
-    if re.fullmatch(r'relay-[0-9a-f]{12}-[a-z-]{1,40}-[A-Za-z0-9_-]{6,32}\.log', name):
+    if re.fullmatch(_LOG_NAME, name):
         return 'protected-log/' + name
     return 'protected-deployment-log'
 
@@ -352,7 +356,8 @@ _DEPLOYMENT_PROOFS = {
     'final-runtime-proof': 'The backend did not supply the required runtime validation for the selected product.',
     'upgrade-same-operation-activation-proof': 'The upgrade did not prove activation of the selected product in this operation.',
     'lifecycle-same-operation-activation-proof': 'The deployment did not prove activation of the selected product in this operation.',
-    'post-check-drift': 'The read-only post-check observed configuration drift.'
+    'previous-revision-proof': 'The installed receipt lacks its required previous-revision identity.',
+    'post-check-drift': 'The read-only post-check observed configuration drift (a nonzero changed count).'
 }
 _DEPLOYMENT_BOUNDARIES = {
     'inputs': 'input selection', 'configuration': 'consumer configuration validation',
@@ -487,10 +492,149 @@ def admission_failure_receipt(stderr):
             if type(drain.get(key)) is int and 0 <= drain[key] <= 1_000_000}}
 
 
+_POST_CHECK_PREDICATES = frozenset({
+    'backend-recap', 'post-check-drift', 'installed-identity-proof', 'previous-revision-proof'
+})
+_SHA = r'[0-9a-f]{40}'
+_UUID = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+_RUN = r'[1-9][0-9]{0,19}'
+_PROOF_RECEIPT = 'RELAY_DEPLOYMENT_POST_CHECK='
+
+
+def post_check_receipt(check):
+    state = _operation.get() or {}
+    return (f'{_PROOF_RECEIPT}{check};backend_exit=0'
+            if check in _POST_CHECK_PREDICATES and state.get('backend_exit') == 0 else None)
+
+
+def child_post_check(stderr):
+    if not isinstance(stderr, str):
+        return None
+    before, _, blocked = stderr.rstrip().rpartition('\n')
+    if not blocked.startswith('RELAY_DEPLOYMENT_BLOCKED='):
+        return None
+    receipt = before.rsplit('\n', 1)[-1]
+    match = re.fullmatch(_PROOF_RECEIPT + r'([a-z-]+);backend_exit=0', receipt)
+    return match[1] if match and match[1] in _POST_CHECK_PREDICATES else None
+
+
+def child_install_failure(stdout, product):
+    """Use only the installer's fixed terminal envelope for target effects."""
+    if not isinstance(stdout, str):
+        return {}
+    lines = stdout.rstrip().rsplit('\n', 1)
+    line = lines[-1]
+    if not line.startswith('RELAY_INSTALL_FAILURE=') or len(line) > 4096:
+        return {}
+    try:
+        row = json.loads(line.split('=', 1)[1])
+    except (ValueError, RecursionError):
+        return {}
+    if not isinstance(row, dict) or row.get('status') != 'FAIL' or row.get('target') != product:
+        return {}
+    log = row.get('log')
+    result = {'log': log} if isinstance(log, str) and re.fullmatch('protected-log/' + _LOG_NAME, log) else {}
+    if (row.get('strategy') == 'verify' and row.get('stage') == 'post-check'
+            and row.get('hostMutation') is False):
+        result.update(effect='not-entered')
+    if row.get('oldAvailability') == 'verified-restored-original-open-gate':
+        result.update(admission='open')
+        if isinstance(row.get('installed'), str) and re.fullmatch(_SHA, row['installed']):
+            result.update(installed=row['installed'])
+    return result
+
+
+def log_post_check(log, nonce, predicate, receipt, product, readonly):
+    """Append a safe observation to the existing log after backend output ends."""
+    if not post_check_receipt(predicate):
+        return
+    row = {'nonce': nonce, 'check': predicate, 'product': product,
+           'config': receipt.get('config_sha'), 'run': str(receipt.get('workflow_run_id', '')),
+           'readonly': readonly}
+    try:
+        log.write('\n' + _PROOF_RECEIPT + json.dumps(row, separators=(',', ':')) + '\n')
+        log.flush()
+    except OSError:
+        # Keep the primary check. Later diagnosis reports unavailable readback.
+        pass
+
+
+def read_post_check(path):
+    """Read only source-issued evidence from one protected owner deployment log."""
+    import stat
+    try:
+        for parent in path.parents:
+            info = parent.lstat()
+            if info.st_uid != 0 or info.st_mode & 0o022 or not stat.S_ISDIR(info.st_mode):
+                return None
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, 'rb') as log:
+            info = os.fstat(log.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_gid != 0
+                    or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
+                return None
+            header = re.fullmatch(rb'RELAY_DEPLOYMENT_PROOF_LOG=([0-9a-f]{32})\n', log.readline(128))
+            if not header:
+                return None
+            log.seek(max(0, info.st_size - 16384))
+            matches = [line for line in log.read(16384).splitlines()
+                       if line.startswith(_PROOF_RECEIPT.encode()) and len(line) <= 1024]
+            if not matches:
+                return None
+            row = json.loads(matches[-1].split(b'=', 1)[1])
+            if (isinstance(row, dict) and row.get('nonce') == header[1].decode()
+                    and isinstance(row.get('check'), str) and row['check'] in _POST_CHECK_PREDICATES
+                    and all(isinstance(row.get(key), str) and re.fullmatch(pattern, row[key])
+                            for key, pattern in [('product', _SHA), ('config', _SHA), ('run', _RUN)])
+                    and path.name.startswith('relay-' + row['product'][:12] + '-post-check-')):
+                return row
+    except (OSError, ValueError, RecursionError):
+        pass
+    return None
+
+
+def deployment_diagnosis(installed, configuration, gate, *, log=None, proof=None, blockers=False):
+    """Project current target observations and optional historical proof without changing either."""
+    installed = installed if isinstance(installed, str) and re.fullmatch(_SHA, installed) else 'unknown'
+    phase = gate.get('phase') if isinstance(gate, dict) else None
+    phase = phase if isinstance(phase, str) and phase in {'open', 'quiesced', 'drained', 'applying', 'verified', 'recovery-required'} else 'unknown'
+    sentences = [f'Read-only deployment diagnosis. Observed installed product {installed}.',
+                 f'Installed configuration: {configuration}. Admission phase: {phase}.',
+                 'Runtime activation is unverified by this diagnostic.']
+    if blockers:
+        sentences.append('Target inventory reports a protected state or configuration blocker.')
+    if phase not in {'open', 'unknown'}:
+        operation, target = gate.get('operationId'), gate.get('target')
+        if (isinstance(operation, str) and re.fullmatch(_UUID, operation)
+                and isinstance(target, str) and re.fullmatch(_SHA, target)):
+            sentences.append(f'Retained admission operation {operation} targets {target}.')
+    if proof:
+        sentences.append(f'Protected log {log} records Actions run {proof["run"]}, product {proof["product"]}, '
+                         f'configuration {proof["config"]}. Ansible exited with code 0 before post-check failed.')
+        sentences.append(_DEPLOYMENT_PROOFS[proof['check']])
+        if proof['check'] != 'post-check-drift':
+            sentences.append('The required proof failed. Configuration drift and current runtime health are unconfirmed.')
+        if proof.get('readonly') is True:
+            sentences.append('The original run selected read-only verification of the unchanged pair.')
+        else:
+            sentences.append('Effects of the preceding Apply phases are unconfirmed by this record.')
+    elif log:
+        sentences.append(f'Bound post-check evidence is unavailable for {log}. The original cause and effects are unconfirmed.')
+    else:
+        sentences.append('The original cause and effects are unconfirmed by current target readback.')
+    if phase not in {'open', 'unknown'} or blockers:
+        action = 'Use the documented recovery assessment for the retained operation before considering Apply or Resume.'
+    elif proof and proof['check'] == 'post-check-drift':
+        action = 'Reconcile the observed drift against the selected deployment configuration before another Apply.'
+    else:
+        action = 'Share this diagnosis and the original deployment run with the Relay support operator before repeating Apply.'
+    sentences.append('Next action: ' + action)
+    return ' '.join(sentences)
+
+
 def deployment_failure(error, evidence=None):
     """Compose ordinary command output from safe observations, with an existing protected reference."""
     import errno
-    import os
     import subprocess
     from config import InvalidConfig
     from git_intent import GitHubRequestError
@@ -513,6 +657,16 @@ def deployment_failure(error, evidence=None):
             if dependency == 'public-deployment-primitive':
                 # Only the fixed child protocol is read. Extract numeric exit
                 # and fixed dependencies from its existing progress, never text.
+                install_failure = child_install_failure(current.output, state.get('requested'))
+                state = {**state, **install_failure}
+                if install_failure.get('effect') == 'not-entered':
+                    state['installed'] = state.get('installed_anchor')
+                if check := child_post_check(current.stderr):
+                    details.setdefault('check', check)
+                    details.setdefault('child_post_check', True)
+                    state.update(boundary='backend-returned', attempted='deployment post-check')
+                else:
+                    details.setdefault('unproved_child_check', True)
                 stream = current.output or ''
                 if isinstance(stream, str):
                     for match in re.finditer(r'(?m)^RELAY_DEPLOYMENT_PROGRESS=backend;dependency=([a-z-]+);state=failed;exit=(-?[0-9]{1,3});elapsed_seconds=[0-9]{1,10}$', stream):
@@ -539,6 +693,8 @@ def deployment_failure(error, evidence=None):
                 details.setdefault('action', _CHECK_ACTIONS[code])
             elif isinstance(current, LifecycleCheckError) and re.fullmatch('[a-z][a-z0-9-]{0,100}', code):
                 details.setdefault('check', code)
+                if post_check_receipt(code):
+                    details.setdefault('child_post_check', True)
             elif type(current).__name__ == 'PoolError' and re.fullmatch(r'MANAGED_POOL_[A-Z_]{1,100}', code):
                 details.setdefault('check', code)
                 details.setdefault('action', 'Verify the selected managed runner group and its trusted workflow access in pool preflight.')
@@ -552,7 +708,7 @@ def deployment_failure(error, evidence=None):
     correlation = f' (Actions run {run})' if re.fullmatch(r'[1-9][0-9]{0,19}', str(run)) else ''
     sentences = [f'{operation} {phase} failed{correlation}. Last verified boundary was {boundary}.']
     attempted = state.get('attempted')
-    if attempted in _LIFECYCLE_OPERATIONS.values() or attempted == 'deployment backend':
+    if attempted in _LIFECYCLE_OPERATIONS.values() or attempted in {'deployment backend', 'deployment post-check'}:
         sentences.append(f'Relay was performing {attempted}.')
     if isinstance(requested, str) and re.fullmatch('[0-9a-f]{40}', requested):
         sentences.append(f'Selected product {requested}.')
@@ -562,6 +718,10 @@ def deployment_failure(error, evidence=None):
     operation_id = state.get('operation_id')
     if isinstance(operation_id, str) and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', operation_id):
         sentences.append(f'Admission operation {operation_id}.')
+    if details.get('child_post_check'):
+        sentences.append('Ansible exited with code 0 before the deployment post-check failed.')
+    elif details.get('unproved_child_check') and not details.get('child_backend'):
+        sentences.append('The public deployment helper did not provide a verified failed predicate.')
     if details.get('check'):
         check = details['check']
         sentences.append(_DEPLOYMENT_PROOFS.get(check, f'The {check} check failed.'))
@@ -610,6 +770,8 @@ def deployment_failure(error, evidence=None):
     effect = state.get('effect')
     if effect == 'not-entered':
         sentences.append('This invocation did not enter a target installation or activation mutation.')
+    elif effect == 'possible':
+        sentences.append('The invocation may have changed the target. Reconcile its effects before another mutation.')
     if isinstance(installed, str) and re.fullmatch('[0-9a-f]{40}', installed):
         sentences.append(f'Last verified installed product was {installed}.')
     else:
@@ -619,7 +781,7 @@ def deployment_failure(error, evidence=None):
     sentences.append({'closed': 'The last acknowledged gate state was closed.',
                       'open': 'The last acknowledged gate state was open.'}.get(admission, 'Admission state is unverified.'))
     reference = state.get('log') or (evidence or {}).get('reference')
-    if re.fullmatch(r'protected-log/relay-[0-9a-f]{12}-[a-z-]{1,40}-[A-Za-z0-9_-]{6,32}\.log', reference or ''):
+    if re.fullmatch('protected-log/' + _LOG_NAME, reference or ''):
         sentences.append(f'Protected evidence reference {reference}.')
     elif (evidence or {}).get('status') == 'submitted':
         sentences.append('Protected evidence was submitted to the codex-relay-deployment host journal.')
@@ -637,13 +799,22 @@ def deployment_failure(error, evidence=None):
         action = 'Have the host operator read relay-admission status for the retained operation before pursuing Apply recovery.'
     if not action:
         action = 'Run the supported read-only deployment diagnostic for the same target before repeating this operation.'
+        if state.get('git_owner'):
+            action += ' In Owner Relay lifecycle select diagnose' + (
+                f' with diagnostic_log set to {reference.removeprefix("protected-log/")}.' if reference and reference == state.get('log')
+                else ' to inspect the installed target.')
+        elif state.get('operation') != 'owner':
+            action += ' Use relay-deploy.py --config with the same configuration and --phase diagnose.'
     sentences.append('Next action: ' + action)
     return ' '.join(sentences)
 
 
-def print_terminal_failure(error, phase, recorder):
+def print_terminal_failure(error, phase, recorder, *, owner_summary=False):
     try:
         evidence = recorder(error, phase)
     except Exception:
         evidence = {'status': 'unavailable'}
-    print(deployment_failure(error, evidence), file=sys.stderr, flush=True)
+    message = deployment_failure(error, evidence)
+    print(message, file=sys.stderr, flush=True)
+    if owner_summary:
+        print('RELAY_OWNER_LIFECYCLE_REPORT=' + json.dumps(message, ensure_ascii=True), flush=True)

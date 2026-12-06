@@ -7,11 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: Apply, stop, resume, or recover with reviewed Runner maintenance declaration
+        description: Apply, stop, resume, diagnose, or recover with reviewed Runner maintenance declaration
         type: choice
         required: true
         default: apply
-        options: [apply, stop, resume, recover]
+        options: [apply, stop, resume, recover, diagnose]
+      diagnostic_log:
+        description: Optional protected log basename from the failed run (Diagnose only)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -31,10 +35,11 @@ jobs:
     runs-on: @@GENERAL_RUNS_ON_YAML@@
     timeout-minutes: 120
     steps:
-      - name: Apply the frozen Git desired state through the protected helper
+      - name: Run the selected operation through the protected owner helper
         shell: bash --noprofile --norc -euo pipefail {0}
         env:
           RELAY_LIFECYCLE_ACTION: ${{ inputs.action }}
+          RELAY_DIAGNOSTIC_LOG: ${{ inputs.diagnostic_log }}
           RELAY_GIT_TOKEN: ${{ github.token }}
           NODE_OPTIONS: ''
           NODE_PATH: ''
@@ -53,21 +58,27 @@ jobs:
           const sha = process.env.GITHUB_SHA;
           const run = process.env.GITHUB_RUN_ID;
           const action = process.env.RELAY_LIFECYCLE_ACTION;
+          const log = process.env.RELAY_DIAGNOSTIC_LOG ?? '';
+          if (log && (action !== 'diagnose' || !/^relay-[0-9a-f]{12}-[a-z-]{1,40}-[A-Za-z0-9_-]{6,32}\.log$/.test(log)))
+            throw new Error('RELAY_DIAGNOSTIC_LOG_INVALID');
           if (!/^[0-9a-f]{40}$/.test(installed ?? '') ||
               release !== `/opt/@@NAMESPACE@@/releases/${installed}` ||
               !/^[0-9a-f]{40}$/.test(sha ?? '') || !/^[1-9][0-9]{0,19}$/.test(run ?? '') ||
-              !['apply', 'stop', 'resume', 'recover'].includes(action)) throw new Error('RELAY_GIT_DISPATCH_INVALID');
+              !['apply', 'stop', 'resume', 'recover', 'diagnose'].includes(action)) throw new Error('RELAY_GIT_DISPATCH_INVALID');
 @@OWNER_RESERVATION_RUNTIME_CHECK@@          const child = spawn('/usr/bin/sudo', ['-n', '/usr/local/sbin/@@NAMESPACE@@-owner-lifecycle',
-            `git:${action}:${installed}:${sha}:${run}`],
+            action === 'diagnose' ? `diagnose:${installed}${log ? ':' + log : ''}` : `git:${action}:${installed}:${sha}:${run}`],
             { env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' }, stdio: ['pipe', 'pipe', 'inherit'] });
-          child.stdout.on('data', chunk => { process.stdout.write(chunk); report.observe(chunk); });
+          child.stdout.on('data', chunk => {
+            if (action !== 'diagnose') process.stdout.write(chunk);
+            report.observe(chunk);
+          });
           child.stdout.on('error', error => { report.stopHelper(child, error, 'helper-output'); });
           child.stdin.on('error', error => { report.stopHelper(child, error, 'helper-input'); });
-          child.stdin.end(process.env.RELAY_GIT_TOKEN ?? '');
+          child.stdin.end(action === 'diagnose' ? '' : process.env.RELAY_GIT_TOKEN ?? '');
           delete process.env.RELAY_GIT_TOKEN;
           await new Promise(resolve => {
             child.on('error', error => { report.transportFailed(error, 'helper-spawn'); process.exitCode = 1; report.finish(1); resolve(); });
-            child.on('close', code => { process.exitCode = report.transportFailure ? 1 : code ?? 1; report.finish(process.exitCode); resolve(); });
+            child.on('close', code => { process.exitCode = report.finish(code ?? 1); resolve(); });
           });
           } catch (error) { report.finish(1); throw error; }
           finally { await report.write(); }

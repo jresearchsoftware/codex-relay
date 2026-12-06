@@ -47,8 +47,9 @@ def workflow_fixture(request, tmp_path):
     summary = tmp_path / 'summary'
     code = javascript(step).replace('/opt/codex-relay', str(install)).replace('/usr/bin/sudo', str(helper))
 
-    def run(lines, exit_code=0, sha=CONFIG, output_error=False):
+    def run(lines, exit_code=0, sha=CONFIG, output_error=False, action='apply', log=''):
         helper.write_text('#!' + sys.executable + '\nimport sys\n'
+                          + 'from pathlib import Path\nPath(' + repr(str(tmp_path / 'helper-call')) + ').write_text(str(sys.argv[1:]) + "\\n" + sys.stdin.read())\n'
                           + 'print(' + repr('\n'.join(lines)) + ')\nsys.exit(' + str(exit_code) + ')\n')
         helper.chmod(0o755)
         summary.write_text('')
@@ -58,7 +59,8 @@ def workflow_fixture(request, tmp_path):
                 'setImmediate(() => child.stdout.emit("error",Object.assign(new Error("private-output-error"),{code:"EIO"})));\nawait new Promise(resolve => {')
         result = subprocess.run([NODE, '--input-type=module', '-e', program], text=True, capture_output=True,
             env={**os.environ, 'GITHUB_SHA': sha, 'GITHUB_RUN_ID': '123',
-                 'EXPECTED_WORKFLOW_CONTRACT': 'relay-workflows-v4', 'RELAY_LIFECYCLE_ACTION': 'apply',
+                 'EXPECTED_WORKFLOW_CONTRACT': 'relay-workflows-v4', 'RELAY_LIFECYCLE_ACTION': action,
+                 'RELAY_DIAGNOSTIC_LOG': log, 'RELAY_GIT_TOKEN': 'synthetic-private-workflow-fixture',
                  'GITHUB_STEP_SUMMARY': str(summary)})
         return result, summary.read_text()
     return run, request.param
@@ -143,3 +145,32 @@ def test_input_transport_failure_cannot_be_replaced_by_successful_close(tmp_path
     assert 'helper-input-failed;code=EPIPE' in result.stderr and 'private-token' not in result.stderr
     assert '| Verified installed product | unknown |' in summary.read_text()
     assert '| Lifecycle outcome | OPEN |' not in summary.read_text()
+
+
+@pytest.mark.skipif(not NODE, reason='Node required for projected workflow fixtures')
+def test_failed_apply_summary_keeps_the_safe_terminal_explanation(workflow_fixture):
+    run, _kind = workflow_fixture
+    message = 'Ansible exited with code 0 before post-check failed. The exact installed receipt is missing. ' \
+              'Next action: run the deployment diagnostic.'
+    result, summary = run(['RELAY_OWNER_LIFECYCLE_REPORT=' + json.dumps(message)], 1)
+    assert result.returncode == 1
+    assert message in summary
+
+
+@pytest.mark.skipif(not NODE, reason='Node required for projected workflow fixtures')
+def test_git_diagnose_projects_the_read_only_report_to_actions(workflow_fixture, tmp_path):
+    run, kind = workflow_fixture
+    if kind != 'git':
+        pytest.skip('diagnose workflow input is a Git-managed lifecycle feature')
+    log = 'relay-aaaaaaaaaaaa-post-check-abcdefghijkl.log'
+    message = 'Read-only deployment diagnosis. Admission phase: unknown. Bound post-check evidence is unavailable.'
+    result, summary = run(['fixture-private-noise', 'RELAY_OWNER_LIFECYCLE_REPORT=' + json.dumps(message)],
+                          action='diagnose', log=log)
+    assert result.returncode == 0, result.stderr
+    assert message in summary and message in result.stdout
+    assert 'fixture-private-noise' not in result.stdout + summary
+    invocation = (tmp_path / 'helper-call').read_text()
+    assert f'diagnose:{INSTALLED}:{log}' in invocation
+    assert 'synthetic-private-workflow-fixture' not in invocation
+    result, summary = run([], action='diagnose', log='../unexpected')
+    assert result.returncode == 1 and 'RELAY_DIAGNOSTIC_LOG_INVALID' in result.stderr
