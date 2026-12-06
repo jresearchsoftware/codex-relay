@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'deploy'))
@@ -27,15 +28,15 @@ def test_private_dispatcher_has_no_checkout_product_input_or_automatic_trigger()
     private = workflows.render_deployment(config, HEAD, ROOT)
     assert workflows.PRODUCTION not in consumer
     assert list(private) == [workflows.PRODUCTION]
-    text = private[workflows.PRODUCTION].decode()
-    assert "github.repository == 'example-org/private-deployment'" in text
-    assert "github.ref == 'refs/heads/main'" in text
-    assert 'workflow_dispatch:' in text and '  push:' not in text and 'pull_request:' not in text
-    assert 'actions/checkout' not in text and 'uses:' not in text
-    assert 'contents: read' in text and 'actions: read' in text
-    assert 'git:${action}:${installed}:${sha}:${run}' in text
-    assert 'child.stdin.end(process.env.RELAY_GIT_TOKEN' in text
-    assert 'product_revision:' not in text and 'config_revision:' not in text
+    workflow = yaml.safe_load(private[workflows.PRODUCTION])
+    assert set(workflow[True]) == {'workflow_dispatch'}
+    inputs = workflow[True]['workflow_dispatch']['inputs']
+    assert {'product_revision', 'config_revision'}.isdisjoint(inputs)
+    assert workflow['permissions'] == {'contents': 'read', 'actions': 'read'}
+    for job in workflow['jobs'].values():
+        assert "github.repository == 'example-org/private-deployment'" in job['if']
+        assert "github.ref == 'refs/heads/main'" in job['if']
+        assert all('uses' not in step for step in job['steps'])
 
 
 def test_missing_consumer_projection_produces_complete_artifact_without_rerun(tmp_path):

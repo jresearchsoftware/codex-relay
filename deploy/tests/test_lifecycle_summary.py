@@ -19,6 +19,7 @@ INSTALLED = 'b' * 40
 CONFIG = 'c' * 40
 RETAINED_CONFIG = 'd' * 40
 NODE = shutil.which('node')
+WORKFLOW_TOKEN = 'synthetic-private-workflow-fixture'
 
 
 @pytest.fixture(params=['git', 'installed'])
@@ -48,8 +49,9 @@ def workflow_fixture(request, tmp_path):
     code = javascript(step).replace('/opt/codex-relay', str(install)).replace('/usr/bin/sudo', str(helper))
 
     def run(lines, exit_code=0, sha=CONFIG, output_error=False, action='apply', log=''):
-        helper.write_text('#!' + sys.executable + '\nimport sys\n'
-                          + 'from pathlib import Path\nPath(' + repr(str(tmp_path / 'helper-call')) + ').write_text(str(sys.argv[1:]) + "\\n" + sys.stdin.read())\n'
+        helper.write_text('#!' + sys.executable + '\nimport json, os, sys\n'
+                          + 'from pathlib import Path\nPath(' + repr(str(tmp_path / 'helper-call')) + ').write_text(json.dumps({'
+                          + '"argv": sys.argv[1:], "stdin": sys.stdin.read(), "has_token_env": "RELAY_GIT_TOKEN" in os.environ}))\n'
                           + 'print(' + repr('\n'.join(lines)) + ')\nsys.exit(' + str(exit_code) + ')\n')
         helper.chmod(0o755)
         summary.write_text('')
@@ -60,7 +62,7 @@ def workflow_fixture(request, tmp_path):
         result = subprocess.run([NODE, '--input-type=module', '-e', program], text=True, capture_output=True,
             env={**os.environ, 'GITHUB_SHA': sha, 'GITHUB_RUN_ID': '123',
                  'EXPECTED_WORKFLOW_CONTRACT': 'relay-workflows-v4', 'RELAY_LIFECYCLE_ACTION': action,
-                 'RELAY_DIAGNOSTIC_LOG': log, 'RELAY_GIT_TOKEN': 'synthetic-private-workflow-fixture',
+                 'RELAY_DIAGNOSTIC_LOG': log, 'RELAY_GIT_TOKEN': WORKFLOW_TOKEN,
                  'GITHUB_STEP_SUMMARY': str(summary)})
         return result, summary.read_text()
     return run, request.param
@@ -158,10 +160,25 @@ def test_failed_apply_summary_keeps_the_safe_terminal_explanation(workflow_fixtu
 
 
 @pytest.mark.skipif(not NODE, reason='Node required for projected workflow fixtures')
+@pytest.mark.parametrize('workflow_fixture', ['git'], indirect=True)
+@pytest.mark.parametrize('action', ['apply', 'stop', 'resume', 'recover'])
+def test_git_owner_actions_pass_the_token_only_on_protected_helper_stdin(workflow_fixture, tmp_path, action):
+    run, _kind = workflow_fixture
+    result, summary = run([], action=action)
+    assert result.returncode == 0, result.stderr
+    invocation = json.loads((tmp_path / 'helper-call').read_text())
+    assert invocation == {
+        'argv': ['-n', '/usr/local/sbin/codex-relay-owner-lifecycle', f'git:{action}:{INSTALLED}:{CONFIG}:123'],
+        'stdin': WORKFLOW_TOKEN,
+        'has_token_env': False,
+    }
+    assert WORKFLOW_TOKEN not in result.stdout + result.stderr + summary
+
+
+@pytest.mark.skipif(not NODE, reason='Node required for projected workflow fixtures')
+@pytest.mark.parametrize('workflow_fixture', ['git'], indirect=True)
 def test_git_diagnose_projects_the_read_only_report_to_actions(workflow_fixture, tmp_path):
-    run, kind = workflow_fixture
-    if kind != 'git':
-        pytest.skip('diagnose workflow input is a Git-managed lifecycle feature')
+    run, _kind = workflow_fixture
     log = 'relay-aaaaaaaaaaaa-post-check-abcdefghijkl.log'
     message = 'Read-only deployment diagnosis. Admission phase: unknown. Bound post-check evidence is unavailable.'
     result, summary = run(['fixture-private-noise', 'RELAY_OWNER_LIFECYCLE_REPORT=' + json.dumps(message)],
@@ -169,8 +186,12 @@ def test_git_diagnose_projects_the_read_only_report_to_actions(workflow_fixture,
     assert result.returncode == 0, result.stderr
     assert message in summary and message in result.stdout
     assert 'fixture-private-noise' not in result.stdout + summary
-    invocation = (tmp_path / 'helper-call').read_text()
-    assert f'diagnose:{INSTALLED}:{log}' in invocation
-    assert 'synthetic-private-workflow-fixture' not in invocation
+    invocation = json.loads((tmp_path / 'helper-call').read_text())
+    assert invocation == {
+        'argv': ['-n', '/usr/local/sbin/codex-relay-owner-lifecycle', f'diagnose:{INSTALLED}:{log}'],
+        'stdin': '',
+        'has_token_env': False,
+    }
+    assert WORKFLOW_TOKEN not in result.stdout + result.stderr + summary
     result, summary = run([], action='diagnose', log='../unexpected')
     assert result.returncode == 1 and 'RELAY_DIAGNOSTIC_LOG_INVALID' in result.stderr
