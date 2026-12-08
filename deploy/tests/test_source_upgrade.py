@@ -545,7 +545,8 @@ def test_native_promotion_uses_original_snapshot_and_retains_record_on_failure(n
     if failure == 'move-fsync':
         original_fsync = os.fsync
         def fail_move_fsync(descriptor):
-            if Path('/proc/self/fd/' + str(descriptor)).resolve() == fixture.root:
+            if (Path('/proc/self/fd/' + str(descriptor)).resolve() == fixture.root
+                    and not (fixture.root / 'release').exists()):
                 raise RuntimeError('injected moved directory fsync failure')
             original_fsync(descriptor)
         monkeypatch.setattr(upgrade.os, 'fsync', fail_move_fsync)
