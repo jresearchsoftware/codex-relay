@@ -80,8 +80,12 @@ execution speed](../deploy/README.md#automatic-execution-speed).
 ## App Server execution
 
 The trusted controller selects the App Server adapter from the admitted
-backend. It prepares the same task branch and uses the existing worker prompt,
-semantic result schema and Writer collection interface. The native thread
+backend. It prepares the admitted task branch and uses the shared Writer
+collection interface. New direct and team admissions bind
+`appServerTarget.handoffContract: "native-report-v1"` in the protected target.
+Their native turn uses an assignment prompt for a substantive report. The
+legacy CLI semantic schema remains in use for CLI workers and retained App
+Server admissions under the earlier contract. The native thread
 receives a local attempt workspace, the resolved profile, a task-scoped
 permission profile and a best-effort Task/Step title. When the repository target
 includes `projectRoot`, the thread starts inside the checkout’s existing
@@ -106,16 +110,18 @@ for the Coordinator pilot. Native V2 uses the admitted implementation profile
 as the Developer spawn default and the Coordinator supplies that profile
 explicitly. Relay checks causal attribution and an observed Developer profile
 against the admission. The direct path, including an opted-in target with
-Subagents Off, retains its original profile and result schema.
+Subagents Off, uses the admitted implementation profile.
 
-Both roles share the original execution boundary. For the team path, a root
-turn can finish with progress while the Developer is working. Native Codex
-delivers returns and wakes the Coordinator. The Coordinator owns the
-assignment, error recovery and final semantic result. The adapter checks the
-disposition's attempt identity and verifies that the root and its scoped
-descendant work have settled before returning the existing result and
-containment receipt to Writer. A quiet gap before disposition keeps the
-attempt reserved for original-attempt readback or interruption.
+Both roles share the original execution boundary. A Coordinator turn can
+finish while the Developer is still working. Native Codex delivers Developer
+returns and wakes the Coordinator. The Coordinator owns substantive
+disposition and uses commentary for progress and the normal final answer for
+the handoff. The adapter follows the root and attributable descendant work
+through the original native assignment. It needs settlement evidence for
+that work and an attributable final report for the regular handoff. An idle
+root, one completed turn or a quiet interval alone supplies insufficient
+evidence. The attempt remains reserved for original-attempt readback or
+interruption while the boundary is uncertain.
 
 One persistent non-root App Server serves the admitted Relay tasks. It has
 a separate home, native authentication, session history and private control
@@ -151,10 +157,14 @@ original user message. It follows native goal continuations rooted in that
 assignment. The adapter imposes no execution deadline. The shared
 [routing job](../docs/concurrency-scheduling.md) allows up to five days.
 Cancellation pauses an active goal and interrupts its current work.
-Successful publication requires settled task-owned resources and a valid
-semantic result from the final turn. Incomplete observations retain
-the attempt for reconciliation on its original target. The CLI dispatcher's
-process-group termination and reaping rules continue to apply to CLI work.
+The new handoff carries the bounded final report as executor claims alongside
+native execution facts. The common Writer collects the candidate only after
+the required settlement and uses its existing protected Git and publication
+checks. Native failure, cancellation, unresolved goal state and uncertainty
+remain visible even when the report describes useful progress. Incomplete
+observations retain the attempt for reconciliation on its original target.
+Historical App Server checkpoints retain their original contract. The CLI
+dispatcher's process-group termination and reaping rules apply to CLI work.
 
 
 ## Task capabilities and bounded output

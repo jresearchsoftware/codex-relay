@@ -10,7 +10,19 @@ own user actions. This document owns source maintenance and provenance;
 
 ## Version and provenance
 
-Guidance **11.2.0** is a **MINOR** from independently accepted **11.1.1**.
+Guidance **11.3.0** is a **MINOR** from independently accepted **11.2.0**.
+[Task #333](https://github.com/jresearchsoftware/codex-relay/issues/333) adds
+native reports for new direct and team App Server admissions on a compatible
+Writer and Reviewer pair. The updated v4 schema supports the new delivered
+Outcome. Earlier consumers keep their supported CLI and manual contracts, and
+in-flight App Server attempts keep their original result and recovery binding.
+The product release does not impose a new report format or launch action on
+those consumers. Its native Shared dependency floor and standalone Shared
+snapshot retain their existing versions.
+
+### Earlier version-scoped classification
+
+Guidance **11.2.0** was a **MINOR** from independently accepted **11.1.1**.
 [Task #310](https://github.com/jresearchsoftware/codex-relay/issues/310) adds
 optional saved Desktop Remote Project placement to the existing App Server
 target and native App Server execution telemetry to Writer Outcomes. Repositories
@@ -20,8 +32,6 @@ App Server, CLI and manual consumers can keep their configuration and commands.
 The native Shared requirement remains `>=12.1.0`, with exact Shared 12.1.0
 in standalone and publisher closure evidence. The 11.1.1 registry payload
 is frozen at `9df7cd70e8b863a377c02c12c89668679502f8cc` (PR #309).
-
-### Earlier version-scoped classification
 
 Guidance **11.1.1** was a **PATCH** from independently accepted **11.1.0**.
 Task #242 clarifies schema lookup at the accepted revision, the publication
@@ -225,7 +235,9 @@ Relay's version. That release's standalone form retains its immutable Shared
 4.0.0 snapshot. Both forms retain the same Relay product behavior.
 
 The historical independently accepted Relay product-contract baseline was
-`61bfe2be5bdf5632449cd7f544c6c5ba4d4146d4`. Guidance 11.2.0 uses
+`61bfe2be5bdf5632449cd7f544c6c5ba4d4146d4`. Guidance 11.3.0 uses
+`contract_source: source-tree` with Task #333's independently accepted
+baseline `e927dfcbc72b3168f8895199c3c4781279e3db48`. Guidance 11.2.0 uses
 `contract_source: source-tree` with the accepted 11.1.1 baseline
 `9df7cd70e8b863a377c02c12c89668679502f8cc`. Guidance 11.1.1 used that mode
 with the accepted 11.1.0 baseline
@@ -246,7 +258,7 @@ Current authority v4 and retained admitted v3/legacy attempts stay distinct.
 The guidance build and source acceptance do not activate the runtime changes.
 
 Independent exact-head acceptance and merge establish the first-party source
-release. Before independent acceptance, 11.2.0 is a candidate. Native source
+release. Before independent acceptance, 11.3.0 is a candidate. Native source
 self-adoption travels with the accepted commit; it is neither external package
 publication nor another consumer's adoption. Frozen accepted registry payloads,
 including 2.0.1, remain unchanged. New output does not rewrite historical

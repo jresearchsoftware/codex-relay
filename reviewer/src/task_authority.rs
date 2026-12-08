@@ -1193,6 +1193,13 @@ async fn outcome_authority(
     Ok((current, amendments, closure, warnings, drift))
 }
 
+fn v4_outcome_delivered(outcome: &Value) -> bool {
+    matches!(
+        outcome["status"].as_str(),
+        Some("implemented" | "delivered")
+    )
+}
+
 async fn validate_v4_live(
     app: &RepositoryTarget<'_>,
     state: &NativeAuthority,
@@ -1283,7 +1290,7 @@ async fn validate_v4_live(
             if record["outcome"]["kind"] != "issue-comment"
                 || outcome["kind"] != "outcome"
                 || outcome["schema_version"] != "4.0"
-                || (record["kind"] == "task-approval" && outcome["status"] != "implemented")
+                || (record["kind"] == "task-approval" && !v4_outcome_delivered(&outcome))
                 || outcome["result"] != record["result"]
                 || outcome["admission"] != record["admission"]
                 || outcome["step"] != record["step"]
@@ -2385,7 +2392,7 @@ pub(crate) async fn approved_continuation(
         if outcome["kind"] == "outcome"
             && outcome["schema_version"] == "4.0"
             && belongs(&outcome, &hint)
-            && outcome["status"] == "implemented"
+            && v4_outcome_delivered(&outcome)
             && matches!(
                 outcome["result"]["kind"].as_str(),
                 Some("git" | "no-change")
@@ -2666,5 +2673,17 @@ mod unicode_length_tests {
         assert!(conforms(&json!("é😀"), &schema));
         assert!(!conforms(&json!("é😀x"), &schema));
         assert_eq!("é😀".len(), 6);
+    }
+
+    #[test]
+    fn v4_result_availability_accepts_delivered_and_retained_implemented_outcomes() {
+        let schema = &v4_definition()["input_schemas"]["outcome"]["properties"]["status"];
+        for status in ["delivered", "implemented", "blocked", "failed"] {
+            assert!(conforms(&json!(status), schema));
+            assert_eq!(
+                v4_outcome_delivered(&json!({"status":status})),
+                matches!(status, "delivered" | "implemented")
+            );
+        }
     }
 }

@@ -39,7 +39,7 @@ export async function publishManualOutcome({ api, store, record: r, submission,
     || r.admissionBlock || e.request?.kind !== 'admission') fail('MANUAL_OUTCOME_NOT_ADMITTED');
   const issue = await api.get(`/issues/${e.issueNumber}`);
   validateAuthorityRecord(result, { repository: REPOSITORY, task: e.issueNumber, charterBody: issue.body });
-  if (result.kind !== 'outcome' || result.attempt !== e.attemptId
+  if (result.kind !== 'outcome' || result.status === 'delivered' || result.attempt !== e.attemptId
     || result.step !== e.step) fail('MANUAL_OUTCOME_BINDING_INVALID');
   if (canonicalAuthorityJson(result.authority) !== canonicalAuthorityJson(e.request.authority)
     || result.admission?.sha256 !== admissionBinding(e.request).sha256 || result.admission?.attempt !== e.attemptId

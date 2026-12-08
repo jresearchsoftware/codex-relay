@@ -1,11 +1,11 @@
 {
   "authority_schema": "4.0",
   "contract_repository": "https://github.com/jresearchsoftware/codex-relay",
-  "contract_revision": "9df7cd70e8b863a377c02c12c89668679502f8cc",
+  "contract_revision": "e927dfcbc72b3168f8895199c3c4781279e3db48",
   "contract_revision_role": "accepted-baseline",
   "contract_source": "source-tree",
   "name": "codex-relay",
-  "publication": "MINOR 11.2.0 from independently accepted 11.1.1. Task 310 adds optional saved Desktop Remote Project placement and available native App Server execution telemetry in Writer Outcomes through the existing deployment and admission workflows.",
+  "publication": "MINOR 11.3.0 from independently accepted 11.2.0. Task 333 adds native App Server reports and a delivered Outcome on compatible fresh admissions while retaining CLI, manual and historical attempt contracts.",
   "retained_authority_schema": "3.0",
   "schema_version": 1,
   "serial_workflow_contract": "relay-workflows-v3",
@@ -15,6 +15,6 @@
   "shared_requirement": ">=12.1.0",
   "shared_source_revision": "e4b5b738ae0918014dd06b5616fe37a5dcb93290",
   "shared_version": "12.1.0",
-  "version": "11.2.0",
+  "version": "11.3.0",
   "workflow_contract": "relay-workflows-v4"
 }

@@ -7,27 +7,27 @@ sha256 = "2d6597c764cef32cb7d7435fcb7d742767ee219f52094ddcb4f8c655ecfb8bd2"
 
 [[file]]
 path = "PROVENANCE.json"
-sha256 = "0b4ab75ac6864d1cbdeaf2bbebbefe3553e7f54ed928640b6579002e1da3c9d7"
+sha256 = "e70c270a492f604a03777f093ac3124877cbfb3766924e499e7be3551400f946"
 
 [[file]]
 path = "SKILL.md"
-sha256 = "043a2c72c76f689d30dc10769c306ddaa5731e3812c392394703c91fce1524ec"
+sha256 = "253e114e6faf2c40e6117c65dd29fec2dc959f4a77c355550a491f43ac9b77f0"
 
 [[file]]
 path = "references/compatibility.md"
-sha256 = "39adbea0fdba6b07d99b20e835152f6c4b83ad55b4f43916c1b0af4f2de38820"
+sha256 = "5a0208b0c2b58143903e7d16b1c566bf44988ab379be9a00527c13695c6a9f10"
 
 [[file]]
 path = "references/diagnostics.md"
-sha256 = "0ffadcf2a337255651080735c7cb43bb3624327cc6a192e60ea367fff62a7e4a"
+sha256 = "284f3d81e9f1502ff92b9ca22d87096912fc9d84f2db341c800e0713629c2be3"
 
 [[file]]
 path = "references/examples.md"
-sha256 = "93de870bc097786606cc4b0c3925e232b58fa47616fbad6b7cbdc239cb83a2b1"
+sha256 = "57d861487d2efa2ab152a180ac13b114405c649ebc9ee2ae83a06a261b0fa095"
 
 [[file]]
 path = "references/installation.md"
-sha256 = "aba7ab0a3cc783f0128082264400280d1944ae51a52dc60ec9242778b41c796f"
+sha256 = "9ab881bb4407154a93d93459a7dd63a2be18db0a913440a9c524b342d08c844e"
 
 [[file]]
 path = "references/product/contract.json"
@@ -39,7 +39,7 @@ sha256 = "b4a7c7561ca8697e3b00df21c8c624d59d6cb5f3f2f56bde35d7ed6bdd161874"
 
 [[file]]
 path = "references/product/github-authority-v4.json"
-sha256 = "97be2f0156e8f55fb2bc112f1d8492dbb99902ad5af27f3407ce6683cb3c452c"
+sha256 = "01ee2d74e057901332e2ac6c294d5fb92b58bf153ad390acf0f87c78fc8fdfff"
 
 [[file]]
 path = "references/product/vibevm.json"
@@ -51,4 +51,4 @@ sha256 = "835ffe880a4ca6ac1d072c4852f16decd778c0a557a9930124720ff70862a492"
 
 [[file]]
 path = "references/workflow.md"
-sha256 = "765968e009d0df673849c500f5d05f191d8b7c84e3e9f26d6b1fb00862bd7b56"
+sha256 = "489573915d5885786123af427c8b1a77159947fd299463982a6ae197ab894e5a"

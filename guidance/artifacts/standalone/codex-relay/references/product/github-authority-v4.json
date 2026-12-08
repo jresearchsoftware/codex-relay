@@ -772,6 +772,7 @@
           "type": "string",
           "enum": [
             "implemented",
+            "delivered",
             "blocked",
             "failed"
           ]

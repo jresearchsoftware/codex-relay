@@ -1,4 +1,5 @@
-import { executionEnded } from './execution-completion.mjs';
+import { deliveryStatus, executionEnded, nativeReportHandoff } from './execution-completion.mjs';
+import { attributableNativeReport, executionDeliverable } from './execution-delivery.mjs';
 import { VERSION, validateEnvelope, causalEvidence, fail, safeDomainTerminal, digest, exactSha, positive } from './execution-contract.mjs';
 import { isWriterTokenRequest, safeWriterFailure } from './failure-report.mjs';
 import { safeOutcomePublication } from './outcome.mjs';
@@ -20,7 +21,7 @@ export async function runAttempt(options) {
 
 async function runLockedAttempt(options) {
   const outcome = await runContainedAttempt(options);
-  if (options.envelope.route !== 'auto' || outcome.status !== 'IMPLEMENTED_PENDING_FRESH_REVIEW') return outcome;
+  if (options.envelope.route !== 'auto' || outcome.status !== deliveryStatus(options.envelope)) return outcome;
   // Outside the execution catch: a failed/uncertain Ready transition retains
   // the successful durable Outcome and can resume without another model call.
   const { envelope, broker, journal } = options;
@@ -113,7 +114,12 @@ async function runContainedAttempt({ envelope, broker, journal, prepare, execute
       if (e.backend === 'app-server' && !executionEnded(e, {
         ...record.execution, child: returned.child, containment: returned.containment
       })) fail('APP_SERVER_COMPLETION_UNPROVEN');
-      record.execution = { ...record.execution, returned: true, child: returned.child, containment: returned.containment, result: returned.result,
+      if (nativeReportHandoff(e) && (returned.result !== undefined || !returned.nativeReport
+        || returned.nativeReport !== attributableNativeReport(e, { ...record.execution, child: returned.child, containment: returned.containment })))
+        throw Object.assign(new Error('APP_SERVER_REPORT_RECEIPT_INVALID'), { code: 'APP_SERVER_REPORT_RECEIPT_INVALID',
+          details: { childState: returned.child, containment: returned.containment } });
+      record.execution = { ...record.execution, returned: true, child: returned.child, containment: returned.containment,
+        ...(!nativeReportHandoff(e) ? { result: returned.result } : {}),
         codexUsage: normalizeCodexUsage(returned.codexUsage), runtimeLifecycle: returned.runtimeLifecycle,
         executionWarnings: returned.executionWarnings ?? [] };
     } catch (error) {
@@ -146,7 +152,7 @@ async function runContainedAttempt({ envelope, broker, journal, prepare, execute
     if (preflight.finalHead) {
       // Writer may have durably finished before the runner saved its receipt.
       // Restore that exact receipt, including warnings, without recollection.
-      if (preflight.outcome?.status !== 'IMPLEMENTED_PENDING_FRESH_REVIEW'
+      if (preflight.outcome?.status !== deliveryStatus(e)
         || preflight.outcome.head !== preflight.finalHead) fail('TERMINAL_STATE_INVALID');
       record.outcome = preflight.outcome;
       record.diagnostic = null;
@@ -159,7 +165,8 @@ async function runContainedAttempt({ envelope, broker, journal, prepare, execute
       fail('PUBLICATION_RECONCILIATION_REQUIRED');
     if (!record.execution) {
       await prepare(e);
-      record.execution = { reserved: true, returned: false, child: 'unknown', containment: 'unknown', result: null };
+      record.execution = { reserved: true, returned: false, child: 'unknown', containment: 'unknown',
+        ...(!nativeReportHandoff(e) ? { result: null } : {}) };
       await journal.put(e.runId, record);
       await executeReservation(false);
     }
@@ -167,7 +174,8 @@ async function runContainedAttempt({ envelope, broker, journal, prepare, execute
     if (!['started', 'not_started'].includes(record.execution.child)) fail(record.execution.errorCode ?? 'EXECUTION_STATE_UNKNOWN');
     lastSuccessfulBoundary = 'contained-execution';
     stage = 'progress';
-    const progress = await collect(e);
+    const progress = preflight.resumeNoChange && nativeReportHandoff(e) && record.collection?.preserved === true
+      && record.collection.head === e.startHead ? record.collection : await collect(e);
     if (reconciliationHead && (progress.head !== reconciliationHead || !progress.bundle))
       fail('PUBLICATION_RECONCILIATION_REQUIRED');
     if (typeof progress.clean !== 'boolean' && !(progress.clean === null && progress.worktreeObservation?.status === 'unknown')) fail('WORKTREE_STATE_UNKNOWN');
@@ -188,20 +196,24 @@ async function runContainedAttempt({ envelope, broker, journal, prepare, execute
       await journal.put(e.runId, record);
     }
     stage = 'readiness';
-    // Dirtiness alone is not an automation failure after known successful
-    // execution. An incomplete worker still needs its unsaved work reconciled.
-    if (!progress.clean && !record.execution.errorCode && record.execution.result?.status !== 'success') {
+    const deliverable = executionDeliverable(e, record.execution);
+    // A collected commit remains useful when there is also checkout residue.
+    // A dirty checkout with no committed changes cannot prove a no-change delivery.
+    if (!record.execution.errorCode && (!progress.clean && !deliverable
+      || nativeReportHandoff(e) && progress.clean === false && !record.progress)) {
       fail(progress.clean === null ? 'WORKTREE_OBSERVATION_INCOMPLETE' : 'UNCOMMITTED_WORK_REMAINS');
     }
-    if (record.execution.result?.status !== 'success') {
+    if (!deliverable) {
       if (record.execution.errorCode) stage = 'execution';
-      const code = record.execution.errorCode ?? 'SEMANTIC_RESULT_BLOCKED';
+      const code = record.execution.errorCode ?? (nativeReportHandoff(e) ? 'APP_SERVER_REPORT_RECEIPT_INVALID' : 'SEMANTIC_RESULT_BLOCKED');
       throw Object.assign(new Error(code), { code, details: { childState: record.execution.child,
         causal: record.execution.diagnostic, primaryCause: record.execution.diagnostic?.primaryCause ?? null } });
     }
+    const taskResult = nativeReportHandoff(e) ? {} : {
+      taskResult: { summary: record.execution.result.summary, validation: record.execution.result.validation }
+    };
     if (!record.progress && ['task-request', 'admission'].includes(e.request?.kind) && progress.clean !== false && progress.head === e.startHead) {
-      record.outcome = await invoke('finish-no-change', { head: progress.head, executionWarnings,
-        taskResult: { summary: record.execution.result.summary, validation: record.execution.result.validation } });
+      record.outcome = await invoke('finish-no-change', { head: progress.head, executionWarnings, ...taskResult });
       record.diagnostic = null; await journal.put(e.runId, record);
       return record.outcome;
     }
@@ -209,8 +221,7 @@ async function runContainedAttempt({ envelope, broker, journal, prepare, execute
     if (record.progress.head !== progress.head) fail('PUBLISHED_HEAD_REQUIRED');
     record.outcome = await invoke('finish', { head: record.progress.head,
       codexUsage: normalizeCodexUsage(record.execution.codexUsage),
-      executionWarnings,
-      taskResult: { summary: record.execution.result.summary, validation: record.execution.result.validation } });
+      executionWarnings, ...taskResult });
     record.diagnostic = null; await journal.put(e.runId, record);
     return record.outcome;
   } catch (error) {

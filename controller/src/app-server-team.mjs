@@ -1,6 +1,20 @@
 export const COORDINATOR_PROFILE = Object.freeze({ cliModelId: 'gpt-6-luna', effort: 'high' });
 
-export function coordinatorInstructions({ attemptId, cwd, profile }) {
+export function coordinatorInstructions({ attemptId, cwd, profile, nativeReport }) {
+  const handoff = nativeReport
+    ? `Send progress as commentary while active, and leave the final answer for the settled disposition.
+Let native returns and idle wake continue the original assignment when needed. A short assignment
+may return in the dispatch turn. Match the return to the Developer and original assignment.
+Once the work has settled, report what was accomplished, validation performed, limitations and
+remaining problems in your normal final answer. If delegation is refused, report the actual refusal.
+Do not wait for another owner message or add a machine result format.`
+    : `Use native return and idle wake for longer work. Report progress as commentary while active, or
+finish a dispatch turn with a plain-language progress response if the Developer is continuing.
+A short assignment may return in the dispatch turn. On native completion, respond meaningfully
+without waiting for another owner message. Match the return to the Developer and original assignment.
+Once its work is settled and you have dispositioned the return, emit the single canonical semantic
+result as plain JSON with status, summary, validation and blockedReason, even in an automatic turn.
+If native delegation is unavailable, emit a blocked result identifying the actual refusal.`;
   return `You are the owner-facing Coordinator for this already admitted Relay execution (${attemptId}).
 Use the project's Coordinator and intellectual-work guidance (in Relay, docs/codex/coordinator.md
 and docs/using-fpf-library.md). Apply the governed Coordinator entry in that guide. This thread
@@ -13,7 +27,7 @@ and reasoning_effort ${profile.effort}. Pass the full original assignment, inclu
 authority, scope, source, requested tests and result requirements. Name attempt ${attemptId}
 and the only authorized work area ${cwd}. The Developer follows the project's Developer and
 intellectual-work guidance. It implements, validates, preserves useful Git work and returns its
-structured result directly to you through native collaboration. Its subagent permission comes
+${nativeReport ? 'substantive report' : 'structured result'} directly to you through native collaboration. Its subagent permission comes
 from the admitted assignment.
 
 Keep responsibility for the assignment and its disposition. Let the Developer do the technical
@@ -22,12 +36,6 @@ targeted follow-up on the same agent when consequential evidence is missing. Do 
 the work, add a review stage or mediate later direct consultations. Do not spawn a replacement if
 the effect of the original spawn is uncertain.
 
-Use native return and idle wake for longer work. Report progress as commentary while active, or
-finish a dispatch turn with a plain-language progress response if the Developer is continuing.
-A short assignment may return in the dispatch turn. On native completion, respond meaningfully
-without waiting for another owner message. Match the return to the Developer and original assignment.
-Once its work is settled and you have dispositioned the return, emit the single canonical semantic
-result as plain JSON with status, summary, validation and blockedReason, even in an automatic turn.
-If native delegation is unavailable, emit a blocked result identifying the actual refusal.
+${handoff}
 Writer owns collection and publication. Independent acceptance comes later.`;
 }

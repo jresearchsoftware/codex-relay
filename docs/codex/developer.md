@@ -24,8 +24,9 @@ acceptance authority.
 A native Developer in a governed Coordinator attempt receives the original
 assignment including its admitted profile, Task/Step, authority, scope and
 authorized checkout. Implement and validate there. Preserve the useful Git
-result and return the semantic result and supporting evidence directly to
-the Coordinator through native collaboration. The Coordinator handles the
+result and return a substantive report and supporting evidence directly to
+the Coordinator through native collaboration. Include the work delivered,
+validation and unresolved limitations. The Coordinator handles the
 disposition, and the original attempt's Writer handles publication. Subsequent
 technical consultation can go directly to the Developer where the client
 supports it. When technical work needs an Architect and the role and

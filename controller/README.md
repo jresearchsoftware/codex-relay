@@ -361,20 +361,26 @@ original compatibility Request binding. Writer posts
 the terminal typed Outcome on the unique durably known PR, or the Issue before
 PR creation and for legitimate no-PR/no-change work. A pending PR creation
 intent or ambiguous artifact blocks surface selection; it cannot fall back to
-the Issue. No-change success requires a contained successful worker, complete
-clean collection at the admitted source head and current authority; it performs
-no push and creates no PR. The ordinary native `issue_comment` event on that
+the Issue. A no-change handoff requires route-specific completion evidence,
+collection at the admitted source head and current authority. Known local
+source residue prevents a no-change handoff. A preserved collection with
+incomplete worktree observation discloses that limitation. A no-change handoff
+performs no push and creates no PR. The ordinary native `issue_comment` event
+on that
 typed Outcome is the completion signal: automation verifies Writer identity,
 authority/admission or compatibility Request, attempt and immutable result before acting. No additional label,
 receipt comment, Check or parallel completion ledger is needed.
 
 ### Automatic Outcome size and worker claims
 
-The launcher accepts up to 16,384 Unicode code points in a worker summary.
-The protected runner journal records the accepted semantic result before
-collection and publication. The journal is host evidence with protected access.
-Report-sized deliverables requested by a Task use that Task's authorized
-artifact route.
+The legacy CLI launcher accepts up to 16,384 Unicode code points in a worker
+summary. The protected runner journal records the route-specific handoff before
+collection and publication. For new App Server attempts the admitted target
+binds `native-report-v1`. Its checkpoint carries the attributable native report
+and execution observations. Writer presents the report as executor claims, with
+redaction and a visible warning for truncation. Retained attempts use the
+original interpretation of their journal and checkpoint. The journal is host evidence with protected access. Report-sized
+deliverables requested by a Task use that Task's authorized artifact route.
 
 Writer redacts and escapes worker claims before measuring their UTF-8 size.
 The successful summary can use up to 48 KiB within a 60 KiB budget for the
@@ -861,14 +867,20 @@ Step/title checks remain unchanged. Other reads retain strict observation
 agreement, and successful Outcome/Ready handoff still requires the exact
 published head. A stale PR read never authorizes another push or a new head.
 
-Successful `finish` publishes and reads back one successful exact-candidate
-Outcome while the PR is still Draft. `complete-handoff` then reads the protected
-runner journal: returned successful execution, containment, complete collection,
-exact candidate and matching durable Outcome are required. Writer completes the
-controller reservation, reserves the exact native lifecycle intent, revalidates
-authority, marks that PR Ready and reads back the same open PR/head/state.
-Ready means execution was durably handed off for independent review. It supplies
-no review verdict, check proof, merge authority or integration proof.
+For an eligible handoff, `finish` publishes and reads back one exact-candidate
+Outcome while the PR is still Draft. The new App Server contract uses
+`DELIVERED_PENDING_FRESH_REVIEW` (typed `delivered`) to record delivery without
+asserting implementation success. `complete-handoff` then reads the protected
+runner journal for route-specific completion and containment, complete
+collection, exact candidate and the matching durable Outcome. The CLI route
+uses its structured result. The `native-report-v1` App Server route uses its
+bound native completion evidence and preserves the report for the Reviewer to
+assess. Writer neither infers adequacy from prose nor requires a model-authored
+status. Writer completes the controller reservation, reserves the exact native
+lifecycle intent, revalidates authority, marks that PR Ready and reads back the
+same open PR/head/state. Ready means the candidate and report were durably
+handed off for independent review. Review, native checks, merge and integration
+retain their own evidence and authority.
 
 A failed Ready mutation retains the successful Outcome and Draft. A lost response
 or unavailable readback retains the exact pending intent; no Ready success is

@@ -56,14 +56,16 @@ assignment within its permissions and available models. The Coordinator's
 own profile does not select the Developer's profile. Both roles use the
 project's [FPF guidance](../using-fpf-library.md) where it informs the work.
 
-A short assignment can return in the first turn. For longer work, an ordinary
-progress response can end that turn while the Developer continues. Use the
-native return to disposition the work in the existing conversation. Handle
-assignment errors and useful follow-up within the admitted scope. Return the
-one structured semantic result after deciding the outcome. Relay verifies that
-the result belongs to this attempt and that all work with checkout access has
-settled. Writer handles publication, and independent acceptance follows the
-current review contract.
+Under the `native-report-v1` handoff, send progress through commentary while
+the Developer continues. Let the native Developer return reach the Coordinator
+in the existing conversation. Handle assignment errors and useful follow-up
+within the admitted scope. When task-owned work has settled and you have
+assessed the return, use the normal final answer for the substantive report.
+Describe the work delivered, validation you can substantiate, limitations and
+anything still blocked. Ordinary prose is sufficient. Relay checks native
+attribution and settlement, Writer handles publication, and the independent
+Reviewer assesses the report and candidate. An attempt admitted under an older
+contract keeps the result format in its original assignment.
 
 ## Give a bounded assignment to a Developer
 

@@ -91,6 +91,14 @@ test('real broker publishes bound manual Git Outcome before a verified native Re
   assert.equal((await f.store.get(f.envelope.runId)).lifecycleIntent, null);
 });
 
+test('a manual submission cannot publish the automatic App Server delivery status', async t => {
+  const f = await manualBroker(t);
+  f.result.status = 'delivered';
+  await assert.rejects(f.invoke(), { code: 'MANUAL_OUTCOME_BINDING_INVALID' });
+  assert.equal(f.posts(), 0);
+  assert.equal(f.ready(), 0);
+});
+
 test('initial delayed manual result neutralizes its closing link while completed Outcome replay preserves a final owner designation', async t => {
   const f = await manualBroker(t);
   f.pr.body = 'Closes #42\nPreserved manual implementation details.';
