@@ -61,7 +61,15 @@ def read_regular(path, *, owner_uid=0, limit=MAX_BYTES):
     return raw
 
 
-def atomic(path, raw, mode):
+def sync_directory(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def atomic(path, raw, mode, *, sync_parent=True):
     path = Path(path)
     protected(path.parent, directory=True)
     temporary = path.with_name('.' + path.name + '.stage-' + str(uuid.uuid4()))
@@ -73,11 +81,8 @@ def atomic(path, raw, mode):
             os.fchmod(stream.fileno(), mode)
             os.fsync(stream.fileno())
         os.replace(temporary, path)
-        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+        if sync_parent:
+            sync_directory(path.parent)
     finally:
         if temporary.exists():
             temporary.unlink()
@@ -173,10 +178,9 @@ def extract(root, archive_path, expected, links):
     for name, mode, raw in entries:
         target = source / name
         target.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
-        atomic(target, raw, 0o755 if mode == '100755' else 0o644)
-    for directory, _, _ in os.walk(source):
-        Path(directory).chmod(0o755)
-    atomic(source / '.relay-source.json', (json.dumps(expected, sort_keys=True) + '\n').encode(), 0o644)
+        atomic(target, raw, 0o755 if mode == '100755' else 0o644, sync_parent=False)
+    atomic(source / '.relay-source.json', (json.dumps(expected, sort_keys=True) + '\n').encode(),
+           0o644, sync_parent=False)
     for link in links:
         require(isinstance(link, dict) and set(link) == {'alias', 'target'}, 'INTENT_STAGE_LINK_INVALID')
         alias, target = (PurePosixPath(link[key]) for key in ('alias', 'target'))
@@ -187,6 +191,17 @@ def extract(root, archive_path, expected, links):
         require(not destination.exists() and not destination.is_symlink() and original.is_file(), 'INTENT_STAGE_LINK_INVALID')
         destination.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
         destination.symlink_to(os.path.relpath(original, destination.parent))
+    # This is a new private tree. Each file is already fsynced. Persist the
+    # complete directory topology, including fixed aliases, before reporting it
+    # ready, without syncing the same directory after each file rename.
+    def fail_walk(error):
+        raise error
+
+    for directory, _, _ in os.walk(source, topdown=False, onerror=fail_walk):
+        Path(directory).chmod(0o755)
+        sync_directory(directory)
+    sync_directory(source.parent)
+    sync_directory(root)
     return {'sourceArchiveSha256': hash_bytes(raw_archive), 'sourceGitTree': expected['tree'], 'compatibilityLinks': links,
             'sourceFiles': len(entries), 'sourceBytes': total}
 

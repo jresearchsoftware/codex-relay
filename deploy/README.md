@@ -1601,8 +1601,24 @@ the original operation result and private evidence.
 The owner preparation interval reports the native Actions run ID. The installer
 reports its own preparation, intake pause and runner drain durations in
 `RELAY_APPLY_TIMING`. The installer operation UUID joins these durations to
-its Ansible timing records. The outer Actions setup and teardown and process
-handoff gaps are outside these measurements.
+its Ansible timing records. Within preparation, the same record identifies source
+staging, consumer history, pool preflight, host policy and prerequisites, signed
+package acquisition, candidate staging and Reviewer activity checks. The timed
+calls include their transport and can contain Ansible backend spans. Timed
+phases report `outcome=completed` or `outcome=failed` where available.
+A failed runner drain retains its duration before rollback. Successful
+intake-pause and runner-drain records keep their existing format. An older
+installed owner wrapper filters unfamiliar records during a product upgrade.
+Outer Actions setup, teardown and process handoff gaps are outside these
+measurements. See [the Apply timing comparison](../docs/qualification/task-259.md)
+for the observed configuration and upgrade paths.
+
+The private native source-staging transport accepts up to 48 MiB of decoded
+tar, 24 MiB of gzip and 36 MiB for the complete JSON request. Larger inputs
+take the existing Ansible staging path when detected before submission. The
+extractor validates the same frozen Git tree on either route. For a newly
+materialized private tree, each file is fsynced and the final directory
+topology is synced from leaves to root before reporting readiness.
 
 Apply also emits bounded `RELAY_ANSIBLE_TIMING` records through the existing
 private backend log and public progress filter. Each record carries the lifecycle

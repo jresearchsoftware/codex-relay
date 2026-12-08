@@ -10,6 +10,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import sys
 from types import SimpleNamespace
@@ -676,7 +677,12 @@ def test_reserved_pool_recovers_uncertain_labels_only_on_original_open_boundary(
     failed = events.index('pool-' + phase)
     assert 'pool-' + recovery in events[failed + 1:]
     assert ('quiesce' in events) is (phase == 'resume')
-    assert 'RELAY_POOL_RECOVERY_REQUIRED=' not in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert 'RELAY_POOL_RECOVERY_REQUIRED=' not in output
+    if phase in ('pause', 'drain'):
+        failed_phase = {'pause': 'intake-pause', 'drain': 'runner-drain'}[phase]
+        assert re.search(rf'RELAY_APPLY_TIMING=operation={state["preparation"].operation};'
+                         rf'phase={failed_phase};wall_ms=\d+;owner_run=7;outcome=failed$', output, re.MULTILINE)
 
 
 @pytest.mark.parametrize('failed_handback', ['restart', 'resume'])

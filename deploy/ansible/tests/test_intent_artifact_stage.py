@@ -13,6 +13,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -172,6 +173,36 @@ class IntentArtifactStageTests(unittest.TestCase):
         self.assertEqual((source / 'source-proof.txt').read_bytes(), (self.repository / 'source-proof.txt').read_bytes())
         self.assertEqual(stat.S_IMODE((source / 'executable.sh').stat().st_mode), 0o755)
         self.assertEqual(stat.S_IMODE((source / 'reviewer/src').stat().st_mode), 0o755)
+        self.assert_old_available()
+
+    def test_fresh_source_syncs_directory_topology_once_before_reporting_ready(self):
+        source = self.root / 'release/reviewed-source'
+        alias = source / 'compat/source-link'
+        expected = {**self.expected, 'compatibilityLinks': [
+            {'alias': 'compat/source-link', 'target': 'source-proof.txt'}]}
+        synced = []
+        real_sync = stage.sync_directory
+
+        def observe_sync(path):
+            self.assertTrue(alias.is_symlink())
+            self.assertTrue((source / '.relay-source.json').is_file())
+            synced.append(Path(path))
+            real_sync(path)
+
+        with patch.object(stage, 'sync_directory', side_effect=observe_sync):
+            stage.run('extract', self.root, expected, self.archive)
+        directories = {self.root, source.parent, source, *(p for p in source.rglob('*') if p.is_dir())}
+        self.assertEqual(set(synced), directories)
+        self.assertEqual(len(synced), len(directories))
+        for directory in directories - {self.root}:
+            self.assertLess(synced.index(directory), synced.index(directory.parent))
+        self.assert_old_available()
+
+    def test_fresh_source_durability_failure_refuses_preparation(self):
+        with patch.object(stage, 'sync_directory', side_effect=OSError('fixture sync failure')):
+            with self.assertRaisesRegex(OSError, 'fixture sync failure'):
+                stage.run('extract', self.root, self.expected, self.archive)
+        self.assertFalse((self.root / 'receipt.json').exists())
         self.assert_old_available()
 
     def _filesystem_snapshot(self, roots):

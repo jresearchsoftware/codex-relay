@@ -738,12 +738,28 @@ def run(args, *, reservation_token=None):
         (args.lifecycle_recovery_operation or str(uuid.uuid4()) if lifecycle_required or pool_reinstall else ''))
     observe_failure_state(operation_id=admission_operation_id, config=consumer_revision if not git_readonly else None)
 
-    def apply_timing(phase, started):
+    def apply_timing(phase, started, outcome=None):
+        if not admission_operation_id:
+            return
         elapsed_ms = int((time.monotonic() - started) * 1000)
         owner_run = (getattr(args, 'git_intent', None) or {}).get('workflow_run_id') if intent_install else None
         correlation = f';owner_run={owner_run}' if type(owner_run) is int and owner_run > 0 else ''
-        print(f'RELAY_APPLY_TIMING=operation={admission_operation_id};phase={phase};wall_ms={elapsed_ms}{correlation}',
+        result = f';outcome={outcome}' if outcome else ''
+        print(f'RELAY_APPLY_TIMING=operation={admission_operation_id};phase={phase};wall_ms={elapsed_ms}{correlation}{result}',
               flush=True)
+
+    def timed_apply(phase, action, *arguments, **options):
+        started = time.monotonic()
+        outcome = 'failed'
+        try:
+            result = action(*arguments, **options)
+            outcome = 'completed'
+            return result
+        finally:
+            # Keep the existing success grammar usable by an older owner
+            # wrapper that is applying this product revision for the first time.
+            legacy_success = outcome == 'completed' and phase in ('intake-pause', 'runner-drain')
+            apply_timing(phase, started, None if legacy_success else outcome)
     values.update({
         'relay_review_root': str(ROOT), 'relay_source_identity': identity,
         'relay_requested_revision': requested, 'relay_consumer_revision': consumer_revision,
@@ -1044,7 +1060,7 @@ def run(args, *, reservation_token=None):
                         and getattr(args, 'predispatch_recovery_request', None) is None)
                     def check_pool_preflight():
                         from managed_pool_transport import preflight_pool
-                        return preflight_pool(target, key, config, guard,
+                        return timed_apply('pool-preflight', preflight_pool, target, key, config, guard,
                             local=args.local_reconcile or args.local_lifecycle, extra_guard=pool_guard)
                     if pool_preflight_needed and not defer_pool_preflight:
                         pool_preflight_proof = check_pool_preflight()
@@ -1083,14 +1099,16 @@ def run(args, *, reservation_token=None):
                             preflight_play('relay-intent-prerequisites.yml')
                             args._intent_failure_stage = 'preflight-source'
                         from source_stage import prepare as prepare_source_only
-                        if not prepare_source_only(preparation, guard, pool_guard):
-                            preflight_play('relay-intent-stage.yml')
-                        preparation.desired()
+                        def stage_source():
+                            if not prepare_source_only(preparation, guard, pool_guard):
+                                preflight_play('relay-intent-stage.yml')
+                            preparation.desired()
+                        timed_apply('source-preparation', stage_source)
                         args._intent_failure_stage = 'preflight-history'
                         if pool_reinstall_proof is not None and not pool_reinstall_proof['completed']:
-                            preparation.consumer_retained(pool_reinstall_proof)
+                            timed_apply('consumer-history', preparation.consumer_retained, pool_reinstall_proof)
                         elif args.intent_expected_installed_revision != 'none':
-                            preparation.consumer()
+                            timed_apply('consumer-history', preparation.consumer)
                         if preparation.initial is not None:
                             if args.phase == 'reinstall' and preparation.initial['consumerChange']:
                                 error = RuntimeError('INSTALL_PREFLIGHT_REINSTALL_CONSUMER_REBIND_UNSUPPORTED')
@@ -1144,31 +1162,34 @@ def run(args, *, reservation_token=None):
                                 values['relay_intent_preflight_consumer_path'] = preparation.initial['effectiveConsumerPath']
                                 values['relay_intent_preflight_baseline_digest'] = preparation.initial['baselineDigest']
                                 values['relay_intent_preflight_claim_root'] = preparation.initial['claimRoot']
-                            preflight_play('relay-intent-preflight.yml')
+                            timed_apply('host-policy', preflight_play, 'relay-intent-preflight.yml')
                             for name in ['relay_intent_preflight_consumer_path', 'relay_intent_preflight_baseline_digest',
                                          'relay_intent_preflight_claim_root']:
                                 values.pop(name, None)
                                 inventory['all']['children']['relay']['hosts'][target['host']].pop(name, None)
                             values['relay_intent_expected_installed_revision'] = backend_expected
                             inventory['all']['children']['relay']['hosts'][target['host']]['relay_intent_expected_installed_revision'] = backend_expected
-                            preparation.host()
+                            timed_apply('host-prerequisites', preparation.host)
                             # A transient signed-repository/hash failure must be
                             # discovered while the known-good runtime and its gate
                             # still retain their original state. No package installs
                             # or live APT-list changes occur in this acquisition proof.
                             args._intent_failure_stage = 'prerequisite-acquisition'
-                            preflight_play('relay-intent-apt-preflight.yml')
+                            timed_apply('apt-acquisition', preflight_play, 'relay-intent-apt-preflight.yml')
                             if preparation.initial is not None and not args.authorize_lifecycle_recovery:
                                 preparation.capture()
                             values['relay_intent_stage_source_only'] = False
                             args._intent_failure_stage = 'candidate-stage'
-                            preflight_play('relay-intent-stage.yml')
-                            preparation.verify_stage()
+                            def stage_candidate():
+                                preflight_play('relay-intent-stage.yml')
+                                preparation.verify_stage()
+                            timed_apply('candidate-stage', stage_candidate)
                         values['relay_intent_staged_release'] = preparation.stage + '/release'
                         inventory['all']['children']['relay']['hosts'][target['host']].update(values)
                         (work / 'inventory.json').write_text(json.dumps(inventory))
                         print('RELAY_INSTALL_PREFLIGHT=prepared;operation=' + stage_operation, flush=True)
                     reviewer_pid = None
+                    reviewer_activity_started = time.monotonic()
                     if lifecycle_required and not args.local_lifecycle and args.authorize_lifecycle_recovery:
                         # An interrupted Apply can leave the component paused while
                         # the service is down. The normal activation proof comes
@@ -1210,6 +1231,8 @@ def run(args, *, reservation_token=None):
                                         and reviewer_status['operation'] in (None, admission_operation_id),
                                         'reviewer-activity-boundary-unproven')
                                 reviewer_pid = reviewer_status['pid']
+                    if lifecycle_required and not args.local_lifecycle:
+                        apply_timing('reviewer-activity', reviewer_activity_started)
                     # Preparation is read-only with respect to serving execution. A
                     # Quickstrike that arrives there still admits and publishes normally.
                     # Withhold native eligibility and finish accepted General jobs before
@@ -1217,20 +1240,16 @@ def run(args, *, reservation_token=None):
                     if planned_pool_maintenance:
                         apply_timing('preparation', args._apply_preparation_started)
                         args._intent_failure_stage = 'general-runner-intake'
-                        pause_started = time.monotonic()
                         pool_maintenance_started = True
                         observe_target_mutation()
                         if intent_install:
                             args._intent_mutation_started = True
-                        pool_maintenance('pause')
-                        apply_timing('intake-pause', pause_started)
+                        timed_apply('intake-pause', pool_maintenance, 'pause')
                         args._intent_failure_stage = 'general-runner-drain'
-                        drain_started = time.monotonic()
-                        drained = pool_maintenance('drain')
+                        drained = timed_apply('runner-drain', pool_maintenance, 'drain')
                         if preparation is not None:
                             preparation.stopped_pool_members = frozenset(drained['stopped'])
                         pool_drain_completed = True
-                        apply_timing('runner-drain', drain_started)
                     if reviewer_pid is not None:
                         args._intent_failure_stage = 'reviewer-writer-drain'
                         # A failed acknowledgement may follow a durable marker write.

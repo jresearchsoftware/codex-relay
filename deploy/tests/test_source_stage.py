@@ -162,6 +162,34 @@ def test_frontend_uses_exact_helper_and_fallback_is_only_before_transport(source
     assert len(calls) == 1
 
 
+def test_frontend_stages_valid_archive_larger_than_compressed_limit(source_fixture, monkeypatch):
+    fixture = source_fixture
+    with (fixture.repository / 'large-file').open('wb') as stream:
+        stream.truncate(stage.MAX_COMPRESSED_ARCHIVE)
+    fixture.preparation.identity = fixture.freeze()
+    archive_size = fixture.archive.stat().st_size
+    assert stage.MAX_COMPRESSED_ARCHIVE < archive_size <= stage.MAX_DECODED_ARCHIVE
+    guard = SimpleNamespace(poll=lambda: None)
+    submissions = []
+
+    def execute(_argv, *, payload):
+        submissions.append(len(base64.b64decode(payload['archiveGzipBase64'])))
+        return stage.native(payload)
+
+    fixture.preparation.execute = execute
+    assert stage.prepare(fixture.preparation, guard, guard) is True
+    assert len(submissions) == 1 and submissions[0] <= stage.MAX_COMPRESSED_ARCHIVE
+    assert (fixture.operation / 'source.tar').stat().st_size == archive_size
+
+    with monkeypatch.context() as bounds:
+        bounds.setattr(stage, 'MAX_DECODED_ARCHIVE', archive_size - 1)
+        assert stage.prepare(fixture.preparation, guard, guard) is False
+    with monkeypatch.context() as bounds:
+        bounds.setattr(stage, 'MAX_COMPRESSED_ARCHIVE', submissions[0] - 1)
+        assert stage.prepare(fixture.preparation, guard, guard) is False
+    assert len(submissions) == 1
+
+
 def test_submitted_failure_or_lost_guard_is_never_retried_as_another_play(source_fixture):
     fixture = source_fixture
     guard = SimpleNamespace(poll=lambda: None)
@@ -203,7 +231,8 @@ def test_consumer_bytes_match_real_owning_ansible_template_action(tmp_path):
 
 @pytest.mark.parametrize('change', ['invalid', 'truncated', 'trailing', 'member', 'crc', 'bomb'])
 def test_compressed_archive_refuses_corrupt_trailing_and_unbounded_streams(monkeypatch, change):
-    monkeypatch.setattr(stage, 'MAX_ARCHIVE', 1024)
+    monkeypatch.setattr(stage, 'MAX_COMPRESSED_ARCHIVE', 64)
+    monkeypatch.setattr(stage, 'MAX_DECODED_ARCHIVE', 1024)
     compressed = gzip.compress(b'actual archive', mtime=0)
     if change == 'invalid':
         compressed = b'not gzip'
@@ -222,6 +251,12 @@ def test_compressed_archive_refuses_corrupt_trailing_and_unbounded_streams(monke
 
 
 def test_compressed_archive_preserves_exact_tar_bytes_and_limit(monkeypatch):
-    monkeypatch.setattr(stage, 'MAX_ARCHIVE', 1024)
+    monkeypatch.setattr(stage, 'MAX_DECODED_ARCHIVE', 1024)
     original = b'x' * 1024
-    assert stage.decode_archive(base64.b64encode(gzip.compress(original, mtime=0)).decode()) == original
+    compressed = gzip.compress(original, mtime=0)
+    monkeypatch.setattr(stage, 'MAX_COMPRESSED_ARCHIVE', len(compressed))
+    encoded = base64.b64encode(compressed).decode()
+    assert stage.decode_archive(encoded) == original
+    monkeypatch.setattr(stage, 'MAX_COMPRESSED_ARCHIVE', len(compressed) - 1)
+    with pytest.raises(ValueError):
+        stage.decode_archive(encoded)
