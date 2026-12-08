@@ -285,7 +285,7 @@ export async function main(args = process.argv.slice(2)) {
       admission.reconcileAppServer({ runId: options.run, task: options.task, step: options.step,
         settle: command === 'settle-app-server', checkRun: assertOriginalWorkflowCompleted,
         inspect: (e, checkpoint) => inspectAppServerSettlement(validateEnvelope(e), checkpoint) }),
-    { busyCode: 'APP_SERVER_SETTLEMENT_WRITER_BUSY' });
+    { protectedWriter: true, busyCode: 'APP_SERVER_SETTLEMENT_WRITER_BUSY' });
   }
   // Preserve the existing one-envelope stderr contract for ordinary helper
   // callers. The trusted publisher opts into the bounded timing stream.

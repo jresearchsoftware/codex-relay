@@ -10,6 +10,7 @@ import { setTimeout } from 'node:timers/promises';
 import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
 import { createAdmissionControl, verifiedPendingLocation } from '../src/admission-control.mjs';
 import { createAttemptStore } from '../src/attempt-store.mjs';
+import { withStoreLock } from '../src/store-lock.mjs';
 import { parseAdmissionArguments, drainAdmission, readDrainSnapshot, readAdmissionSnapshot } from '../src/admission-cli.mjs';
 import { runAttempt } from '../src/attempt.mjs';
 import { reportRoutingResult } from '../src/entrypoint.mjs';
@@ -41,6 +42,23 @@ async function fixtureWithGate(t, options = {}) {
   } });
   return f;
 }
+
+test('App Server settlement shares the deployed Writer mutex without rewriting its mode', {
+  skip: process.getuid?.() !== 0
+}, async t => {
+  const { root } = await control(t);
+  const lock = join(root, 'publication-v2.lock');
+  await writeFile(lock, '', { mode: 0o644 });
+  await chmod(lock, 0o644);
+  await assert.rejects(withStoreLock(lock, () => assert.fail('Ordinary locks must stay private')), { code: 'STORE_LOCK_UNSAFE' });
+  await withStoreLock(lock, async () => {
+    await assert.rejects(withStoreLock(lock, () => assert.fail('Settlement raced the Writer'), { protectedWriter: true }),
+      { code: 'STORE_LOCK_BUSY' });
+  }, { protectedWriter: true });
+  await chmod(lock, 0o664);
+  await assert.rejects(withStoreLock(lock, () => assert.fail('Group-writable Writer mutex'), { protectedWriter: true }),
+    { code: 'STORE_LOCK_UNSAFE' });
+});
 
 test('a non-regular gate fails closed without waiting for a FIFO writer', { timeout: 2000 }, async t => {
   const { admission, root } = await control(t);

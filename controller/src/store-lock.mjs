@@ -8,10 +8,11 @@ const failure = code => Object.assign(new Error(code), { code });
 // The child owns a kernel lock until its stdin closes. Parent death closes the
 // pipe too; no stale PID lease or recovery generation can authorize execution.
 // Locks protect trusted stores only, never a worker-selected path.
-export async function withStoreLock(path, action, { waitSeconds = 0, existingOwnerUid, busyCode = 'STORE_LOCK_BUSY', spawnImpl = spawn } = {}) {
+export async function withStoreLock(path, action, { waitSeconds = 0, existingOwnerUid, protectedWriter = false, busyCode = 'STORE_LOCK_BUSY', spawnImpl = spawn } = {}) {
   if (!Number.isInteger(waitSeconds) || waitSeconds < 0 || waitSeconds > 60) throw failure('STORE_LOCK_WAIT_INVALID');
   if (existingOwnerUid !== undefined && (process.getuid?.() !== 0 || !Number.isSafeInteger(existingOwnerUid) || existingOwnerUid <= 0))
     throw failure('STORE_LOCK_UNSAFE');
+  if (protectedWriter && (process.getuid?.() !== 0 || existingOwnerUid !== undefined)) throw failure('STORE_LOCK_UNSAFE');
   if (process.platform === 'win32') {
     // Local Windows contract tests only. Runtime/storage boundaries use Linux.
     const end = Date.now() + waitSeconds * 1000;
@@ -29,8 +30,11 @@ export async function withStoreLock(path, action, { waitSeconds = 0, existingOwn
   try {
     const stat = await descriptor.stat();
     const uid = existingOwnerUid ?? process.getuid();
-    if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== uid || (stat.mode & 0o077)) throw Object.assign(failure('STORE_LOCK_UNSAFE'), {
-      observation: { check: 'store-lock-file', expected: { type: 'file', links: 1, uid, private: true },
+    // The deployed root Writer flock can be 0644 under the calling umask.
+    // Its claim directory is root-protected and peers require the same inode.
+    const unsafeMode = stat.mode & (protectedWriter ? 0o022 : 0o077);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== uid || unsafeMode) throw Object.assign(failure('STORE_LOCK_UNSAFE'), {
+      observation: { check: 'store-lock-file', expected: { type: 'file', links: 1, uid, private: !protectedWriter },
         observed: { type: stat.isFile() ? 'file' : 'other', links: stat.nlink, uid: stat.uid, mode: stat.mode & 0o777 } } });
     const program = "process.stdin.resume();process.stdin.once('end',()=>process.exit(0));process.stdout.write('locked\\n');";
     const child = spawnImpl('/usr/bin/flock', ['-w', String(waitSeconds), '-E', '75', '/proc/self/fd/3', process.execPath, '-e', program],
