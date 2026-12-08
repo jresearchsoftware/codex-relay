@@ -294,6 +294,18 @@ test('an App Server return with contradictory native binding is unknown and does
   }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
 });
 
+test('a terminal App Server checkpoint with a lost controller receipt requires reconciliation without a drain wait', async t => {
+  const { admission, binding, journal, saved } = await retainedAppServerAttempt(t);
+  await journal.put(binding.runId, { ...saved, execution: { ...saved.execution, returned: false } });
+  await admission.quiesce({ operationId, target });
+  await assert.rejects(admission.drained({ operationId }), error => {
+    assert.equal(error.code, 'ADMISSION_DRAIN_UNKNOWN');
+    assert.deepEqual(error.details.inventory.unknown, [binding.runId]);
+    return true;
+  });
+  await assert.rejects(admission.complete(binding), { code: 'ADMISSION_COMPLETION_UNKNOWN' });
+});
+
 test('a live App Server controller holds drain while a returned turn is still being finalized', async t => {
   const { admission, binding, journal } = await retainedAppServerAttempt(t);
   journal.withExistingControllerLock = () => {

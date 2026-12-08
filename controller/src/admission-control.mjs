@@ -301,7 +301,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
     // A returned turn can still be in collection or Writer publication. A
     // live lock holder can finish. Without a holder, returned execution or a
     // diagnostic calls for reconciliation rather than an unproductive wait.
-    if (!saved.diagnostic && saved.execution?.returned !== true) return false;
+    if (!saved.diagnostic && saved.execution?.returned !== true && saved.execution?.appServer?.phase !== 'terminal') return false;
     try {
       return journal.withExistingControllerLock ? await journal.withExistingControllerLock(e, () => true) : true;
     } catch (error) {
