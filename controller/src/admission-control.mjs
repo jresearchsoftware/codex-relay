@@ -296,12 +296,12 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
   async function appServerNeedsReconciliation(e) {
     if (e.backend !== 'app-server') return false;
     const saved = await journal.get(e.runId, e.repository);
+    // Writer can reserve admission before the controller creates a journal.
     if (!saved) return false;
     if (saved.version !== VERSION || digest(saved.envelope) !== digest(e)) return true;
-    // A returned turn can still be in collection or Writer publication. A
-    // live lock holder can finish. Without a holder, returned execution or a
-    // diagnostic calls for reconciliation rather than an unproductive wait.
-    if (!saved.diagnostic && saved.execution?.returned !== true && saved.execution?.appServer?.phase !== 'terminal') return false;
+    // The controller takes this lock before creating the journal. Once a
+    // journal exists, only a lock holder can still advance it. A free lock
+    // signals reconciliation, regardless of checkpoint or diagnostic state.
     try {
       return journal.withExistingControllerLock ? await journal.withExistingControllerLock(e, () => true) : true;
     } catch (error) {

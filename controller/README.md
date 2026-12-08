@@ -653,11 +653,12 @@ A contained attempt with no unresolved external effects can drain for ordinary
 maintenance without an Outcome. A pending ref, PR, relationship, handoff, or
 comment effect retains its exact recovery guard even after resource release.
 Task continuation and consumer configuration replacement still require their
-original terminal result evidence. An App Server execution whose persisted
-failure needs reconciliation is reported as unknown once the original run lock
-is free. Native activity and unknown containment retain the reservation. Older
-attempts without lifecycle metadata retain their existing terminal journal
-contract.
+original terminal result evidence. An App Server reservation can be active
+before dispatch creates a journal. With a matching journal, an active
+reservation whose original controller lock is free is reported as unknown,
+including when execution stopped before recording a return or diagnostic.
+Native activity and unknown containment retain the reservation. Older attempts
+without lifecycle metadata retain their existing terminal journal contract.
 
 #### Reconciling an exact retained App Server attempt
 
