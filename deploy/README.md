@@ -208,6 +208,14 @@ observed tier drops surface through the ordinary failed execution route.
 
 ### Shared managed General Runner pool
 
+Pool drain consumes the protected admission status. Active controllers can
+finish within the drain window. An unresolved execution or publication stops
+the drain with the observed run identities before runner changes proceed. For
+a retained App Server attempt, use the
+[exact-attempt settlement procedure](../controller/README.md#reconciling-an-exact-retained-app-server-attempt)
+with separate host authority before retrying Apply.
+
+
 Set `consumer.generalRunnerPool.desiredCapacity` to the desired number of
 General Runners (1–32). This is one fixed-size pool across its eligible
 repositories, not a capacity allocation per repository or Codex user.

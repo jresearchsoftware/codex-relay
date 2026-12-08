@@ -12,8 +12,8 @@ if test -n "${RELAY_WRITER_LOCK_LEASE-}"; then
       '{{ relay_github_repository }}' "$@"
 fi
 case "${1-}" in
-  drain)
-    # The CLI locks one snapshot at a time so admitted controllers can finish.
+  drain|inspect-app-server-settlement|settle-app-server)
+    # These commands acquire the Writer lock inside the CLI.
     exec /usr/bin/env -i RELAY_CONSUMER_CONFIG='{{ relay_consumer_config_path }}' RELAY_REPOSITORY='{{ relay_github_repository }}' \
       PATH=/usr/bin:/bin LANG=C LC_ALL=C \
       /usr/bin/node '{{ relay_install_root }}/current/reviewed-source/controller/src/admission-cli.mjs' "$@"

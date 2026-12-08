@@ -353,8 +353,15 @@ class Host:
             yield json.loads(self.command([admission, 'status'], text=True, timeout=60))
 
     def attempts_idle(self, consumers):
-        return all(status.get('active') == [] and status.get('unknown') == []
-                   for status in self.admission_statuses(consumers))
+        active = False
+        for status in self.admission_statuses(consumers):
+            active_runs, unknown = status.get('active'), status.get('unknown')
+            require(isinstance(active_runs, list) and isinstance(unknown, list),
+                    'MAINTENANCE_ADMISSION_STATUS_UNPROVEN')
+            require(not unknown, 'MAINTENANCE_ADMISSION_UNRESOLVED',
+                    observation={'unknownRuns': unknown[:20]})
+            active = active or bool(active_runs)
+        return not active
 
     def admission_open(self, consumers):
         return all(status.get('phase') == 'open' for status in self.admission_statuses(consumers))

@@ -434,7 +434,9 @@ def test_admission_observation_reads_each_validated_endpoint_once(monkeypatch):
         'example/b': {'namespace': 'relay-primary', 'admission': primary},
         'example/c': {'namespace': 'relay-peer', 'admission': peer},
     }
-    assert not host.attempts_idle(consumers)
+    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_UNRESOLVED') as error:
+        host.attempts_idle(consumers)
+    assert error.value.observation == {'unknownRuns': [123]}
     assert checked == [peer]
     host.command = lambda argv, **kwargs: '{"phase":"open","active":[],"unknown":[]}'
     checked.clear()
@@ -443,6 +445,25 @@ def test_admission_observation_reads_each_validated_endpoint_once(monkeypatch):
     consumers['example/c']['admission'] = primary
     with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_BINDING_UNPROVEN'):
         host.attempts_idle(consumers)
+
+
+def test_admission_disposition_controls_pool_wait_before_runner_changes():
+    values = fixture()
+    _, _, _, host = values
+    observations = [{'active': [], 'unknown': [123]}, {'active': [], 'unknown': []}]
+    status = observations[0]
+    host.admission_statuses = lambda consumers: iter([status])
+    host.attempts_idle = lambda consumers: pool.Host.attempts_idle(host, consumers)
+    maintain(values, 'pause')
+
+    def unexpected_wait(_):
+        pytest.fail('A settled or unknown attempt must not consume the drain timeout')
+
+    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_UNRESOLVED'):
+        maintain(values, 'drain', timeout=1800, wait=unexpected_wait)
+    assert host.stops == []
+    status = observations[1]
+    assert maintain(values, 'drain', timeout=1800, wait=unexpected_wait)['stopped'] == ['primary', 'pool-2']
 
 
 def test_owner_transport_requires_current_ancestor_and_exact_service_cgroup(monkeypatch):

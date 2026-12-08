@@ -102,7 +102,7 @@ export function createGithubApi({ token, runToken, fetchImpl = fetch, signal,
       attempts++;
       try {
         response = await fetchImpl(url, {
-          method, headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${credential}`,
+          method, headers: { accept: 'application/vnd.github+json', ...(credential ? { authorization: `Bearer ${credential}` } : {}),
             'x-github-api-version': '2022-11-28', 'content-type': 'application/json' },
           body: payload, signal: attemptSignal, redirect: 'manual'
         });

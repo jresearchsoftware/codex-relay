@@ -639,19 +639,73 @@ or migration ownership still fails closed with the conflicting identity.
 Pending publication retains its exact ref/PR/operation guard and original
 read-back recovery, independently of physical slot availability.
 
-The lifecycle reservation covers the complete controller invocation: checkout,
-Codex execution and containment, collection, Writer publication, and durable
-terminal receipts. An already admitted invocation may finish while admission
-is quiesced. A model exit or an idle runner does not establish drain. The last
-trusted controller operation asks root to complete this reservation; root reads
-the matching runner journal itself and requires known containment, matching
-terminal receipts and no unresolved publication intent. Caller JSON cannot
-assert that proof. Earlier attempts without `controllerLifecycle` require the
-same existing terminal journal evidence. For already recorded controller
-completion with known containment and resolved effects, a missing Outcome
-alone does not block a lifecycle drain. Exact Outcome proof still applies to
-Task continuation and consumer configuration replacement. Missing, mismatched
-or unknown execution and ambiguous publication fail closed.
+The lifecycle reservation covers the controller invocation through checkout,
+execution, containment, collection and Writer finalization. An already
+admitted invocation can finish while quiesced. For App Server, the final
+controller call can durably record exact native containment even if the
+execution failed or Outcome publication was unavailable. Writer obtains this
+disposition from the matching protected journal. The caller cannot assert it.
+A failed or missing final report remains a result failure. The current native
+report route can record terminal containment after its bounded disposition wait
+when the original turn and descendants have settled.
+
+A contained attempt with no unresolved external effects can drain for ordinary
+maintenance without an Outcome. A pending ref, PR, relationship, handoff, or
+comment effect retains its exact recovery guard even after resource release.
+Task continuation and consumer configuration replacement still require their
+original terminal result evidence. An App Server reservation can be active
+before dispatch creates a journal. With a matching journal, an active
+reservation whose original controller lock is free is reported as unknown,
+including when execution stopped before recording a return or diagnostic.
+Native activity and unknown containment retain the reservation. Older attempts
+without lifecycle metadata retain their existing terminal journal contract.
+
+#### Reconciling an exact retained App Server attempt
+
+An authorized host operator can use the root-only `relay-admission
+inspect-app-server-settlement --run RUN --task TASK --step STEP` operation to
+check a retained active lifecycle with a protected App Server checkpoint and a
+missing Outcome. `settle-app-server` takes the same identity and stores the
+observed native containment in the existing Writer lifecycle record. Both
+operations acquire the installation Writer mutex and try the original
+controller lock without waiting. They require the original first routing
+workflow to be terminal and readable through the public GitHub run API, and
+the original managed App Server instance, workspace, user message and native
+history to match. The observer checks descendant identity, root and descendant
+turns, goals, queues and background terminals. Unavailable, active or changed
+evidence stops settlement. Private or otherwise unreadable workflow evidence
+also stops this route.
+
+Settlement leaves the original journal, checkout, result requirements and
+pending Writer effects available for their original recovery paths. It sends
+no execution message, interrupts no work, creates no PR or Outcome, and blocks
+full execution replay of the reconciled attempt on the current controller.
+Run the read-only inspection first and review the reported containment and
+publication state before the separately authorized settlement. An existing
+valid completion receipt makes repeat settlement idempotent. Inspect the
+installed admission status afterward; if publication is pending, use its
+original exact-effect recovery procedure before maintenance.
+
+When the previous installation is itself blocking Apply, a separately
+authorized operator can run the same source-controlled CLI from an
+independently accepted, hash-verified product source staged under a root-owned
+protected directory. Use the existing installation's protected consumer JSON
+and repository selection, for example:
+
+```sh
+env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C \
+  RELAY_CONSUMER_CONFIG=/etc/example-relay/consumer.json \
+  RELAY_REPOSITORY=example/consumer \
+  /usr/bin/node /opt/example-reviewed-source/controller/src/admission-cli.mjs \
+  inspect-app-server-settlement --run 123 --task 45 --step 2
+```
+
+The staged CLI takes the existing mutex itself. Use the same accepted source
+and binding for `settle-app-server` if authorized. It changes no activation
+pointer or service. If the protected checkout, original lock, GitHub evidence,
+or native evidence cannot be established, leave the original state in place
+and retain the diagnostic for the operator. A terminal GitHub check or runner
+idleness alone never resolves the admission.
 
 Drain polls bounded snapshots and releases the Writer lock between snapshots,
 allowing admitted controllers to finish. Each snapshot allows
