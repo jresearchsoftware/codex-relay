@@ -52,26 +52,37 @@ def test_render_uses_canonical_ansible_filters_and_trailing_newline():
         state.render('{{ missing }}', {})
 
 
-def test_catalogued_bytes_match_real_ansible_template_action(tmp_path, catalogue):
+@pytest.mark.parametrize('speed', [None, 'fast'])
+def test_catalogued_bytes_match_real_ansible_template_action(tmp_path, catalogue, speed):
     import subprocess
     import yaml
     raw = yaml.safe_load((SOURCE / 'deploy/ansible/group_vars/all.yml').read_text())
-    values = config.compile_inputs(json.loads((SOURCE / 'deploy/example.json').read_text()))
+    desired = json.loads((SOURCE / 'deploy/example.json').read_text())
+    if speed is not None:
+        desired['consumer']['defaultProfile']['speed'] = speed
+    values = config.compile_inputs(desired)
     values.update(relay_deployment_profile='production', relay_release_commit='a' * 40,
                   relay_release_sha256='b' * 64, relay_release_path='/opt/relay-test/releases/' + 'a' * 40,
                   relay_controller_source_tree_sha256='c' * 64,
                   relay_codex_launcher_source_tree_sha256='d' * 64, relay_consumer_revision='e' * 40)
     values['relay_github_repositories'] = values['relay_writer_repositories']
+    if speed is not None:
+        catalogue = state.build_catalogue(SOURCE, values)
     launcher_destination = tmp_path / 'launcher.mjs'
     destination = tmp_path / 'rendered.env'
     json_destination = tmp_path / 'rendered.json'
-    play = [{'hosts': 'localhost', 'gather_facts': False, 'vars': {**raw, **values},
+    consumer_destination = tmp_path / 'consumer.json'
+    play = [{'hosts': 'localhost', 'gather_facts': False,
+             'vars': {**raw, **values, 'relay_execution_slot': 'primary'},
              'tasks': [{'ansible.builtin.template': {
                  'src': str(SOURCE / 'deploy/ansible/roles/relay_runtime/templates/relay.env.j2'),
                  'dest': str(destination), 'mode': '0600'}},
                        {'ansible.builtin.template': {
                            'src': str(SOURCE / 'deploy/ansible/roles/relay_runtime/templates/reviewer-mcp.json.j2'),
                            'dest': str(json_destination), 'mode': '0600'}},
+                       {'ansible.builtin.template': {
+                           'src': str(SOURCE / 'deploy/ansible/roles/relay_controller/templates/consumer.json.j2'),
+                           'dest': str(consumer_destination), 'mode': '0600'}},
                        {'ansible.builtin.template': {
                            'src': str(SOURCE / 'deploy/ansible/roles/relay_codex_runtime/templates/relay-codex-launcher.mjs.j2'),
                            'dest': str(launcher_destination), 'mode': '0600'}}]}]
@@ -85,6 +96,12 @@ def test_catalogued_bytes_match_real_ansible_template_action(tmp_path, catalogue
     # This catches native-JSON auto-conversion: str(dict) is not template bytes.
     assert json_destination.read_bytes() == base64.b64decode(expected_json['contentBase64'])
     json.loads(json_destination.read_bytes())
+    consumer_path = state.render('{{ relay_consumer_config_path }}', {**raw, **values})
+    expected_consumer = next(row for row in catalogue['entries'] if row['path'] == consumer_path)
+    expected_profile = json.loads(base64.b64decode(expected_consumer['contentBase64']))
+    observed_profile = json.loads(consumer_destination.read_bytes())
+    assert observed_profile == expected_profile
+    assert observed_profile['defaultProfile'].get('speed') == speed
     launcher_path = state.render('{{ relay_codex_launcher_path }}.mjs', {**raw, **values})
     expected_launcher = next(row for row in catalogue['entries'] if row['path'] == launcher_path)
     assert launcher_destination.read_bytes() == base64.b64decode(expected_launcher['contentBase64'])
