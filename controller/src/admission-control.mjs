@@ -282,11 +282,40 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
       && positive(outcome?.prNumber) && exactSha(outcome.head) && record.publishedHead === outcome.head
       && (outcome.status === 'BLOCKED' ? record.finalHead === null : record.finalHead === outcome.head);
   }
+  async function boundJournal(e) {
+    const saved = await journal.get(e.runId, e.repository);
+    return saved?.version === VERSION && digest(saved.envelope) === digest(e) ? saved : null;
+  }
+  function appServerDisposition(e, saved) {
+    const execution = saved?.execution;
+    if (e.backend !== 'app-server') return null;
+    if (execution === null && saved.diagnostic) return { child: 'not_started', containment: 'not_required' };
+    return execution?.reserved === true && execution.returned === true
+      && executionEnded(e, execution) ? terminalObservation(e, execution) : null;
+  }
+  async function appServerNeedsReconciliation(e) {
+    if (e.backend !== 'app-server') return false;
+    const saved = await journal.get(e.runId, e.repository);
+    if (!saved) return false;
+    if (saved.version !== VERSION || digest(saved.envelope) !== digest(e)) return true;
+    // A returned turn can still be in collection or Writer publication. A
+    // live lock holder can finish. Without a holder, returned execution or a
+    // diagnostic calls for reconciliation rather than an unproductive wait.
+    if (!saved.diagnostic && saved.execution?.returned !== true) return false;
+    try {
+      return journal.withExistingControllerLock ? await journal.withExistingControllerLock(e, () => true) : true;
+    } catch (error) {
+      if (error.code === 'ATTEMPT_CONTROLLER_BUSY') return false;
+      throw error;
+    }
+  }
+  async function classifyReservation(e, active, unknown) {
+    (await appServerNeedsReconciliation(e) ? unknown : active).push(e);
+  }
   async function contained(record) {
     const e = record.envelope;
-    const saved = await journal.get(e.runId, e.repository);
-    if (!saved || saved.version !== VERSION || digest(saved.envelope) !== digest(e)) return null;
-    if (!terminalMatches(record, saved) || record.publicationIntent || !prCreationResolved(record) || record.commentIntent) return null;
+    const saved = await boundJournal(e);
+    if (!saved || !terminalMatches(record, saved) || record.publicationIntent || !prCreationResolved(record) || record.commentIntent) return null;
     if (saved.execution === null) return { child: 'not_started', containment: 'not_required' };
     const execution = saved.execution;
     if (execution?.reserved !== true || execution.returned !== true || !['started', 'not_started'].includes(execution.child)
@@ -380,7 +409,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
         if (resourceOnly && consumedPredispatchMarker(record)
           && await readResourceEvidence(e, slot, () => resourceReleased(record))) continue;
         if (consumedPredispatchMarker(record) && record.controllerLifecycle?.status === 'active' && !record.outcome) {
-          active.push(e);
+          await readResourceEvidence(e, slot, () => classifyReservation(e, active, unknown));
           continue;
         }
         const safe = predispatchNoWorkerRecord(record)
@@ -402,7 +431,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
             && !await journal.get(e.runId, e.repository) ? true : await resourceReleased(record);
         });
         if (!released) {
-          if (record.controllerLifecycle?.version === 1 && record.controllerLifecycle.status === 'active' && !record.outcome) active.push(e);
+          if (activeControllerReservation(record)) await readResourceEvidence(e, slot, () => classifyReservation(e, active, unknown));
           else unknown.push(e);
         }
         continue;
@@ -451,7 +480,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
         // A terminal record with unknown containment or external mutation is
         // an immediate boundary. A live controller is allowed bounded drain.
         if (record.outcome && !await contained(record)) unknown.push(e);
-        else active.push(e);
+        else await readResourceEvidence(e, slot, () => classifyReservation(e, active, unknown));
       } else if (!await contained(record)) {
         // Earlier releases did not record the full controller lifecycle. Only
         // their existing matching terminal journal can establish completion.
@@ -605,6 +634,48 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
       if (pending.active.length || pending.unknown.length) fail('ADMISSION_NOT_DRAINED');
       return write({ ...state, phase: 'open', operationId: null, target: null, previousActive: null, verifiedRevision: null });
     },
+    async reconcileAppServer({ runId, task, step, settle, checkRun, inspect }) {
+      if (supplementalVerify) await supplementalVerify();
+      await protect();
+      const record = await store.get(runId);
+      const e = validRecord(record);
+      if (e.repository !== REPOSITORY || e.consumerDigest !== consumerDigest || e.attemptId !== `run-${runId}`
+        || e.issueNumber !== task || e.step !== step || e.route !== 'auto' || e.backend !== 'app-server'
+        || record.admissionBlock || record.predispatchRecovery || record.prepublicationRecovery
+        || record.predispatchPending && !consumedPredispatchMarker(record)
+        || record.controllerLifecycle?.version !== 1) fail('APP_SERVER_SETTLEMENT_BINDING_CHANGED');
+      const report = evidence => ({ runId, task, step, attemptId: e.attemptId, child: evidence.child,
+        containment: evidence.containment, threadId: evidence.appServer.threadId,
+        turnId: evidence.appServer.turnId, latestTurnId: evidence.appServer.latestTurnId ?? evidence.appServer.turnId,
+        publicationPending: attemptHasPendingPublicationEffects(record)
+          || record.prIntent === true && !positive(record.prNumber) || record.handoffComplete === false,
+        outcomePresent: terminalAdmissionOutcome(record), settled: record.controllerLifecycle.status === 'complete' });
+      if (record.controllerLifecycle.status === 'complete' && record.controllerLifecycle.appServer
+        && executionEnded(e, record.controllerLifecycle)) return report(record.controllerLifecycle);
+      if (record.controllerLifecycle.status !== 'active') fail('APP_SERVER_SETTLEMENT_BINDING_CHANGED');
+      return journal.withExistingControllerLock(e, async () => {
+        await checkRun(e);
+        const saved = await boundJournal(e);
+        if (!saved?.execution?.appServer || saved.execution.reserved !== true || record.outcome || saved.outcome)
+          fail('APP_SERVER_SETTLEMENT_EVIDENCE_MISSING');
+        const execution = await inspect(e, saved.execution.appServer);
+        if (execution.child !== 'started' || !executionEnded(e, execution)
+          || saved.execution.returned === true && (!executionEnded(e, saved.execution)
+            || saved.execution.child !== execution.child || saved.execution.containment !== execution.containment
+            || saved.execution.appServer.latestTurnId !== undefined
+              && saved.execution.appServer.latestTurnId !== execution.appServer.latestTurnId))
+          fail('APP_SERVER_SETTLEMENT_EVIDENCE_CHANGED');
+        if (digest(await boundJournal(e)) !== digest(saved)) fail('APP_SERVER_SETTLEMENT_EVIDENCE_CHANGED');
+        await checkRun(e);
+        const evidence = terminalObservation(e, execution);
+        if (settle) {
+          record.controllerLifecycle = { version: 1, status: 'complete', ...evidence, recoveredFrom: 'native-inspection' };
+          delete record.predispatchPending;
+          await store.put(runId, record);
+        }
+        return report(evidence);
+      });
+    },
     async complete({ runId, attemptId }) {
       if (supplementalVerify) await supplementalVerify();
       await protect();
@@ -626,6 +697,10 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
           if (record.prepublicationRecovery) return { complete: true };
           fail('ADMISSION_COMPLETION_UNKNOWN');
         }
+      }
+      if (!evidence && e.backend === 'app-server' && !record.outcome) {
+        const saved = await boundJournal(e);
+        if (!saved?.outcome) evidence = appServerDisposition(e, saved);
       }
       if (!evidence) evidence = await contained(record);
       if (!evidence) fail('ADMISSION_COMPLETION_UNKNOWN');

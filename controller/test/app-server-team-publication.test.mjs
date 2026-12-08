@@ -69,7 +69,7 @@ test('one team admission holds Writer and drain until the original attempt settl
   assert.equal(f.comments.length, 0);
   const operationId = '12345678-1234-1234-1234-123456789abe';
   await admissionControl.quiesce({ operationId, target: 'a'.repeat(40) });
-  assert.equal((await admissionControl.drained({ operationId })).drained, false);
+  await assert.rejects(admissionControl.drained({ operationId }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
 
   const replay = await broker.invoke(f.admissionRequest);
   assert.equal(replay.resumed, true);
