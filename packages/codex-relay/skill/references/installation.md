@@ -8,7 +8,13 @@ and generated files.
 Its contract revision is the behavior baseline, not the enclosing guidance
 release revision. Do not resolve a moving `latest` during execution.
 
-Version **11.2.0** is MINOR from accepted 11.1.1. It adds optional saved
+Version **11.3.0** is MINOR from accepted 11.2.0. A compatible runtime and
+Reviewer pair can use the native report and delivered Outcome for new App
+Server admissions. Existing CLI and manual consumers use their existing
+commands and result formats. An existing App Server admission keeps its
+original result contract and recovery path.
+
+Version **11.2.0** was MINOR from accepted 11.1.1. It adds optional saved
 Desktop Remote Project placement and available native App Server execution
 telemetry in Writer Outcomes. Repositories opting in use the existing target map
 and normal Apply. The native Shared floor is `>=12.1.0`, with exact Shared
@@ -91,7 +97,7 @@ Frozen 7.0.0 and earlier package bytes remain unchanged.
 | Form | Source in the selected Relay revision | Normal use |
 | --- | --- | --- |
 | Standalone native Skill | `guidance/artifacts/standalone/codex-relay` | Copy or explicitly project the complete folder into `.agents/skills/codex-relay`. Read local files without VibeVM, registry, Relay source checkout or network. |
-| VibeVM flow `org.jresearch.ai/codex-relay` `11.2.0` | `guidance/artifacts/vpm`, with sibling `vpm-consumer.toml.in` | Resolve the selected package and explicitly project its native Codex Skill. Commit ready files; ordinary use reads them offline. |
+| VibeVM flow `org.jresearch.ai/codex-relay` `11.3.0` | `guidance/artifacts/vpm`, with sibling `vpm-consumer.toml.in` | Resolve the selected package and explicitly project its native Codex Skill. Commit ready files; ordinary use reads them offline. |
 
 Both retain the same Relay product contract and exact product schemas. The
 standalone form includes an immutable, attributed Shared Governance 12.1.0

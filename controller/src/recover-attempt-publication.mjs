@@ -1,4 +1,5 @@
-import { executionEnded } from './execution-completion.mjs';
+import { deliveryStatus, executionEnded, nativeReportHandoff } from './execution-completion.mjs';
+import { executionDeliverable } from './execution-delivery.mjs';
 import { CONSUMER, EXECUTION_CONSUMER, EXECUTION_SLOT, executionConsumer, runnerExecutionSlot } from '../../consumer/consumer.mjs';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -69,7 +70,7 @@ async function recoverContainedPublication({ runId, attemptId, authorizationId, 
       if (progress.head !== state.publicationIntent.head) fail('RECOVERY_CANDIDATE_CHANGED');
     }
     const published = await invoke('recover-publication', { authorizationId, ...(progress ? { bundle: progress.bundle } : {}) });
-    if (record.outcome?.status === 'IMPLEMENTED_PENDING_FRESH_REVIEW' && record.outcome.head === published.publishedHead) return record.outcome;
+    if (record.outcome?.status === deliveryStatus(e) && record.outcome.head === published.publishedHead) return record.outcome;
     record.progress = { head: published.publishedHead, clean: false };
     await journal.put(runId, record);
     progress ??= await collect(e);
@@ -77,12 +78,13 @@ async function recoverContainedPublication({ runId, attemptId, authorizationId, 
     if (typeof progress.clean !== 'boolean') fail('WORKTREE_STATE_UNKNOWN');
     record.collection = { head: progress.head, clean: progress.clean === true, preserved: true };
     record.progress.clean = progress.clean === true;
-    if (!progress.clean && execution.result?.status !== 'success') fail('UNCOMMITTED_WORK_REMAINS');
-    if (execution.result?.status !== 'success') fail(execution.errorCode ?? 'SEMANTIC_RESULT_BLOCKED');
+    const deliverable = executionDeliverable(e, execution);
+    if (!progress.clean && !deliverable) fail('UNCOMMITTED_WORK_REMAINS');
+    if (!deliverable) fail(execution.errorCode ?? (nativeReportHandoff(e) ? 'APP_SERVER_REPORT_RECEIPT_INVALID' : 'SEMANTIC_RESULT_BLOCKED'));
     record.outcome = await invoke('finish', { head: published.publishedHead, recoveryAuthorizationId: authorizationId,
       codexUsage: normalizeCodexUsage(execution.codexUsage),
       executionWarnings: progress.clean ? [] : ['UNCOMMITTED_WORK_REMAINS'],
-      taskResult: { summary: execution.result.summary, validation: execution.result.validation } });
+      ...(!nativeReportHandoff(e) ? { taskResult: { summary: execution.result.summary, validation: execution.result.validation } } : {}) });
     record.progress.prNumber = record.outcome.prNumber;
     record.diagnostic = null;
     await journal.put(runId, record);

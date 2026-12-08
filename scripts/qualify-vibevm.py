@@ -23,7 +23,7 @@ VERSION = "12.5.2"
 STANDALONE_SHARED_VERSION = "12.1.0"
 SLOT = Path("vibevm/vibedeps/org.jresearch.ai.development-governance") / VERSION
 SELF_COORDINATE = "org.jresearch.ai/codex-relay"
-SELF_VERSION = "11.2.0"
+SELF_VERSION = "11.3.0"
 SELF_SOURCE = Path("vibevm/vibepacks") / SELF_COORDINATE / ("v" + SELF_VERSION)
 PREVIOUS_SELF_SOURCE = Path("vibevm/vibepacks/org.jresearch.ai/codex-relay/v5.0.0")
 PREVIOUS_SELF_HASH = "sha256:e86a715fceac2364f154085c13a835541a9ba15f8bee8c35d34677abd212b55d"
@@ -475,12 +475,16 @@ def check_first_party_registry(root, expected):
     authority_guidance_files = files_in(root / authority_guidance)
     require(tree_hash(authority_guidance_files) == "sha256:f8a94a74cc4cfb9c884f1c342e3828f3867b30871055f742c2fbd3d52ace19e9",
             "Frozen accepted Relay 11.1.1 registry changed")
+    remote_project = Path("vibevm/vibepacks/org.jresearch.ai/codex-relay/v11.2.0")
+    remote_project_files = files_in(root / remote_project)
+    require(tree_hash(remote_project_files) == "sha256:ec61dc23d4ab8331956c08835a4c1207ef3b1de11940247926597a2715151e2d",
+            "Frozen accepted Relay 11.2.0 registry changed")
     previous_self_files = files_in(root / PREVIOUS_SELF_SOURCE)
     require(tree_hash(previous_self_files) == PREVIOUS_SELF_HASH,
             "Frozen accepted Relay 5.0.0 registry changed")
     require(files_in(root / "vibevm/vibepacks") == {
         (package.relative_to("vibevm/vibepacks") / name).as_posix(): data
-        for package, files in ((HISTORICAL_SELF_SOURCE, historical), (previous, previous_files), (released, released_files), (prior, prior_files), (manual, manual_files), (frozen, frozen_files), (installation, installation_files), (remediation, remediation_files), (PREVIOUS_SELF_SOURCE, previous_self_files), (manual_wait, manual_wait_files), (autonomy, autonomy_files), (closure, closure_files), (progress, progress_files), (prior_release, prior_release_files), (last_release, last_release_files), (accepted, accepted_files), (accepted_patch, accepted_patch_files), (app_server, app_server_files), (authority_guidance, authority_guidance_files), (SELF_SOURCE, expected))
+        for package, files in ((HISTORICAL_SELF_SOURCE, historical), (previous, previous_files), (released, released_files), (prior, prior_files), (manual, manual_files), (frozen, frozen_files), (installation, installation_files), (remediation, remediation_files), (PREVIOUS_SELF_SOURCE, previous_self_files), (manual_wait, manual_wait_files), (autonomy, autonomy_files), (closure, closure_files), (progress, progress_files), (prior_release, prior_release_files), (last_release, last_release_files), (accepted, accepted_files), (accepted_patch, accepted_patch_files), (app_server, app_server_files), (authority_guidance, authority_guidance_files), (remote_project, remote_project_files), (SELF_SOURCE, expected))
         for name, data in files.items()},
         "Unexpected first-party registry package or file")
 

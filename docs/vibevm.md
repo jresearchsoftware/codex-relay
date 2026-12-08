@@ -5,7 +5,7 @@ Relay selects Shared Governance **12.5.2** for project-wide adoption under
 Human-owned [AGENTS](../AGENTS.md) adopts all eleven complete topics and the
 [ownership mapping](relay-guidance-ownership.md) retains native actors, trust
 boundaries, local-only SI adoption and the qualified legacy transition.
-Relay **11.2.0** has a native floor of **`>=12.1.0`** and carries exact 12.1.0
+Relay **11.3.0** has a native floor of **`>=12.1.0`** and carries exact 12.1.0
 standalone and publisher evidence. The
 [compatibility assessment](relay-skill-compatibility.md#task-325-shared-1250-through-1252)
 explains this development dependency update. Candidate guidance remains
@@ -151,7 +151,7 @@ repair from accepted Git, never fallback to the removed copy or a different slot
 ## Selected immutable identities
 
 The [manifest](../vibe.toml) pins Shared `=12.5.2` by anonymous public Git
-source and exact commit. The local registry supplies Relay `=11.2.0`, whose
+source and exact commit. The local registry supplies Relay `=11.3.0`, whose
 `>=12.1.0` edge resolves to that explicit root. The exact root selection is
 project policy. The schema-7 [lock](../vibe.lock), complete slots, receipt,
 boot index and projected Skill belong to the same reviewed source change.

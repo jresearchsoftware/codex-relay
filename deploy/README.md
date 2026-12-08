@@ -124,8 +124,10 @@ host. This example uses synthetic repository and host paths.
 Use the accepted product revision containing this contract with the reviewed
 deployment configuration for the ordinary Git-managed installation. The
 installer projects the map into protected `consumer.json`. The execution
-digest binds the installed values. Reconcile active attempts with their
-original binding before replacing it.
+digest binds the installed values. Writer selects the App Server result
+contract at admission for both direct and team attempts. Reconcile active
+attempts with their original binding before replacing the target. An installed
+upgrade leaves the result contract of retained admissions unchanged.
 
 For the supported Debian setup, set `environment.appServer` to `true` and use
 `/run/<namespace>-app-server/control.sock`. The managed setup provisions

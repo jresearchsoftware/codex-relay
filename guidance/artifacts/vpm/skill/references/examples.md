@@ -78,9 +78,21 @@ For an authorized App Server execution on Issue #42, the orchestration client
 sends `codex-ready-app-server` using the configured owner's supported GitHub
 connection. Follow the original Actions run to its bound Developer turn. In
 Desktop, use the same connection and project folder to find its Task/Step title.
-Writer's Outcome provides the native thread UUID and the available runtime
-telemetry. If the client loses its connection, inspect that original attempt.
-For a source PR, wait for the verified PR head and use independent exact-head review.
+On a new team attempt using `native-report-v1`, the Coordinator can say in
+commentary that the Developer is still testing. A completed progress turn
+supplies no handoff. After the Developer returns and the work has settled, the
+Coordinator can give an ordinary final answer:
+
+> I preserved the fix for duplicate exports in a task commit. The focused
+> retry test passed locally. The end-to-end export needs a service the
+> checkout could not reach, so that case is still unverified.
+
+Writer's Outcome provides the bounded report, native thread UUID, available
+runtime telemetry and, when there is a source PR, the exact published head.
+`DELIVERED_PENDING_FRESH_REVIEW` means the result is available for assessment.
+Review the exact head and check the evidence for the reported test and its
+limitation. If the connection drops, inspect the original attempt and its
+Writer result.
 
 ## CR and the next execution
 

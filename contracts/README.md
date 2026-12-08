@@ -517,8 +517,13 @@ For a verified schema-v4 same-CR BLOCKED continuation, admission instead records
 a bounded Draft intent for Writer-proven B under its new `runId`, separate from
 the original review-ID-keyed lifecycle receipt for A. Public `begin-remediation`
 still accepts only the reviewed A; the old receipt and recovery are preserved.
-Ready subsequently means a durable successful Codex execution handoff, regardless
-of current checks, mergeability or independent review acceptance.
+Ready subsequently means a durable Codex execution handoff for independent
+assessment. The v4 Outcome status `delivered` applies to a fresh App Server
+admission bound to `native-report-v1`. Its publication records the bounded
+executor report and the exact result established by Writer. Reviewers use
+primary evidence to assess the report, applicable checks and the candidate.
+Consumers need a compatible Reviewer to read the new status. Existing Outcomes
+retain their original statuses and recovery semantics.
 
 ### Authorized continuation after independent acceptance
 

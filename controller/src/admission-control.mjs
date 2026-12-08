@@ -8,7 +8,7 @@ import { digest, exactSha, fail, positive, VERSION, REPOSITORY } from './executi
 import { admissionBinding, canonicalAuthorityJson, validateAuthorityRecord } from '../../contracts/src/github-authority.mjs';
 import { completedPredispatchRecovery, pendingPredispatchRecord, predispatchNoWorkerRecord,
   consumedPredispatchMarker } from './predispatch-recovery.mjs';
-import { executionEnded, terminalObservation } from './execution-completion.mjs';
+import { deliveryStatus, executionEnded, terminalObservation } from './execution-completion.mjs';
 import { manualAttemptHasConflictingActivity, attemptHasPendingPublicationEffects } from './execution-effects.mjs';
 
 export const ADMISSION_STATE_BYTES = 4096;
@@ -32,7 +32,7 @@ export function verifiedPendingLocation(value, installation = INSTALLATION_CONSU
 // terminal core without requiring a new journal or rewriting retained receipts.
 export function terminalAdmissionOutcome(record) {
   const outcome = record?.outcome;
-  return Boolean(outcome && ['BLOCKED', 'IMPLEMENTED_PENDING_FRESH_REVIEW'].includes(outcome.status)
+  return Boolean(outcome && ['BLOCKED', deliveryStatus(record.envelope)].includes(outcome.status)
     && positive(outcome.outcomeId) && (outcome.head === null || exactSha(outcome.head))
     && (outcome.prNumber === null || positive(outcome.prNumber))
     && (!Object.hasOwn(outcome, 'bodySha256') || configDigest(outcome.bodySha256)));
@@ -155,7 +155,7 @@ export async function completedAdmissionRecord(record, journal) {
       && recovery.publication?.status === 'PUBLISHED'
       && recovery.publication.publishedHead === recovery.binding.head && exactSha(recovery.binding.head)
       && recovery.collection?.head === recovery.binding.head && recovery.collection.clean === true
-      && recovery.outcome?.status === 'IMPLEMENTED_PENDING_FRESH_REVIEW'
+      && recovery.outcome?.status === deliveryStatus(record.envelope)
       && recovery.outcome.head === recovery.binding.head && positive(recovery.outcome.outcomeId)
       && positive(recovery.outcome.prNumber) && record.prNumber === recovery.outcome.prNumber
       && !record.prIntent);
@@ -266,7 +266,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
   }
   function terminalMatches(record, execution) {
     return record.outcome && execution?.outcome
-      && ['BLOCKED', 'IMPLEMENTED_PENDING_FRESH_REVIEW'].includes(record.outcome.status) && positive(record.outcome.outcomeId)
+      && ['BLOCKED', deliveryStatus(record.envelope)].includes(record.outcome.status) && positive(record.outcome.outcomeId)
       && ['status', 'head', 'prNumber', 'outcomeId'].every(key => record.outcome[key] === execution.outcome[key]);
   }
   function prCreationResolved(record) {
@@ -426,7 +426,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
           || recovery.publication?.status !== 'PUBLISHED'
           || recovery.publication.publishedHead !== recovery.binding.head
           || recovery.collection?.head !== recovery.binding.head || recovery.collection.clean !== true
-          || recovery.outcome?.status !== 'IMPLEMENTED_PENDING_FRESH_REVIEW'
+          || recovery.outcome?.status !== deliveryStatus(e)
           || recovery.outcome.head !== recovery.binding.head || !positive(recovery.outcome.outcomeId)
           || !positive(recovery.outcome.prNumber) || record.prNumber !== recovery.outcome.prNumber
           || record.prIntent || record.commentIntent || record.lifecycleIntent) unknown.push(e);

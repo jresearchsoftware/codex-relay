@@ -66,7 +66,7 @@ explains the current human path.
 | Codex Coordinator | Owner-facing follow-through on one selected Task using native execution and result evidence | Task selection authority, Developer work, Writer publication or independent review |
 | Routing controller | Event binding, one execution reservation, attempt journal and terminal handoff | New task authority or retry permission |
 | Lifecycle admission | Durable automatic admission gate and full controller drain under the Writer lock | Task authority, new executions, deployment acceptance or implicit resume |
-| Codex runtime/worker | Isolated task checkout, local commits, semantic result and validation claims | GitHub credentials, publication or review acceptance |
+| Codex runtime/worker | Isolated task checkout, local commits, route-specific report or semantic result and validation claims | GitHub credentials, publication or review acceptance |
 | Trusted Writer | Current authority resolution/revalidation, immutable admission snapshot/Step, imported Git objects, publication intents, PR execution Draft/Ready lifecycle and canonical Outcome | Worker execution lifecycle or Reviewer verdicts |
 | External ChatGPT review/caller | Reads the diff/result, authors substantive verdict/findings and supplies structured authority records | Writer implementation identity or independent launch authority |
 | Rust Reviewer publication service | Bounded exact-head GitHub evidence reads, trusted Decision/native review/check publication and duplicate recovery; narrow enabled manual-result transport to Writer | Substantive review authorship, implementation, Step allocation, launch commands, Writer credentials, merge or closure |

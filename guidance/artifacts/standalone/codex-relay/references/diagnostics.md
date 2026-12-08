@@ -105,8 +105,13 @@ turns on that instance. A lost connection or missing mutation response can
 leave the execution uncertain. `APP_SERVER_TURN_ACTIVE` reports that the
 admitted execution still has active work.
 `APP_SERVER_TURN_UNCERTAIN` requires further reconciliation.
-Preserve the attempt and workspace while reconciling. Starting another turn
-or choosing another route can duplicate execution. Apply/drain continues to
+Preserve the attempt and workspace while reconciling. Follow its admitted
+handoff contract through readback. A progress turn or an idle thread is
+insufficient to collect a `native-report-v1` result. Review native descendant
+settlement, the attributable final report and the original Writer records.
+An older App Server attempt keeps the publication and recovery rules in its
+original binding. Starting another turn or choosing another route can
+duplicate execution. Apply/drain continues to
 account for active or uncertain attempts. Keep unrelated sessions intact.
 
 For project placement, match the paired connection and saved canonical folder
@@ -137,9 +142,10 @@ recovery; do not create another Step or PR solely to repair delivery.
 ## Rejected events and original causes
 
 A terminal `BLOCKED` routing result emits a native Actions error and exits
-nonzero. The semantic result still distinguishes handled domain rejection from
-orchestration failure. Red does not authorize a rerun; green does not establish
-Task completion or independent acceptance. `worker: not_started` is reported
+nonzero. Check the original route's evidence to distinguish execution and
+publication failures from limitations reported by the executor. A failed
+job gives no rerun authority. A successful job gives no Task completion or
+independent acceptance. `worker: not_started` is reported
 only at a boundary that proves it. Before trusted target binding there is no
 Issue/PR Outcome or label consumption.
 

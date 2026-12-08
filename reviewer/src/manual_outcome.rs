@@ -164,6 +164,7 @@ pub(crate) fn valid_input(
         || args["result"]
             .as_object()
             .is_none_or(|result| result.is_empty())
+        || args["result"]["status"] == "delivered"
     {
         return Err("INVALID_MANUAL_OUTCOME");
     }

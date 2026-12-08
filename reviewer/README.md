@@ -755,11 +755,15 @@ exact bound head. This does not approve the result, integrate it or change its
 Draft state. Native APPROVE still requires a Ready candidate. Recovery of an
 already published CR preserves its original body and native identity.
 
-Writer marks Ready only after durable exact-candidate publication, successful
-Outcome readback and protected controller execution handoff. It revalidates and
-reads back the same open PR/head and native state, retaining an idempotent pending
-intent when mutation/readback fails. Mergeability, checks, base movement and
-independent acceptance remain separate evidence and never control Draft/Ready.
+Writer marks Ready only after durable exact-candidate publication, verified
+Outcome readback and protected controller execution handoff. It revalidates
+and reads back the same open PR/head and native state, retaining an idempotent
+pending intent when mutation or readback fails. New `native-report-v1` App
+Server handoffs publish v4 `delivered` Outcomes and require a compatible paired
+Reviewer. The status identifies a result available for assessment. Both PR
+review and no-PR Task Approval still require independent evaluation of the
+exact result and current authority. Mergeability, checks and base movement
+retain their existing review and continuation effects.
 
 GitHub App endpoints (`GET /app` and installation-token creation) use the short-lived App JWT. Repository endpoints use only the installation access token. The Reviewer obtains a token for immediate use in a request or a bounded evidence session. GitHub enforces expiration, and the Reviewer reports authentication failures from the relevant request.
 

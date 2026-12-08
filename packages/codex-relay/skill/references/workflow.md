@@ -32,7 +32,7 @@ Choose the route authorized by the owning project's policy and current Task:
 | Route | Execution and result evidence |
 | --- | --- |
 | Relay automatic CLI | Protected Writer admission and Step; isolated CLI worker executes; Writer imports and publishes the result and one canonical Outcome. |
-| Relay automatic App Server | Protected Writer admission and Step; one Developer runs in the selected App Server instance and task checkout; the same Writer collects and publishes the result and one canonical Outcome. |
+| Relay automatic App Server | Writer admits a Step on the selected App Server instance and task checkout. Use the direct Developer path or the enabled Coordinator–Developer team. The same Writer collects the candidate and publishes one canonical Outcome with the native report. |
 | Relay-admitted manual | Real Writer admission/Step and copyable handoff; manual executor submits the result through the admitted Writer transport. |
 | Explicitly owner-authorized standalone/manual | Canonical Task/CR goal and boundaries, exact source/target identity, safe effects, validation, durable ordinary owner result and independent review. No fabricated native admission, Step, ready event or Writer Outcome. |
 
@@ -278,12 +278,25 @@ Desktop placement uses the thread's configured project folder. Targets without
 continue the original assignment under one Step. The adapter has no execution
 deadline. The self-hosted GitHub Actions routing job can run for up to five days
 (7,200 minutes).
-The last attributable turn supplies the semantic result after task-owned
-work settles. Writer publishes one canonical Outcome. If Task/Step naming
-fails or differs from the intended title, report the issue and continue on
-the original bound thread. Native identity and original-assignment reconciliation remain
-authoritative. Open the paired connection in Desktop and use the Task/Step
-title and the native thread UUID in the Outcome to locate or confirm the chat.
+New direct and team admissions bind the `native-report-v1` handoff. The
+executor gives a normal final answer describing the work, validation claims,
+limitations and any blockers. On the team path the Coordinator uses commentary
+for progress and gives the final report after assessing the Developer's return.
+Relay checks that the report is attributable to the original assignment and
+that task-owned work, including attributable descendant activity, has settled.
+An intermediate completed turn or idle root gives insufficient evidence.
+Retained admissions keep the original result contract, and the CLI and manual
+routes use their own result transports.
+
+Writer publishes one canonical Outcome with the bounded report. An exact
+candidate delivered for assessment has status
+`DELIVERED_PENDING_FRESH_REVIEW` and typed status `delivered`. The report remains
+an executor account, including any limitations or blockers it describes.
+Independent review evaluates that account against the exact candidate and
+primary evidence. If Task/Step naming fails or differs from the intended title,
+report the issue and continue on the original bound thread. Open the paired
+connection in Desktop and use the Task/Step title and native thread UUID in the
+Outcome to locate or confirm the chat.
 
 The Outcome reports the latest attributable cumulative token snapshot received
 for the main native thread, with its source turn. If that turn precedes the final
@@ -472,7 +485,9 @@ attempts or qualify an older installation.
 
 ## One canonical Outcome
 
-Automatic workers hand commits and validation claims to Writer. An admitted manual session
+Automatic workers hand commits and validation claims to Writer. For App Server
+admissions using `native-report-v1`, Writer publishes the bounded executor report
+with native execution and exact Git/publication observations. An admitted manual session
 submits `{repository, task, run_id, result}` through `submit_manual_outcome`, with
 positive integer Task/run IDs and a complete compatible Outcome claim from the
 admitted handoff/schema. No owner result-copy comment or second approval is

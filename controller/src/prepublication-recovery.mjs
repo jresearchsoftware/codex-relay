@@ -1,4 +1,5 @@
 import { executionEnded } from './execution-completion.mjs';
+import { executionDeliverable } from './execution-delivery.mjs';
 import { CONSUMER } from '../../consumer/consumer.mjs';
 import { REPOSITORY, OWNER, WRITER, VERSION, digest, positive, exactSha, fail } from './execution-contract.mjs';
 import { sha256Body, extractAuthorityRecord, canonicalAuthorityJson, admissionBinding } from '../../contracts/src/github-authority.mjs';
@@ -44,7 +45,7 @@ export async function prepublicationState({ api, journal, record: r, head }) {
   if (!saved || saved.version !== VERSION || digest(saved.envelope) !== digest(e)) fail('JOURNAL_BINDING_CHANGED');
   const execution = saved.execution;
   if (execution?.reserved !== true || execution.returned !== true || execution.child !== 'started'
-    || !executionEnded(e, execution) || execution.result?.status !== 'success'
+    || !executionEnded(e, execution) || !executionDeliverable(e, execution)
     || execution.errorCode || execution.diagnostic) fail('RECOVERY_EXECUTION_NOT_PROVEN');
   if (saved.collection || saved.progress || saved.outcome?.status !== 'BLOCKED'
     || !['status', 'head', 'prNumber', 'outcomeId'].every(key => saved.outcome[key] === r.outcome[key])

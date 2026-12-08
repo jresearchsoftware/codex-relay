@@ -102,10 +102,10 @@ fn core(record: &Value, title: &str) -> Vec<String> {
             format!(
                 "Status: {}{}",
                 text(&record["status"]),
-                if record["kind"] == "outcome" {
-                    " (execution claim)"
-                } else {
-                    ""
+                match (record["kind"].as_str(), record["status"].as_str()) {
+                    (Some("outcome"), Some("delivered")) => " (Writer delivery)",
+                    (Some("outcome"), _) => " (execution claim)",
+                    _ => "",
                 }
             ),
         ]);

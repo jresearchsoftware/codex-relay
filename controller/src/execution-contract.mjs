@@ -1,4 +1,4 @@
-import { executionEnded } from './execution-completion.mjs';
+import { executionEnded, NATIVE_REPORT_HANDOFF } from './execution-completion.mjs';
 import { safeModel, safeEffort } from '../../runtime/src/codex-profile.mjs';
 import { resolveAppServerTarget, safeBranch as safeConsumerBranch } from '../../consumer/consumer-config.mjs';
 import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
@@ -79,12 +79,17 @@ export const isAdmissionDomainBlock = value => {
 // classify by Error.name, message text, or a worker-supplied success flag alone.
 const WORKER_DOMAIN_CODES = new Set(['CODEX_JSON_INVALID', 'CODEX_RESULT_MISSING', 'CODEX_RESULT_INVALID',
   'CODEX_NONZERO_EXIT', 'CODEX_OUTPUT_TOO_LARGE', 'CODEX_RUNTIME_TIMEOUT', 'CODEX_SERVICE_TIER_UNSUPPORTED']);
+const NATIVE_REPORT_DOMAIN_CODES = new Set(['APP_SERVER_TURN_INTERRUPTED', 'APP_SERVER_EXECUTION_INTERRUPTED',
+  'APP_SERVER_GOAL_PAUSED', 'APP_SERVER_GOAL_BLOCKED', 'APP_SERVER_GOAL_USAGE_LIMITED', 'APP_SERVER_GOAL_BUDGET_LIMITED',
+  'APP_SERVER_REPORT_TIMING_UNVERIFIED']);
 export function safeDomainTerminal(error, record, stage) {
   const execution = record.execution;
   const lifecycle = safeRuntimeLifecycle(execution?.diagnostic?.runtime ?? error?.details?.failureDiagnostic ?? error?.details);
   if (lifecycle.persistence === 'failed' || ['failed', 'retained'].includes(lifecycle.cleanup)) return false;
   const domain = isNormalDomainBlock(error)
-    || (stage === 'execution' && execution?.child === 'started' && WORKER_DOMAIN_CODES.has(error?.code));
+    || (stage === 'execution' && execution?.child === 'started' && (WORKER_DOMAIN_CODES.has(error?.code)
+      || (record.envelope.appServerTarget?.handoffContract === NATIVE_REPORT_HANDOFF
+        && execution.appServer?.failureCode === error?.code && NATIVE_REPORT_DOMAIN_CODES.has(error?.code))));
   if (!domain) return false;
   if (!execution) return stage === 'preflight';
   if (execution.reserved !== true || execution.returned !== true || !['started', 'not_started'].includes(execution.child)
@@ -134,8 +139,10 @@ export function validateEnvelope(e) {
   validateAdmissionSnapshot(e.request, { repository: REPOSITORY, task: e.issueNumber, validationNames: [...NATIVE_VALIDATIONS] });
   if (e.backend !== e.request.backend) fail('EXECUTION_ENVELOPE_INVALID');
   if (e.backend === 'app-server') {
-    const target = resolveAppServerTarget(CONSUMER, e.repository);
-    if (!target || !e.appServerTarget || canonicalAuthorityJson(e.appServerTarget) !== canonicalAuthorityJson(target)
+    const configuredTarget = resolveAppServerTarget(CONSUMER, e.repository);
+    const handoffContract = e.appServerTarget?.handoffContract;
+    const target = handoffContract === NATIVE_REPORT_HANDOFF ? { ...configuredTarget, handoffContract } : configuredTarget;
+    if (!configuredTarget || !e.appServerTarget || canonicalAuthorityJson(e.appServerTarget) !== canonicalAuthorityJson(target)
       || e.request.app_server_target_sha256 !== sha256Body(canonicalAuthorityJson(target))
       || e.transport === 'label' && e.readyLabel !== 'codex-ready-app-server') fail('APP_SERVER_TARGET_BINDING_CHANGED');
   } else if (Object.hasOwn(e, 'appServerTarget') || e.readyLabel === 'codex-ready-app-server') fail('EXECUTION_ENVELOPE_INVALID');
