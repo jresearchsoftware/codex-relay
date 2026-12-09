@@ -215,18 +215,20 @@ ordinary progress publication. Exact-attempt publication and terminal
 prepublication recovery retain their original evidence and authorization gates;
 recovery does not acquire an additional current-main ancestry requirement.
 
-## Same-CR continuation after a BLOCKED result
+<a id="same-cr-continuation-after-a-blocked-result"></a>
+
+## Same-CR continuation at a published result
 
 For schema-v4 PR remediation, the native CR's reviewed head **A** remains
 immutable finding provenance. A later starting head **B** can be admitted for
 the same Task, PR and CR only from the preceding protected Writer publication
-lineage: a terminal `BLOCKED` Outcome, verified at its canonical native target,
-must attest that exact result. Automatic attempts require the journal's verified
+lineage. A terminal Outcome verified at its canonical native target must
+attest that exact result in its original status. Automatic attempts require the Writer's verified
 `publishedHead`; manual attempts require the protected `manualSubmission`, its
 original admission/claim digest and the canonical Writer Outcome. A worker claim,
 an arbitrary current PR head or a local unpublished commit cannot establish B.
 
-A new Decision is needed only when resolving the blocker changes effective
+A new Decision is needed only when the continuation changes effective
 authority or an explicit hold. Unchanged authority needs no repeated technical
 continuation Decision. A genuine new owner ready event admits the next Step at B;
 a Decision alone neither allocates Step nor launches work. Writer verifies the
@@ -650,10 +652,14 @@ report route can record terminal containment after its bounded disposition wait
 when the original turn and descendants have settled.
 
 A contained attempt with no unresolved external effects can drain for ordinary
-maintenance without an Outcome. A pending ref, PR, relationship, handoff, or
-comment effect retains its exact recovery guard even after resource release.
-Task continuation and consumer configuration replacement still require their
-original terminal result evidence. An App Server reservation can be active
+maintenance without an Outcome. A fresh owner launch for the same Task can
+also proceed after Writer verifies a complete App Server containment receipt,
+settled effects and the new launch's current authority and starting state.
+A pending ref, PR, relationship, handoff, ready-label or comment effect retains
+its exact recovery guard even after resource release. A sealed Outcome comment
+without its final receipt is publication in progress. Exact result acceptance,
+same-CR lineage to a changed head and consumer configuration replacement retain
+their original evidence requirements. An App Server reservation can be active
 before dispatch creates a journal. With a matching journal, an active
 reservation whose original controller lock is free is reported as unknown,
 including when execution stopped before recording a return or diagnostic.
@@ -683,8 +689,10 @@ full execution replay of the reconciled attempt on the current controller.
 Run the read-only inspection first and review the reported containment and
 publication state before the separately authorized settlement. An existing
 valid completion receipt makes repeat settlement idempotent. Inspect the
-installed admission status afterward; if publication is pending, use its
-original exact-effect recovery procedure before maintenance.
+installed admission status afterward. Reconcile any pending publication through
+its original exact-effect recovery procedure before maintenance or a fresh
+same-Task launch. A later authorized launch leaves this attempt's journal,
+checkout and absent Outcome as recorded.
 
 When the previous installation is itself blocking Apply, a separately
 authorized operator can run the same source-controlled CLI from an
@@ -961,7 +969,7 @@ production routing entrypoint consumes the equivalent action from the verified
 current native CR during Writer admission, before reserving automatic execution
 or consuming the ready command. Both label and workflow-dispatch routing follow
 this path, for automatic and manual remediation. A verified
-[same-CR BLOCKED continuation](#same-cr-continuation-after-a-blocked-result)
+[same-CR continuation at a published result](#same-cr-continuation-at-a-published-result)
 instead binds the Draft transition to its protected admission and Writer-proven
 starting head. The original review action remains bound to the
 admitted CR's authority digest as well as its native review ID and exact head.

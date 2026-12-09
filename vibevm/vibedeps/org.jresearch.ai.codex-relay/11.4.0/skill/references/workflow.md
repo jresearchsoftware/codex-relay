@@ -181,6 +181,12 @@ sole immutable admission snapshot, including sources, profile, scope,
 boundaries, validation, exact starting state, route, attempt/run and Step.
 Rejected routing does not allocate Step.
 
+When a prior App Server execution lacks an Outcome, the normal owner launch
+can proceed after Writer verifies technical settlement, reconciled external
+effects and the new launch's current authority and starting state. The original
+attempt and its recoverable work remain available. Exact-result acceptance still
+requires its own native evidence.
+
 Follow the original ready event, routing run and applicable trusted Writer
 publication until the requested boundary is verified. For automatic CLI,
 verify the start of the inner Codex process for that attempt. For automatic
@@ -484,16 +490,16 @@ native Change Request on a Draft PR. APPROVE requires the exact Ready candidate
 and all applicable acceptance evidence. The owner applies the existing
 continuation and closure rules to the native approval.
 
-If schema-v4 remediation safely publishes head B and reports terminal `BLOCKED`,
-retain the CR and its original reviewed head A. When effective authority is unchanged and the prior result is contained and
+If schema-v4 remediation safely publishes head B and a terminal Outcome,
+retain the CR and its original reviewed head A. When effective authority is unchanged and the prior execution is contained and
 reconciled, no repetitive technical-continuation Decision is required. A fresh owner ready
 command on the same PR may then admit the next Step at Writer-proven B.
 Writer verifies protected automatic publication or manual submission, authentic
 native Writer Outcome, exact Task/PR/CR, branch/base/attempt lineage and current
 refs. A Decision or current PR head alone neither launches work nor proves B.
 Unresolved attempts, stale authority, foreign/moved/unpublished heads or replayed
-commands stop admission. Do not replace the CR merely because Writer advanced
-the blocked result. This current same-CR path does not rewrite historical
+commands stop admission. The CR retains its finding provenance when Writer advances
+the candidate. This current same-CR path does not rewrite historical
 attempts or qualify an older installation.
 
 ## One canonical Outcome

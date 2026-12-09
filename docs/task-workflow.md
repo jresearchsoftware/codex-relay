@@ -66,8 +66,8 @@ and [closure authoring](../contracts/README.md#closure-policy-authoring).
 ## Native PR Change Requests
 
 See the manual's [Change Requests and remediation](../packages/codex-relay/skill/references/workflow.md#change-request-and-remediation).
-The [controller contract](../controller/README.md#same-cr-continuation-after-a-blocked-result)
-defines same-CR continuation after a blocked result; the
+The [controller contract](../controller/README.md#same-cr-continuation-at-a-published-result)
+defines same-CR continuation at a verified published result. The
 [Reviewer contract](../reviewer/README.md#independent-review-and-finding-provenance)
 defines independent finding provenance.
 

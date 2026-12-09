@@ -337,7 +337,9 @@ admission/event allocation and exact publication operations, not the model call.
 Independent attempts may overlap; physical slots, checkouts, exclusive environments
 and unresolved external effects retain their own holds. A verified contained
 execution with a preserved collection can release its physical slot while its
-publication remains pending. Full lifecycle drain still verifies all ownership
+publication remains pending. A fresh same-Task admission after an App Server
+attempt checks its protected containment and outstanding Writer effects.
+Full lifecycle drain still verifies all ownership
 and operations. Missing/corrupt evidence is scoped by trusted repository/resource
 identity; genuinely unknown ownership remains an explicit blocking conflict.
 
@@ -365,7 +367,7 @@ without rereading historical GitHub Task authority. See the
 | Runner | Configured primary or immutable execution-slot `paths.attemptRoot/<run-id>.json` | Execution reservation, returned result, containment and causal diagnostic; repository binding and per-run controller lock |
 | Writer | Configured `paths.claimRoot/publication-v2/<run-id>.json` | Immutable effective-authority/execution snapshot and Step lineage, controller reservation/completion, manual submission binding, frozen publication body/version, verified head and recovery receipts |
 | Writer | Configured `paths.claimRoot/pr-lifecycle-v1/<review-id>.json` | Exact native CR/head Draft intent and reconciliation before an execution run exists; no Task or launch authority |
-| Writer | Configured `paths.claimRoot/pr-lifecycle-admission-v1/<run-id>.json` | Draft intent for a verified same-CR BLOCKED continuation at its Writer-proven starting head; retains the original review-ID receipt |
+| Writer | Configured `paths.claimRoot/pr-lifecycle-admission-v1/<run-id>.json` | Draft intent for verified same-CR continuation at its Writer-proven starting head. Retains the original review-ID receipt. |
 | Root lifecycle admission | Configured `paths.claimRoot/admission-v1.json` | Automatic admission phase, operation/target/configuration binding, original service activity intent and verified installed revision |
 | Reviewer | Configured SQLite database | Atomic decisive-POST reservation, frozen original meaning, legacy projection anchor and bounded auxiliary Check recovery; GitHub owns completed publication receipts |
 

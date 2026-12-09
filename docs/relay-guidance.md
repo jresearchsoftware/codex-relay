@@ -13,9 +13,11 @@ own user actions. This document owns source maintenance and provenance;
 Guidance **11.4.0** is a candidate **MINOR** from independently accepted **11.3.0**.
 [Task #307](https://github.com/jresearchsoftware/codex-relay/issues/307) adds
 ordinary owner Ready for a settled candidate from a stopped attempt and
-assesses its exact original Outcome under current Task authority. Qualified
-Reviewer support is needed for assessment; existing successful result and
-historical recovery routes keep their authority and identities. The same
+assesses its exact original Outcome under current Task authority. Writer also
+supports a fresh owner launch after verified App Server settlement and
+reconciled effects when the original attempt produced no Outcome. Qualified
+Writer and Reviewer support is needed for the changed paths. Existing
+successful result and historical recovery routes keep their authority and identities. The same
 commands, actor boundaries, Shared floor and standalone Shared snapshot apply.
 
 ### Earlier version-scoped classification

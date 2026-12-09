@@ -5,7 +5,7 @@
   "contract_revision_role": "accepted-baseline",
   "contract_source": "source-tree",
   "name": "codex-relay",
-  "publication": "MINOR 11.4.0 from independently accepted 11.3.0. Task 307 supports independent assessment and ordinary owner Ready for the exact published result of a settled stopped attempt.",
+  "publication": "MINOR 11.4.0 from independently accepted 11.3.0. Task 307 supports independent assessment and ordinary owner Ready for exact terminal results, and fresh owner launch after verified App Server settlement and reconciled effects without a historical Outcome.",
   "retained_authority_schema": "3.0",
   "schema_version": 1,
   "serial_workflow_contract": "relay-workflows-v3",

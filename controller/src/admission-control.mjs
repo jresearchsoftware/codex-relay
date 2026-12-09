@@ -7,7 +7,7 @@ import { CONSUMER, INSTALLATION_CONSUMER } from '../../consumer/consumer.mjs';
 import { digest, exactSha, fail, positive, VERSION, REPOSITORY } from './execution-contract.mjs';
 import { admissionBinding, canonicalAuthorityJson, validateAuthorityRecord } from '../../contracts/src/github-authority.mjs';
 import { completedPredispatchRecovery, pendingPredispatchRecord, predispatchNoWorkerRecord,
-  consumedPredispatchMarker } from './predispatch-recovery.mjs';
+  consumedPredispatchMarker, predispatchReadyReplacementReported } from './predispatch-recovery.mjs';
 import { deliveryStatus, executionEnded, terminalObservation } from './execution-completion.mjs';
 import { manualAttemptHasConflictingActivity, attemptHasPendingPublicationEffects } from './execution-effects.mjs';
 
@@ -364,7 +364,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
   async function noPredispatchResource(e) {
     return journal && !await journal.get(e.runId, e.repository) && checkoutAbsent && await checkoutAbsent(e);
   }
-  async function currentInventory({ task, slot, resourceOnly, requireTerminalOutcome, backend }) {
+  async function currentInventory({ task, slot, resourceOnly, requireTerminalOutcome, appServerAdmission = false }) {
     const active = []; const unknown = [];
     const rows = store.scan ? await store.scan()
       : (await store.all()).map(record => ({ runId: record?.envelope?.runId, repository: record?.envelope?.repository, record }));
@@ -382,7 +382,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
           observation: { check: 'inventory.record', expected: 'readable native envelope', observed: { runId: row.runId, code: cause } },
           details: { conflictingRunId: row.runId, repository: row.repository, resource: slot, cause } });
       }
-      if (backend && identity.backend !== backend) continue;
+      if (appServerAdmission && identity.backend !== 'app-server') continue;
       // A handoff is not evidence of physical runner occupation.
       if (resourceOnly && identity.route === 'manual') continue;
       const e = validRecord(record);
@@ -416,7 +416,11 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
           && await readResourceEvidence(e, slot, () => noPredispatchResource(e));
         // A possibly applied DELETE or Outcome publication remains an
         // external-effect boundary even after the physical slot is released.
-        if (!safe || !resourceOnly && (!pendingPredispatchRecord(record) || record.readyConsumption)) unknown.push(e);
+        // The fresh admission path independently binds the reported ready
+        // replacement to its native event and original retirement protocol.
+        const reportedReplacement = appServerAdmission && predispatchReadyReplacementReported(record);
+        if (!safe || !resourceOnly && !reportedReplacement
+          && (!pendingPredispatchRecord(record) || record.readyConsumption)) unknown.push(e);
         continue;
       }
       if (record.predispatchRecovery) {
@@ -468,11 +472,8 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
           const containedChild = ['started', 'not_started'].includes(lifecycle.child)
             && executionEnded(e, lifecycle);
           const safeEffects = !attemptHasPendingPublicationEffects(record)
-            && (!record.prIntent || positive(record.prNumber)) && record.handoffComplete !== false;
-          // Maintenance can tolerate missing Outcome evidence once the
-          // operation is safely complete. Conflicting or malformed evidence
-          // still blocks. Task continuation and configuration replacement
-          // retain their terminal result requirement.
+            && (!record.prIntent || record.prIntent === true && positive(record.prNumber))
+            && record.handoffComplete !== false;
           const outcomeSafe = (!requireTerminalOutcome && record.outcome == null) || terminalAdmissionOutcome(record);
           if (!containedChild || !safeEffects || !outcomeSafe) unknown.push(e);
           continue;
@@ -518,9 +519,10 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
     },
     read,
     async assertOpen() { if ((await read()).phase !== 'open') fail('ADMISSION_QUIESCED'); },
-    async assertAppServerAttemptsComplete(task) {
+    async assertAppServerAttemptsSettled(task) {
       if (!positive(task)) fail('AUTHORITY_ADMISSION_INVALID');
-      const pending = await currentInventory({ task, slot: null, resourceOnly: false, requireTerminalOutcome: true, backend: 'app-server' });
+      if (supplementalVerify) await supplementalVerify();
+      const pending = await currentInventory({ task, slot: null, resourceOnly: false, requireTerminalOutcome: false, appServerAdmission: true });
       if (pending.active.length || pending.unknown.length) throw Object.assign(new Error('PRIOR_EXECUTION_UNRESOLVED'),
         { code: 'PRIOR_EXECUTION_UNRESOLVED', details: { task, ...pending } });
     },

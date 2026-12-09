@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fixture, memoryStore } from './fixture.mjs';
 import { createPublicationBroker } from '../src/publication-broker.mjs';
-import { blockedCrContinuation } from '../src/blocked-cr-continuation.mjs';
+import { publishedCrContinuation } from '../src/cr-continuation.mjs';
 import { readTaskAuthority } from '../src/task-authority.mjs';
 import { REPOSITORY, REVIEWER, WRITER, digest } from '../src/execution-contract.mjs';
 import { CONSUMER } from '../../consumer/consumer.mjs';
@@ -144,10 +144,10 @@ test('manual same-CR continuation rejects missing or forged canonical submission
   const record = await f.publishBlocked(f.envelope, { includeResolution: true });
   f.resolveBlocker(f.envelope);
   const input = await f.helperInput(record);
-  assert.equal((await blockedCrContinuation(f.api, input)).starting_head, record.outcome.head);
+  assert.equal((await publishedCrContinuation(f.api, input)).starting_head, record.outcome.head);
   const retained = copy(record);
   delete retained.manualSubmission.publishedResult;
-  assert.equal((await blockedCrContinuation(f.api, { ...input, previousRecord: retained })).starting_head, record.outcome.head);
+  assert.equal((await publishedCrContinuation(f.api, { ...input, previousRecord: retained })).starting_head, record.outcome.head);
   for (const mutate of [
     value => { delete value.manualSubmission; },
     value => { value.manualSubmission.sha256 = 'f'.repeat(64); },
@@ -156,12 +156,12 @@ test('manual same-CR continuation rejects missing or forged canonical submission
     value => { value.outcome.bodySha256 = 'f'.repeat(64); }
   ]) {
     const changed = copy(record); mutate(changed);
-    await assert.rejects(blockedCrContinuation(f.api, { ...input, previousRecord: changed }),
+    await assert.rejects(publishedCrContinuation(f.api, { ...input, previousRecord: changed }),
       { code: 'AUTHORITY_CONTINUATION_INVALID' });
   }
   const identity = f.api.userIdentity;
   f.api.userIdentity = async login => login === WRITER ? { ...writer, id: writer.id + 1 } : identity(login);
-  await assert.rejects(blockedCrContinuation(f.api, input), { code: 'AUTHORITY_CONTINUATION_INVALID' });
+  await assert.rejects(publishedCrContinuation(f.api, input), { code: 'AUTHORITY_CONTINUATION_INVALID' });
   assert.deepEqual(await f.store.get(f.envelope.runId), record);
 });
 

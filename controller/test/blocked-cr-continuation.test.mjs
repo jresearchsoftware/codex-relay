@@ -38,7 +38,8 @@ async function admissionControl({ root, store, journal }) {
   await control.initialize(); return control;
 }
 
-async function blockedContinuation(t, { resolvingDecision = true, initialAmendments, complete = true, progress = true } = {}) {
+async function blockedContinuation(t, { resolvingDecision = true, initialAmendments, complete = true, progress = true,
+  implemented = false } = {}) {
   const decisions = initialAmendments ? [taskDecision(initialAmendments, { id: 700 })] : [];
   const commentMetadata = new Map();
   const f = await fixture(t, { remediation: true, issueBody: charter, labelLaunch: true,
@@ -98,13 +99,16 @@ async function blockedContinuation(t, { resolvingDecision = true, initialAmendme
     streamlinedAdmission: true });
   f.broker = { invoke: request => broker.dispatch(request) };
   const originalReview = copy(f.review);
+  if (implemented) f.checksReady();
   const result = await runAttempt({ ...f, execute: async e => {
     if (progress) await f.commit();
     return { version: 2, attemptId: e.attemptId, child: 'started', containment: 'reaped',
-      result: { status: 'blocked', summary: 'Writer preserves useful remediation progress before the owner decision.',
-        validation: ['Fixture local source change'], blockedReason: 'A bounded owner direction is required before continuing.' } };
+      result: { status: implemented ? 'success' : 'blocked',
+        summary: 'Writer preserves useful remediation progress before the owner decision.',
+        validation: ['Fixture local source change'],
+        blockedReason: implemented ? '' : 'A bounded owner direction is required before continuing.' } };
   } });
-  assert.equal(result.status, 'BLOCKED');
+  assert.equal(result.status, implemented ? 'IMPLEMENTED_PENDING_FRESH_REVIEW' : 'BLOCKED');
   if (complete) await f.admissionControl.complete({ runId: 99, attemptId: f.envelope.attemptId });
   const prior = await f.store.get(99);
   const publishedHead = await f.remoteHead();
@@ -115,7 +119,7 @@ async function blockedContinuation(t, { resolvingDecision = true, initialAmendme
   const originalComment = copy(f.comments.find(comment => comment.id === prior.outcome.outcomeId));
   const outcome = extractAuthorityRecord(originalComment.body);
   assert.equal(outcome.schema_version, '4.0');
-  assert.equal(outcome.status, 'blocked');
+  assert.equal(outcome.status, implemented ? 'implemented' : 'blocked');
   assert.equal(outcome.result.kind, progress ? 'git' : 'no-change');
   assert.equal(outcome.result.revision, publishedHead);
   assert.deepEqual(outcome.admission, admissionBinding(f.envelope.request));
@@ -276,6 +280,18 @@ test('a contained technical continuation needs an owner ready event but no redun
   assert.equal(admitted.envelope.step, f.prior.envelope.step + 1);
   assert.deepEqual(admitted.envelope.request.authority.decisions, f.prior.envelope.request.authority.decisions);
   assert.deepEqual(await f.store.get(99), f.prior);
+});
+
+test('a current CR can admit a fresh Step at its exact previously implemented Writer head', async t => {
+  const f = await blockedContinuation(t, { implemented: true, resolvingDecision: false });
+  assert.equal(f.pr.draft, false);
+  const newAttempt = await f.broker.invoke(f.nextReady());
+  assert.equal(newAttempt.envelope.step, f.prior.envelope.step + 1);
+  assert.equal(newAttempt.envelope.startHead, f.publishedHead);
+  assert.equal(newAttempt.envelope.reviewId, f.originalReview.id);
+  assert.equal(f.pr.draft, true);
+  assert.deepEqual(await f.store.get(f.prior.envelope.runId), f.prior);
+  assert.deepEqual(f.comments.find(comment => comment.id === f.originalComment.id), f.originalComment);
 });
 
 for (const mode of ['body', 'identity', 'parent', 'missing', 'marker', 'typed-result']) {

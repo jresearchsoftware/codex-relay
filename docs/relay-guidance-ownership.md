@@ -99,6 +99,13 @@ covers this Relay binding, including its Skill, and leaves the selected Shared
 release and other consumers' policies intact. Follow the [owning-project proposal
 handoff](audits/task-307.md#shared-governance-proposal) for the portable change.
 
+For TH-006–008, a protected App Server settlement and reconciled external
+effects satisfy the prior execution boundary for a new authorized Relay Step.
+An absent historical Outcome remains absent. Recovery keeps the original
+attempt and any retained work, while independent acceptance continues to
+require an authentic exact result. Task #307 and its trusted CR authorize this
+Relay-local binding.
+
 ## Product safeguards and operator interfaces
 
 Shared PC/RA owns proportional controls and requirement origin; Relay keeps
