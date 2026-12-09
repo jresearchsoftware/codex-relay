@@ -22,15 +22,6 @@ PERMISSION = 'organization_self_hosted_runners'
 LIFECYCLE_WORKFLOW = '.github/workflows/manual-main-production-deploy.yml'
 
 _PROGRESS_REPOSITORY = r'[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}'
-_PROGRESS_ATTEMPT = (r'Task-[1-9][0-9]{0,15}/Step-[1-9][0-9]{0,15}/run-[1-9][0-9]{0,15}'
-                     r'\[repository=' + _PROGRESS_REPOSITORY + r'\]')
-POOL_DRAIN_PROGRESS_PATTERN = (
-    r'POOL_DRAIN_PROGRESS phase=general-runner-(?:preflight|intake|drain)'
-    r' active=(?:[0-9]{1,10}|UNAVAILABLE) unknown=(?:[0-9]{1,10}|UNAVAILABLE)'
-    r' busy=(?:[0-9]{1,2}|UNAVAILABLE) ready=(?:[0-9]{1,2}|UNAVAILABLE) runnerUnknown=[0-9]{1,2}'
-    r' elapsedSeconds=[0-9]{1,5} timeoutSeconds=[0-9]{1,5} pending=(?:none|UNAVAILABLE|'
-    + _PROGRESS_ATTEMPT + r'(?:,' + _PROGRESS_ATTEMPT + r'){0,9})'
-    r' reason=(?:observing|waiting-for-controllers|waiting-for-runners|unresolved-admissions|inventory-unavailable|drained)')
 
 
 class PoolError(RuntimeError):
@@ -391,10 +382,12 @@ class Host:
                             and run in runs):
                         pending.add(f'Task-{task}/Step-{step}/run-{run}[repository={repository}]')
             if unknown and unresolved is not None:
-                # Stop at the first unresolved endpoint. Its unknown count is
-                # observed. The active count is complete only if all were read.
-                unresolved({'active': len(active) if observed == endpoint_count else None,
-                            'unknown': len(set(unknown)), 'pending': sorted(pending)[:10]})
+                # Stop at the first unresolved endpoint. Pool-wide counts
+                # are unavailable if any bound endpoint was not observed.
+                complete = observed == endpoint_count
+                unresolved({'active': len(active) if complete else None,
+                            'unknown': len(set(unknown)) if complete else None,
+                            'pending': sorted(pending)[:10]})
             require(not unknown, 'MAINTENANCE_ADMISSION_UNRESOLVED',
                     observation={'unknownRuns': unknown[:20]})
         return {'active': len(active), 'unknown': 0, 'pending': sorted(pending)[:10]}
@@ -528,8 +521,7 @@ def pool_drain_reporter(phase, emit, now, timeout, runner_count):
         line = (f'POOL_DRAIN_PROGRESS phase=general-runner-{phase} active={active} unknown={unknown}'
                 f' busy={busy} ready={ready} runnerUnknown={runners["unknown"]} elapsedSeconds={elapsed}'
                 f' timeoutSeconds={int(timeout)} pending={pending} reason={reason}')
-        if re.fullmatch(POOL_DRAIN_PROGRESS_PATTERN, line):
-            emit(line)
+        emit(line)
     return report
 
 

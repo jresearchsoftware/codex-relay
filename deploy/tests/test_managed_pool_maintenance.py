@@ -519,7 +519,8 @@ def test_pool_progress_distinguishes_controller_wait_and_runner_observations():
     maintain(values, 'drain', now=lambda: clock[0], wait=wait, timeout=30, progress=progress.append)
     assert clock[0] == 7
     assert len(progress) == 4
-    assert all(pool.re.fullmatch(pool.POOL_DRAIN_PROGRESS_PATTERN, line) for line in progress)
+    from lifecycle import POOL_DRAIN_PROGRESS_PATTERN
+    assert all(pool.re.fullmatch(POOL_DRAIN_PROGRESS_PATTERN, line) for line in progress)
     assert 'active=1 unknown=0 busy=UNAVAILABLE ready=UNAVAILABLE runnerUnknown=2' in progress[1]
     assert progress[1].endswith('waiting-for-controllers')
     assert 'active=0 unknown=0 busy=1 ready=0 runnerUnknown=1' in progress[2]
