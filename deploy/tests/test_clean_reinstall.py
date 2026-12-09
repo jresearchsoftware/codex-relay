@@ -71,6 +71,8 @@ def installation(tmp_path, request):
         directory = tempfile.TemporaryDirectory(prefix='relay-reinstall-test-', dir='/run')
         request.addfinalizer(directory.cleanup)
         root = Path(directory.name)
+    os.chown(root, -1, os.getegid())
+    root.chmod(0o700)
     paths = reinstall.namespace_paths(config, root)
     for path in [paths['install'], paths['config'], paths['state'], paths['lock'].parent,
                  root / 'etc/systemd/system', root / 'proc']:

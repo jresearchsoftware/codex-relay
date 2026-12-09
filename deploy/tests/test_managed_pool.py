@@ -527,8 +527,13 @@ def test_registration_sets_private_umask_after_identity_transition_without_token
     assert host.registration(member) == 101
 
 
-@pytest.mark.parametrize('bad', ['unrestricted', 'foreign-ref', 'validation-ref', 'missing-recovery'])
-def test_live_group_qualification_rejects_untrusted_current_repository_refs_without_mutating_acl(bad):
+@pytest.mark.parametrize('bad,reason', [
+    ('unrestricted', 'GROUP_RESTRICTIONS_UNPROVEN'),
+    ('foreign-ref', 'GROUP_UNTRUSTED_WORKFLOW_REF'),
+    ('validation-ref', 'GROUP_UNTRUSTED_WORKFLOW_REF'),
+    ('incomplete-automatic-pair', 'GROUP_TRUSTED_WORKFLOW_REFS_UNPROVEN'),
+])
+def test_live_group_qualification_rejects_untrusted_current_repository_refs_without_mutating_acl(bad, reason):
     contract = pool.pool_contract(inputs(1))
     group = {'id': 7, 'name': contract['group'], 'visibility': 'selected',
              'restricted_to_workflows': True, 'selected_workflows': contract['workflowRefs'][:]}
@@ -544,9 +549,10 @@ def test_live_group_qualification_rejects_untrusted_current_repository_refs_with
     requests = []
     github.request = lambda method, path: (requests.append((method, path)) or group)
     github.pages = lambda path, field: [group] if field == 'runner_groups' else [{'full_name': contract['repository']}]
-    with pytest.raises(pool.PoolError, match='GROUP_'):
-        github.qualify(contract)
-    assert all(method == 'GET' for method, _ in requests)
+    eligible = {contract['repository']: contract['workflowRefs']}
+    with pytest.raises(pool.PoolError, match=reason):
+        github.qualify(contract, eligible)
+    assert requests and all(method == 'GET' for method, _ in requests)
 
 
 def test_cgroup_freeze_precedes_inspection_and_never_signals_an_active_worker(monkeypatch):

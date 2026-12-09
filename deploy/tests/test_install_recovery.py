@@ -24,6 +24,8 @@ OPERATION = '12345678-1234-4234-8234-123456789abc'
 
 @pytest.fixture
 def installed(tmp_path):
+    os.chown(tmp_path, -1, os.getegid())
+    tmp_path.chmod(0o700)
     namespace = 'relay-recovery-fixture'
     release = tmp_path / 'opt' / namespace / 'releases' / OLD
     source = release / 'reviewed-source'
@@ -63,7 +65,7 @@ def installed(tmp_path):
 
 def probe(fixture):
     return recovery.inspect(fixture['config'], TARGET, OLD, root=fixture['root'], owner_uid=os.geteuid(),
-                            runner=fixture['runner'], resource_probe=fixture['resource_probe'])
+                            owner_gid=os.getegid(), runner=fixture['runner'], resource_probe=fixture['resource_probe'])
 
 
 def normal_snapshot(fixture, raw):
@@ -89,7 +91,7 @@ def test_normal_large_snapshot_without_bridge_preserves_same_target_recovery(ins
     assert path.read_bytes() == raw
     # All unspecified legacy/receipt readers still use their original 64 KiB.
     with pytest.raises(ValueError, match='RECOVERY_EVIDENCE_UNSAFE'):
-        recovery.retained._recovery_bytes(path, installed['root'], os.geteuid(), os.geteuid(), private=True)
+        recovery.retained._recovery_bytes(path, installed['root'], os.geteuid(), os.getegid(), private=True)
     with pytest.raises(ValueError, match='RECOVERY_EVIDENCE_INVALID'):
         recovery.retained._recovery_json(raw)
 
