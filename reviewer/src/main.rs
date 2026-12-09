@@ -593,7 +593,11 @@ fn target_binding_rejection(
     None
 }
 
-fn publication_rejection(pr: &Value, expected_head_sha: &Value) -> Option<&'static str> {
+fn publication_rejection(
+    pr: &Value,
+    expected_head_sha: &Value,
+    require_ready: bool,
+) -> Option<&'static str> {
     let state = pr.get("state").and_then(Value::as_str);
     let merged = pr.get("merged").and_then(Value::as_bool);
     let draft = pr.get("draft").and_then(Value::as_bool);
@@ -611,7 +615,7 @@ fn publication_rejection(pr: &Value, expected_head_sha: &Value) -> Option<&'stat
     if merged == Some(true) {
         return Some("PR_MERGED");
     }
-    if draft == Some(true) {
+    if require_ready && draft == Some(true) {
         return Some("DRAFT_PR_NOT_READY");
     }
     if pr.pointer("/head/sha") != Some(expected_head_sha) {
@@ -769,43 +773,47 @@ async fn mcp(
                     )
                     .await
                 {
-                    Ok(pr) => match app.github.app_identity().await {
-                        Ok(identity) if identity_matches(&app.policy, &identity) => {
-                            if let Some(code) =
-                                target_binding_rejection(&app.policy, &pr, arguments)
-                            {
-                                diagnostics::record(code, "target-binding", code);
-                                return (StatusCode::OK, Json(json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":code}],"isError":true}}))).into_response();
+                    Ok(pr) => {
+                        match app.github.app_identity().await {
+                            Ok(identity) if identity_matches(&app.policy, &identity) => {
+                                if let Some(code) =
+                                    target_binding_rejection(&app.policy, &pr, arguments)
+                                {
+                                    diagnostics::record(code, "target-binding", code);
+                                    return (StatusCode::OK, Json(json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":code}],"isError":true}}))).into_response();
+                                }
+                                let state = pr.get("state").and_then(Value::as_str);
+                                let draft = pr.get("draft").and_then(Value::as_bool);
+                                let merged = pr.get("merged").and_then(Value::as_bool);
+                                let current_head = pr.pointer("/head/sha").and_then(Value::as_str);
+                                if state.is_none()
+                                    || draft.is_none()
+                                    || merged.is_none()
+                                    || current_head.is_none()
+                                {
+                                    json!({"content":[{"type":"text","text":"PR_STATE_UNAVAILABLE"}],"isError":true})
+                                } else {
+                                    let mut preview_args = arguments.clone();
+                                    preview_args["action"] = json!("APPROVE");
+                                    preview_args["_preview"] = json!(true);
+                                    let acceptance =
+                                        match current_approval_authority(&app, &preview_args, &pr)
+                                            .await
+                                        {
+                                            Ok(binding) => json!(binding),
+                                            Err(code) => json!({"error_code":code}),
+                                        };
+                                    json!({"content":[{"type":"text","text":"OK"}],"structuredContent":{"current_head_sha":current_head,"state":state,"draft":draft,"merged":merged,"ready_for_review":state == Some("open") && !merged.unwrap_or(true) && !draft.unwrap_or(true) && current_head == arguments["expected_head_sha"].as_str(),"author":pr.pointer("/user/login"),"authenticated_app_slug":identity.get("slug"),"expected_actor":app.policy.actor,"exact_head":current_head == arguments["expected_head_sha"].as_str(),"task_acceptance":acceptance}})
+                                }
                             }
-                            let state = pr.get("state").and_then(Value::as_str);
-                            let draft = pr.get("draft").and_then(Value::as_bool);
-                            let merged = pr.get("merged").and_then(Value::as_bool);
-                            let current_head = pr.pointer("/head/sha").and_then(Value::as_str);
-                            if state.is_none()
-                                || draft.is_none()
-                                || merged.is_none()
-                                || current_head.is_none()
-                            {
-                                json!({"content":[{"type":"text","text":"PR_STATE_UNAVAILABLE"}],"isError":true})
-                            } else {
-                                let mut preview_args = arguments.clone();
-                                preview_args["action"] = json!("APPROVE");
-                                preview_args["_preview"] = json!(true);
-                                let acceptance =
-                                    match current_approval_authority(&app, &preview_args).await {
-                                        Ok(binding) => json!(binding),
-                                        Err(code) => json!({"error_code":code}),
-                                    };
-                                json!({"content":[{"type":"text","text":"OK"}],"structuredContent":{"current_head_sha":current_head,"state":state,"draft":draft,"merged":merged,"ready_for_review":state == Some("open") && !merged.unwrap_or(true) && !draft.unwrap_or(true) && current_head == arguments["expected_head_sha"].as_str(),"author":pr.pointer("/user/login"),"authenticated_app_slug":identity.get("slug"),"expected_actor":app.policy.actor,"exact_head":current_head == arguments["expected_head_sha"].as_str(),"task_acceptance":acceptance}})
+                            Ok(_) => {
+                                json!({"content":[{"type":"text","text":"ACTOR_VERIFICATION_FAILED"}],"isError":true})
+                            }
+                            Err(code) => {
+                                json!({"content":[{"type":"text","text":code}],"isError":true})
                             }
                         }
-                        Ok(_) => {
-                            json!({"content":[{"type":"text","text":"ACTOR_VERIFICATION_FAILED"}],"isError":true})
-                        }
-                        Err(code) => {
-                            json!({"content":[{"type":"text","text":code}],"isError":true})
-                        }
-                    },
+                    }
                     Err(code) => json!({"content":[{"type":"text","text":code}],"isError":true}),
                 }
             } else if name == "submit_pr_review" && !app.enabled {
@@ -830,123 +838,6 @@ async fn mcp(
     )
         .into_response()
 }
-async fn complete_check(
-    app: &RepositoryTarget<'_>,
-    operation: &str,
-    review_id: i64,
-    url: &str,
-    actor: &str,
-    arguments: &Value,
-    outcome: &str,
-) -> Value {
-    let repository = arguments["repository"].as_str().unwrap_or("");
-    let sha = arguments["expected_head_sha"].as_str().unwrap_or("");
-    let retained_body = match retained_review_body(app, arguments, operation) {
-        Ok(body) => body,
-        Err(code) => return task_authority::error(code),
-    };
-    {
-        let native = match app
-            .github
-            .authority_source(
-                repository,
-                "review",
-                arguments["pr_number"].as_u64().unwrap(),
-                review_id as u64,
-            )
-            .await
-        {
-            Ok(native) => native,
-            Err(code) => return task_authority::error(code),
-        };
-        if native["id"].as_i64() != Some(review_id)
-            || native["state"]
-                != if arguments["action"] == "APPROVE" {
-                    "APPROVED"
-                } else {
-                    "CHANGES_REQUESTED"
-                }
-            || native["commit_id"] != arguments["expected_head_sha"]
-            || native["user"]["login"] != app.policy.actor
-            || native["user"]["type"] != "Bot"
-            || native["pull_request_url"]
-                != format!(
-                    "https://api.github.com/repos/{repository}/pulls/{}",
-                    arguments["pr_number"]
-                )
-            || native["body"] != retained_body
-        {
-            return task_authority::error("APPROVAL_NATIVE_BINDING_MISMATCH");
-        }
-    }
-    let binding = match current_approval_authority(app, arguments).await {
-        Ok(binding) => binding,
-        Err(code) => return task_authority::error(code),
-    };
-    if let Err(code) = verify_approval_authority(app, operation, binding.as_ref(), false) {
-        return task_authority::error(code);
-    }
-    match app
-        .github
-        .decisive_review(
-            repository,
-            arguments["pr_number"].as_i64().unwrap(),
-            &app.policy.actor,
-        )
-        .await
-    {
-        Ok(Some(review)) if review["id"].as_i64() == Some(review_id) => {}
-        Ok(_) => return task_authority::error("AUTHORITY_APPROVAL_STALE_REQUEST"),
-        Err(code) => return task_authority::error(code),
-    }
-    if let Err(code) = step_sync::synchronize(app, operation, review_id, arguments).await {
-        return json!({"content":[{"type":"text","text":"REVIEW_PUBLISHED_METADATA_FAILED"}],"isError":true,"structuredContent":{"review_id":review_id,"reviewed_sha":sha,"error_code":code}});
-    }
-    let action = arguments["action"] == "APPROVE";
-    let payload = json!({"name":app.policy.check_name,"head_sha":sha,"external_id":operation,
-        "status":"completed","conclusion":if action {"success"} else {"failure"},
-        "output":{"title":if action {"Review approved"} else {"Changes requested"},
-        "summary":"GitHub App review completed for this exact pull-request head."}});
-    let evidence = match publication::ensure_check(app, operation, &payload, true).await {
-        Ok(evidence) => evidence,
-        Err(failure) => {
-            let mut result = failure.result(operation);
-            result["structuredContent"]["review_id"] = json!(review_id);
-            result["structuredContent"]["reviewed_sha"] = json!(sha);
-            return result;
-        }
-    };
-    let check = evidence.check;
-    let check_id = check["id"].as_i64();
-    let check_url = check["html_url"].as_str();
-    let latest_pr = match app
-        .github
-        .get_pr(repository, arguments["pr_number"].as_i64().unwrap())
-        .await
-    {
-        Ok(pr) => pr,
-        Err(code) => return task_authority::error(code),
-    };
-    if let Some(code) = target_binding_rejection(&app.policy, &latest_pr, arguments)
-        .or_else(|| (latest_pr["head"]["sha"] != sha).then_some("HEAD_MISMATCH"))
-    {
-        return task_authority::error(code);
-    }
-    let latest = match current_approval_authority(app, arguments).await {
-        Ok(binding) => binding,
-        Err(code) => return task_authority::error(code),
-    };
-    if let Err(code) = verify_approval_authority(app, operation, latest.as_ref(), false) {
-        return task_authority::error(code);
-    }
-    let continuation = if arguments["action"] == "APPROVE" {
-        approval_continuation_plan(app, arguments, review_id).await
-    } else {
-        Value::Null
-    };
-    json!({"content":[{"type":"text","text":outcome}],"structuredContent":{"review_id":review_id,"review_url":url,"check_run_id":check_id,"check_run_url":check_url,"actor_login":actor,"reviewed_sha":sha,"warnings":evidence.warnings,"post_review_continuation":continuation,"pr_lifecycle":remediation_lifecycle_action(arguments, Some(review_id))}})
-}
-
 pub(crate) fn remediation_lifecycle_action(arguments: &Value, review_id: Option<i64>) -> Value {
     if arguments["action"] != "REQUEST_CHANGES" || review_id.is_none() {
         return Value::Null;
@@ -958,41 +849,70 @@ pub(crate) fn remediation_lifecycle_action(arguments: &Value, review_id: Option<
 async fn approval_continuation_plan(
     app: &RepositoryTarget<'_>,
     arguments: &Value,
+    operation: &str,
     review_id: i64,
-) -> Value {
-    let result: Result<Value, &'static str> = async {
-        let pr = app.github.get_pr(&app.repository, arguments["pr_number"].as_i64().unwrap()).await?;
-        if let Some(code) = target_binding_rejection(&app.policy, &pr, arguments)
-            .or_else(|| publication_rejection(&pr, &arguments["expected_head_sha"])) { return Err(code); }
-        let native = app.github.authority_source(&app.repository, "review", arguments["pr_number"].as_u64().unwrap(), review_id as u64).await?;
-        if native["id"].as_i64() != Some(review_id) || native["state"] != "APPROVED"
-            || native["commit_id"] != arguments["expected_head_sha"]
-            || native["user"]["login"] != app.policy.actor || native["user"]["type"] != "Bot"
-            || native["pull_request_url"] != format!("https://api.github.com/repos/{}/pulls/{}",app.repository,arguments["pr_number"])
-            || native["body"] != retained_review_body(app, arguments, &operation_id(&app.policy.validation_names, arguments))? {
-            return Err("APPROVAL_NATIVE_BINDING_MISMATCH");
-        }
-        let issue_number = step_sync::linked_issue(&pr)?;
-        let issue = app.github.get_issue(&app.repository, issue_number).await?;
-        if issue["number"].as_u64() != Some(issue_number)
-            || issue.get("pull_request").is_some()
-            || issue["user"]["login"] != app.policy.owner || issue["user"]["type"] != "User" {
-            return Err("ISSUE_NOT_ADMITTED");
-        }
-        let body = issue["body"].as_str().ok_or("ISSUE_NOT_ADMITTED")?;
-        let lines: Vec<_> = body.lines().filter(|line| line.trim_start_matches(|ch: char| ch.is_whitespace() || ch == '-' || ch == '*').to_ascii_lowercase().starts_with("issue closure policy")).collect();
-        let mut close_authorized = lines.len() == 1 && lines[0] == "Issue closure policy: close-authorized";
-        let valid_closure = lines.len() == 1 && matches!(lines[0], "Issue closure policy: close-authorized" | "Issue closure policy: keep-open");
-        let typed = body.lines().any(|line| line.trim_start_matches(|ch: char| ch.is_whitespace() || ch == '-' || ch == '*').to_ascii_lowercase().starts_with("authority model"));
-        let request = if typed { task_authority::approved_continuation(app, &issue, &pr, &arguments["expected_head_sha"], false).await? } else { Value::Null };
-        if request["schema_version"] == "4.0" {
-            verify_approval_authority(app, &operation_id(&app.policy.validation_names, arguments), Some(&request), false)?;
-        }
-        if request["schema_version"]=="4.0" { close_authorized=request["issue_closure_policy"]=="close-authorized"; }
-        let held = request["continuation"]["hold"] == true;
-        let task_complete = !typed || request["continuation"]["task_complete"] == true;
-        let remaining_task_work = request["continuation"]["next"]["task"].as_u64() == Some(issue_number);
-        let mut plan=json!({"policy":"native-approve-exact-head-squash-v1","repository":app.repository,
+    pr: &Value,
+    native_body: &str,
+) -> Result<Value, &'static str> {
+    let issue_number = step_sync::linked_issue(pr)?;
+    let issue = app
+        .github
+        .authority_source(app.repository, "issue-body", issue_number, 0)
+        .await?;
+    if issue["number"].as_u64() != Some(issue_number)
+        || issue.get("pull_request").is_some()
+        || issue["user"]["login"] != app.policy.owner
+        || issue["user"]["type"] != "User"
+    {
+        return Err("ISSUE_NOT_ADMITTED");
+    }
+    let body = issue["body"].as_str().ok_or("ISSUE_NOT_ADMITTED")?;
+    let lines: Vec<_> = body
+        .lines()
+        .filter(|line| {
+            line.trim_start_matches(|ch: char| ch.is_whitespace() || ch == '-' || ch == '*')
+                .to_ascii_lowercase()
+                .starts_with("issue closure policy")
+        })
+        .collect();
+    let mut close_authorized =
+        lines.len() == 1 && lines[0] == "Issue closure policy: close-authorized";
+    let valid_closure = lines.len() == 1
+        && matches!(
+            lines[0],
+            "Issue closure policy: close-authorized" | "Issue closure policy: keep-open"
+        );
+    let typed = body.lines().any(|line| {
+        line.trim_start_matches(|ch: char| ch.is_whitespace() || ch == '-' || ch == '*')
+            .to_ascii_lowercase()
+            .starts_with("authority model")
+    });
+    let request = if typed {
+        task_authority::approved_continuation(
+            app,
+            &issue,
+            pr,
+            &arguments["expected_head_sha"],
+            false,
+        )
+        .await?
+    } else {
+        Value::Null
+    };
+    let binding = (request["schema_version"] == "4.0").then_some(&request);
+    if let Some(authority) = binding {
+        validate_approval_authority(arguments, pr, &issue, authority)?;
+    }
+    verify_approval_authority(app, operation, binding, false)?;
+    publication::require_body_binding(native_body, binding)?;
+    if request["schema_version"] == "4.0" {
+        close_authorized = request["issue_closure_policy"] == "close-authorized";
+    }
+    let held = request["continuation"]["hold"] == true;
+    let task_complete = !typed || request["continuation"]["task_complete"] == true;
+    let remaining_task_work =
+        request["continuation"]["next"]["task"].as_u64() == Some(issue_number);
+    let mut plan = json!({"policy":"native-approve-exact-head-squash-v1","repository":app.repository,
             "task":issue_number,"pr_number":arguments["pr_number"],"review_id":review_id,
             "approved_head_sha":arguments["expected_head_sha"],"merge_method":"squash",
             "automatic_continuation_authorized":!held,"required_native_checks":"must_pass_for_exact_head",
@@ -1000,34 +920,41 @@ async fn approval_continuation_plan(
             "issue_closure_policy":if close_authorized {"close-authorized"} else {"keep-open"},
             "close_issue_authorized":close_authorized && task_complete && !held && !remaining_task_work,"hold":held,"task_complete":task_complete,"remaining_task_work":remaining_task_work,"request_authority":request,"warnings":if valid_closure {json!([])} else {json!(["ISSUE_CLOSURE_POLICY_INVALID"])},
             "merge_performed":false,"issue_closure_performed":false});
-        if request["schema_version"]=="4.0" {
-            let object=plan.as_object_mut().unwrap();
-            for key in ["task_complete","remaining_task_work","close_issue_authorized"] { object.remove(key); }
-            object.insert("completion_conditions".into(),json!("trusted-owner-canonical-state-required"));
-            object.insert("next".into(),request["continuation"]["next"].clone());
-            object.insert("warnings".into(),request["warnings"].clone());
-            if request["source_pr"].is_object() {
-                object.insert("owner_authorization".into(),json!("explicit-standalone-required"));
-            }
+    if request["schema_version"] == "4.0" {
+        let object = plan.as_object_mut().unwrap();
+        for key in [
+            "task_complete",
+            "remaining_task_work",
+            "close_issue_authorized",
+        ] {
+            object.remove(key);
         }
-        Ok(plan)
-    }.await;
-    result.unwrap_or_else(|code| json!({"policy":"native-approve-exact-head-squash-v1","approved_head_sha":arguments["expected_head_sha"],"merge_method":"squash","required_native_checks":"must_pass_for_exact_head","automatic_continuation_authorized":false,"close_issue_authorized":false,
-        "error_code":code,"merge_performed":false,"issue_closure_performed":false}))
+        object.insert("mergeability".into(), json!("enforced_by_github"));
+        object.insert(
+            "completion_conditions".into(),
+            json!("trusted-owner-canonical-state-required"),
+        );
+        object.insert("next".into(), request["continuation"]["next"].clone());
+        object.insert("warnings".into(), request["warnings"].clone());
+        if request["source_pr"].is_object() {
+            object.insert(
+                "owner_authorization".into(),
+                json!("explicit-standalone-required"),
+            );
+        }
+    }
+    Ok(plan)
 }
 
 async fn current_approval_authority(
     app: &RepositoryTarget<'_>,
     arguments: &Value,
+    pr: &Value,
 ) -> Result<Option<Value>, &'static str> {
     if arguments["action"] != "APPROVE" || !app.policy.github_native_authority_enabled {
         return Ok(None);
     }
-    let pr = app
-        .github
-        .get_pr(&app.repository, arguments["pr_number"].as_i64().unwrap())
-        .await?;
-    let candidates = step_sync::linked_issue_candidates(&pr)?;
+    let candidates = step_sync::linked_issue_candidates(pr)?;
     // These existing projections/transport markers are refusal cues only. They
     // cannot admit a Task, but incomplete inspection must not turn a governed
     // candidate into an ordinary ungoverned approval.
@@ -1060,7 +987,11 @@ async fn current_approval_authority(
     };
     let mut issue = None;
     for candidate in candidates.iter().take(20) {
-        match app.github.get_issue(&app.repository, *candidate).await {
+        match app
+            .github
+            .authority_source(app.repository, "issue-body", *candidate, 0)
+            .await
+        {
             Ok(native) => {
                 if marked(&native) {
                     issue = Some(native);
@@ -1087,33 +1018,44 @@ async fn current_approval_authority(
     let authority = task_authority::approved_continuation(
         app,
         &issue,
-        &pr,
+        pr,
         &arguments["expected_head_sha"],
         true,
     )
     .await?;
-    if authority["schema_version"] == "4.0" {
-        let closing = step_sync::closing_issue_references(&pr)?;
-        if closing.iter().any(|(repository, task)| {
-            !repository.eq_ignore_ascii_case(app.repository)
-                || Some(*task) != issue["number"].as_u64()
-        }) {
-            return Err("AUTHORITY_CLOSING_LINK_MISMATCH");
-        }
-        if !closing.is_empty()
-            && (authority["issue_closure_policy"] != "close-authorized"
-                || authority["continuation"]["hold"] == true
-                || authority["continuation"]["next"]["task"] == issue["number"])
-        {
-            return Err("AUTHORITY_CLOSING_LINK_FORBIDDEN");
-        }
-        // A permitted closing reference is a final-result designation, not
-        // proof of Task completion. Independent assessment and trusted owner
-        // continuation still verify the complete Task before guarded merge.
-        // Related-to and Closes forms preserve the same exact-head authority
-        // binding, so that owner designation does not create a review loop.
+    if authority["schema_version"] != "4.0" {
+        return Ok(None);
     }
-    if authority["schema_version"] == "4.0" && arguments["_preview"] != true {
+    validate_approval_authority(arguments, pr, &issue, &authority)?;
+    Ok(Some(authority))
+}
+
+fn validate_approval_authority(
+    arguments: &Value,
+    pr: &Value,
+    issue: &Value,
+    authority: &Value,
+) -> Result<(), &'static str> {
+    let closing = step_sync::closing_issue_references(pr)?;
+    if closing.iter().any(|(repository, task)| {
+        !repository.eq_ignore_ascii_case(arguments["repository"].as_str().unwrap())
+            || Some(*task) != issue["number"].as_u64()
+    }) {
+        return Err("AUTHORITY_CLOSING_LINK_MISMATCH");
+    }
+    if !closing.is_empty()
+        && (authority["issue_closure_policy"] != "close-authorized"
+            || authority["continuation"]["hold"] == true
+            || authority["continuation"]["next"]["task"] == issue["number"])
+    {
+        return Err("AUTHORITY_CLOSING_LINK_FORBIDDEN");
+    }
+    // A permitted closing reference is a final-result designation, not
+    // proof of Task completion. Independent assessment and trusted owner
+    // continuation still verify the complete Task before guarded merge.
+    // Related-to and Closes forms preserve the same exact-head authority
+    // binding, so that owner designation does not create a review loop.
+    if arguments["_preview"] != true {
         if let Some(expected) = arguments.get("expected_task_authority_sha256") {
             if *expected != authority["authority"]["sha256"] {
                 return Err("AUTHORITY_APPROVAL_STALE_REQUEST");
@@ -1122,7 +1064,7 @@ async fn current_approval_authority(
             return Err("AUTHORITY_APPROVAL_CURRENT_TASK_REQUIRED");
         }
     }
-    Ok((authority["schema_version"] == "4.0").then_some(authority))
+    Ok(())
 }
 
 fn verify_approval_authority(
@@ -1131,20 +1073,24 @@ fn verify_approval_authority(
     current: Option<&Value>,
     prepare: bool,
 ) -> Result<(), &'static str> {
+    let store = app
+        .store
+        .lock()
+        .map_err(|error| diagnostics::failure("INTERNAL_RELAY_ERROR", error))?;
+    let original = store
+        .authority_binding(operation)
+        .map_err(|error| diagnostics::failure("INTERNAL_RELAY_ERROR", error))?;
     let Some(current) = current else {
-        return Ok(());
+        return if original.is_some() {
+            Err("AUTHORITY_APPROVAL_STALE_REQUEST")
+        } else {
+            Ok(())
+        };
     };
     let mut binding = json!({"authority":current["authority"],"original_authority":current["original_authority"],"admission":current["admission"],"outcome":current["outcome"]});
     if current["source_pr"].is_object() {
         binding["source_pr"] = current["source_pr"].clone();
     }
-    let store = app
-        .store
-        .lock()
-        .map_err(|error| crate::diagnostics::failure("INTERNAL_RELAY_ERROR", error))?;
-    let original = store
-        .authority_binding(operation)
-        .map_err(|error| crate::diagnostics::failure("INTERNAL_RELAY_ERROR", error))?;
     if let Some(original) = original {
         let original: Value = serde_json::from_str(&original)
             .map_err(|error| crate::diagnostics::failure("INTERNAL_RELAY_ERROR", error))?;
@@ -1166,43 +1112,6 @@ fn verify_approval_authority(
     Ok(())
 }
 
-async fn record_review(
-    app: &RepositoryTarget<'_>,
-    operation: &str,
-    review: &Value,
-    outcome: &str,
-    arguments: &Value,
-) -> Value {
-    let retained_body = match retained_review_body(app, arguments, operation) {
-        Ok(body) => body,
-        Err(code) => return task_authority::error(code),
-    };
-    if review["state"]
-        != if arguments["action"] == "APPROVE" {
-            "APPROVED"
-        } else {
-            "CHANGES_REQUESTED"
-        }
-        || review["body"].as_str() != Some(retained_body.as_str())
-    {
-        return json!({"content":[{"type":"text","text":"REVIEW_CONTRACT_VERIFICATION_FAILED"}],"isError":true});
-    }
-    let actor = review.pointer("/user/login").and_then(Value::as_str);
-    let review_id = review.get("id").and_then(Value::as_i64);
-    let url = review.get("html_url").and_then(Value::as_str);
-    if review.get("commit_id") != Some(&arguments["expected_head_sha"])
-        || actor != Some(app.policy.actor.as_str())
-        || review["user"]["type"] != "Bot"
-        || review_id.is_none_or(|id| id <= 0)
-        || url.is_none()
-    {
-        return json!({"content":[{"type":"text","text":"ACTOR_VERIFICATION_FAILED"}],"isError":true});
-    }
-    let review_id = review_id.unwrap_or_default();
-    let url = url.unwrap_or("");
-    let actor = actor.unwrap_or("");
-    complete_check(app, operation, review_id, url, actor, arguments, outcome).await
-}
 async fn sse_not_supported() -> StatusCode {
     StatusCode::METHOD_NOT_ALLOWED
 }
@@ -2177,6 +2086,9 @@ mod tests {
         installation_id: String,
         observed_arguments: ObservedArguments,
         requests: Arc<Mutex<Vec<String>>>,
+        review_budget: Option<std::time::Duration>,
+        provider_delay: std::time::Duration,
+        stall_path: Arc<Mutex<Option<(&'static str, usize)>>>,
         token_requests: Arc<Mutex<Vec<Value>>>,
         reviews: Arc<Mutex<Vec<Value>>>,
         pr: Arc<Mutex<Option<Value>>>,
@@ -2204,6 +2116,9 @@ mod tests {
                 installation_id: "1".into(),
                 observed_arguments: Default::default(),
                 requests: Default::default(),
+                review_budget: None,
+                provider_delay: Default::default(),
+                stall_path: Default::default(),
                 token_requests: Default::default(),
                 reviews: Default::default(),
                 pr: Default::default(),
@@ -2281,11 +2196,29 @@ mod tests {
         uri: Uri,
         body: axum::body::Bytes,
     ) -> axum::response::Response {
-        state
-            .requests
-            .lock()
-            .unwrap()
-            .push(format!("{method} {}", uri.path()));
+        let request = format!("{method} {}", uri.path());
+        let stall = {
+            let mut requests = state.requests.lock().unwrap();
+            requests.push(request.clone());
+            let mut stall = state.stall_path.lock().unwrap();
+            if let Some((path, occurrence)) = *stall {
+                if request.ends_with(path)
+                    && requests.iter().filter(|r| r.ends_with(path)).count() == occurrence
+                {
+                    stall.take();
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        };
+        if stall {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        } else if !state.provider_delay.is_zero() {
+            tokio::time::sleep(state.provider_delay).await;
+        }
         if headers.get("user-agent").and_then(|x| x.to_str().ok()) != Some(github::USER_AGENT) {
             return StatusCode::FORBIDDEN.into_response();
         }
@@ -2435,6 +2368,7 @@ mod tests {
                     .clone()
                     .unwrap_or_else(|| { let mut review = native_review_for_repository(&payload, &state.repository); review["id"] = json!(state.reviews.lock().unwrap().len() + 1); review["user"]["login"] = json!(state.policy.actor); review });
                 state.reviews.lock().unwrap().push(payload);
+                if mode.as_deref() == Some("deadline") { tokio::time::sleep(std::time::Duration::from_secs(3)).await; }
                 if mode.as_deref() == Some("lost") { return StatusCode::SERVICE_UNAVAILABLE.into_response(); }
                 response
             }
@@ -2446,12 +2380,15 @@ mod tests {
                 let mode = state.authority_check_mode.lock().unwrap().take();
                 if mode.as_deref() == Some("missing") { return StatusCode::SERVICE_UNAVAILABLE.into_response(); }
                 let mut check: Value = serde_json::from_slice(&body).unwrap();
-                let mut checks = state.check_runs.lock().unwrap();
-                let id = checks.len() + 2;
-                check["id"] = json!(id);
-                check["html_url"] = json!(format!("https://example/check-runs/{id}"));
-                check["app"] = json!({"slug":if check_mode == Some("wrong-app") { "other-app" } else { &state.policy.slug },"id":state.policy.app_id.parse::<u64>().unwrap()});
-                checks.push(check.clone());
+                {
+                    let mut checks = state.check_runs.lock().unwrap();
+                    let id = checks.len() + 2;
+                    check["id"] = json!(id);
+                    check["html_url"] = json!(format!("https://example/check-runs/{id}"));
+                    check["app"] = json!({"slug":if check_mode == Some("wrong-app") { "other-app" } else { &state.policy.slug },"id":state.policy.app_id.parse::<u64>().unwrap()});
+                    checks.push(check.clone());
+                }
+                if mode.as_deref() == Some("deadline") { tokio::time::sleep(std::time::Duration::from_secs(3)).await; }
                 if mode.as_deref() == Some("reread") { *state.authority_check_read_failure.lock().unwrap() = true; }
                 if mode.as_deref() == Some("lost") { return StatusCode::SERVICE_UNAVAILABLE.into_response(); }
                 check
@@ -2509,8 +2446,11 @@ mod tests {
         let policy = state.policy.clone();
         let store = state.store.clone();
         let installation_id = state.installation_id.clone();
-        let github = github::Github::mock_api_with_check_mode(mock_api(state).await, check_mode)
-            .with_test_installation(installation_id);
+        let review_budget = state.review_budget;
+        let mut github =
+            github::Github::mock_api_with_check_mode(mock_api(state).await, check_mode)
+                .with_test_installation(installation_id);
+        github.test_review_budget = review_budget;
         let app = router(App {
             policy,
             repositories: BTreeSet::from([repository.into()]),
@@ -2918,28 +2858,28 @@ mod tests {
         let head = json!(HEAD);
         let valid = |state, draft, merged, actual| json!({"state":state,"draft":draft,"merged":merged,"head":{"sha":actual}});
         assert_eq!(
-            publication_rejection(&valid("open", true, false, HEAD), &head),
+            publication_rejection(&valid("open", true, false, HEAD), &head, true),
             Some("DRAFT_PR_NOT_READY")
         );
         assert_eq!(
-            publication_rejection(&valid("closed", false, false, HEAD), &head),
+            publication_rejection(&valid("closed", false, false, HEAD), &head, true),
             Some("PR_NOT_OPEN")
         );
         assert_eq!(
-            publication_rejection(&valid("closed", false, true, HEAD), &head),
+            publication_rejection(&valid("closed", false, true, HEAD), &head, true),
             Some("PR_MERGED")
         );
         let stale = "b".repeat(40);
         assert_eq!(
-            publication_rejection(&valid("open", false, false, &stale), &head),
+            publication_rejection(&valid("open", false, false, &stale), &head, true),
             Some("STALE_HEAD")
         );
         assert_eq!(
-            publication_rejection(&valid("open", false, false, HEAD), &head),
+            publication_rejection(&valid("open", false, false, HEAD), &head, true),
             None
         );
         assert_eq!(
-            publication_rejection(&json!({"state":"open","head":{"sha":HEAD}}), &head),
+            publication_rejection(&json!({"state":"open","head":{"sha":HEAD}}), &head, true),
             Some("PR_STATE_UNAVAILABLE")
         );
     }

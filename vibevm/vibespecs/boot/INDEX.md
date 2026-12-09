@@ -20,7 +20,7 @@ path = "vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vi
 kind = "static"
 
 [[entry]]
-path = "vibevm/vibedeps/org.jresearch.ai.codex-relay/11.3.0/vibevm/vibespecs/boot/codex-relay.md"
+path = "vibevm/vibedeps/org.jresearch.ai.codex-relay/11.4.0/vibevm/vibespecs/boot/codex-relay.md"
 kind = "static"
 
 [[entry]]

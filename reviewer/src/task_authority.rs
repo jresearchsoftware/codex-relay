@@ -493,6 +493,16 @@ struct NativeAuthority {
     publisher: Value,
     writer: Value,
     comments: Vec<Value>,
+    review_target: Option<(Value, Vec<Value>)>,
+}
+
+impl NativeAuthority {
+    fn review_target(&self, number: u64) -> Option<(&Value, &[Value])> {
+        self.review_target
+            .as_ref()
+            .filter(|(pr, _)| pr["number"].as_u64() == Some(number))
+            .map(|(pr, comments)| (pr, comments.as_slice()))
+    }
 }
 
 async fn load(app: &RepositoryTarget<'_>, record: &Value) -> Result<NativeAuthority, &'static str> {
@@ -501,18 +511,23 @@ async fn load(app: &RepositoryTarget<'_>, record: &Value) -> Result<NativeAuthor
         .github
         .authority_source(&app.repository, "issue-body", task, 0)
         .await?;
-    let owner = app
-        .github
-        .authority_user(&app.repository, &app.policy.owner)
-        .await?;
-    let publisher = app
-        .github
-        .authority_user(&app.repository, &app.policy.actor)
-        .await?;
-    let writer = app
-        .github
-        .authority_user(&app.repository, &app.policy.writer_actor)
-        .await?;
+    load_with_issue(app, record, &issue).await
+}
+
+async fn load_with_issue(
+    app: &RepositoryTarget<'_>,
+    record: &Value,
+    issue: &Value,
+) -> Result<NativeAuthority, &'static str> {
+    let task = record["task"].as_u64().unwrap();
+    let (owner, publisher, writer, identity, comments) = tokio::try_join!(
+        app.github.authority_user(app.repository, &app.policy.owner),
+        app.github.authority_user(app.repository, &app.policy.actor),
+        app.github
+            .authority_user(app.repository, &app.policy.writer_actor),
+        app.github.app_identity(),
+        app.github.authority_comments(app.repository, task),
+    )?;
     for (native, login, kind) in [
         (&owner, app.policy.owner.as_str(), "User"),
         (&publisher, app.policy.actor.as_str(), "Bot"),
@@ -548,16 +563,15 @@ async fn load(app: &RepositoryTarget<'_>, record: &Value) -> Result<NativeAuthor
     if record["charter_sha256"] != hash(body) {
         return Err("CHARTER_CHANGED");
     }
-    let identity = app.github.app_identity().await?;
     if !identity_matches(&app.policy, &identity) {
         return Err("ACTOR_VERIFICATION_FAILED");
     }
-    let comments = app.github.authority_comments(&app.repository, task).await?;
     Ok(NativeAuthority {
-        issue,
+        issue: issue.clone(),
         publisher,
         writer,
         comments,
+        review_target: None,
     })
 }
 
@@ -582,8 +596,15 @@ async fn read_ref(
             return Err("AUTHORITY_PARENT_MISMATCH");
         }
     } else if parent["kind"] == "pull_request" {
-        let pr = app.github.get_pr(&app.repository, number as i64).await?;
-        if step_sync::linked_issue(&pr)? != record["task"].as_u64().unwrap()
+        let fetched;
+        let pr = match state.review_target(number) {
+            Some((pr, _)) => pr,
+            None => {
+                fetched = app.github.get_pr(app.repository, number as i64).await?;
+                &fetched
+            }
+        };
+        if step_sync::linked_issue(pr)? != record["task"].as_u64().unwrap()
             || pr.pointer("/base/repo/full_name") != Some(&record["repository"])
             || pr.pointer("/head/repo/full_name") != Some(&record["repository"])
             || pr.pointer("/base/ref").and_then(Value::as_str)
@@ -914,12 +935,19 @@ async fn effective_authority(
         &parent,
     )?;
     if let Some(pr) = existing_pr {
-        let comments = app.github.authority_comments(&app.repository, pr).await?;
+        let fetched;
+        let comments = match state.review_target(pr) {
+            Some((_, comments)) => comments,
+            None => {
+                fetched = app.github.authority_comments(app.repository, pr).await?;
+                &fetched
+            }
+        };
         decisions.extend(list_records(
             app,
             state,
             record,
-            &comments,
+            comments,
             "issue-comment",
             &json!({"kind":"pull_request","number":pr}),
         )?);
@@ -1193,13 +1221,6 @@ async fn outcome_authority(
     Ok((current, amendments, closure, warnings, drift))
 }
 
-fn v4_outcome_delivered(outcome: &Value) -> bool {
-    matches!(
-        outcome["status"].as_str(),
-        Some("implemented" | "delivered")
-    )
-}
-
 async fn validate_v4_live(
     app: &RepositoryTarget<'_>,
     state: &NativeAuthority,
@@ -1276,12 +1297,8 @@ async fn validate_v4_live(
             {
                 return Err("AUTHORITY_PR_BINDING_MISMATCH");
             }
-            let mut publication_pr = pr.clone();
-            // A substantive CR is a finding, not acceptance or integration.
-            // Stopped candidates remain reviewable while Draft.
-            publication_pr["draft"] = json!(false);
-            if let Some(code) = publication_rejection(&publication_pr, &record["reviewed_head_sha"])
-            {
+            // Stopped candidates remain open to substantive findings while Draft.
+            if let Some(code) = publication_rejection(&pr, &record["reviewed_head_sha"], false) {
                 return Err(code);
             }
         }
@@ -1290,7 +1307,6 @@ async fn validate_v4_live(
             if record["outcome"]["kind"] != "issue-comment"
                 || outcome["kind"] != "outcome"
                 || outcome["schema_version"] != "4.0"
-                || (record["kind"] == "task-approval" && !v4_outcome_delivered(&outcome))
                 || outcome["result"] != record["result"]
                 || outcome["admission"] != record["admission"]
                 || outcome["step"] != record["step"]
@@ -1369,22 +1385,24 @@ async fn validate_v4_live(
                 outcomes.extend(app.github.authority_comments(&app.repository, pr).await?);
             }
             for native in outcomes {
-                if trusted_user(&native["user"], &state.writer)
-                    && native["id"]
-                        .as_u64()
-                        .is_some_and(|id| id > record["outcome"]["id"].as_u64().unwrap())
+                if !trusted_user(&native["user"], &state.writer)
+                    || native["id"] == record["outcome"]["id"]
                 {
-                    if let Some(later) =
-                        parse(native["body"].as_str().ok_or("AUTHORITY_SOURCE_INVALID")?)?
-                    {
-                        if later["kind"] == "outcome"
-                            && belongs(&later, record)
-                            && later["schema_version"] == "4.0"
-                            && later["step"].as_u64().unwrap() > record["step"].as_u64().unwrap()
-                        {
-                            return Err("AUTHORITY_APPROVAL_STALE_REQUEST");
-                        }
-                    }
+                    continue;
+                }
+                let Some(other) =
+                    parse(native["body"].as_str().ok_or("AUTHORITY_SOURCE_INVALID")?)?
+                else {
+                    continue;
+                };
+                if other["kind"] == "outcome"
+                    && belongs(&other, record)
+                    && other["schema_version"] == "4.0"
+                    && (other["step"].as_u64() > record["step"].as_u64()
+                        || (other["step"] == record["step"]
+                            && native["id"].as_u64() > record["outcome"]["id"].as_u64()))
+                {
+                    return Err("AUTHORITY_APPROVAL_STALE_REQUEST");
                 }
             }
         }
@@ -1637,7 +1655,7 @@ async fn validate_live(
             return Err("AUTHORITY_VALIDATION_UNKNOWN");
         }
         if let Some(pr) = record["existing_pr"].as_u64() {
-            let mut live = app.github.get_pr(&app.repository, pr as i64).await?;
+            let live = app.github.get_pr(&app.repository, pr as i64).await?;
             let args = json!({"repository":app.repository,"pr_number":pr,"expected_head_sha":record["starting_head"]});
             if target_binding_rejection(&app.policy, &live, &args).is_some()
                 || live["head"]["ref"] != record["branch"]
@@ -1646,10 +1664,10 @@ async fn validate_live(
             {
                 return Err("AUTHORITY_PR_BINDING_MISMATCH");
             }
-            if published.is_some() && kind == "change-request" {
-                live["draft"] = json!(false);
-            }
-            if let Some(code) = publication_rejection(&live, &record["starting_head"]) {
+            let require_ready = !(published.is_some() && kind == "change-request");
+            if let Some(code) =
+                publication_rejection(&live, &record["starting_head"], require_ready)
+            {
                 return Err(code);
             }
             let pr_step = step_sync::current_step(&live)?;
@@ -1672,7 +1690,6 @@ async fn validate_live(
         if record["outcome"]["kind"] != "issue-comment"
             || outcome["kind"] != "outcome"
             || outcome["request"] != record["request"]
-            || (kind == "task-approval" && outcome["status"] != "implemented")
             || outcome["result"] != record["result"]
         {
             return Err("AUTHORITY_APPROVAL_RESULT_MISMATCH");
@@ -2348,6 +2365,24 @@ pub(crate) async fn publish(app: &RepositoryTarget<'_>, args: &Value) -> Value {
     result.unwrap_or_else(error)
 }
 
+fn exact_pr_result(outcome: &Value, head: &Value, body: &str) -> bool {
+    if !matches!(
+        outcome["result"]["kind"].as_str(),
+        Some("git" | "no-change")
+    ) || outcome["result"]["revision"] != *head
+    {
+        return false;
+    }
+    // Writer's automatic terminal format can include a starting SHA in the
+    // typed no-change result even when the publication observation was absent.
+    // Read the Writer header, before the embedded executor claims.
+    !(body.starts_with("## Codex Outcome\n\nStatus: BLOCKED\nToken: ")
+        && body
+            .lines()
+            .find(|line| line.starts_with("Durable/published head: "))
+            == Some("Durable/published head: NONE PUBLISHED"))
+}
+
 pub(crate) async fn approved_continuation(
     app: &RepositoryTarget<'_>,
     issue: &Value,
@@ -2359,48 +2394,58 @@ pub(crate) async fn approved_continuation(
         return Err("GITHUB_NATIVE_AUTHORITY_NOT_ENABLED");
     }
     let hint = json!({"repository":app.repository,"task":issue["number"],"charter_sha256":hash(issue["body"].as_str().ok_or("ISSUE_NOT_ADMITTED")?),"existing_pr":pr["number"]});
-    let state = load(app, &hint).await?;
-    let mut native_outcomes = state.comments.clone();
-    native_outcomes.extend(
+    // The caller already obtained this Issue through the same bounded native
+    // endpoint. Use that single charter observation for this authority pass.
+    let (mut state, pr_comments) = tokio::try_join!(
+        load_with_issue(app, &hint, issue),
         app.github
-            .authority_comments(&app.repository, pr["number"].as_u64().unwrap())
-            .await?,
-    );
-    let mut v4_outcomes = Vec::new();
+            .authority_comments(app.repository, pr["number"].as_u64().unwrap()),
+    )?;
+    let mut native_outcomes = state.comments.clone();
+    native_outcomes.extend(pr_comments.iter().cloned());
+    state.review_target = Some((pr.clone(), pr_comments));
+    let mut relevant = Vec::new();
     let mut has_v4_outcome = false;
-    let mut latest_result_step = 0;
     for native in &native_outcomes {
         if !trusted_user(&native["user"], &state.writer) {
             continue;
         }
-        let Some(outcome) = parse(native["body"].as_str().ok_or("AUTHORITY_SOURCE_INVALID")?)?
-        else {
+        let body = native["body"].as_str().ok_or("AUTHORITY_SOURCE_INVALID")?;
+        let Some(outcome) = parse(body)? else {
             continue;
         };
-        if outcome["kind"] == "outcome"
-            && outcome["schema_version"] == "4.0"
-            && belongs(&outcome, &hint)
+        if outcome["kind"] != "outcome"
+            || outcome["schema_version"] != "4.0"
+            || !belongs(&outcome, &hint)
         {
-            has_v4_outcome = true;
-            if outcome["result"]["revision"] == *approved_head
-                && (outcome["parent"]["number"] == pr["number"]
-                    || outcome["parent"]["kind"] == "issue")
-            {
-                latest_result_step = latest_result_step.max(outcome["step"].as_u64().unwrap_or(0));
-            }
+            continue;
         }
-        if outcome["kind"] == "outcome"
-            && outcome["schema_version"] == "4.0"
-            && belongs(&outcome, &hint)
-            && v4_outcome_delivered(&outcome)
-            && matches!(
-                outcome["result"]["kind"].as_str(),
-                Some("git" | "no-change")
-            )
-            && outcome["result"]["revision"] == *approved_head
-        {
-            let reference = native_ref(native, "issue-comment", &outcome["parent"])?;
+        has_v4_outcome = true;
+        let parent = &outcome["parent"];
+        let attached = parent["kind"] == "pull_request" && parent["number"] == pr["number"];
+        let issue_result = parent["kind"] == "issue"
+            && parent["number"] == hint["task"]
+            && (outcome["result"]["revision"] == *approved_head
+                || outcome["authority"]["change_request"]["parent"]["number"] == pr["number"]);
+        if attached || issue_result {
+            let reference = native_ref(native, "issue-comment", parent)?;
             source_binding(&app.repository, native, &reference)?;
+            relevant.push((reference, outcome, body));
+        }
+    }
+    if let Some(latest_step) = relevant
+        .iter()
+        .filter_map(|(_, outcome, _)| outcome["step"].as_u64())
+        .max()
+    {
+        let mut exact = relevant.into_iter().filter(|(_, outcome, body)| {
+            outcome["step"].as_u64() == Some(latest_step)
+                && exact_pr_result(outcome, approved_head, body)
+        });
+        if let Some((reference, outcome, _)) = exact.next() {
+            if exact.next().is_some() {
+                return Err("AUTHORITY_EXACT_OUTCOME_REQUIRED");
+            }
             trusted_record(app, &state, &hint, &reference, true).await?;
             let (authority, amendments, closure, warnings, drift) = outcome_authority(
                 app,
@@ -2425,16 +2470,12 @@ pub(crate) async fn approved_continuation(
             };
             let old_continuation = &compatibility["continuation"];
             let continuation=amendments.get("continuation").cloned().unwrap_or_else(|| json!({"hold":old_continuation["hold"]==true,"next": if old_continuation["next"]["direction"].is_object() {json!({"task":old_continuation["next"]["task"],"direction":old_continuation["next"]["direction"]})} else {Value::Null}}));
-            v4_outcomes.push(json!({"schema_version":"4.0","authority":authority,"original_authority":outcome["authority"],"authority_drift":drift,"admission":outcome["admission"],"outcome":reference,"continuation":continuation,
-                "issue_closure_policy":closure,"warnings":warnings,"completion_conditions":"trusted-owner-canonical-state-required"}));
+            return Ok(
+                json!({"schema_version":"4.0","authority":authority,"original_authority":outcome["authority"],"authority_drift":drift,"admission":outcome["admission"],"outcome":reference,"continuation":continuation,
+                "issue_closure_policy":closure,"warnings":warnings,"completion_conditions":"trusted-owner-canonical-state-required"}),
+            );
         }
-    }
-    v4_outcomes.retain(|result| result["admission"]["step"].as_u64() == Some(latest_result_step));
-    if v4_outcomes.len() > 1 {
         return Err("AUTHORITY_EXACT_OUTCOME_REQUIRED");
-    }
-    if let Some(outcome) = v4_outcomes.pop() {
-        return Ok(outcome);
     }
     let records = execution_records(app, &state, &hint).await?;
     if let Some(source) = source_pr_continuation(
@@ -2464,30 +2505,23 @@ pub(crate) async fn approved_continuation(
     {
         return Err("AUTHORITY_APPROVAL_STALE_REQUEST");
     }
-    let mut exact_outcomes = Vec::new();
-    let mut outcomes = state.comments.clone();
-    outcomes.extend(
-        app.github
-            .authority_comments(&app.repository, pr["number"].as_u64().unwrap())
-            .await?,
-    );
-    if outcomes.len() > definition()["max_native_records"].as_u64().unwrap() as usize {
+    if native_outcomes.len() > definition()["max_native_records"].as_u64().unwrap() as usize {
         return Err("AUTHORITY_SOURCE_TRUNCATED");
     }
-    for native in &outcomes {
+    let mut exact_outcomes = Vec::new();
+    for native in &native_outcomes {
         if !trusted_user(&native["user"], &state.writer) {
             continue;
         }
-        let Some(outcome) = parse(native["body"].as_str().ok_or("AUTHORITY_SOURCE_INVALID")?)?
-        else {
+        let body = native["body"].as_str().ok_or("AUTHORITY_SOURCE_INVALID")?;
+        let Some(outcome) = parse(body)? else {
             continue;
         };
         if outcome["kind"] == "outcome"
             && belongs(&outcome, &hint)
             && outcome["request"] == *reference
-            && outcome["status"] == "implemented"
             && outcome["result"]["kind"] == "git"
-            && outcome["result"]["revision"] == *approved_head
+            && exact_pr_result(&outcome, approved_head, body)
         {
             let source = native_ref(native, "issue-comment", &outcome["parent"])?;
             source_binding(&app.repository, native, &source)?;
@@ -2565,11 +2599,12 @@ async fn source_pr_continuation(
             continue;
         }
         let body = native["body"].as_str().ok_or("AUTHORITY_SOURCE_INVALID")?;
-        if native["issue_url"]
+        let on_target_pr = native["issue_url"]
             == format!(
                 "https://api.github.com/repos/{}/issues/{}",
                 app.repository, pr["number"]
-            )
+            );
+        if on_target_pr
             && (body
                 .lines()
                 .any(|line| line.starts_with("## Codex Outcome"))
@@ -2580,6 +2615,9 @@ async fn source_pr_continuation(
         let Some(outcome) = parse(body)? else {
             continue;
         };
+        if on_target_pr && outcome["kind"] == "outcome" {
+            return Ok(None);
+        }
         if outcome["kind"] == "outcome"
             && outcome["repository"] == hint["repository"]
             && outcome["task"] == hint["task"]
@@ -2673,17 +2711,5 @@ mod unicode_length_tests {
         assert!(conforms(&json!("é😀"), &schema));
         assert!(!conforms(&json!("é😀x"), &schema));
         assert_eq!("é😀".len(), 6);
-    }
-
-    #[test]
-    fn v4_result_availability_accepts_delivered_and_retained_implemented_outcomes() {
-        let schema = &v4_definition()["input_schemas"]["outcome"]["properties"]["status"];
-        for status in ["delivered", "implemented", "blocked", "failed"] {
-            assert!(conforms(&json!(status), schema));
-            assert_eq!(
-                v4_outcome_delivered(&json!({"status":status})),
-                matches!(status, "delivered" | "implemented")
-            );
-        }
     }
 }

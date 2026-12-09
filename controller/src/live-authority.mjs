@@ -11,7 +11,7 @@ import { findCurrentIssuePullRequest } from './publication-target.mjs';
 import { readTaskAuthority } from './task-authority.mjs';
 import { taskReferences } from './task-relationship.mjs';
 import { authorityMode, createAdmissionSnapshot, validateAdmissionSnapshot, canonicalAuthorityJson, sha256Body } from '../../contracts/src/github-authority.mjs';
-import { blockedCrContinuation } from './blocked-cr-continuation.mjs';
+import { publishedCrContinuation } from './cr-continuation.mjs';
 import { readPriorOutcomeContext, appendPriorOutcomeContext } from './prior-outcome-context.mjs';
 import { rejectOwnerRun } from './owner-run-rejection.mjs';
 
@@ -112,7 +112,7 @@ async function resolveAuthority(api, { target, issueNumber, issue, pr }, { targe
     && priorCr.reviewId === typed.reference.id
     && (previousRecord.publishedHead ?? previousRecord.outcome?.head ?? priorCr.startHead) !== semantic.starting_head;
   if (pr && !snapshot && (pr.head.sha !== semantic.starting_head || retainedCrProgress)) {
-    continuationState = await blockedCrContinuation(api, { typed, pr, step, lineage, previousRecord, targetBase });
+    continuationState = await publishedCrContinuation(api, { typed, pr, step, lineage, previousRecord, targetBase });
   }
   const priorAuthority = previousRecord?.envelope?.request?.authority;
   const newStartingPin = typed.decisions?.some(item => ['branch', 'base_sha', 'starting_head', 'existing_pr']

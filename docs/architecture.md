@@ -127,6 +127,11 @@ missing historical anchor may return `LEGACY_STEP_BINDING_REQUIRED`; reconcile
 that same operation under its original authority before replaying the original
 Reviewer payload. Recovery grants no launch or Step increment.
 
+The Reviewer returns verified Review and Check effects independently of its
+bounded continuation decision. An identical request reads those original
+effects from GitHub and evaluates current authority again. The owner channel
+uses the fresh decision with the guarded GitHub integration path.
+
 Current charter semantics and trusted Decision starting facts can authorize
 implementation continuation from an existing task branch at one exact head,
 binding its current PR when one exists under the
@@ -220,8 +225,10 @@ publishes [bounded worker claims](../controller/README.md#automatic-outcome-size
 alongside trusted execution observations. A successful contained result, complete worktree
 observation, verified publication and observed exact PR head permit one successful terminal Outcome. After the protected controller
 receipt proves execution handoff, Writer verifies native Ready for that exact
-PR/head. Draft/Ready follows execution ownership; integration observations
-never mutate it. Successful native Change Request publication supplies a bounded
+PR/head. Writer's Draft/Ready transitions follow the execution handoff.
+After a settled stop, the authorized owner can make a verified exact candidate
+Ready in GitHub once the reason for stopping has been disposed of. GitHub owns
+the PR state, and Reviewer owns the independent exact-head verdict. Successful native Change Request publication supplies a bounded
 Writer action that verifies Draft before remediation continuation. Production
 routing consumes the same action from the verified current native CR during
 admission, before execution reservation or ready-command consumption. Manual
@@ -335,7 +342,9 @@ admission/event allocation and exact publication operations, not the model call.
 Independent attempts may overlap; physical slots, checkouts, exclusive environments
 and unresolved external effects retain their own holds. A verified contained
 execution with a preserved collection can release its physical slot while its
-publication remains pending. Full lifecycle drain still verifies all ownership
+publication remains pending. A fresh same-Task admission after an App Server
+attempt checks its protected containment and outstanding Writer effects.
+Full lifecycle drain still verifies all ownership
 and operations. Missing/corrupt evidence is scoped by trusted repository/resource
 identity; genuinely unknown ownership remains an explicit blocking conflict.
 
@@ -363,7 +372,7 @@ without rereading historical GitHub Task authority. See the
 | Runner | Configured primary or immutable execution-slot `paths.attemptRoot/<run-id>.json` | Execution reservation, returned result, containment and causal diagnostic; repository binding and per-run controller lock |
 | Writer | Configured `paths.claimRoot/publication-v2/<run-id>.json` | Immutable effective-authority/execution snapshot and Step lineage, controller reservation/completion, manual submission binding, frozen publication body/version, verified head and recovery receipts |
 | Writer | Configured `paths.claimRoot/pr-lifecycle-v1/<review-id>.json` | Exact native CR/head Draft intent and reconciliation before an execution run exists; no Task or launch authority |
-| Writer | Configured `paths.claimRoot/pr-lifecycle-admission-v1/<run-id>.json` | Draft intent for a verified same-CR BLOCKED continuation at its Writer-proven starting head; retains the original review-ID receipt |
+| Writer | Configured `paths.claimRoot/pr-lifecycle-admission-v1/<run-id>.json` | Draft intent for verified same-CR continuation at its Writer-proven starting head. Retains the original review-ID receipt. |
 | Root lifecycle admission | Configured `paths.claimRoot/admission-v1.json` | Automatic admission phase, operation/target/configuration binding, original service activity intent and verified installed revision |
 | Reviewer | Configured SQLite database | Atomic decisive-POST reservation, frozen original meaning, legacy projection anchor and bounded auxiliary Check recovery; GitHub owns completed publication receipts |
 

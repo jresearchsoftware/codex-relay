@@ -1,5 +1,5 @@
 schema = 1
-source_hash = "sha256:f4d111c2c9a887abaaa96a4c1925374a594fa89460b903fc1d154add2c12f5c1"
+source_hash = "sha256:5429a922b543932886a35da5531b4beb34299d4494baf79fd010f98758a43f19"
 spec_format = "mixed"
 
 [[file]]
@@ -8,11 +8,11 @@ sha256 = "2d6597c764cef32cb7d7435fcb7d742767ee219f52094ddcb4f8c655ecfb8bd2"
 
 [[file]]
 path = "LICENSES.json"
-sha256 = "0f0ccfbbb1346e8a26adb4a622c1654233dca09cd0f24de02bc7afc238eb4fee"
+sha256 = "6475abe6a2c5836d39366fe80e25299b27431f5864ee1aa4aa76a6b675ccd5b9"
 
 [[file]]
 path = "README.md"
-sha256 = "13b3cf1712605eb2bd1aa07f86ba268b66f24bdc6741cd361dabfd6b6330c31e"
+sha256 = "acb6812a2ee7ba39a1599c6eeae40a01667a847803f782387c2e951dc74f2e08"
 
 [[file]]
 path = "skill/LICENSE"
@@ -20,11 +20,11 @@ sha256 = "2d6597c764cef32cb7d7435fcb7d742767ee219f52094ddcb4f8c655ecfb8bd2"
 
 [[file]]
 path = "skill/PROVENANCE.json"
-sha256 = "e70c270a492f604a03777f093ac3124877cbfb3766924e499e7be3551400f946"
+sha256 = "cf69148ccd1ff26e057fa0a23ab2bf69d5ee16934b2fa33ef332365fd448b2f2"
 
 [[file]]
 path = "skill/SKILL.md"
-sha256 = "253e114e6faf2c40e6117c65dd29fec2dc959f4a77c355550a491f43ac9b77f0"
+sha256 = "95862e5c8e4cb84ccb0c6e601f08b9bc089a44e63d5d784d6220c440c88c404f"
 
 [[file]]
 path = "skill/references/compatibility.md"
@@ -40,7 +40,7 @@ sha256 = "57d861487d2efa2ab152a180ac13b114405c649ebc9ee2ae83a06a261b0fa095"
 
 [[file]]
 path = "skill/references/installation.md"
-sha256 = "9ab881bb4407154a93d93459a7dd63a2be18db0a913440a9c524b342d08c844e"
+sha256 = "66aeab53913d841777cc722e78503b3bdd3786e99b19816126ba375ca0404306"
 
 [[file]]
 path = "skill/references/product/contract.json"
@@ -64,7 +64,7 @@ sha256 = "835ffe880a4ca6ac1d072c4852f16decd778c0a557a9930124720ff70862a492"
 
 [[file]]
 path = "skill/references/workflow.md"
-sha256 = "489573915d5885786123af427c8b1a77159947fd299463982a6ae197ab894e5a"
+sha256 = "5da0d1254583f60d02c054203db1abf8d56364bac6d24af545ae6b2bed3f72de"
 
 [[file]]
 path = "vibe.lock"
@@ -72,7 +72,7 @@ sha256 = "4b23d850f43b1c07dc71eb3d117943e4f7983fd75bb8cdbde540bc500ebfe9f4"
 
 [[file]]
 path = "vibe.toml"
-sha256 = "1691513e598d852ce9cb8b2fbe56613cca533ba9acd497f673386dd2adc4468a"
+sha256 = "c8b3c4cf4b374bcb5d3c6bbe42862cfc2a9f14f30fbd40108d51b301cf1ed28a"
 
 [[file]]
 path = "vibevm/vibedeps/org.jresearch.ai.development-governance/12.1.0/.vibe-slot.toml"

@@ -11,8 +11,11 @@ const readyEffectPending = record => record.readyConsumption !== undefined && re
 // These are unresolved external effects, independent of Task status or digest.
 // A known released physical runner slot is classified separately.
 export function attemptHasPendingPublicationEffects(record) {
+  // commentOnce can seal the native comment before its caller saves the
+  // corresponding Outcome receipt. Retain the original recovery boundary.
   return ['publicationIntent', 'commentIntent', 'lifecycleIntent', 'relationshipIntent',
-    'readinessIntent', 'successOutcomeIntent'].some(key => Boolean(record[key])) || readyEffectPending(record);
+    'readinessIntent', 'successOutcomeIntent'].some(key => Boolean(record[key]))
+    || Boolean(record.commentBodies?.outcome && !record.outcome) || readyEffectPending(record);
 }
 
 function originalPullRequestBinding(record) {

@@ -767,7 +767,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         }
         const charter = request.target === 'issue' ? subject : task ? await api.get(`/issues/${task}`) : null;
         const nativeAdmission = charter !== null && authorityMode(charter.body) === 'github-native-v1';
-        if (nativeAdmission) await admission?.assertAppServerAttemptsComplete?.(task);
+        if (nativeAdmission) await admission?.assertAppServerAttemptsSettled?.(task);
         const priorRecords = nativeAdmission ? (await publicationRecords({ repository: REPOSITORY, issueNumber: task }))
           .filter(record => record.envelope?.repository === REPOSITORY) : [];
         const replacementPredecessors = [];

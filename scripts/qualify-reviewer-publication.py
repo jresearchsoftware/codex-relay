@@ -422,8 +422,17 @@ def run_case(binary, root, crypto, kind, fault):
             if fault == 'normal':
                 assert_complete(result)
             if fault == 'token-before-check':
-                assert result.get('isError') is True, result
-                assert state.count('/check-runs') == 0
+                if kind == 'approve':
+                    # The verified repository token is scoped to this request.
+                    # Setting a fault for the next mint cannot interrupt it.
+                    assert_complete(result)
+                    assert state.count('/access_tokens') == 1
+                    assert state.count('/check-runs') == 1
+                    assert state.fail_token
+                    state.fail_token = False
+                else:
+                    assert result.get('isError') is True, result
+                    assert state.count('/check-runs') == 0
             if fault == 'reject-check':
                 assert result.get('isError') is True, result
                 assert state.count('/check-runs') == 1 and not state.checks
