@@ -499,7 +499,7 @@ async fn review_markers_require_exactly_one_result_and_collection_completion() {
     .await;
     assert_eq!(
         github
-            .find_review("owner/repo", 1, "operation-marker")
+            .review_publication("owner/repo", 1, "operation-marker", "reviewer[bot]")
             .await
             .err(),
         Some("REVIEW_PUBLICATION_AMBIGUOUS")
@@ -526,7 +526,7 @@ async fn review_markers_require_exactly_one_result_and_collection_completion() {
     .await;
     assert_eq!(
         github
-            .find_review("owner/repo", 1, "operation-marker")
+            .review_publication("owner/repo", 1, "operation-marker", "reviewer[bot]")
             .await
             .err(),
         Some("GITHUB_RESPONSE_TOO_LARGE")

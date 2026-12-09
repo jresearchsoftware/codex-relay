@@ -127,6 +127,11 @@ missing historical anchor may return `LEGACY_STEP_BINDING_REQUIRED`; reconcile
 that same operation under its original authority before replaying the original
 Reviewer payload. Recovery grants no launch or Step increment.
 
+The Reviewer returns verified Review and Check effects independently of its
+bounded continuation decision. An identical request reads those original
+effects from GitHub and evaluates current authority again. The owner channel
+uses the fresh decision with the guarded GitHub integration path.
+
 Current charter semantics and trusted Decision starting facts can authorize
 implementation continuation from an existing task branch at one exact head,
 binding its current PR when one exists under the

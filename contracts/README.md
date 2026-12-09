@@ -553,8 +553,11 @@ The owner uses this bounded sequence through the existing connector:
    trusted Reviewer identity, decisive state, exact reviewed head, effective
    Task authority and required native acceptance evidence. Resolve
    `PUBLICATION_UNCERTAIN` through replay/readback of the **original identical
-   Reviewer operation**, including its intended body/operation identity. Never
-   post another review or treat an uncertain response as approval.
+   Reviewer operation**, including its intended body/operation identity. Keep
+   the original Review and Check receipt if the separate continuation evaluation
+   times out or refuses. Integration still requires fresh continuation
+   permission. The identical tool input can recover that permission if current
+   authority permits it. See [Review publication deadlines and recovery](../reviewer/README.md#review-publication-deadlines-and-recovery).
 2. Refresh the canonical Task and trusted Decisions, result provenance, exact
    PR repository/branch/head, approval, required native checks, Draft/Ready,
    explicit holds and protected boundaries. GitHub enforces mergeability at the

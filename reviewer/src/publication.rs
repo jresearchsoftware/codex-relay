@@ -151,6 +151,14 @@ pub(crate) async fn ensure_check(
             "AUTHORITY_ORIGINAL_BINDING_REQUIRED",
         ));
     }
+    send_check(app, operation, payload).await
+}
+
+async fn send_check(
+    app: &RepositoryTarget<'_>,
+    operation: &str,
+    payload: &Value,
+) -> Result<CheckEvidence, CheckFailure> {
     // Authentication and request construction cannot spend a possible-send grant.
     let prepared = app
         .github
@@ -216,181 +224,644 @@ pub(crate) async fn ensure_check(
     }
 }
 
-#[tracing::instrument(skip_all, fields(repository = app.repository, pr_number = ?arguments["pr_number"], head = ?arguments["expected_head_sha"], action = ?arguments["action"]))]
-pub(crate) async fn publish_review(app: &RepositoryTarget<'_>, arguments: &Value) -> Value {
-    let future = async {
-        let operation = operation_id(&app.policy.validation_names, arguments);
-        let marker = format!("jresearchsoftware-reviewer-relay:v1 operation={operation}");
-        let known = app
-            .store
-            .lock()
-            .map_err(|error| crate::diagnostics::failure("INTERNAL_RELAY_ERROR", error))?
-            .known(&operation)
-            .map_err(|error| crate::diagnostics::failure("INTERNAL_RELAY_ERROR", error))?;
-        let identity = app.github.app_identity().await?;
-        if !identity_matches(&app.policy, &identity) {
-            return Err("ACTOR_VERIFICATION_FAILED");
-        }
-        let native = app
-            .github
-            .find_review(
-                &app.repository,
-                arguments["pr_number"].as_i64().unwrap(),
-                &marker,
-            )
-            .await?;
-        let pr = app
-            .github
-            .get_pr(&app.repository, arguments["pr_number"].as_i64().unwrap())
-            .await?;
-        let require_ready = arguments["action"] == "APPROVE";
-        if let Some(code) = target_binding_rejection(&app.policy, &pr, arguments)
-            .or_else(|| publication_rejection(&pr, &arguments["expected_head_sha"], require_ready))
-        {
-            return Err(code);
-        }
-        let binding = current_approval_authority(app, arguments).await?;
-        verify_approval_authority(app, &operation, binding.as_ref(), false)?;
-        let mut current_body =
-            native_review_body(&app.policy.validation_names, arguments, &operation);
-        if let Some(binding) = &binding {
-            current_body.push_str(&format!(
-                "\n<!-- jresearchsoftware-reviewer-acceptance:v1 authority_sha256={} -->",
-                binding["authority"]["sha256"].as_str().unwrap()
-            ));
-            if binding["source_pr"].is_object() {
-                current_body.push_str("\n<!-- jresearchsoftware-reviewer-source-pr:v1 -->");
-            }
-        }
-        let legacy_body = if arguments["action"] == "REQUEST_CHANGES" {
-            format!(
-                "{}\n\n<!-- jresearchsoftware-reviewer-relay:v1 operation={operation} -->",
-                executable_cr::render_legacy(&app.policy.validation_names, arguments)
-                    .expect("validated CR")
-            )
+const REVIEW_REQUEST_BUDGET: std::time::Duration = std::time::Duration::from_secs(60);
+
+struct ReviewEvidence {
+    native: Value,
+    outcome: &'static str,
+}
+
+impl ReviewEvidence {
+    fn id(&self) -> i64 {
+        self.native["id"].as_i64().unwrap()
+    }
+
+    fn result(
+        &self,
+        operation: &str,
+        code: &str,
+        check: Option<&CheckEvidence>,
+        continuation: Value,
+        lifecycle: Value,
+    ) -> Value {
+        let mut result = json!({"content":[{"type":"text","text":code}],"structuredContent":{
+            "operation":operation,"review_id":self.id(),"review_url":self.native["html_url"],
+            "actor_login":self.native["user"]["login"],"reviewed_sha":self.native["commit_id"],
+            "review_effect":"verified","check_effect":"unverified",
+            "post_review_continuation":continuation,"pr_lifecycle":lifecycle}});
+        if let Some(evidence) = check {
+            let fields = &mut result["structuredContent"];
+            fields["check_effect"] = json!("verified");
+            fields["check_run_id"] = evidence.check["id"].clone();
+            fields["check_run_url"] = evidence.check["html_url"].clone();
+            fields["warnings"] = json!(evidence.warnings);
         } else {
-            current_body.clone()
-        };
-        let retained = app
-            .store
-            .lock()
-            .map_err(|error| crate::diagnostics::failure("INTERNAL_RELAY_ERROR", error))?
-            .publication_body(&operation)
-            .map_err(|error| crate::diagnostics::failure("INTERNAL_RELAY_ERROR", error))?;
-        let expected = retained.unwrap_or_else(|| {
-            if known.is_some() {
-                legacy_body.clone()
+            result["isError"] = json!(true);
+        }
+        result
+    }
+}
+
+enum ReviewFailure {
+    Code(&'static str),
+    Mutation(github::MutationFailure),
+}
+
+impl From<&'static str> for ReviewFailure {
+    fn from(code: &'static str) -> Self {
+        Self::Code(code)
+    }
+}
+
+struct ReviewProgress {
+    phase: &'static str,
+    no_decisive_send: bool,
+}
+
+fn live_review_target(
+    app: &RepositoryTarget<'_>,
+    pr: &Value,
+    arguments: &Value,
+    require_ready: bool,
+) -> Result<(), &'static str> {
+    if let Some(code) = target_binding_rejection(&app.policy, pr, arguments)
+        .or_else(|| publication_rejection(pr, &arguments["expected_head_sha"], require_ready))
+    {
+        return Err(code);
+    }
+    Ok(())
+}
+
+fn verify_review(
+    app: &RepositoryTarget<'_>,
+    arguments: &Value,
+    review: &Value,
+    body: &str,
+) -> Result<(), &'static str> {
+    if review["body"] != body
+        || review["state"]
+            != if arguments["action"] == "APPROVE" {
+                "APPROVED"
             } else {
-                current_body.clone()
+                "CHANGES_REQUESTED"
             }
-        });
-        if let Some(native) = native {
-            let body = native["body"]
-                .as_str()
-                .ok_or("REVIEW_CONTRACT_VERIFICATION_FAILED")?;
-            // Missing local state permits recovery of recognized original
-            // renderer bytes, never caller adoption of arbitrary remote prose.
-            if body != expected && !(known.is_none() && body == legacy_body) {
-                return Err("REVIEW_CONTRACT_VERIFICATION_FAILED");
-            }
-            let (_, frozen) = app
-                .store
-                .lock()
-                .map_err(|error| crate::diagnostics::failure("INTERNAL_RELAY_ERROR", error))?
-                .recover_publication(&operation, body, &legacy_body)
-                .map_err(|error| crate::diagnostics::failure("INTERNAL_RELAY_ERROR", error))?;
-            if frozen != body {
-                return Err("REVIEW_CONTRACT_VERIFICATION_FAILED");
-            }
-            verify_approval_authority(app, &operation, binding.as_ref(), true)?;
-            return Ok(
-                record_review(app, &operation, &native, "DUPLICATE_SUPPRESSED", arguments).await,
-            );
+    {
+        return Err("REVIEW_CONTRACT_VERIFICATION_FAILED");
+    }
+    if review["commit_id"] != arguments["expected_head_sha"]
+        || review["user"]["login"] != app.policy.actor
+        || review["user"]["type"] != "Bot"
+        || review["id"].as_i64().is_none_or(|id| id <= 0)
+        || review["html_url"].as_str().is_none_or(str::is_empty)
+    {
+        return Err("ACTOR_VERIFICATION_FAILED");
+    }
+    Ok(())
+}
+
+async fn read_review(
+    app: &RepositoryTarget<'_>,
+    arguments: &Value,
+    review: &Value,
+    body: &str,
+) -> Result<Value, &'static str> {
+    verify_review(app, arguments, review, body)?;
+    let number = arguments["pr_number"].as_u64().unwrap();
+    let id = review["id"].as_u64().unwrap();
+    let native = app
+        .github
+        .authority_source(app.repository, "review", number, id)
+        .await?;
+    if verify_review(app, arguments, &native, body).is_err()
+        || native["id"].as_u64() != Some(id)
+        || native["pull_request_url"]
+            != format!(
+                "https://api.github.com/repos/{}/pulls/{number}",
+                app.repository
+            )
+    {
+        return Err("APPROVAL_NATIVE_BINDING_MISMATCH");
+    }
+    Ok(native)
+}
+
+fn body_for_authority(
+    app: &RepositoryTarget<'_>,
+    arguments: &Value,
+    operation: &str,
+    binding: Option<&Value>,
+) -> String {
+    let mut body = native_review_body(&app.policy.validation_names, arguments, operation);
+    if let Some(binding) = binding {
+        body.push_str(&format!(
+            "\n<!-- jresearchsoftware-reviewer-acceptance:v1 authority_sha256={} -->",
+            binding["authority"]["sha256"].as_str().unwrap()
+        ));
+        if binding["source_pr"].is_object() {
+            body.push_str("\n<!-- jresearchsoftware-reviewer-source-pr:v1 -->");
         }
-        if app.policy.github_native_authority_enabled
-            && arguments["action"] == "REQUEST_CHANGES"
-            && known.is_none()
-        {
-            return Err("CURRENT_PROTOCOL_REQUIRED");
-        }
-        let (reserved, body) = app
+    }
+    body
+}
+
+async fn establish_review(
+    app: &RepositoryTarget<'_>,
+    arguments: &Value,
+    operation: &str,
+    progress: &mut ReviewProgress,
+) -> Result<ReviewEvidence, ReviewFailure> {
+    let number = arguments["pr_number"].as_i64().unwrap();
+    let marker = format!("jresearchsoftware-reviewer-relay:v1 operation={operation}");
+    let (known, retained) = {
+        let store = app
             .store
             .lock()
-            .map_err(|error| crate::diagnostics::failure("INTERNAL_RELAY_ERROR", error))?
-            .reserve_publication(&operation, &current_body, &legacy_body)
-            .map_err(|error| crate::diagnostics::failure("INTERNAL_RELAY_ERROR", error))?;
-        if !reserved {
-            return Err("PUBLICATION_UNCERTAIN");
-        }
-        let mut reservation = PreSendReservation::new(app, &operation);
-        let before_post = async {
-            verify_approval_authority(app, &operation, binding.as_ref(), true)?;
-            if let Some(code) = new_cr_step_rejection(&pr, arguments) {
-                return Err(code);
+            .map_err(|error| diagnostics::failure("INTERNAL_RELAY_ERROR", error))?;
+        let known = store
+            .known(operation)
+            .map_err(|error| diagnostics::failure("INTERNAL_RELAY_ERROR", error))?;
+        let retained = store
+            .publication_body(operation)
+            .map_err(|error| diagnostics::failure("INTERNAL_RELAY_ERROR", error))?;
+        (known, retained)
+    };
+    let identity = app.github.app_identity().await?;
+    if !identity_matches(&app.policy, &identity) {
+        return Err("ACTOR_VERIFICATION_FAILED".into());
+    }
+    let (native, _) = app
+        .github
+        .review_publication(app.repository, number, &marker, &app.policy.actor)
+        .await?;
+    let legacy_cr = (arguments["action"] == "REQUEST_CHANGES").then(|| {
+        format!(
+            "{}\n\n<!-- {marker} -->",
+            executable_cr::render_legacy(&app.policy.validation_names, arguments)
+                .expect("validated CR")
+        )
+    });
+
+    if let Some(native) = native {
+        progress.phase = "review_readback";
+        let mut recovered_binding = None;
+        let body = if let Some(retained) = retained {
+            retained
+        } else if legacy_cr.as_deref() == native["body"].as_str() && legacy_cr.is_some() {
+            legacy_cr.clone().unwrap()
+        } else {
+            // Recover only known renderer bytes without a frozen local body.
+            if arguments["action"] == "APPROVE" && app.policy.github_native_authority_enabled {
+                let pr = app.github.get_pr(app.repository, number).await?;
+                live_review_target(app, &pr, arguments, true)?;
+                recovered_binding = current_approval_authority(app, arguments, &pr).await?;
+                verify_approval_authority(app, operation, recovered_binding.as_ref(), false)?;
             }
-            step_sync::prepare(app, &operation, arguments).await?;
-            let fresh = app
-                .github
-                .get_pr(&app.repository, arguments["pr_number"].as_i64().unwrap())
-                .await?;
-            if let Some(code) = target_binding_rejection(&app.policy, &fresh, arguments)
-                .or_else(|| publication_rejection(&fresh, &arguments["expected_head_sha"], true))
-            {
-                return Err(code);
-            }
-            let latest = current_approval_authority(app, arguments).await?;
-            verify_approval_authority(app, &operation, latest.as_ref(), false)
-        }
-        .await;
-        if let Err(code) = before_post {
-            return Err(code);
-        }
-        let payload = json!({"commit_id":arguments["expected_head_sha"],"event":arguments["action"],"body":body});
-        let mutation = match app
-            .github
-            .prepare_review(
-                &app.repository,
-                arguments["pr_number"].as_i64().unwrap(),
-                &payload,
-            )
-            .await
-        {
-            Ok(prepared) => {
-                reservation.sending();
-                app.github.send_mutation(prepared).await
-            }
-            Err(failure) => {
-                // Drop refunds only this still-unspent decisive reservation.
-                let mut result = task_authority::error(failure.code);
-                result["structuredContent"] = json!({"operation":operation,"diagnostics":failure.diagnostics(),
-                    "operator_action":"No decisive send began. Repeat the identical input after correcting the preparation failure."});
-                return Ok(result);
-            }
+            body_for_authority(app, arguments, operation, recovered_binding.as_ref())
         };
-        match mutation {
-            Ok(review) => Ok(record_review(app, &operation, &review, "PUBLISHED", arguments).await),
-            Err(failure) => {
-                if failure.safe_to_retry {
-                    app.store
-                        .lock()
-                        .map_err(|error| {
-                            crate::diagnostics::failure("INTERNAL_RELAY_ERROR", error)
-                        })?
-                        .retryable_failure(&operation)
-                        .map_err(|error| {
-                            crate::diagnostics::failure("INTERNAL_RELAY_ERROR", error)
-                        })?;
-                }
-                let mut result = task_authority::error(failure.code);
-                result["structuredContent"] = json!({"operation":operation,"diagnostics":failure.diagnostics(),"operator_action":"Repeat the identical input to reconcile this original operation; an uncertain decisive POST is never repeated."});
-                Ok(result)
+        let verified = read_review(app, arguments, &native, &body).await?;
+        let (_, frozen) = app
+            .store
+            .lock()
+            .map_err(|error| diagnostics::failure("INTERNAL_RELAY_ERROR", error))?
+            .recover_publication(operation, &body, legacy_cr.as_deref().unwrap_or(&body))
+            .map_err(|error| diagnostics::failure("INTERNAL_RELAY_ERROR", error))?;
+        if frozen != body {
+            return Err("REVIEW_CONTRACT_VERIFICATION_FAILED".into());
+        }
+        if recovered_binding.is_some() {
+            verify_approval_authority(app, operation, recovered_binding.as_ref(), true)?;
+        }
+        return Ok(ReviewEvidence {
+            native: verified,
+            outcome: "DUPLICATE_SUPPRESSED",
+        });
+    }
+
+    if known
+        .as_ref()
+        .is_some_and(|entry| entry.status != "RETRYABLE_FAILURE")
+    {
+        return Err("PUBLICATION_UNCERTAIN".into());
+    }
+    progress.phase = "before_review_send";
+    let pr = app.github.get_pr(app.repository, number).await?;
+    live_review_target(app, &pr, arguments, arguments["action"] == "APPROVE")?;
+    let binding = current_approval_authority(app, arguments, &pr).await?;
+    verify_approval_authority(app, operation, binding.as_ref(), false)?;
+    let current_body = body_for_authority(app, arguments, operation, binding.as_ref());
+    let legacy_body = legacy_cr.as_deref().unwrap_or(&current_body);
+    if app.policy.github_native_authority_enabled && legacy_cr.is_some() && known.is_none() {
+        return Err("CURRENT_PROTOCOL_REQUIRED".into());
+    }
+    let (reserved, body) = app
+        .store
+        .lock()
+        .map_err(|error| diagnostics::failure("INTERNAL_RELAY_ERROR", error))?
+        .reserve_publication(operation, &current_body, legacy_body)
+        .map_err(|error| diagnostics::failure("INTERNAL_RELAY_ERROR", error))?;
+    if !reserved {
+        return Err("PUBLICATION_UNCERTAIN".into());
+    }
+    let mut reservation = PreSendReservation::new(app, operation);
+    progress.no_decisive_send = true;
+    verify_approval_authority(app, operation, binding.as_ref(), true)?;
+    if let Some(code) = new_cr_step_rejection(&pr, arguments) {
+        return Err(code.into());
+    }
+    step_sync::prepare(app, operation, arguments).await?;
+    let payload =
+        json!({"commit_id":arguments["expected_head_sha"],"event":arguments["action"],"body":body});
+    let prepared = app
+        .github
+        .prepare_review(app.repository, number, &payload)
+        .await
+        .map_err(ReviewFailure::Mutation)?;
+    let fresh = app.github.get_pr(app.repository, number).await?;
+    live_review_target(app, &fresh, arguments, true)?;
+    let latest_authority = current_approval_authority(app, arguments, &fresh).await?;
+    verify_approval_authority(app, operation, latest_authority.as_ref(), false)?;
+    require_body_binding(&body, latest_authority.as_ref())?;
+    progress.phase = "review_send";
+    progress.no_decisive_send = false;
+    reservation.sending();
+    let review = match app.github.send_mutation(prepared).await {
+        Ok(review) => review,
+        Err(failure) => {
+            if failure.safe_to_retry {
+                app.store
+                    .lock()
+                    .map_err(|error| diagnostics::failure("INTERNAL_RELAY_ERROR", error))?
+                    .retryable_failure(operation)
+                    .map_err(|error| diagnostics::failure("INTERNAL_RELAY_ERROR", error))?;
             }
+            return Err(ReviewFailure::Mutation(failure));
         }
     };
-    tokio::time::timeout(std::time::Duration::from_secs(60), future)
-        .await
-        .unwrap_or_else(|error| Err(crate::diagnostics::failure("PUBLICATION_UNCERTAIN", error)))
-        .unwrap_or_else(task_authority::error)
+    progress.phase = "review_readback";
+    let (native, (listed, _)) = tokio::try_join!(
+        read_review(app, arguments, &review, &body),
+        app.github
+            .review_publication(app.repository, number, &marker, &app.policy.actor),
+    )?;
+    let listed = listed.ok_or("PUBLICATION_UNCERTAIN")?;
+    verify_review(app, arguments, &listed, &body)?;
+    if listed["id"] != native["id"] {
+        return Err("APPROVAL_NATIVE_BINDING_MISMATCH".into());
+    }
+    Ok(ReviewEvidence {
+        native,
+        outcome: "PUBLISHED",
+    })
+}
+
+pub(super) fn require_body_binding(
+    body: &str,
+    authority: Option<&Value>,
+) -> Result<(), &'static str> {
+    const PREFIX: &str = "<!-- jresearchsoftware-reviewer-acceptance:v1 authority_sha256=";
+    let marker = body.lines().find(|line| line.starts_with(PREFIX));
+    let expected = authority
+        .and_then(|binding| binding["authority"]["sha256"].as_str())
+        .map(|digest| format!("{PREFIX}{digest} -->"));
+    let source_marker = body
+        .lines()
+        .any(|line| line == "<!-- jresearchsoftware-reviewer-source-pr:v1 -->");
+    if marker != expected.as_deref()
+        || source_marker != authority.is_some_and(|binding| binding["source_pr"].is_object())
+    {
+        return Err("AUTHORITY_APPROVAL_STALE_REQUEST");
+    }
+
+    Ok(())
+}
+
+async fn current_review(
+    app: &RepositoryTarget<'_>,
+    arguments: &Value,
+    marker: &str,
+    review: &ReviewEvidence,
+) -> Result<(), &'static str> {
+    let (original, latest) = app
+        .github
+        .review_publication(
+            app.repository,
+            arguments["pr_number"].as_i64().unwrap(),
+            marker,
+            &app.policy.actor,
+        )
+        .await?;
+    let original = original.ok_or("APPROVAL_NATIVE_BINDING_MISMATCH")?;
+    if latest != Some(review.id()) || original["id"].as_i64() != latest {
+        return Err("AUTHORITY_APPROVAL_STALE_REQUEST");
+    }
+    if original["pull_request_url"] != review.native["pull_request_url"] {
+        return Err("APPROVAL_NATIVE_BINDING_MISMATCH");
+    }
+    verify_review(
+        app,
+        arguments,
+        &original,
+        review.native["body"].as_str().unwrap(),
+    )
+}
+
+fn continuation_refusal(arguments: &Value, code: &str) -> Value {
+    json!({"policy":"native-approve-exact-head-squash-v1","approved_head_sha":arguments["expected_head_sha"],
+    "merge_method":"squash","required_native_checks":"must_pass_for_exact_head",
+    "automatic_continuation_authorized":false,"close_issue_authorized":false,
+    "error_code":code,"merge_performed":false,"issue_closure_performed":false,
+    "operator_action":match code {
+        "PR_MERGED" | "PR_NOT_OPEN" => "Use this receipt as historical evidence. No continuation is authorized for this target.",
+        "CONTINUATION_DEADLINE_EXCEEDED" | "AUTHORITY_COLLECTION_TIMEOUT" | "AUTHORITY_SOURCE_UNAVAILABLE" | "GITHUB_REQUEST_FAILED" =>
+            "Repeat the identical input to recover current continuation evidence for this original operation.",
+        _ => "Inspect the current exact-head target and Task authority before taking any continuation action."
+    }})
+}
+
+#[tracing::instrument(skip_all, fields(repository = app.repository, pr_number = ?arguments["pr_number"], head = ?arguments["expected_head_sha"], action = ?arguments["action"]))]
+pub(crate) async fn publish_review(app: &RepositoryTarget<'_>, arguments: &Value) -> Value {
+    let mut scoped = app.app.clone();
+    scoped.github = app.github.for_review_request(app.repository);
+    let target = RepositoryTarget {
+        app: &scoped,
+        repository: app.repository,
+    };
+    #[cfg(not(test))]
+    let budget = REVIEW_REQUEST_BUDGET;
+    #[cfg(test)]
+    let budget = app
+        .github
+        .test_review_budget
+        .unwrap_or(REVIEW_REQUEST_BUDGET);
+    publish_with_deadline(&target, arguments, tokio::time::Instant::now() + budget).await
+}
+
+async fn publish_with_deadline(
+    app: &RepositoryTarget<'_>,
+    arguments: &Value,
+    deadline: tokio::time::Instant,
+) -> Value {
+    let operation = operation_id(&app.policy.validation_names, arguments);
+    let mut progress = ReviewProgress {
+        phase: "review_discovery",
+        no_decisive_send: false,
+    };
+    let review = match tokio::time::timeout_at(
+        deadline,
+        establish_review(app, arguments, &operation, &mut progress),
+    )
+    .await
+    {
+        Ok(Ok(review)) => review,
+        Ok(Err(ReviewFailure::Code("PUBLICATION_UNCERTAIN"))) => {
+            return unverified_review(&operation, "PUBLICATION_UNCERTAIN", progress.phase, false);
+        }
+        Ok(Err(ReviewFailure::Code(code))) => return task_authority::error(code),
+        Ok(Err(ReviewFailure::Mutation(failure))) => {
+            let mut result = task_authority::error(failure.code);
+            result["structuredContent"] = json!({"operation":operation,"diagnostics":failure.diagnostics(),"operator_action":
+            if progress.no_decisive_send {
+                "No decisive send began. Repeat the identical input after correcting the preparation failure."
+            } else {
+                "Repeat the identical input to reconcile this original operation. An uncertain decisive POST is never repeated."
+            }});
+            return result;
+        }
+        Err(_) => {
+            // Report an unsent operation only when the guard's refund is
+            // visible. A concurrent caller may already have reserved it.
+            let not_sent = progress.no_decisive_send
+                && app
+                    .store
+                    .lock()
+                    .ok()
+                    .and_then(|store| store.known(&operation).ok().flatten())
+                    .is_some_and(|entry| entry.status == "RETRYABLE_FAILURE");
+            let code = if not_sent {
+                "REVIEW_DEADLINE_BEFORE_SEND"
+            } else {
+                "PUBLICATION_UNCERTAIN"
+            };
+            diagnostics::record(
+                code,
+                progress.phase,
+                "Reviewer deadline elapsed; no verified Review receipt",
+            );
+            return unverified_review(&operation, code, progress.phase, not_sent);
+        }
+    };
+    finish_review(app, arguments, &operation, &review, deadline).await
+}
+
+fn unverified_review(operation: &str, code: &str, phase: &str, not_sent: bool) -> Value {
+    json!({"content":[{"type":"text","text":code}], "isError":true, "structuredContent":{
+        "operation":operation,"diagnostics":{"phase":phase},
+        "review_effect":if not_sent {"not_sent"} else {"unverified"},
+        "operator_action":"Repeat the identical input to reconcile this original operation."
+    }})
+}
+
+async fn finish_review(
+    app: &RepositoryTarget<'_>,
+    arguments: &Value,
+    operation: &str,
+    review: &ReviewEvidence,
+    deadline: tokio::time::Instant,
+) -> Value {
+    let approve = arguments["action"] == "APPROVE";
+    let number = arguments["pr_number"].as_i64().unwrap();
+    let payload = json!({"name":app.policy.check_name,"head_sha":arguments["expected_head_sha"],"external_id":operation,
+        "status":"completed","conclusion":if approve {"success"} else {"failure"},
+        "output":{"title":if approve {"Review approved"} else {"Changes requested"},
+        "summary":"GitHub App review completed for this exact pull-request head."}});
+    let marker = format!("jresearchsoftware-reviewer-relay:v1 operation={operation}");
+    let mut phase = "check_readback";
+    let mut check_already_present = false;
+    let check = tokio::time::timeout_at(deadline, async {
+        if let Some(check) = observed_check(app, operation, &payload)
+            .await
+            .map_err(CheckFailure::observed)?
+        {
+            check_already_present = true;
+            return Ok(check);
+        }
+        phase = "before_check_send";
+        let pr = app
+            .github
+            .get_pr(app.repository, number)
+            .await
+            .map_err(CheckFailure::observed)?;
+        live_review_target(app, &pr, arguments, approve).map_err(CheckFailure::observed)?;
+        let binding = current_approval_authority(app, arguments, &pr)
+            .await
+            .map_err(CheckFailure::observed)?;
+        verify_approval_authority(app, operation, binding.as_ref(), false)
+            .map_err(CheckFailure::observed)?;
+        require_body_binding(review.native["body"].as_str().unwrap(), binding.as_ref())
+            .map_err(CheckFailure::observed)?;
+        current_review(app, arguments, &marker, review)
+            .await
+            .map_err(CheckFailure::observed)?;
+        phase = "review_metadata";
+        if let Err(code) = step_sync::synchronize(app, operation, review.id(), arguments).await {
+            return Err(CheckFailure {
+                code: "REVIEW_PUBLISHED_METADATA_FAILED",
+                diagnostics: json!({"phase":phase,"code":code}),
+            });
+        }
+        phase = "check_send_or_readback";
+        send_check(app, operation, &payload).await
+    })
+    .await;
+    let check = match check {
+        Ok(Ok(check)) => check,
+        failure => {
+            let failure = match failure {
+                Ok(Err(mut failure)) => {
+                    if failure.diagnostics["phase"] == "readback" {
+                        failure.diagnostics["phase"] = json!(phase);
+                    }
+                    failure
+                }
+                Err(_) => CheckFailure {
+                    code: "CHECK_DEADLINE_EXCEEDED",
+                    diagnostics: json!({"phase":phase}),
+                },
+                Ok(Ok(_)) => unreachable!(),
+            };
+            diagnostics::record(
+                failure.code,
+                phase,
+                "Review verified; Check verification incomplete",
+            );
+            let mut result = failure.result(operation);
+            let receipt = review.result(operation, failure.code, None, Value::Null, Value::Null);
+            result["structuredContent"]
+                .as_object_mut()
+                .unwrap()
+                .extend(receipt["structuredContent"].as_object().unwrap().clone());
+            if let Some(code) = failure
+                .diagnostics
+                .get("code")
+                .filter(|_| failure.code == "REVIEW_PUBLISHED_METADATA_FAILED")
+            {
+                result["structuredContent"]["error_code"] = code.clone();
+            }
+            if phase == "before_check_send"
+                && !matches!(
+                    failure.code,
+                    "GITHUB_REQUEST_FAILED"
+                        | "GITHUB_AUTH_FAILED"
+                        | "AUTHORITY_SOURCE_UNAVAILABLE"
+                        | "AUTHORITY_COLLECTION_TIMEOUT"
+                )
+            {
+                result["structuredContent"]["operator_action"] =
+                    continuation_refusal(arguments, failure.code)["operator_action"].clone();
+            }
+            return result;
+        }
+    };
+
+    let mut superseded = false;
+    let mut metadata_failure = None;
+    let evaluation = tokio::time::timeout_at(deadline, async {
+        let (pr, current) = tokio::join!(
+            app.github.get_pr(app.repository, number),
+            current_review(app, arguments, &marker, review),
+        );
+        let pr = pr?;
+        live_review_target(app, &pr, arguments, approve)?;
+        superseded = current == Err("AUTHORITY_APPROVAL_STALE_REQUEST");
+        current?;
+        if approve {
+            approval_continuation_plan(
+                app,
+                arguments,
+                operation,
+                review.id(),
+                &pr,
+                review.native["body"].as_str().unwrap(),
+            )
+            .await
+        } else {
+            // Retained CR recovery still verifies or completes its original
+            // Step projection before returning a lifecycle action.
+            if check_already_present {
+                if let Err(code) =
+                    step_sync::synchronize(app, operation, review.id(), arguments).await
+                {
+                    metadata_failure = Some(code);
+                    return Err("REVIEW_PUBLISHED_METADATA_FAILED");
+                }
+            }
+            Ok(Value::Null)
+        }
+    })
+    .await
+    .unwrap_or(Err("CONTINUATION_DEADLINE_EXCEEDED"));
+    match evaluation {
+        Ok(plan) => review.result(
+            operation,
+            review.outcome,
+            Some(&check),
+            plan,
+            remediation_lifecycle_action(arguments, Some(review.id())),
+        ),
+        Err(code) => {
+            diagnostics::record(
+                code,
+                "continuation",
+                "Review and Check verified; continuation refused",
+            );
+            // Preserve explicit live-target and v4 authority refusals while
+            // retaining their native receipts. A deadline still acknowledges
+            // both effects and refuses only the continuation.
+            let blocked = !approve
+                || superseded
+                || matches!(
+                    code,
+                    "PR_MERGED"
+                        | "PR_NOT_OPEN"
+                        | "STALE_HEAD"
+                        | "PR_TARGET_MISMATCH"
+                        | "APPROVAL_NATIVE_BINDING_MISMATCH"
+                        | "REVIEW_PUBLISHED_METADATA_FAILED"
+                )
+                || (review.native["body"]
+                    .as_str()
+                    .unwrap()
+                    .contains("jresearchsoftware-reviewer-acceptance:v1")
+                    && matches!(
+                        code,
+                        "AUTHORITY_APPROVAL_STALE_REQUEST"
+                            | "AUTHORITY_APPROVAL_CURRENT_TASK_REQUIRED"
+                            | "CHARTER_CHANGED"
+                    ));
+            let refusal = continuation_refusal(arguments, code);
+            let mut result = review.result(
+                operation,
+                if blocked { code } else { review.outcome },
+                Some(&check),
+                if approve {
+                    refusal.clone()
+                } else {
+                    Value::Null
+                },
+                Value::Null,
+            );
+            result["structuredContent"]["diagnostics"] =
+                json!({"phase":"continuation","code":code});
+            result["structuredContent"]["operator_action"] = refusal["operator_action"].clone();
+            if blocked {
+                result["isError"] = json!(true);
+            }
+            if let Some(code) = metadata_failure {
+                result["structuredContent"]["error_code"] = json!(code);
+            }
+            result
+        }
+    }
 }
 
 #[cfg(test)]
