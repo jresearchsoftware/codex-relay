@@ -661,6 +661,8 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
             && existing.readyConsumed !== true && existing.readyConsumption === undefined
             && !existing.admissionBlock && !existing.outcome;
           if (existing.predispatchRecovery) fail('PREDISPATCH_ATTEMPT_FINALIZED');
+          if (existing.controllerLifecycle?.recoveredFrom === 'native-inspection')
+            fail('APP_SERVER_EXECUTION_ALREADY_SETTLED');
           if (e.target !== request.target || e.number !== request.number || (e.backend ?? e.route) !== request.route
             || (e.transport !== 'label' && e.issueNumber !== request.issueNumber)
             || e.transport !== request.transport
@@ -1008,14 +1010,17 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         if (Object.keys(request).sort().join(',') !== 'attemptId,operation,runId'
           || e.route !== 'auto') fail('RECOVERY_REQUEST_INVALID');
         const saved = await journal?.get(e.runId);
+        const returnedNative = e.backend === 'app-server' && !r.outcome && !saved?.outcome;
         if (!saved || saved.version !== VERSION || digest(saved.envelope) !== digest(e)
-          || !saved.outcome || !r.outcome
+          || returnedNative && !(saved.execution === null && saved.diagnostic
+            || saved.execution?.reserved === true && saved.execution.returned === true && executionEnded(e, saved.execution))
+          || !returnedNative && (!saved.outcome || !r.outcome
           || !['BLOCKED', deliveryStatus(e)].includes(saved.outcome.status)
           || !['status', 'head', 'prNumber', 'outcomeId'].every(key => saved.outcome[key] === r.outcome[key])
-          || saved.diagnostic?.orchestration === 'FAILED' || r.publicationIntent || r.commentIntent
+          || e.backend !== 'app-server' && saved.diagnostic?.orchestration === 'FAILED' || r.publicationIntent || r.commentIntent
           || saved.execution !== null && (saved.execution?.reserved !== true || saved.execution.returned !== true
             || !['started', 'not_started'].includes(saved.execution.child)
-            || !executionEnded(e, saved.execution)))
+            || !executionEnded(e, saved.execution))))
           fail('ADMISSION_COMPLETION_UNKNOWN');
         await admission?.complete({ runId: e.runId, attemptId: e.attemptId });
         if (!admission && r.predispatchPending) {

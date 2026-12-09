@@ -263,9 +263,11 @@ test('Writer binds App Server execution to the selected repository and original 
 
     const operationId = '12345678-1234-1234-1234-123456789abc';
     await admissionControl.quiesce({ operationId, target: 'a'.repeat(40) });
-    const active = await admissionControl.drained({ operationId });
-    assert.equal(active.drained, false);
-    assert.deepEqual(active.active, [runId]);
+    await assert.rejects(admissionControl.drained({ operationId }), error => {
+      assert.equal(error.code, 'ADMISSION_DRAIN_UNKNOWN');
+      assert.deepEqual(error.details.inventory.unknown, [runId]);
+      return true;
+    });
     await assert.rejects(admissionControl.complete(attempt), { code: 'ADMISSION_COMPLETION_UNKNOWN' });
 
     const pending = await journal.get(runId);

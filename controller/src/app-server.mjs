@@ -279,7 +279,7 @@ async function readExecution(connection, state, cache) {
     teamStarts: [...cache.teamStarts.values()].flat() };
 }
 
-async function readDescendants(connection, state) {
+async function readDescendants(connection, state, { inspectOnly = false } = {}) {
   const descendants = [];
   const ids = new Set();
   for await (const threads of pages(connection, 'thread/list', {
@@ -295,7 +295,7 @@ async function readDescendants(connection, state) {
       // Native ephemeral children cannot persist goals and the goal API rejects
       // them. Their explicit ephemeral identity is the native evidence here.
       let latestTurn;
-      if (state.teamWorkflow || state.handoffContract) {
+      if (inspectOnly || state.teamWorkflow || state.handoffContract) {
         if (thread.environments != null && !hasAttemptEnvironment(thread.environments, state.cwd)) {
           throw failure('APP_SERVER_TURN_BINDING_INVALID', 'Native team work reported a different execution workspace');
         }
@@ -358,28 +358,31 @@ async function stopOwnedWork(connection, state, goal, descendants) {
   if (uncertain) throw failure('APP_SERVER_GOAL_STOP_UNCERTAIN', 'Native ownership policy did not confirm stopping a task-owned goal');
 }
 
-async function verifySettled(connection, state, root, descendants, goal, verifyReport) {
+async function verifySettled(connection, state, root, descendants, goal, verifyReport, { inspectOnly = false } = {}) {
   const before = (await readTurns(connection, state)).at(-1);
   if (before?.id !== (state.latestTurnId ?? state.turnId) || before?.status !== state.status) return false;
   const unloaded = new Set();
   for (const { id: threadId, status } of [...descendants, root]) {
+    if (inspectOnly || state.handoffContract) {
+      const queue = checkedPage(await connection.request('thread/queue/list', { threadId, limit: 1 }),
+        'APP_SERVER_TERMINALS_UNVERIFIED');
+      if (queue.nextCursor || queue.data.length) return false;
+    }
     let native;
     try {
       native = checkedPage(await connection.request('thread/backgroundTerminals/list', { threadId, limit: 1 }),
         'APP_SERVER_TERMINALS_UNVERIFIED');
     } catch (error) {
-      if (!state.handoffContract || error.code !== 'APP_SERVER_TERMINAL_THREAD_UNLOADED' ||
+      if ((!state.handoffContract && !inspectOnly) || error.code !== 'APP_SERVER_TERMINAL_THREAD_UNLOADED' ||
           status?.type !== 'notLoaded') throw error;
       // The pinned App Server drops the thread handle after shutdown drains
       // its tracked process manager. The exact unloaded error is meaningful
       // only with matching history and an unloaded status on both readbacks.
-      const queue = checkedPage(await connection.request('thread/queue/list', { threadId, limit: 1 }),
-        'APP_SERVER_TERMINALS_UNVERIFIED');
-      if (queue.nextCursor || queue.data.length) return false;
       unloaded.add(threadId);
       continue;
     }
     if (native.nextCursor || native.data.length) {
+      if (inspectOnly) return false;
       await connection.request('thread/backgroundTerminals/clean', { threadId });
       const after = checkedPage(await connection.request('thread/backgroundTerminals/list', { threadId, limit: 1 }),
         'APP_SERVER_TERMINALS_UNVERIFIED');
@@ -388,8 +391,8 @@ async function verifySettled(connection, state, root, descendants, goal, verifyR
       }
     }
   }
-  if (state.teamWorkflow || state.handoffContract || descendants.length) {
-    const after = await readDescendants(connection, state);
+  if (inspectOnly || state.teamWorkflow || state.handoffContract || descendants.length) {
+    const after = await readDescendants(connection, state, { inspectOnly });
     if (after.length !== descendants.length) return false;
     for (const child of after) {
       const previous = descendants.find(entry => entry.id === child.id);
@@ -410,6 +413,59 @@ async function verifySettled(connection, state, root, descendants, goal, verifyR
   // Confirm the same terminal root turn again before collecting its result.
   const final = (await readTurns(connection, state)).at(-1);
   return final?.id === (state.latestTurnId ?? state.turnId) && final.status === state.status;
+}
+
+// Inspect the exact admitted native assignment even when the historical
+// semantic result never arrived. Only native reads can establish containment.
+export async function inspectAppServerSettlement(envelope, checkpoint, { connect = connectAppServer } = {}) {
+  const { attemptId, appServerTarget: target, thread, profile, subagentsAllowed } = envelope;
+  const teamWorkflow = appServerTeamEnabled(target, subagentsAllowed) ? target.teamWorkflow : undefined;
+  if (envelope.backend !== 'app-server' || !checkpoint || !target ||
+      !['turn-starting', 'turn-started', 'terminal'].includes(checkpoint.phase) ||
+      checkpoint.attemptId !== attemptId || checkpoint.socketPath !== target.socketPath ||
+      checkpoint.projectRoot !== target.projectRoot || checkpoint.cwd !== join(target.workspaceRoot, attemptId) ||
+      checkpoint.taskTitle !== thread || checkpoint.model !== profile.cliModelId || checkpoint.effort !== profile.effort ||
+      checkpoint.speed !== profile.speed || checkpoint.subagentsAllowed !== subagentsAllowed ||
+      checkpoint.teamWorkflow !== teamWorkflow || checkpoint.handoffContract !== target.handoffContract ||
+      !NATIVE_ID.test(checkpoint.threadId ?? '') || !NATIVE_ID.test(checkpoint.messageId ?? '') ||
+      !/^[a-f0-9]{64}$/.test(checkpoint.inputSha256 ?? '') ||
+      (checkpoint.phase !== 'turn-starting' && !NATIVE_ID.test(checkpoint.turnId ?? '')) ||
+      (checkpoint.latestTurnId !== undefined && !NATIVE_ID.test(checkpoint.latestTurnId)) ||
+      typeof checkpoint.serverHome !== 'string' || !checkpoint.serverHome.startsWith('/')) {
+    throw failure('APP_SERVER_CHECKPOINT_INVALID');
+  }
+  const deadline = AbortSignal.timeout(30_000);
+  const connection = await connect(target.socketPath, { onNotification() {}, ownsRequest: () => false });
+  const close = () => connection.close();
+  deadline.addEventListener('abort', close, { once: true });
+  try {
+    if (deadline.aborted) throw failure('APP_SERVER_SETTLEMENT_TIMEOUT');
+    if (connection.codexHome !== checkpoint.serverHome) throw failure('APP_SERVER_INSTANCE_MISMATCH');
+    await verifyManagedTarget(connection);
+    const root = await readThread(connection, checkpoint);
+    const execution = await readExecution(connection, checkpoint, { terminal: new Map(), teamStarts: new Map() });
+    const tail = execution.turns.at(-1);
+    if (!execution.markerVerified || !TERMINAL.has(tail?.status) || !['idle', 'notLoaded'].includes(root.status?.type)) {
+      throw failure('APP_SERVER_SETTLEMENT_UNPROVEN');
+    }
+    const state = { ...checkpoint, turnId: execution.turns[0].id, latestTurnId: tail.id, status: tail.status };
+    const goal = await readGoal(connection, state.threadId);
+    const descendants = await readDescendants(connection, state, { inspectOnly: true });
+    if (goal?.status === 'active' || descendants.some(descendantActive) ||
+        execution.teamStarts.some(item => !descendants.some(child => child.id === item.threadId)) ||
+        !await verifySettled(connection, state, root, descendants, goal, undefined, { inspectOnly: true })) {
+      throw failure('APP_SERVER_SETTLEMENT_UNPROVEN');
+    }
+    const containment = `turn_${tail.status}`;
+    return { child: 'started', containment, appServer: { ...state, phase: 'terminal', containment,
+      goalStatus: goal?.status ?? null } };
+  } catch (error) {
+    if (deadline.aborted) throw failure('APP_SERVER_SETTLEMENT_TIMEOUT');
+    throw error;
+  } finally {
+    deadline.removeEventListener('abort', close);
+    connection.close();
+  }
 }
 
 function descendantActive(child) {
@@ -741,9 +797,15 @@ export async function executeAppServer(
           });
           let result;
           let report;
-          if (!active && !missingDescendant) {
-            if (handoffContract) report = await readReport();
-            else if (turn.status === 'completed') {
+          let reportFailure;
+          if (!active && !missingDescendant && turn.status === 'completed' && !state.cancellationRequested) {
+            if (handoffContract) {
+              try { report = await readReport(); }
+              catch (error) {
+                if (error.reconnectable) throw error;
+                reportFailure = 'APP_SERVER_REPORT_UNVERIFIED';
+              }
+            } else {
               try { result = normalizeCodexSemanticResult(JSON.parse(inspected.semanticMessage)); }
               catch { /* An intermediate turn may report progress in ordinary language. */ }
             }
@@ -751,16 +813,18 @@ export async function executeAppServer(
           // Historical team attempts retain the old semantic-result boundary.
           // New attempts require attributable final prose and native containment.
           let awaitingDisposition = !state.cancellationRequested && turn.status === 'completed' &&
-            (handoffContract ? (!report || report.nativeReportPartial) && !unfinished : teamWorkflow && !result);
+            (handoffContract ? (!report || report.nativeReportPartial) && !unfinished && !reportFailure : teamWorkflow && !result);
+          let dispositionFailure = reportFailure;
           if (active || (!awaitingDisposition && !missingDescendant)) dispositionUntil = undefined;
           else {
             dispositionUntil ??= Date.now() + recoveryMs;
             if (Date.now() >= dispositionUntil) {
               if (report?.nativeReportPartial && !missingDescendant) awaitingDisposition = false;
               else {
-                throw handoffContract
-                  ? failure('APP_SERVER_REPORT_UNVERIFIED', 'Native settlement or the final handoff is unverified. Reconcile or interrupt the original attempt.')
-                  : failure('APP_SERVER_TEAM_RESULT_UNVERIFIED', 'Native descendant settlement or the Coordinator disposition is unverified. Reconcile or interrupt the original attempt.');
+                dispositionFailure = handoffContract ? 'APP_SERVER_REPORT_UNVERIFIED' : 'APP_SERVER_TEAM_RESULT_UNVERIFIED';
+                if (missingDescendant || !handoffContract) throw failure(dispositionFailure,
+                  'Native descendant settlement or the original result is unverified');
+                awaitingDisposition = false;
               }
             }
           }
@@ -778,7 +842,8 @@ export async function executeAppServer(
             else if (finalTelemetry.unsupportedTier) failureCode = 'CODEX_SERVICE_TIER_UNSUPPORTED';
             else if (unfinished && result?.status !== 'blocked') {
               failureCode = 'APP_SERVER_GOAL_' + unfinished.status.replace(/[A-Z]/g, c => '_' + c).toUpperCase();
-            } else if (report?.nativeReportPartial) failureCode = 'APP_SERVER_REPORT_TIMING_UNVERIFIED';
+            } else if (dispositionFailure) failureCode = dispositionFailure;
+            else if (report?.nativeReportPartial) failureCode = 'APP_SERVER_REPORT_TIMING_UNVERIFIED';
             else if (!handoffContract && !result) failureCode = 'CODEX_RESULT_INVALID';
             const observedSubagents = inspected.observedSubagents || descendants.length > 0;
             await makeCheckpoint({ phase: 'terminal', status: turn.status, containment: `turn_${turn.status}`,
@@ -789,6 +854,7 @@ export async function executeAppServer(
               ...report, ...(failureCode ? { failureCode } : handoffContract ? {} : { result }) });
             return resultFromCheckpoint(state);
           }
+          if (dispositionFailure) throw failure(dispositionFailure, 'Native settlement could not be verified');
           if (mode === 'reconcile' && !state.cancellationRequested && !report?.nativeReportPartial) {
             throw failure('APP_SERVER_TURN_ACTIVE', 'The admitted native execution has continuing work or settlement is still unverified');
           }

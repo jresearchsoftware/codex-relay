@@ -12,9 +12,12 @@ import { createAttemptStore, createPublicationStore } from './attempt-store.mjs'
 import { createAdmissionControl, terminalAdmissionOutcome, activeControllerReservation, preAdmissionRefusalHasNoPendingEffects, verifiedPendingLocation, ADMISSION_STATE_BYTES } from './admission-control.mjs';
 import { createSlotJournal } from './slot-journal.mjs';
 import { manualAttemptHasNoPendingEffects, attemptHasPendingPublicationEffects } from './execution-effects.mjs';
-import { fail, positive } from './execution-contract.mjs';
+import { fail, positive, validateEnvelope } from './execution-contract.mjs';
 import { recordHostFailure } from './host-failure-diagnostic.mjs';
 import { traceConsumerTransition } from './transition-timing.mjs';
+import { inspectAppServerSettlement } from './app-server.mjs';
+import { createGithubApi } from './github-api.mjs';
+import { withStoreLock } from './store-lock.mjs';
 import { assertPredispatchTargetCompatible } from './predispatch-target-compatibility.mjs';
 
 const exec = promisify(execFile);
@@ -52,6 +55,8 @@ const commands = {
   drain: ['operation', 'timeout'], 'drain-check': ['operation'],
   phase: ['operation', 'phase', 'revision?', 'target-source?'], resume: ['operation', 'target-source?'], snapshot: ['operation'],
   'recovery-target': ['operation', 'target', 'target-source?'],
+  'inspect-app-server-settlement': ['run', 'task', 'step'],
+  'settle-app-server': ['run', 'task', 'step'],
   'consumer-transition-preflight': ['desired-digest'],
   'consumer-transition-check': ['operation', 'revision'],
   'consumer-transition': ['operation', 'previous-digest', 'revision']
@@ -70,6 +75,12 @@ export function parseAdmissionArguments(args) {
   for (const name of allowed.filter(name => !name.endsWith('?'))) {
     if (options[name === 'operation' ? 'operationId' : name === 'previous-digest' ? 'previousDigest'
       : name === 'desired-digest' ? 'desiredDigest' : name] === undefined) fail('ADMISSION_ARGUMENTS_INVALID');
+  }
+  if (['inspect-app-server-settlement', 'settle-app-server'].includes(command)) {
+    for (const name of ['run', 'task', 'step']) {
+      if (!/^[1-9][0-9]{0,15}$/.test(options[name]) || !positive(Number(options[name]))) fail('ADMISSION_ARGUMENTS_INVALID');
+      options[name] = Number(options[name]);
+    }
   }
   if (command === 'drain') {
     if (!/^[1-9][0-9]{0,3}$/.test(options.timeout) || Number(options.timeout) > 3600) fail('ADMISSION_TIMEOUT_INVALID');
@@ -118,7 +129,7 @@ export function installedAdmissionControl() {
   // a previously observed receipt cannot hide later changes before admission.
   const methods = ['initialize', 'read', 'assertOpen', 'assertTaskComplete', 'assertSlotComplete',
     'reserve', 'quiesce', 'status', 'drained', 'phase', 'snapshot', 'recoveryTarget', 'resume', 'complete',
-    'preflightConsumerTransition', 'checkConsumerTransition', 'transitionConsumer'];
+    'preflightConsumerTransition', 'checkConsumerTransition', 'transitionConsumer', 'reconcileAppServer'];
   return Object.fromEntries(methods.map(name => [name, async (...args) => {
     const invoke = (admission, records) => invokeTargetCheckedAdmission(admission, name, args, records);
     const { loadSerialPoolCompatibility, verifySerialPoolCompatibility, createCompatibilityStore, invokeOriginalReader } =
@@ -239,6 +250,22 @@ export async function readDrainSnapshot(operationId, remaining, { execute = exec
     throw Object.assign(new Error('ADMISSION_DRAIN_STATUS_UNAVAILABLE', { cause: error }), { code: 'ADMISSION_DRAIN_STATUS_UNAVAILABLE' });
   }
 }
+// The workflow is liveness evidence for the original controller. Native
+// containment and publication completeness are checked separately.
+export async function assertOriginalWorkflowCompleted(e, api = createGithubApi({ signal: AbortSignal.timeout(10_000) })) {
+  let run;
+  try { run = await api.get(`/actions/runs/${e.runId}`); }
+  catch (cause) {
+    throw Object.assign(new Error('APP_SERVER_ORIGINAL_WORKFLOW_UNAVAILABLE', { cause }),
+      { code: 'APP_SERVER_ORIGINAL_WORKFLOW_UNAVAILABLE' });
+  }
+  const event = e.transport === 'label' ? (e.target === 'issue' ? 'issues' : 'pull_request_target') : 'workflow_dispatch';
+  if (run?.id !== e.runId || run.repository?.full_name !== e.repository || run.path !== CONSUMER.routingWorkflow
+    || run.actor?.login !== CONSUMER.owner || run.triggering_actor && run.triggering_actor.login !== CONSUMER.owner
+    || run.event !== event || event !== 'pull_request_target' && run.head_branch !== CONSUMER.baseBranch
+    || run.run_attempt !== 1 || run.status !== 'completed' || !run.conclusion) fail('APP_SERVER_ORIGINAL_WORKFLOW_UNVERIFIED');
+}
+
 export async function main(args = process.argv.slice(2)) {
   if (process.getuid?.() !== 0) fail('FIXED_ROOT_ADMISSION_REQUIRED');
   assertRootConsumer(process.env.RELAY_CONSUMER_CONFIG);
@@ -251,6 +278,15 @@ export async function main(args = process.argv.slice(2)) {
       snapshot: readDrainSnapshot });
   }
   const admission = installedAdmissionControl();
+  if (['inspect-app-server-settlement', 'settle-app-server'].includes(command)) {
+    // Also callable from an independently accepted protected source before the
+    // blocked installation can Apply it. Use the existing Writer mutex.
+    return withStoreLock(join(CONSUMER.paths.claimRoot, 'publication-v2.lock'), () =>
+      admission.reconcileAppServer({ runId: options.run, task: options.task, step: options.step,
+        settle: command === 'settle-app-server', checkRun: assertOriginalWorkflowCompleted,
+        inspect: (e, checkpoint) => inspectAppServerSettlement(validateEnvelope(e), checkpoint) }),
+    { protectedWriter: true, busyCode: 'APP_SERVER_SETTLEMENT_WRITER_BUSY' });
+  }
   // Preserve the existing one-envelope stderr contract for ordinary helper
   // callers. The trusted publisher opts into the bounded timing stream.
   const trace = action => process.env.RELAY_TRANSITION_TRACE === '1' ? traceConsumerTransition(action) : action();
@@ -281,6 +317,14 @@ export function admissionCliFailure(error, command, diagnosticStore) {
     ADMISSION_DRAIN_UNKNOWN: 'One or more original execution or publication effects could not be reconciled.',
     ADMISSION_DRAIN_STATUS_UNAVAILABLE: 'The drain could not read a verified controller inventory.',
     ADMISSION_OPERATION_MISMATCH: 'The supplied operation does not match the retained gate operation.',
+    APP_SERVER_ORIGINAL_WORKFLOW_UNAVAILABLE: 'The exact original workflow could not be read from GitHub.',
+    APP_SERVER_ORIGINAL_WORKFLOW_UNVERIFIED: 'The exact original first workflow attempt is not proven terminal.',
+    APP_SERVER_SETTLEMENT_TIMEOUT: 'The bounded native inspection expired before settlement could be proven.',
+    APP_SERVER_SETTLEMENT_UNPROVEN: 'Native turn, descendant, goal, queue or background process containment is unverified.',
+    APP_SERVER_SETTLEMENT_EVIDENCE_MISSING: 'The exact protected checkpoint or missing-Outcome recovery shape is unavailable.',
+    APP_SERVER_SETTLEMENT_BINDING_CHANGED: 'The selected run, Task, Step or protected admission did not match.',
+    APP_SERVER_SETTLEMENT_EVIDENCE_CHANGED: 'The protected journal and current native evidence disagree.',
+    ATTEMPT_CONTROLLER_BUSY: 'The original controller still holds its run lock.',
     ADMISSION_PHASE_INVALID: 'The retained gate phase does not permit this command.',
     ADMISSION_TARGET_MISMATCH: 'The requested revision does not match the retained gate target.',
     ADMISSION_VERIFICATION_REQUIRED: 'The gate does not have the verification receipt required to reopen admission.'
@@ -288,7 +332,9 @@ export function admissionCliFailure(error, command, diagnosticStore) {
   const counts = drain ? ` The last inventory had ${active ?? 'an unknown number of'} active and ${unknown ?? 'an unknown number of'} unresolved attempts.` : '';
   const action = code === 'ADMISSION_ARGUMENTS_INVALID'
     ? 'Correct the selected command arguments using the installed admission command contract.'
-    : 'Have the host operator run relay-admission status for the retained operation before attempting another transition.';
+    : ['inspect-app-server-settlement', 'settle-app-server'].includes(operation)
+      ? 'Inspect the exact original workflow, controller lock and protected App Server checkpoint before retrying.'
+      : 'Have the host operator run relay-admission status for the retained operation before attempting another transition.';
   return { text: `Relay admission ${operation} failed (${code}). ${reason}${counts} Next action: ${action}`,
     receipt: { code, diagnosticStore, ...(drain ? { drain } : {}), ...(safeInventory ? { details: { inventory: safeInventory } } : {}) } };
 }
