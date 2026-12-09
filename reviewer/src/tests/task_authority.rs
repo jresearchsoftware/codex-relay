@@ -4215,6 +4215,71 @@ async fn v4_blocked_candidate_keeps_original_outcome_after_decision_ready_and_ex
 }
 
 #[tokio::test]
+async fn ready_v4_blocked_candidate_gets_exact_native_change_request_for_missing_criterion() {
+    let state = admitted();
+    let mut pr = live_pr();
+    pr["base"]["sha"] = json!("b".repeat(40));
+    *state.pr.lock().unwrap() = Some(pr);
+    let (http, url) = client_with_state(true, None, state.clone()).await;
+    let mut cr = v4_cr();
+    let mut decision = decision_v4();
+    decision["purpose"] = json!("Require rejection of oversized input");
+    decision["amendments"] = json!({"scope":cr["findings"][0]["acceptance_criteria"]});
+    let published_decision = publish_fresh(&http, &url, &decision).await;
+    assert_eq!(
+        published_decision["content"][0]["text"], "AUTHORITY_PUBLISHED",
+        "{published_decision}"
+    );
+    let criterion = &published_decision["structuredContent"]["reference"];
+    let authority = authority_v4(vec![criterion.clone()], Value::Null, Value::Null);
+    let (_, mut record) = outcome_v4(
+        &state,
+        authority.clone(),
+        json!({"kind":"pull_request","number":25}),
+        json!({"kind":"git","revision":HEAD,"identities":[]}),
+    );
+    record["status"] = json!("blocked");
+    record["summary"] = json!("The source was published. It still accepts oversized input.");
+    let outcome = replace_fixture_outcome(&state, &record);
+
+    let preview = source_pr_preview(&http, &url).await;
+    let target = &preview["result"]["structuredContent"];
+    assert_eq!(target["ready_for_review"], true, "{preview}");
+    assert_eq!(target["current_head_sha"], HEAD);
+    assert_eq!(target["task_acceptance"]["authority"], authority);
+    assert_eq!(target["task_acceptance"]["outcome"], outcome);
+    cr["context"] = json!([criterion, outcome]);
+    let finding = publish_fresh(&http, &url, &cr).await;
+    assert_eq!(
+        finding["content"][0]["text"], "AUTHORITY_PUBLISHED",
+        "{finding}"
+    );
+    let receipt = &finding["structuredContent"];
+    assert_eq!(receipt["record"], cr);
+    assert_eq!(receipt["actor"]["login"], "example-reviewer[bot]");
+    assert_eq!(receipt["reference"]["kind"], "review");
+    assert_eq!(receipt["reference"]["parent"], record["parent"]);
+    assert_eq!(receipt["merge_performed"], false);
+    assert_eq!(receipt["issue_closure_performed"], false);
+    assert_eq!(receipt["context_provenance"][0]["reference"], *criterion);
+    assert_eq!(receipt["context_provenance"][1]["reference"], outcome);
+
+    let readback = format!(
+        "GET /repos/{TEST_REPOSITORY}/pulls/25/reviews/{}",
+        receipt["reference"]["id"].as_u64().unwrap()
+    );
+    assert!(state.requests.lock().unwrap().contains(&readback));
+    let reviews = state.reviews.lock().unwrap();
+    assert_eq!(reviews.len(), 1);
+    assert_eq!(reviews[0]["event"], "REQUEST_CHANGES");
+    assert_eq!(reviews[0]["commit_id"], HEAD);
+    assert_eq!(state.pr.lock().unwrap().as_ref().unwrap()["draft"], false);
+    let comments = state.authority_pr_comments.lock().unwrap();
+    assert_eq!(comments.len(), 1);
+    assert_eq!(comments[0]["body"], crate::task_authority::render(&record));
+}
+
+#[tokio::test]
 async fn v4_pr_refuses_blocked_receipt_without_publication_and_conflicting_or_stale_candidates() {
     for case in ["unpublished", "newer-head", "conflict"] {
         let state = admitted();
