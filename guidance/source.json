@@ -1,11 +1,11 @@
 {
   "authority_schema": "4.0",
   "contract_repository": "https://github.com/jresearchsoftware/codex-relay",
-  "contract_revision": "e927dfcbc72b3168f8895199c3c4781279e3db48",
+  "contract_revision": "ccab46f17685ff558a8ed957447543dbffd9e819",
   "contract_revision_role": "accepted-baseline",
   "contract_source": "source-tree",
   "name": "codex-relay",
-  "publication": "MINOR 11.3.0 from independently accepted 11.2.0. Task 333 adds native App Server reports and a delivered Outcome on compatible fresh admissions while retaining CLI, manual and historical attempt contracts.",
+  "publication": "MINOR 11.4.0 from independently accepted 11.3.0. Task 307 supports independent assessment and ordinary owner Ready for the exact published result of a settled stopped attempt.",
   "retained_authority_schema": "3.0",
   "schema_version": 1,
   "serial_workflow_contract": "relay-workflows-v3",
@@ -15,6 +15,6 @@
   "shared_requirement": ">=12.1.0",
   "shared_source_revision": "e4b5b738ae0918014dd06b5616fe37a5dcb93290",
   "shared_version": "12.1.0",
-  "version": "11.3.0",
+  "version": "11.4.0",
   "workflow_contract": "relay-workflows-v4"
 }

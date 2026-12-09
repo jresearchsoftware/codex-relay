@@ -87,7 +87,17 @@ Shared TH-014–017 covers actual complete/mixed results without requiring new
 multi-PR orchestration; extending Relay's unique-artifact runtime capability
 requires separate product authority and qualification. No-PR analytical or
 qualification results use the Issue without an artificial PR or commit.
-Draft/Ready transitions remain Writer-owned and exact-head-bound (TH-028).
+Writer owns Draft/Ready transitions for execution handoff under TH-028. Task
+[#307](https://github.com/jresearchsoftware/codex-relay/issues/307) authorizes a
+Relay-local exception to Shared 12.5.2's instruction to keep stopped PRs Draft.
+After an attempt settles, an authorized owner or owner orchestration may use
+GitHub Ready for review for the already published exact candidate if the stopping
+reason has been disposed of. The executor leaves its original Outcome intact.
+Ordinary Reviewer and continuation authority applies. Active work, ambiguous
+publication and explicit holds keep their existing controls. The exception
+covers this Relay binding, including its Skill, and leaves the selected Shared
+release and other consumers' policies intact. Follow the [owning-project proposal
+handoff](audits/task-307.md#shared-governance-proposal) for the portable change.
 
 ## Product safeguards and operator interfaces
 

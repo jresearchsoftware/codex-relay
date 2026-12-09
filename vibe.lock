@@ -1,9 +1,9 @@
 [meta]
 generated_by = "vibe 1.0.12"
-generated_at = "2026-12-08T07:51:39Z"
+generated_at = "2026-12-09T09:03:35Z"
 schema_version = 7
 root_dependencies = [
-    "flow:org.jresearch.ai/codex-relay@=11.3.0",
+    "flow:org.jresearch.ai/codex-relay@=11.4.0",
     "org.jresearch.ai/development-governance@=12.5.2",
     "org.jresearch.ai/landscape-model-guidance@=1.1.0",
     "org.jresearch.ai/landscape-subagents@=1.1.0",
@@ -13,9 +13,9 @@ root_dependencies = [
 kind = "flow"
 name = "codex-relay"
 group = "org.jresearch.ai"
-version = "11.3.0"
-source_url = "file:///tmp/relay-task333-guidance-qbcvxfc2/project/vibevm/vibepacks/org.jresearch.ai/codex-relay/v11.3.0"
-content_hash = "sha256:f4d111c2c9a887abaaa96a4c1925374a594fa89460b903fc1d154add2c12f5c1"
+version = "11.4.0"
+source_url = "file:///var/lib/codex-relay/app-server-work/checkouts/codex-relay/run-48265602680/.git/task307/project/vibevm/vibepacks/org.jresearch.ai/codex-relay/v11.4.0"
+content_hash = "sha256:ab1d22577d8295ef3f15011b6f7bf22df19742be3c44112810abb2bcb450f7bb"
 files_written = []
 dependencies = ["org.jresearch.ai/development-governance@=12.5.2"]
 admitted_by = "root-edge"

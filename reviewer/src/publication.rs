@@ -243,12 +243,9 @@ pub(crate) async fn publish_review(app: &RepositoryTarget<'_>, arguments: &Value
             .github
             .get_pr(&app.repository, arguments["pr_number"].as_i64().unwrap())
             .await?;
-        let mut publication_pr = pr.clone();
-        if arguments["action"] == "REQUEST_CHANGES" {
-            publication_pr["draft"] = json!(false);
-        }
+        let require_ready = arguments["action"] == "APPROVE";
         if let Some(code) = target_binding_rejection(&app.policy, &pr, arguments)
-            .or_else(|| publication_rejection(&publication_pr, &arguments["expected_head_sha"]))
+            .or_else(|| publication_rejection(&pr, &arguments["expected_head_sha"], require_ready))
         {
             return Err(code);
         }
@@ -337,7 +334,7 @@ pub(crate) async fn publish_review(app: &RepositoryTarget<'_>, arguments: &Value
                 .get_pr(&app.repository, arguments["pr_number"].as_i64().unwrap())
                 .await?;
             if let Some(code) = target_binding_rejection(&app.policy, &fresh, arguments)
-                .or_else(|| publication_rejection(&fresh, &arguments["expected_head_sha"]))
+                .or_else(|| publication_rejection(&fresh, &arguments["expected_head_sha"], true))
             {
                 return Err(code);
             }

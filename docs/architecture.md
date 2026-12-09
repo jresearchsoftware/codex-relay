@@ -220,8 +220,10 @@ publishes [bounded worker claims](../controller/README.md#automatic-outcome-size
 alongside trusted execution observations. A successful contained result, complete worktree
 observation, verified publication and observed exact PR head permit one successful terminal Outcome. After the protected controller
 receipt proves execution handoff, Writer verifies native Ready for that exact
-PR/head. Draft/Ready follows execution ownership; integration observations
-never mutate it. Successful native Change Request publication supplies a bounded
+PR/head. Writer's Draft/Ready transitions follow the execution handoff.
+After a settled stop, the authorized owner can make a verified exact candidate
+Ready in GitHub once the reason for stopping has been disposed of. GitHub owns
+the PR state, and Reviewer owns the independent exact-head verdict. Successful native Change Request publication supplies a bounded
 Writer action that verifies Draft before remediation continuation. Production
 routing consumes the same action from the verified current native CR during
 admission, before execution reservation or ready-command consumption. Manual

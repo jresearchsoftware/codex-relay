@@ -909,10 +909,17 @@ exact-head review still decides the finding and acceptance.
 
 ### Publication, execution handoff and integration readiness
 
-Native PR Draft/Ready state projects Codex execution handoff only. Writer keeps
-an active implementation/remediation PR Draft. Blocked, incomplete, failed and
-unconfirmed execution stays Draft, including a domain `BLOCKED` Outcome and a
-controller/journal failure after a successful worker return.
+Writer keeps an active implementation/remediation PR Draft. Writer also leaves
+blocked, incomplete, failed and unconfirmed handoffs Draft. This includes a
+domain `BLOCKED` Outcome and a controller/journal failure after a successful
+worker return.
+
+Once execution has settled and Writer publication is verified, an authorized
+owner or owner orchestration can use ordinary GitHub Ready for review for the
+same exact candidate after disposition of the stopping reason. The owner
+preserves the original Outcome and rechecks the exact PR/head and native state.
+This separate owner action leaves Writer's technical completion and recovery
+records intact. The independent Reviewer applies the current Task authority.
 
 Immediately after its verified non-force progress push, Writer tolerates PR
 list/detail head propagation only between that exact predecessor and published
@@ -1299,8 +1306,9 @@ successful Outcome before the protected execution handoff makes it Ready, and up
 the original Writer-owned blocked Outcome comment in place. A partially failed
 finish can be resumed using the same successful publication receipt; it cannot
 push again. Unresolved integration stays pending; proven conflict blocks
-readiness while retaining successful publication. A blocked/unknown original
-execution cannot claim readiness. Known
+readiness while retaining successful publication. Writer cannot use a blocked/unknown execution as proof of successful handoff.
+Owner Ready for a confirmed exact terminal candidate follows the separate path
+above. Known
 successful execution with residue retains the same actionable warning as normal
 completion; collection failures remain red. Native exact-head validation, independent review, merge, deployment
 and Issue closure retain their separate gates.

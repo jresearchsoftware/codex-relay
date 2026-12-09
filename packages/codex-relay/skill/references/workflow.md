@@ -215,12 +215,11 @@ actual values stay `UNAVAILABLE` unless runtime evidence exposes them. Subagent
 permission does not authorize nested Relay execution or expand scope.
 
 Manual routing preserves the exact admitted identity/profile, canonical source
-pointers and full copyable prompt. A new manual execution after BLOCKED uses a
-fresh manual thread where the route requires it. Thread navigation is not Step
-authority. Execute in the owner-provided suitable manual session; the executor
-does not create, relocate or verify its own chat as a launch requirement.
-Consumer client instructions govern rename tools/readback; report their actual
-result without inventing a new Step or blocking on naming alone.
+pointers and full copyable prompt. Execute in the owner-provided manual session
+when it has the checkout, tools and permissions required by the work. The
+executor is responsible for those execution prerequisites. The owner chooses
+the chat and Desktop navigation. Naming and title readback follow the client
+binding and do not determine admission or Step.
 
 When the owner asks to wait for the current manual handoff, keep the current
 interaction open and use supported wait, poll or readback on the original
@@ -323,7 +322,8 @@ This completes the interim manual labeling responsibility from Task #182 and
 Task #177: manual executors supply an accurately bound result; Writer owns the
 verified projection at binding/publication. There is no historical bulk relabel,
 continuous synchronizer or additional owner gate. One canonical Outcome,
-Draft/Ready ownership and independent exact-head acceptance remain unchanged.
+Writer owns execution handoff. The authorized owner can independently mark a
+settled candidate Ready for review as described below.
 
 This Writer responsibility applies to Relay-admitted results. Explicitly
 authorized standalone/manual work keeps owner-maintained numbering and ordinary
@@ -468,8 +468,21 @@ admission. This clarification adds no standalone routing or qualification.
 
 After successful preparation Writer admits and projects the new Step.
 Preserve the branch/PR and exact starting-head gate. The corrected head needs
-fresh independent review. Draft/Ready denotes execution handoff, not acceptance,
-passing CI or merge permission.
+fresh independent review. Writer normally leaves a stopped candidate Draft.
+Under Relay's TH-028 binding, the authorized owner or owner orchestration can
+use GitHub's ordinary **Ready for review** action after confirming that the
+attempt has settled, the Writer publication identifies the exact candidate,
+and the reason for stopping no longer prevents assessment. Verify the same
+PR, head and Ready state. Reuse the published Outcome, including its original
+status, warnings and limitations. A material requirement change uses a trusted
+Task Decision. A separate Decision, Step or execution merely to mark the same
+candidate Ready is unnecessary.
+
+The independent Reviewer assesses the result against effective Task authority.
+A genuine outstanding requirement remains grounds for a finding, including a
+native Change Request on a Draft PR. APPROVE requires the exact Ready candidate
+and all applicable acceptance evidence. The owner applies the existing
+continuation and closure rules to the native approval.
 
 If schema-v4 remediation safely publishes head B and reports terminal `BLOCKED`,
 retain the CR and its original reviewed head A. When effective authority is unchanged and the prior result is contained and
@@ -609,7 +622,7 @@ without another ceremonial merge prompt:
 
 1. Refresh effective canonical Task/Decision authority, native independent
    approval and the exact reviewed/current PR head, source provenance, required
-   native checks, Draft/Ready, mergeability, warnings, explicit holds and
+   native checks, Draft/Ready, warnings, explicit holds and
    protected boundaries. Changed authority requiring acceptance or a moved
    candidate needs fresh applicable review; incomplete/failing required checks,
    unknown readiness or a hold stop integration. Ordinary base movement is
@@ -628,7 +641,8 @@ without another ceremonial merge prompt:
    canonical repository/PR and `expected_head_sha` equal to the full approved
    SHA. Supply explicit neutral `commit_title`/`commit_message`; the verified PR
    linkage controls closure. Do not omit the head guard or replace squash with
-   another merge method or unattended auto-merge.
+   another merge method or unattended auto-merge. GitHub enforces mergeability
+   during the guarded merge. Handle the actual refusal if the operation fails.
 4. Read back the same PR and merge commit; verify merged state, approved head,
    destination and squash SHA, plus the Task closure state where designated, before
    dependent work. A lost or uncertain merge

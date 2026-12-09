@@ -517,13 +517,16 @@ For a verified schema-v4 same-CR BLOCKED continuation, admission instead records
 a bounded Draft intent for Writer-proven B under its new `runId`, separate from
 the original review-ID-keyed lifecycle receipt for A. Public `begin-remediation`
 still accepts only the reviewed A; the old receipt and recovery are preserved.
-Ready subsequently means a durable Codex execution handoff for independent
-assessment. The v4 Outcome status `delivered` applies to a fresh App Server
-admission bound to `native-report-v1`. Its publication records the bounded
-executor report and the exact result established by Writer. Reviewers use
-primary evidence to assess the report, applicable checks and the candidate.
-Consumers need a compatible Reviewer to read the new status. Existing Outcomes
-retain their original statuses and recovery semantics.
+Ready makes the exact candidate available for independent assessment. Writer
+marks Ready after verified execution handoff. For an already settled stopped
+attempt with an exact Writer-published candidate, the authorized owner can
+use ordinary GitHub Ready after disposing of the stopping reason. Writer
+retains its original execution record. The v4 `delivered` status applies to
+fresh App Server admissions using `native-report-v1` and records receipt of
+the bound executor report and exact result. Reviewer evaluates any supported
+terminal Outcome against current authority and primary evidence at the exact
+result. Existing Outcomes retain their statuses, admission, warnings,
+limitations and recovery semantics.
 
 ### Authorized continuation after independent acceptance
 
@@ -553,7 +556,9 @@ The owner uses this bounded sequence through the existing connector:
    post another review or treat an uncertain response as approval.
 2. Refresh the canonical Task and trusted Decisions, result provenance, exact
    PR repository/branch/head, approval, required native checks, Draft/Ready,
-   mergeability, explicit holds and protected boundaries. Dispose of material
+   explicit holds and protected boundaries. GitHub enforces mergeability at the
+   guarded merge. Current v4 continuation does not require polling for a
+   mergeability estimate. Dispose of material
    warnings and visible evidence gaps. An amended authority needing fresh
    acceptance, moved head, incomplete/failing required check, unknown readiness
    or hold stops integration. Ordinary base movement is acceptable only under
@@ -575,7 +580,8 @@ The owner uses this bounded sequence through the existing connector:
    Keep an explicit neutral squash title/body for non-closing results; for the
    designated completing PR preserve its verified intended native closing link.
    GitHub rejects a moved head; do not omit the guard, enable unattended
-   auto-merge or substitute another merge method.
+   auto-merge or substitute another merge method. On a refusal, report the
+   provider diagnostic and resolve the actual cause before a further attempt.
 5. Read back the same native PR and merge commit. Verify merged state, the
    approved head, destination/base repository, returned merge SHA and squash
    commit and the actual native Issue closure/linkage when applicable before any

@@ -424,7 +424,10 @@ legitimate; publication cannot infer authority from incomplete acquisition.
 A native exact-head PR `APPROVE` also returns the bounded
 `native-approve-exact-head-squash-v1` continuation policy. It authorizes automatic
 continuation only for that reviewed head, squash merge, passing native required
-checks and verified mergeability. Interpret `unresolved_checks` using GH-011
+checks. The current v4 receipt sets `mergeability: enforced_by_github`.
+The GitHub merge response governs mergeability. Retained continuation under
+older contracts keeps its original receipt and requirements.
+Interpret `unresolved_checks` using GH-011
 and IR-007/008. Identify the actual unmet check or validation obligation
 before treating the receipt as a check-specific blocker. Preserve native
 refusals and required checks. An explicit hold blocks continuation. Incomplete
@@ -760,10 +763,19 @@ Outcome readback and protected controller execution handoff. It revalidates
 and reads back the same open PR/head and native state, retaining an idempotent
 pending intent when mutation or readback fails. New `native-report-v1` App
 Server handoffs publish v4 `delivered` Outcomes and require a compatible paired
-Reviewer. The status identifies a result available for assessment. Both PR
-review and no-PR Task Approval still require independent evaluation of the
-exact result and current authority. Mergeability, checks and base movement
-retain their existing review and continuation effects.
+Reviewer. The status records execution. An identifiable exact result can be assessed
+under current Task authority for any supported terminal status. Review the
+original Outcome by its native identity and body digest, including its status,
+warnings and limitations. For admitted PRs, Reviewer requires a unique exact
+source result at the latest applicable Writer Step. A terminal receipt that
+only points to an unpublished starting SHA cannot supply PR result evidence.
+An authorized owner can make a settled stopped candidate Ready through GitHub
+after disposition of the stopping reason. Reviewers apply the same substantive
+criteria and may report a genuine missing requirement on a Draft PR.
+
+No-PR Task Approval binds and assesses the exact bounded result, including
+qualification or evidence, without conferring native PR approval. Mergeability,
+checks and base movement retain their existing review and continuation effects.
 
 GitHub App endpoints (`GET /app` and installation-token creation) use the short-lived App JWT. Repository endpoints use only the installation access token. The Reviewer obtains a token for immediate use in a request or a bounded evidence session. GitHub enforces expiration, and the Reviewer reports authentication failures from the relevant request.
 

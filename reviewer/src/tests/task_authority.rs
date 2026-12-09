@@ -355,7 +355,9 @@ async fn no_pr_task_has_trusted_result_approval_and_idempotent_native_identity()
     let duplicate = publish_retained(&state, &http, &url, &request()).await;
     assert_eq!(duplicate["content"][0]["text"], "AUTHORITY_RECOVERED");
     assert_eq!(state.authority_comments.lock().unwrap().len(), 1);
-    let (outcome, result) = writer_outcome(&state, reference.clone());
+    let (_, mut result) = writer_outcome(&state, reference.clone());
+    result["status"] = json!("blocked");
+    let outcome = replace_fixture_outcome(&state, &result);
     let accepted = publish_retained(
         &state,
         &http,
@@ -1470,6 +1472,38 @@ fn outcome_v4(state: &MockState, authority: Value, parent: Value, result: Value)
             .insert("issues/comments/2000".into(), native);
     }
     (reference, record)
+}
+
+fn replace_fixture_outcome(state: &MockState, record: &Value) -> Value {
+    let parent = &record["parent"];
+    let mut native = if parent["kind"] == "issue" {
+        state.authority_comments.lock().unwrap().pop().unwrap()
+    } else {
+        state
+            .authority_sources
+            .lock()
+            .unwrap()
+            .remove("issues/comments/2000")
+            .unwrap()
+    };
+    let body = crate::task_authority::render(record);
+    let digest = crate::task_authority::hash(&body);
+    native["body"] = json!(body);
+    if parent["kind"] == "issue" {
+        state.authority_comments.lock().unwrap().push(native);
+    } else {
+        state
+            .authority_pr_comments
+            .lock()
+            .unwrap()
+            .push(native.clone());
+        state
+            .authority_sources
+            .lock()
+            .unwrap()
+            .insert("issues/comments/2000".into(), native);
+    }
+    json!({"kind":"issue-comment","id":2000,"parent":parent,"sha256":digest})
 }
 
 fn approval_v4(reference: Value, outcome: &Value) -> Value {
@@ -3609,7 +3643,7 @@ async fn source_pr_retained_direct_manual_result_approves_and_replays_without_in
         assert_source_pr_receipt(&plan["request_authority"]);
         assert_eq!(plan["owner_authorization"], "explicit-standalone-required");
         assert_eq!(plan["required_native_checks"], "must_pass_for_exact_head");
-        assert_eq!(plan["mergeability"], "must_be_verified");
+        assert_eq!(plan["mergeability"], "enforced_by_github");
         assert_eq!(plan["unresolved_checks"], "block_continuation");
         assert!(plan.get("execution_supported").is_none());
         assert_eq!(plan["merge_performed"], false);
@@ -3765,7 +3799,6 @@ async fn source_pr_never_falls_back_for_admission_markers_automatic_requests_or_
         "attempt-marker",
         "legacy-relay-marker",
         "automatic-request",
-        "writer-current-head",
         "writer-stale-head",
         "writer-request",
     ] {
@@ -3799,7 +3832,7 @@ async fn source_pr_never_falls_back_for_admission_markers_automatic_requests_or_
                     &state,
                     authority_v4(vec![], Value::Null, Value::Null),
                     json!({"kind":"pull_request","number":25}),
-                    json!({"kind":"git","revision":if defect == "writer-current-head" { HEAD.to_owned() } else { "c".repeat(40) },"identities":[]}),
+                    json!({"kind":"git","revision":"c".repeat(40),"identities":[]}),
                 );
                 record["status"] = json!("blocked");
                 let mut native = state
@@ -4096,6 +4129,153 @@ async fn native_v4_result_binding_ignores_incidental_display_drift_and_supports_
             approved["result"]["structuredContent"]["post_review_continuation"]
                 ["request_authority"]["admission"]["step"],
             1
+        );
+    }
+}
+
+#[tokio::test]
+async fn v4_blocked_candidate_keeps_original_outcome_after_decision_ready_and_exact_approval() {
+    let state = admitted();
+    let mut pr = live_pr();
+    pr["draft"] = json!(true);
+    *state.pr.lock().unwrap() = Some(pr);
+    let (http, url) = client_with_state(true, None, state.clone()).await;
+    let mut original = decision_v4();
+    original["amendments"] = json!({"scope":["Observe Desktop placement on TEST."]});
+    let original = publish_fresh(&http, &url, &original).await;
+    let original = original["structuredContent"]["reference"].clone();
+    assert!(original.is_object());
+    let authority = authority_v4(vec![original.clone()], Value::Null, Value::Null);
+    let (_, mut record) = outcome_v4(
+        &state,
+        authority.clone(),
+        json!({"kind":"pull_request","number":25}),
+        json!({"kind":"git","revision":HEAD,"identities":[]}),
+    );
+    record["status"] = json!("blocked");
+    let reference = replace_fixture_outcome(&state, &record);
+    let mut decision = decision_v4();
+    decision["purpose"] = json!("Dispose of the repeated Desktop observation");
+    decision["amendments"] = json!({"scope":["Verify the exact source result."]});
+    decision["supersedes"] = original;
+    let decision = publish_fresh(&http, &url, &decision).await;
+    assert_ne!(decision["isError"], true, "{decision}");
+    let preview = source_pr_preview(&http, &url).await;
+    assert_eq!(
+        preview["result"]["structuredContent"]["ready_for_review"],
+        false
+    );
+    let binding = &preview["result"]["structuredContent"]["task_acceptance"];
+    assert_eq!(binding["outcome"], reference, "{preview}");
+    assert_eq!(binding["original_authority"], authority);
+    assert_eq!(
+        binding["authority_drift"]["changed_fields"],
+        json!(["scope"])
+    );
+    let mut args = base_args("APPROVE");
+    args["expected_task_authority_sha256"] = binding["authority"]["sha256"].clone();
+    let draft = source_pr_approve(&http, &url, &args).await;
+    assert_eq!(draft["result"]["content"][0]["text"], "DRAFT_PR_NOT_READY");
+    assert!(state.reviews.lock().unwrap().is_empty());
+
+    // Loopback provider fixture for the owner's ordinary Ready transition.
+    // The production Reviewer performs no lifecycle mutation.
+    state.pr.lock().unwrap().as_mut().unwrap()["draft"] = json!(false);
+    let approved = source_pr_approve(&http, &url, &args).await;
+    assert_eq!(
+        approved["result"]["content"][0]["text"], "PUBLISHED",
+        "{approved}"
+    );
+    let plan = &approved["result"]["structuredContent"]["post_review_continuation"];
+    assert_eq!(plan["automatic_continuation_authorized"], true, "{plan}");
+    assert_eq!(plan["merge_performed"], false);
+    assert_eq!(plan["issue_closure_performed"], false);
+    assert_eq!(plan["request_authority"]["outcome"], reference);
+    assert_eq!(plan["request_authority"]["admission"], record["admission"]);
+    let replay = source_pr_approve(&http, &url, &args).await;
+    assert_eq!(
+        replay["result"]["content"][0]["text"], "DUPLICATE_SUPPRESSED",
+        "{replay}"
+    );
+    let reviews = state.reviews.lock().unwrap();
+    assert_eq!(reviews.len(), 1);
+    assert_eq!(reviews[0]["event"], "APPROVE");
+    assert_eq!(reviews[0]["commit_id"], HEAD);
+    assert_eq!(
+        approved["result"]["structuredContent"]["actor_login"],
+        "example-reviewer[bot]"
+    );
+    assert_eq!(
+        approved["result"]["structuredContent"]["reviewed_sha"],
+        HEAD
+    );
+    let comments = state.authority_pr_comments.lock().unwrap();
+    assert_eq!(comments.len(), 1);
+    assert_eq!(comments[0]["body"], crate::task_authority::render(&record));
+}
+
+#[tokio::test]
+async fn v4_pr_refuses_blocked_receipt_without_publication_and_conflicting_or_stale_candidates() {
+    for case in ["unpublished", "newer-head", "conflict"] {
+        let state = admitted();
+        *state.pr.lock().unwrap() = Some(live_pr());
+        let (http, url) = client_with_state(true, None, state.clone()).await;
+        let (_, mut record) = outcome_v4(
+            &state,
+            authority_v4(vec![], Value::Null, Value::Null),
+            json!({"kind":"pull_request","number":25}),
+            json!({"kind":if case == "unpublished" {"no-change"} else {"git"},"revision":HEAD,"identities":[]}),
+        );
+        record["status"] = json!("blocked");
+        replace_fixture_outcome(&state, &record);
+        let mut comments = state.authority_pr_comments.lock().unwrap();
+        if case == "unpublished" {
+            comments[0]["body"] = json!(format!(
+                "## Codex Outcome\n\nStatus: BLOCKED\nToken: terminal-run-10\nDurable/published head: NONE PUBLISHED\n\n{}",
+                crate::task_authority::render(&record)
+            ));
+        } else {
+            if case == "newer-head" {
+                record["step"] = json!(2);
+                record["admission"]["step"] = json!(2);
+                record["result"]["revision"] = json!("c".repeat(40));
+            }
+            record["attempt"] = json!("run-20");
+            record["admission"]["attempt"] = json!("run-20");
+            let mut other = comments[0].clone();
+            other["id"] = json!(2001);
+            other["body"] = json!(crate::task_authority::render(&record));
+            comments.push(other);
+        }
+        drop(comments);
+        let rejected = source_pr_approve(&http, &url, &base_args("APPROVE")).await;
+        assert_eq!(
+            rejected["result"]["content"][0]["text"], "AUTHORITY_EXACT_OUTCOME_REQUIRED",
+            "{case}: {rejected}"
+        );
+        assert!(state.reviews.lock().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn v4_no_pr_task_approves_exact_bounded_evidence_from_terminal_execution() {
+    for status in ["blocked", "failed"] {
+        let state = admitted();
+        let (http, url) = client_with_state(true, None, state.clone()).await;
+        let (_, mut record) = outcome_v4(
+            &state,
+            authority_v4(vec![], Value::Null, Value::Null),
+            json!({"kind":"issue","number":24}),
+            json!({"kind":"qualification","revision":"run-10","identities":[]}),
+        );
+        record["status"] = json!(status);
+        let reference = replace_fixture_outcome(&state, &record);
+        let result = publish_fresh(&http, &url, &approval_v4(reference, &record)).await;
+        assert_ne!(result["isError"], true, "{status}: {result}");
+        assert!(state.reviews.lock().unwrap().is_empty());
+        assert_eq!(
+            state.authority_comments.lock().unwrap()[0]["body"],
+            crate::task_authority::render(&record)
         );
     }
 }

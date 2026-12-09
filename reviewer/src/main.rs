@@ -593,7 +593,11 @@ fn target_binding_rejection(
     None
 }
 
-fn publication_rejection(pr: &Value, expected_head_sha: &Value) -> Option<&'static str> {
+fn publication_rejection(
+    pr: &Value,
+    expected_head_sha: &Value,
+    require_ready: bool,
+) -> Option<&'static str> {
     let state = pr.get("state").and_then(Value::as_str);
     let merged = pr.get("merged").and_then(Value::as_bool);
     let draft = pr.get("draft").and_then(Value::as_bool);
@@ -611,7 +615,7 @@ fn publication_rejection(pr: &Value, expected_head_sha: &Value) -> Option<&'stat
     if merged == Some(true) {
         return Some("PR_MERGED");
     }
-    if draft == Some(true) {
+    if require_ready && draft == Some(true) {
         return Some("DRAFT_PR_NOT_READY");
     }
     if pr.pointer("/head/sha") != Some(expected_head_sha) {
@@ -963,7 +967,7 @@ async fn approval_continuation_plan(
     let result: Result<Value, &'static str> = async {
         let pr = app.github.get_pr(&app.repository, arguments["pr_number"].as_i64().unwrap()).await?;
         if let Some(code) = target_binding_rejection(&app.policy, &pr, arguments)
-            .or_else(|| publication_rejection(&pr, &arguments["expected_head_sha"])) { return Err(code); }
+            .or_else(|| publication_rejection(&pr, &arguments["expected_head_sha"], true)) { return Err(code); }
         let native = app.github.authority_source(&app.repository, "review", arguments["pr_number"].as_u64().unwrap(), review_id as u64).await?;
         if native["id"].as_i64() != Some(review_id) || native["state"] != "APPROVED"
             || native["commit_id"] != arguments["expected_head_sha"]
@@ -1003,6 +1007,7 @@ async fn approval_continuation_plan(
         if request["schema_version"]=="4.0" {
             let object=plan.as_object_mut().unwrap();
             for key in ["task_complete","remaining_task_work","close_issue_authorized"] { object.remove(key); }
+            object.insert("mergeability".into(),json!("enforced_by_github"));
             object.insert("completion_conditions".into(),json!("trusted-owner-canonical-state-required"));
             object.insert("next".into(),request["continuation"]["next"].clone());
             object.insert("warnings".into(),request["warnings"].clone());
@@ -2918,28 +2923,28 @@ mod tests {
         let head = json!(HEAD);
         let valid = |state, draft, merged, actual| json!({"state":state,"draft":draft,"merged":merged,"head":{"sha":actual}});
         assert_eq!(
-            publication_rejection(&valid("open", true, false, HEAD), &head),
+            publication_rejection(&valid("open", true, false, HEAD), &head, true),
             Some("DRAFT_PR_NOT_READY")
         );
         assert_eq!(
-            publication_rejection(&valid("closed", false, false, HEAD), &head),
+            publication_rejection(&valid("closed", false, false, HEAD), &head, true),
             Some("PR_NOT_OPEN")
         );
         assert_eq!(
-            publication_rejection(&valid("closed", false, true, HEAD), &head),
+            publication_rejection(&valid("closed", false, true, HEAD), &head, true),
             Some("PR_MERGED")
         );
         let stale = "b".repeat(40);
         assert_eq!(
-            publication_rejection(&valid("open", false, false, &stale), &head),
+            publication_rejection(&valid("open", false, false, &stale), &head, true),
             Some("STALE_HEAD")
         );
         assert_eq!(
-            publication_rejection(&valid("open", false, false, HEAD), &head),
+            publication_rejection(&valid("open", false, false, HEAD), &head, true),
             None
         );
         assert_eq!(
-            publication_rejection(&json!({"state":"open","head":{"sha":HEAD}}), &head),
+            publication_rejection(&json!({"state":"open","head":{"sha":HEAD}}), &head, true),
             Some("PR_STATE_UNAVAILABLE")
         );
     }
