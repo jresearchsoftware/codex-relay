@@ -38,11 +38,12 @@ completion remain separate.
 The manual prompt and CLI assignment preserve the existing semantic statuses;
 if their mapping cannot express a truthful best-effort result, disclose its exact
 limitation rather than inventing success or a blocker. In particular, CLI has
-only `success`/`blocked`; manual accepts `implemented`, `delivered`, `blocked`
-and `failed`, but the current Writer projects every non-`implemented` manual
-result to `BLOCKED` and keeps its PR draft. This clarification does not change
-that mapping or remove the historical-status veto tracked by
-[Relay #307](https://github.com/jresearchsoftware/codex-relay/issues/307).
+only `success`/`blocked`. For manual submission, Writer accepts `implemented`,
+`blocked` and `failed`. It projects the latter two to `BLOCKED` and keeps their
+PRs Draft. With the [Relay #307](https://github.com/jresearchsoftware/codex-relay/issues/307)
+correction, independent review binds to the exact published result and its
+original terminal Outcome. The owner can mark a settled stopped result Ready
+after disposition of the stopping reason.
 The App Server assignment passes the clarification through the direct route
 and the Coordinator's full Developer assignment, preserving its native prose
 report and execution-status contract. Writer verifies native delivery and
