@@ -1,6 +1,6 @@
 import { EXECUTION_CONSUMER as CONSUMER } from '../../consumer/consumer.mjs';
 import { resolveCodexProfile } from './codex-profile.mjs';
-import { PROGRESS_BOUNDED_EXECUTION } from './execution-policy.mjs';
+import { OUTCOME_REPORTING_GUIDANCE, PROGRESS_BOUNDED_EXECUTION } from './execution-policy.mjs';
 import { access, chmod, lstat, mkdir, readdir, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -405,7 +405,8 @@ export async function runGovernedCodexTask({
     diagnosticMode = (await readDiagnosticConfig()).mode;
     stderrCapture = createBoundedUtf8Capture(diagnosticMode === 'debug' ? MAX_DEBUG_DIAGNOSTIC_BYTES : MAX_NORMAL_DIAGNOSTIC_BYTES);
     stdoutCapture = createBoundedUtf8Capture(diagnosticMode === 'debug' ? MAX_DEBUG_DIAGNOSTIC_BYTES : MAX_NORMAL_DIAGNOSTIC_BYTES);
-    taskInput = `${inputText}\n\n${operation === 'owner-smoke' ? '' : PROGRESS_BOUNDED_EXECUTION}\nRuntime budget: this invocation has ${Math.floor(resolvedCodexRuntimeTimeoutMs(env?.CODEX_RUNTIME_TIMEOUT_MS) / 1000)} seconds for Codex execution. Preserve useful progress before the deadline; containment and trusted publication have separate outer time. Consumer configuration owns this budget.\n`;
+    const executionGuidance = operation === 'owner-smoke' ? '' : `${OUTCOME_REPORTING_GUIDANCE}\n\n${PROGRESS_BOUNDED_EXECUTION}`;
+    taskInput = `${inputText}\n\n${executionGuidance}\nRuntime budget: this invocation has ${Math.floor(resolvedCodexRuntimeTimeoutMs(env?.CODEX_RUNTIME_TIMEOUT_MS) / 1000)} seconds for Codex execution. Preserve useful progress before the deadline; containment and trusted publication have separate outer time. Consumer configuration owns this budget.\n`;
     schemaText = `${JSON.stringify(resultSchema)}\n`;
     await checkpoint({ operation: 'sandbox-preflight', pathContext: 'sandbox' });
     // Existing sandboxes may be the last evidence of an earlier failed attempt.

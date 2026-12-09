@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { OUTCOME_REPORTING_GUIDANCE } from '../../runtime/src/execution-policy.mjs';
 import { executeAppServer, inspectAppServerSettlement } from '../src/app-server.mjs';
 import { executionEnded } from '../src/execution-completion.mjs';
 import { automaticExecutionOutcomeSummary } from '../src/outcome.mjs';
@@ -354,7 +356,7 @@ test('team launch waits through Developer work and idle wake, then returns one o
 test('native report waits for the Developer return and original wake, including across disconnect', async t => {
   const team = {};
   let reads = 0;
-  const report = 'Implemented the bounded change. Focused tests passed. Hosted validation remains.';
+  const report = 'Completed the bounded comparison. Measurements remain inconclusive. The separate hosted validation is still due.';
   const f = await fixture(t, { team, nativeReport: true, subagentsAllowed: true,
     disconnectTurn: true, disconnectContinuation: true, continuationResult: report,
     onRequest(method) {
@@ -369,6 +371,11 @@ test('native report waits for the Developer return and original wake, including 
   assert.equal(result.result, undefined);
   assert.equal(result.appServer.handoffContract, 'native-report-v1');
   assert.equal(result.appServer.nativeReportTurnId, OTHER_TURN);
+  const [, dispatch] = f.requests.find(([method]) => method === 'turn/start');
+  const [, startup] = f.requests.find(([method]) => method === 'thread/start');
+  assert.equal(dispatch.input[0].text, `${f.args.inputText}\n${OUTCOME_REPORTING_GUIDANCE}`);
+  assert.equal(dispatch.outputSchema, undefined);
+  assert.match(startup.developerInstructions, /Pass the full original assignment/);
   assert.equal(f.count('turn/start'), 1);
   assert.ok(f.connections > 1);
   assert.deepEqual(await f.run({ checkpoint: result.appServer, mode: 'reconcile' }), result);
@@ -385,14 +392,31 @@ test('native report accepts a same-turn return and preserves text independent of
     assert.equal(result.appServer.nativeReportTurnId, TURN);
     assert.equal(result.result, undefined);
   }
-  const direct = await fixture(t, { nativeReport: true, rootResult: 'Implemented the direct assignment.' });
-  assert.equal((await direct.run()).nativeReport, 'Implemented the direct assignment.');
-  assert.equal(direct.requests.find(([method]) => method === 'turn/start')[1].outputSchema, undefined);
+  const report = 'The investigation found no reproducer across the three required cases.';
+  const direct = await fixture(t, { nativeReport: true, rootResult: report });
+  assert.equal((await direct.run()).nativeReport, report);
+  const [, dispatch] = direct.requests.find(([method]) => method === 'turn/start');
+  assert.equal(dispatch.input[0].text, `${direct.args.inputText}\n${OUTCOME_REPORTING_GUIDANCE}`);
+  assert.equal(dispatch.outputSchema, undefined);
   const long = await fixture(t, { nativeReport: true, rootResult: 'Report.\n' + '語'.repeat(8192) });
   const bounded = await long.run();
   assert.ok(Buffer.byteLength(bounded.nativeReport) <= 16 * 1024);
   assert.ok(!bounded.nativeReport.includes('�'));
   assert.ok(bounded.executionWarnings.includes('APP_SERVER_REPORT_TRUNCATED'));
+});
+
+test('native report reconciles a checkpoint bound to the assignment before the guidance changed', async t => {
+  const report = 'The original bounded investigation was complete.';
+  const f = await fixture(t, { nativeReport: true, rootResult: report, pauseAfterDispatch: true });
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  const [, dispatch] = f.requests.find(([method]) => method === 'turn/start');
+  // Simulate the original native message and trusted hash before the wording change.
+  dispatch.input[0].text = f.args.inputText;
+  const checkpoint = { ...f.checkpoints.at(-1), inputSha256: createHash('sha256').update(f.args.inputText).digest('hex') };
+  const result = await f.run({ checkpoint, mode: 'reconcile' });
+  assert.equal(result.nativeReport, report);
+  assert.equal(result.appServer.inputSha256, checkpoint.inputSha256);
+  assert.equal(f.count('turn/start'), 1);
 });
 
 test('native report delivers an attributable limitation and retains native interruption separately', async t => {

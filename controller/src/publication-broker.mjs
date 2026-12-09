@@ -1305,7 +1305,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
             admission: admissionBinding(e.request), attempt: e.attemptId }
         };
         const handoff = renderManualHandoff(e, url, outcomeBinding);
-        const comment = await commentOnce(r, 'handoff', e.number, handoff.body, { legacyBodies: [handoff.previousBody, body] });
+        const comment = await commentOnce(r, 'handoff', e.number, handoff.body, { legacyBodies: [handoff.previousOpenBody, handoff.previousBody, body] });
         return receipt({ status: 'handed-off', commentId: comment.id });
       }
       if (request.operation === 'terminal-outcome') {

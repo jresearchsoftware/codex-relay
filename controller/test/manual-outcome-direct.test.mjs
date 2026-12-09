@@ -140,6 +140,20 @@ test('blocked manual Git outcome drafts before publishing and never marks Ready'
   assert.deepEqual(f.transitions, [{ number: 55, draft: true, outcomeAlreadyDurable: false, status: 'blocked' }]);
 });
 
+for (const [summary, limitation, status] of [
+  ['The three required reproductions returned negative results.', 'The failure did not reproduce on the admitted revision.', 'implemented'],
+  ['The available validated samples support neither proposed cause.', 'The measurements overlap at the stated precision.', 'implemented'],
+  ['The requested comparison is complete and no source changes were warranted.', 'The later owner-controlled rollout remains open.', 'implemented'],
+  ['The required installed comparison was not performed.', 'Access to the designated TEST host was denied. Resume the comparison after access is restored.', 'blocked']
+]) test(`manual Writer preserves the reported disposition: ${summary}`, async () => {
+  const f = fixture({ status });
+  f.result.summary = summary;
+  f.result.limitations = [limitation];
+  const receipt = await f.invoke();
+  assert.equal(receipt.status, status === 'blocked' ? 'BLOCKED' : 'IMPLEMENTED_PENDING_FRESH_REVIEW');
+  assert.deepEqual(extractAuthorityRecord(f.comments[0].body), f.result);
+});
+
 test('a late historical manual result reports its original hosted commit without changing sibling lifecycle', async () => {
   const f = fixture({ prState: 'open', resultKind: 'git', historical: true });
   f.pr.head.sha = 'c'.repeat(40);

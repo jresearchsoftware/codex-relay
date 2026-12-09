@@ -1,10 +1,11 @@
+import { OUTCOME_REPORTING_GUIDANCE } from '../../runtime/src/execution-policy.mjs';
 import { canonicalAuthorityJson } from '../../contracts/src/github-authority.mjs';
 import { foldManualHandoff, safePublicationText } from '../../contracts/src/publication-rendering.mjs';
 
 // Presentation only: the caller supplies an already validated, admitted
 // envelope. Protected authority, integrity bindings and publication reservations
 // remain with Writer; this copyable prompt does not replace those records.
-export function compactManualPrompt(e, authorityUrl) {
+export function compactManualPrompt(e, authorityUrl, { outcomeGuidance = true } = {}) {
   const lines = [
     `Task: #${e.issueNumber}; Step: ${e.step}`,
     `Repository: ${e.repository}`,
@@ -26,17 +27,18 @@ export function compactManualPrompt(e, authorityUrl) {
   lines.push('Stop on an authority or starting-head mismatch, or a protected boundary.'
     + (source ? ' Do not reuse an active checkout/slot/exclusive environment. Before pushing, revalidate current authority and exact ref/PR head; stop on sibling progress or uncertain publication.' : ''),
     e.branch ? 'Complete the admitted work and validation; commit and push safe task-owned source work before handoff.'
-      : 'Complete the admitted work and validation.',
-    'Submit one canonical Outcome through submit_manual_outcome using the admitted binding.');
+      : 'Complete the admitted work and validation.');
+  if (outcomeGuidance) lines.push(OUTCOME_REPORTING_GUIDANCE);
+  lines.push('Submit one canonical Outcome through submit_manual_outcome using the admitted binding.'
+    + (outcomeGuidance ? ' Use implemented for a completed result.' : ''));
   return lines.join('\n');
 }
 
-export function renderManualHandoff(e, authorityUrl, outcomeBinding) {
-  const prompt = compactManualPrompt(e, authorityUrl);
+function renderVisibleHandoff(e, authorityUrl, prompt) {
   let width = 3;
   for (const match of prompt.matchAll(/`+/g)) width = Math.max(width, match[0].length + 1);
   const fence = '`'.repeat(width);
-  const visible = [
+  return [
     'MANUAL_CODEX_HANDOFF_READY',
     `Thread: ${safePublicationText(e.thread)}`,
     `Attempt: ${e.attemptId}`,
@@ -50,11 +52,18 @@ export function renderManualHandoff(e, authorityUrl, outcomeBinding) {
     prompt,
     fence,
   ].join('\n');
+}
+
+export function renderManualHandoff(e, authorityUrl, outcomeBinding) {
+  const visible = renderVisibleHandoff(e, authorityUrl, compactManualPrompt(e, authorityUrl));
+  const previousVisible = renderVisibleHandoff(e, authorityUrl, compactManualPrompt(e, authorityUrl, { outcomeGuidance: false }));
   const description = '\n\nManual Outcome binding: copy these admitted values unchanged into `submit_manual_outcome`. Set the final parent to the Task-owned PR when one exists, and add the status, result, summary, warnings and limitations from verified execution evidence. This binding is not an execution result.';
   const binding = `\`\`\`json\n${canonicalAuthorityJson(outcomeBinding)}\n\`\`\``;
+  const foldedBinding = `${description}\n\n<details>\n<summary>Manual Outcome binding (JSON)</summary>\n\n${binding}\n\n</details>`;
   return {
-    body: `${visible}${description}\n\n<details>\n<summary>Manual Outcome binding (JSON)</summary>\n\n${binding}\n\n</details>`,
-    // Match an exact already-published body if the old receipt is missing.
-    previousBody: `${foldManualHandoff(visible)}${description}\n\n${binding}`,
+    body: visible + foldedBinding,
+    // Match exact already-published bodies if their old receipt is missing.
+    previousOpenBody: previousVisible + foldedBinding,
+    previousBody: `${foldManualHandoff(previousVisible)}${description}\n\n${binding}`,
   };
 }

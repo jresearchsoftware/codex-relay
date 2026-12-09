@@ -6,6 +6,7 @@ import { admitEnvelope } from '../src/live-authority.mjs';
 import { runAttempt } from '../src/attempt.mjs';
 import { createPublicationBroker } from '../src/publication-broker.mjs';
 import { canonicalAuthorityJson } from '../../contracts/src/github-authority.mjs';
+import { OUTCOME_REPORTING_GUIDANCE } from '../../runtime/src/execution-policy.mjs';
 import { renderManualHandoff } from '../src/manual-handoff.mjs';
 import { fixture, memoryStore } from './fixture.mjs';
 
@@ -68,21 +69,28 @@ for (const remediation of [false, true]) {
     assert.match(prompt, /Task: #42; Step: 5/); assert.match(prompt, /Required starting head:/);
     assert.match(prompt, /base SHA: [a-f0-9]{40}/); assert.ok(prompt.split('\n').length <= 15);
     assert.ok(prompt.includes(`Subagents: ${remediation ? 'Off' : 'On'}`));
+    assert.ok(prompt.includes(OUTCOME_REPORTING_GUIDANCE));
+    assert.match(prompt, /Submit one canonical Outcome .* Use implemented for a completed result\./);
     assert.equal(currentStep(f.issue.labels), 5);
 
     // An old persisted intent can recover the exact old comment without reposting.
     const url = /^Canonical authority: (.+)$/m.exec(visible)[1];
     const marker = `<!-- relay:${f.envelope.attemptId}:handoff -->`;
-    const oldBody = `${renderManualHandoff(f.envelope, url, binding).previousBody}\n\n${marker}`;
     const record = await f.store.get(f.envelope.runId);
     delete record.commentBodies.handoff;
-    record.commentIntent = { key: 'handoff', number: f.envelope.number, body: oldBody, rendererVersion: 'human-v1' };
-    await f.store.put(f.envelope.runId, record);
-    f.comments[0].body = oldBody;
-    assert.equal((await run()).status, 'handed-off');
-    assert.equal(f.comments.length, 1);
-    assert.equal(f.comments[0].body, oldBody);
-    assert.equal((await f.store.get(f.envelope.runId)).commentIntent, null);
+    const folded = renderManualHandoff(f.envelope, url, binding).previousBody;
+    const open = body.replace(`${OUTCOME_REPORTING_GUIDANCE}\n`, '')
+      .replace(' Use implemented for a completed result.', '');
+    for (const [oldBody, intent] of [[`${folded}\n\n${marker}`, true], [open, false]]) {
+      record.commentIntent = intent ? { key: 'handoff', number: f.envelope.number, body: oldBody,
+        rendererVersion: 'human-v1' } : null;
+      await f.store.put(f.envelope.runId, record);
+      f.comments[0].body = oldBody;
+      assert.equal((await run()).status, 'handed-off');
+      assert.equal(f.comments.length, 1);
+      assert.equal(f.comments[0].body, oldBody);
+      assert.equal((await f.store.get(f.envelope.runId)).commentIntent, null);
+    }
   });
 }
 

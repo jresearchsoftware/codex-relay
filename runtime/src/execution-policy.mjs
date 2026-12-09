@@ -1,3 +1,7 @@
+// Relay #338: remove this prompt clarification after effective adoption of
+// the Shared Governance #155 correction.
+export const OUTCOME_REPORTING_GUIDANCE = 'A supported negative, inconclusive or no-change finding is a completed result when you did the required work. Report the finding, evidence and remaining Task obligations separately. Reserve BLOCKED for an evidenced obstruction to a required current action or deliverable. Name the action, cause and attainable next boundary. Continue meaningful authorized work where possible. Do not claim unperformed mandatory work as completed.';
+
 // Shared instructions for a single admitted worker, not a Relay retry policy.
 export const PROGRESS_BOUNDED_EXECUTION = `Progress-bounded execution:
 Carry the complete admitted Task objective through investigation, implementation, corrections and relevant tests in this execution Step. Ordinary technical obstacles, failed tests and internal phases do not require another Step or owner handoff. After resolving a blocker or finding, continue toward the original goal and its remaining requirements; fixing that obstacle alone does not complete the Task. Iteratively inspect evidence, diagnose failures, make bounded corrections and rerun relevant validation while each next action is justified and authorized. There is no fixed correction-count default. Repeating the same failure or action without new evidence is not progress.

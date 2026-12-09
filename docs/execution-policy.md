@@ -23,6 +23,16 @@ actions while continuing independent authorized work. For compound publication
 and continuation, verify actual native admission/start or the complete manual
 handoff before claiming the continuation occurred. Ready is not running.
 
+[Relay #338](https://github.com/jresearchsoftware/codex-relay/issues/338)
+places a temporary TH-013 clarification at the executor's reporting decision.
+The manual prompt and CLI assignment use the existing semantic statuses.
+The App Server assignment passes the clarification through the direct route
+and the Coordinator's full Developer assignment. Writer verifies native delivery
+and preserves the prose for independent assessment. Remove the prompt
+clarification in the adoption change once the
+[Shared Governance #155](https://github.com/jresearchsoftware/shared-governance/issues/155)
+correction takes effect in Relay.
+
 Confirmed material residual defects need explicit evidence, outcome impact,
 disposition and a discoverable existing/authorized tracker or owner risk decision.
 Workers hand publication needs to Writer; they cannot create authority or publish
