@@ -190,7 +190,9 @@ test('source tree hash uses distinct raw-target link rows and preserves the plai
   const target = originalSourceRoot + '/controller'; const bytes = Buffer.from('original bytes\n');
   await mkdir(join(sourceRoot, 'legacy'), { recursive: true, mode: 0o755 });
   await mkdir(join(root, target.slice(1)), { recursive: true, mode: 0o755 });
-  await writeFile(join(sourceRoot, 'a.txt'), bytes, { mode: 0o644 });
+  const file = join(sourceRoot, 'a.txt');
+  await writeFile(file, bytes, { mode: 0o644 });
+  await chmod(file, 0o644);
   const hash = value => createHash('sha256').update(value).digest('hex');
   const plainRow = `a.txt\0${(0o644).toString(8)}\0${hash(bytes)}\n`;
   assert.equal(await protectedSourceTreeSha256(sourceRoot, { root, ownerUid }), hash(plainRow));

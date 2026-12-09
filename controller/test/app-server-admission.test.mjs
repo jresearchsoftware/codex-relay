@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { canonicalAuthorityJson, extractAuthorityRecord, renderAuthorityRecord, sha256Body, validateAdmissionSnapshot } from '../../contracts/src/github-authority.mjs';
 
 test('Writer binds App Server execution to the selected repository and original attempt', async t => {
@@ -25,6 +25,17 @@ test('Writer binds App Server execution to the selected repository and original 
   process.env.RELAY_REPOSITORY = selected;
   const { fixture } = await import('./fixture.mjs');
   const { validateEnvelope } = await import('../src/execution-contract.mjs');
+  const { prepareCheckout } = await import('../src/attempt-runtime.mjs');
+  const { establishCanonicalCheckout } = await import('../src/canonical-checkout.mjs');
+
+  // Publication/reconciliation fixtures use a local-only Git remote and the
+  // attempt's injected prepare boundary, as they do for native turn execution.
+  const prepareLocal = f => async e => {
+    await mkdir(f.cwd, { mode: 0o700 });
+    await f.command(f.cwd, ['init']);
+    await establishCanonicalCheckout(f.cwd, { branch: e.branch, startHead: e.startHead,
+      freshIssue: true, allowBaseAdvance: true }, { remote: f.remote, token: null });
+  };
 
   await t.test('managed toolchain metadata comes only from a protected fixed wrapper', async t => {
     const { readLauncherToolchainRoot } = await import('../src/attempt-runtime.mjs');
@@ -141,6 +152,41 @@ test('Writer binds App Server execution to the selected repository and original 
     return admission;
   };
 
+  await t.test('protected App Server checkout rejects a writable or aliased workspace before Git', async t => {
+    const f = await fixture(t, { route: 'app-server', labelLaunch: true });
+    const work = dirname(f.cwd);
+    await chmod(work, 0o770);
+    await assert.rejects(f.prepare(f.envelope), { code: 'APP_SERVER_WORKSPACE_UNQUALIFIED' });
+    await assert.rejects(lstat(f.cwd), { code: 'ENOENT' });
+    await chmod(work, 0o700);
+    const alias = join(f.root, 'work-alias');
+    await symlink(work, alias);
+    await assert.rejects(prepareCheckout(f.envelope, { root: alias, remote: f.remote, token: null }),
+      { code: 'APP_SERVER_WORKSPACE_UNQUALIFIED' });
+    await assert.rejects(lstat(f.cwd), { code: 'ENOENT' });
+  });
+
+  await t.test('protected App Server checkout prepares exactly the admitted branch and head', async t => {
+    const f = await fixture(t, { route: 'app-server', labelLaunch: true });
+    const { cwd, envelope } = f;
+    const work = dirname(cwd);
+    await chmod(work, 0o700);
+    // Applicability is an environmental fact, established before calling the
+    // production guard. A product rejection under qualified conditions fails.
+    const uid = process.getuid();
+    let qualified = await realpath(work) === work;
+    for (let path = work; qualified; path = dirname(path)) {
+      const { uid: owner, mode } = await lstat(path);
+      qualified = (owner === 0 || owner === uid)
+        && (!(mode & 0o022) || (path !== work && owner === 0 && Boolean(mode & 0o1000)));
+      if (dirname(path) === path) break;
+    }
+    if (!qualified) return t.skip('requires a qualified workspace ancestry; use a private TMPDIR under a trusted path');
+    assert.equal(await f.prepare(envelope), cwd);
+    assert.equal(await f.command(cwd, ['branch', '--show-current']), envelope.branch);
+    assert.equal(await f.command(cwd, ['rev-parse', 'HEAD']), envelope.startHead);
+  });
+
   await t.test('normal App Server publication completes after the workflow read token expires', async t => {
     const { createGithubApi } = await import('../src/github-api.mjs');
     const token = 'synthetic-installation-token';
@@ -177,7 +223,8 @@ test('Writer binds App Server execution to the selected repository and original 
     const readsAtAdmission = workflowReads;
     assert.ok(readsAtAdmission > 0);
     let candidate;
-    const result = await runAttempt({ ...f, collect: () => broker.invoke({ operation: 'collect-progress', ...attempt }),
+    const result = await runAttempt({ ...f, prepare: prepareLocal(f),
+      collect: () => broker.invoke({ operation: 'collect-progress', ...attempt }),
       execute: async (_envelope, { saveCheckpoint }) => {
         const checkpoint = { attemptId: e.attemptId, socketPath: e.appServerTarget.socketPath,
           cwd: join(e.appServerTarget.workspaceRoot, e.attemptId), projectRoot: e.appServerTarget.projectRoot,
@@ -237,7 +284,7 @@ test('Writer binds App Server execution to the selected repository and original 
     let sourceHead;
     const interrupted = Object.assign(new Error('Synthetic transport loss'), { code: 'APP_SERVER_CONNECTION_LOST' });
     await assert.rejects(runAttempt({ ...request,
-      prepare: async e => { prepared++; await f.prepare(e); },
+      prepare: async e => { prepared++; await prepareLocal(f)(e); },
       execute: async (e, options) => {
         assert.equal(options.mode, undefined);
         starts++;
@@ -337,7 +384,7 @@ test('Writer binds App Server execution to the selected repository and original 
       codexProfile: { selectedModel: 'selected-fixture-model', selectedEffort: 'high',
         reroutedModels: ['rerouted-fixture-model'], subagentsUsed: false }
     };
-    const request = { ...f,
+    const request = { ...f, prepare: prepareLocal(f),
       collect: () => broker.invoke({ operation: 'collect-progress', runId: e.runId, attemptId: e.attemptId }),
       execute: async (_envelope, options) => {
         await options.saveCheckpoint(terminal);

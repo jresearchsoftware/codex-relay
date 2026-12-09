@@ -181,10 +181,28 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn private_socket_authenticates_kernel_peer_and_returns_only_frozen_proof() {
+        use std::os::unix::fs::DirBuilderExt;
         use tokio::{io::AsyncReadExt, net::UnixStream};
-        let path =
-            std::env::temp_dir().join(format!("reviewer-loaded-proof-{}.sock", std::process::id()));
-        let _ = fs::remove_file(&path);
+        let directory = std::env::temp_dir().join(format!("relay-proof-{}", std::process::id()));
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&directory)
+            .unwrap();
+        let path = directory.join("proof.sock");
+        #[cfg(target_os = "linux")]
+        let (path, _directory_handle) = if path.as_os_str().as_encoded_bytes().len() >= 108 {
+            use std::os::fd::AsRawFd;
+            // Keep the socket in the test's private directory even when the
+            // task's scratch pathname cannot fit in Linux sockaddr_un.
+            let handle = fs::File::open(&directory).unwrap();
+            let alias = std::path::PathBuf::from(format!(
+                "/proc/self/fd/{}/proof.sock",
+                handle.as_raw_fd()
+            ));
+            (alias, Some(handle))
+        } else {
+            (path, None)
+        };
         let target = path.to_str().unwrap().to_owned();
         let proof = json!({"schemaVersion":1,"pid":std::process::id(),"config":"frozen"});
         let expected = proof.clone();
@@ -193,7 +211,9 @@ mod tests {
             match UnixStream::connect(&path).await {
                 Ok(stream) => break stream,
                 Err(_) => {
-                    assert!(!server.is_finished(), "proof server failed before bind");
+                    if server.is_finished() {
+                        panic!("proof server failed before bind: {:?}", server.await);
+                    }
                     tokio::task::yield_now().await;
                 }
             }
@@ -210,6 +230,6 @@ mod tests {
             );
         }
         server.abort();
-        fs::remove_file(path).unwrap();
+        fs::remove_dir_all(directory).unwrap();
     }
 }

@@ -60,8 +60,16 @@ Rust/Cargo 1.90.0, Python 3.11.2, Git 2.39.5 and OpenSSL 3.0.18 on Linux x86_64.
 Other version combinations are not qualified by that evidence. Cargo uses the
 locked dependencies; Node uses built-in modules, with no npm install step.
 The scan-policy test also uses Python 3. Consumer JSON must have POSIX permissions
-that are not group/world writable. A Windows-mounted checkout is insufficient
-for the Linux filesystem/security tests; use a native Linux checkout.
+that are not group/world writable. Node tests use a private copy of the bundled
+consumer fixture when no configuration path is supplied. A Windows-mounted
+checkout is insufficient for the Linux filesystem/security tests; use a native
+Linux checkout.
+
+The positive App Server checkout preparation test requires a writable temporary
+directory with trusted ancestors. Native Linux CI uses its ordinary temporary
+directory. A shared checkout used as `TMPDIR` can lack that capability, in which
+case the test reports a skip. The unprivileged publication, reconciliation and
+unsafe-workspace rejection tests still run.
 
 ```sh
 npm test
