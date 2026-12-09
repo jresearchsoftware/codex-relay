@@ -854,7 +854,9 @@ class PackageRevalidationTests(unittest.TestCase):
             'relay_codex_package_install_dir': str(live / 'codex-bin'),
             'relay_codex_binary_path': str(live / 'codex'), 'relay_runner_service_name': 'fixture-runner.service'}
         self.prepared = preflight.PreparedInstall(None, None, self.values, fixture.identity, OP)
+        self.transport_calls = []
         def execute(argv, *, payload=None, timeout=180):
+            self.transport_calls.append(argv[-1])
             result = subprocess.run(argv, input=json.dumps(payload), text=True, capture_output=True, timeout=timeout)
             if result.returncode:
                 raise RuntimeError(result.stderr.strip())
@@ -864,6 +866,7 @@ class PackageRevalidationTests(unittest.TestCase):
     def test_both_package_payloads_are_verified_before_first_gate_effect_and_final_revalidation(self):
         receipt = self.prepared.verify_stage()
         self.assertEqual(receipt['packages'].keys(), {'runner', 'codex'})
+        self.assertEqual(self.transport_calls, ['verify-stage'])
         for kind, relative in [('runner', 'payload/config.sh'), ('codex', 'package-home/packages/release/codex')]:
             with self.subTest(kind=kind):
                 path = self.fixture.root / (kind + '-package') / relative

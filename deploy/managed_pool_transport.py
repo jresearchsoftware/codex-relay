@@ -103,8 +103,13 @@ try:
         print('MANAGED_POOL_RESULT=' + json.dumps(public, sort_keys=True))
         sys.exit(0)
     pool.require(payload['action'] == 'preflight', 'ACTION_UNSUPPORTED')
+    git_desired = payload['config']['environment']['localApply'].get('source') == 'git'
+    digest = payload.get('targetDigest')
+    pool.require(git_desired and digest is None
+                 or isinstance(digest, str) and re.fullmatch('[a-f0-9]{64}', digest),
+                 'TARGET_DIGEST_UNPROVEN')
     github.qualify(contract)
-    proof = installation.preflight(payload['config'], github, payload['targetDigest'])
+    proof = installation.preflight(payload['config'], github, digest)
     pool.require(proof is None or isinstance(proof, dict)
                  and proof.get('phase') == 'retired'
                  and not proof.get('completionRequired', False), 'SERIAL_TRANSITION_RETIRED')
@@ -190,11 +195,17 @@ def _owner_payload(config, action, revision=None, operation=None, owner_pid=None
     from managed_pool import pool_contract
     contract = pool_contract(config)
     source_root = Path(__file__).parent
-    digest = consumer_digest(projected_consumer(config, source_root.parent), source_root.parent)
+    # The retained SERIAL reader uses the desired digest only for the
+    # non-Git preflight. Git desired mode proves the live gate against its
+    # installed consumer, and installed reconciliation authenticates its own
+    # exact snapshot when it loads the fixed helper.
+    digest = (consumer_digest(projected_consumer(config, source_root.parent), source_root.parent)
+              if action == 'preflight' and config['environment']['localApply'].get('source') != 'git' else None)
     payload = {'sources': {name: (source_root / (name + '.py')).read_text(encoding='utf-8')
                           for name in OWNER_POOL_SOURCES},
-               'contract': contract, 'config': config, 'targetDigest': digest,
-               'action': action, 'revision': revision}
+               'contract': contract, 'config': config, 'action': action, 'revision': revision}
+    if digest is not None:
+        payload['targetDigest'] = digest
     if operation is not None:
         payload.update(operation=operation, ownerPid=owner_pid)
     if check_admissions:

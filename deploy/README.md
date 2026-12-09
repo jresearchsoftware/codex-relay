@@ -1923,6 +1923,38 @@ the same template and target gateway discovery as installation. Before
 Apply withdraws runner eligibility, the staged Reviewer validates this
 configuration with `--check-config`. That check exits before credential
 loading, binding the listener or opening SQLite.
+At each host-prerequisite observation, Reviewer and Writer App qualification
+checks the App identity and installation permissions once per role. Each
+configured repository still requires its own installation lookup, short-lived
+metadata-only token and canonical repository readback. A failure in any target
+fails the observation. The batch reports only the number of repositories
+proved. The fixed installed qualification commands retain their existing
+single-target reports.
+
+Git-owned pool preflight proves the live installed consumer and its retained
+admission gate. Only the non-Git SERIAL preflight uses a rendered desired
+consumer digest. Pool maintenance and installed reconciliation use their own
+operation or installed-snapshot bindings. The owner transport omits the
+consumer-rendering subprocess where its digest has no reader.
+
+Runner staging can copy the pinned archive from its existing protected cache.
+The stage uses a private file and checks that copy against the pinned SHA
+before the ordinary archive validator and extraction. A missing, oversized or
+wrong-hash cache candidate uses the checksummed download. An unsafe cache path
+still refuses. Staging preserves the cache and active Runner distribution.
+
+Each ordinary sealed-stage verification carries the artifact, Runner, Codex
+and destination checks through one private target call. The same source
+validators run in order, and the controller compares the returned stage receipt
+with its original observation. The installer retains the initial and final
+revalidation boundaries and refuses changed package receipts or unsafe
+destination state before cutover.
+
+Initial activity, the cutover snapshot and final service validation each
+read their unit properties in one target call. The final validation still
+checks each unit's command result, readiness, activation and enablement,
+including the preserved General Runner PID and start time.
+
 Consumption for an existing release retains the protected Reviewer executable
 when its bytes and mode match the sealed candidate. The loaded-process proof
 can then verify the original mapped inode.

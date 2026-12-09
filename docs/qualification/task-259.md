@@ -105,3 +105,77 @@ In three paired runs on the same host, consuming the already materialized 2,122-
 Routine CLI maintenance compared 0.173.0 with official stable 0.175.0. The official installer selected 0.175.0 in a disposable home under an ordinary UID. The existing loopback qualifier failed its native `approval_policy=never` assertion. The selected CLI remains 0.173.0. [Official release](https://github.com/openai/codex/releases/tag/rust-v0.175.0)
 
 The shared capacity-two TEST fixture was claimed for `run-48252630048`. Its installed baseline remained `017bd3462e70578c4c0caa1af493f1af724d437b`, with the exact TEST locator pinned to that revision, an open gate with zero active or unknown attempts, and four healthy Reviewer/Production/pool services. The same-run reservation route requires a genuine matching owner Actions run and its ephemeral receipt. The claim was released after the same health and gate observations. No installed candidate comparison was completed. Component-aware cutover still needs an exact loaded-input delta proof, a leased consumer transition when the model or Writer digest changes, and a maintenance-aware pool proof. The managed pool keeps its existing lifecycle, and policy changes still use complete reconciliation.
+
+## Step 3 shared preparation and cutover findings
+
+The model-only case changes the validated consumer default profile and the
+admission digest. It does not change the loaded Reviewer configuration.
+Publishing the consumer still needs its existing Writer lease, old digest and
+same-operation gate transition. The Reviewer allowlist has a different owner.
+It changes the loaded Reviewer configuration and access checks. The current
+maintained recovery adapter may adopt only its frozen artifact metadata, so its
+permission to restart Reviewer and the dependent Production Runner does not
+authorize a repository-policy change. Changing the Writer allowlist also
+affects launcher and cleanup policy, repository work directories and managed
+pool eligibility. With no explicit Reviewer allowlist it also changes Reviewer
+input. [Consumer transition](../../deploy/ansible/scripts/publish_git_consumer.py)
+· [Reviewer adoption](../../deploy/retained_activation.py)
+· [Pool reconcile](../../deploy/managed_pool.py)
+
+The source-only catalogue covers CLI installs. It refuses a managed App
+Server. Its pool predicate requires the same idle listeners with routing
+labels; that predicate does not describe the native reservation phase, where
+same-run jobs hold the listeners with labels withdrawn. A same-product
+configuration transition also needs recovery bound to the exact original
+configuration pair through consumer publication, snapshot and manifest
+updates. This candidate keeps full reconciliation for changed effective
+policy. Separate component cutover and installed before/after qualification
+remain outstanding.
+
+| Preparation work | Before | Candidate | Evidence |
+| --- | ---: | ---: | --- |
+| App qualification for four repositories under one role | 20 API requests and 4 JWT signatures | 14 requests and 1 signature | Deterministic qualification fixture |
+| Host prerequisite observation for two repositories under each role | 20 API requests and 4 helper invocations | 16 requests and 2 helper invocations | Same repository-specific token and readback checks |
+| Construct a Git-owned pool preflight request for a synthetic changed default model | 1,042–1,251 ms | 2–3 ms | Three local paired calls, excluding network and target execution |
+| Verify the ordinary sealed stage | 4 target calls | 1 target call | Real artifact, Runner, Codex and destination checks in the isolated test fixture |
+| Stage a Runner archive already present with the pinned SHA | 1 archive download | No download | Real Ansible fixture with an unavailable download endpoint and a separate verified stage copy |
+| Observe final service activity in the instrumented December topology | 37 Ansible target calls | 1 target call with 37 systemctl reads | Same ordered per-unit result and activation assertions |
+
+These are request counts and local preparation measurements. The limits that
+remain include current App and repository access, exact protected source and
+package inputs, admission settlement, native runner maintenance, activation
+and installed Git-pair readback. The measurements neither allocate the gaps in
+the November run nor establish a new end-to-end time.
+
+The historical capacity-two native TEST run for the default-profile change took
+598 seconds from dispatch to workflow completion, with 9.985 seconds of owner
+preparation, 117.287 seconds of target preparation, 11.672 seconds of label
+pause, 4.647 seconds of runner drain and 425.437 seconds from QUIESCE to OPEN.
+The change used product `017bd3462e70578c4c0caa1af493f1af724d437b` and
+configuration `26f72545c743791232f991dfcc032e932fddd9df`. The two actual
+reservation jobs overlapped for about 587 seconds. That measures capacity
+occupancy. There was no correlated delayed new Task in this run.
+[TEST lifecycle log](https://github.com/jresearchsoftware/codex-relay-deployment-testbed/actions/runs/45633395926/job/139272331802)
+
+Runtime qualification used separate disposable filesystem, process and network
+boundaries with synthetic records. The installed Writer trust smoke exercised
+actual Ansible rendering, sudo routing and refusal of unsafe installed source
+or drifted runner-parent metadata. Both starting and candidate sources passed
+after aligning two private harness expectations with the installed diagnostic
+format. This does not exercise a live configuration cutover. The shared TEST
+contour is co-hosted and ordinary full Apply still performs host-level package
+work. The native TEST workflow requires its genuine matching dispatch and
+reservation plus an independently frozen TEST product/config pair. No candidate
+native reservation, installed equal-capacity Apply comparison or PROD timing
+was measured in this step.
+
+The official stable CLI remains 0.175.0. Step 2's version-bound loopback result
+for that release failed the native `approval_policy=never` assertion, so this
+candidate retains qualified 0.173.0. [Official release](https://github.com/openai/codex/releases/tag/rust-v0.175.0)
+
+[Small Improvement #338](https://github.com/jresearchsoftware/codex-relay/issues/338)
+is included under the [Step 3 Decision](https://github.com/jresearchsoftware/codex-relay/issues/259#issuecomment-7545259836).
+The temporary executor-facing TH-013 text reaches manual, CLI and direct and
+team App Server assignments. Existing status mappings and historical reports
+remain valid. The focused tests exercise the delivery and compatibility
+contracts without calling a model.

@@ -15,6 +15,7 @@
            initialize, runner, '{{ relay_intent_stage_root }}', '{{ relay_intent_stage_operation }}',
            '{{ relay_runner_package_version }}', '{{ relay_runner_package_sha256 }}']
     stdin: '{{ {"root": relay_runner_root, "archive": relay_runner_package_archive, "user": relay_runner_user, "service": relay_runner_service_name, "packageVersion": relay_runner_package_version} | to_json }}'
+  register: relay_intent_runner_initialize
   changed_when: true
 
 - name: Download and verify the pinned Runner archive inside the isolated stage
@@ -25,6 +26,7 @@
     group: root
     mode: '0600'
     checksum: 'sha256:{{ relay_runner_package_sha256 }}'
+  when: relay_intent_runner_initialize.stdout != 'RUNNER_ARCHIVE_CACHE_REUSED'
 
 - name: Validate the staged Runner archive using the selected source validator
   ansible.builtin.command:
