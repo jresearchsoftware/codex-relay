@@ -1607,7 +1607,9 @@ A progress-channel or cleanup failure reports a visible warning while retaining
 the original operation result and private evidence.
 
 Managed pool maintenance also reports `POOL_DRAIN_PROGRESS` at preflight,
-intake and drain. It reports the available controller and runner counts, elapsed
+intake and drain. The SSH/Ansible progress transport carries the bounded inline
+pool helper with its diagnostic prefix in the original invocation. It reports
+the available controller and runner counts, elapsed
 wait, and configured pending attempt identities. Unobserved runner counts remain
 `UNAVAILABLE`. The existing admission classifier stops unresolved effects;
 settled attempts awaiting publication do not hold intake. The installer checks

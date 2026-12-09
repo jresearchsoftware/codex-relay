@@ -455,3 +455,123 @@ def test_deployment_domain_failure_keeps_safe_check_identity_and_protects_detail
     assert 'INVALID_DEPLOYMENT_CONFIG:' + code.split(':', 1)[0] in text
     assert 'private-observation' not in text and '/private/' not in text
     assert code in str(captured[0])
+
+
+@pytest.mark.skipif(os.geteuid() != 0 or not shutil.which('ansible-playbook'),
+                    reason='actual owner script requires root and Ansible')
+@pytest.mark.parametrize('action', ['preflight', 'pause', 'drain'])
+def test_genuine_pool_owner_script_crosses_ssh_progress_channel_once(
+        tmp_path, monkeypatch, capsys, action):
+    """Keep the complete diagnostic-prefixed owner helper in the remote argv.
+
+    Only host/GitHub actions are synthetic. In particular, do not replace the
+    owner script with a short helper: its real source crosses the argv boundary
+    together with the bounded stdin payload on a non-native Ansible connection.
+    """
+    import json
+    import time
+    import managed_pool_transport as pool_transport
+    from test_ansible_transport import synthetic_ssh_channel
+    from test_serial_pool_transport import script_payload, OPERATION
+
+    monkeypatch.setenv('LC_ALL', 'C.UTF-8')
+    monkeypatch.setenv('LANG', 'C.UTF-8')
+    calls = synthetic_ssh_channel(tmp_path, monkeypatch)
+    monkeypatch.setattr(ansible_transport, 'native_local_eligible', lambda *args, **kwargs: False)
+    monkeypatch.setattr(ansible_transport, 'PROGRESS_ROOT', tmp_path)
+    for name in ['DRAIN_PROGRESS_WRAPPER', 'DRAIN_PROGRESS_READ']:
+        monkeypatch.setattr(ansible_transport, name, getattr(ansible_transport, name).replace(
+            "pathlib.Path('/run')", 'pathlib.Path(' + repr(str(tmp_path)) + ')'))
+    release = tmp_path / 'release-owner-helper'
+    launches = tmp_path / 'owner-helper-launches'
+    lock = tmp_path / 'pool.lock'
+    lock.touch(mode=0o600)
+    line = ('POOL_DRAIN_PROGRESS phase=general-runner-drain active=1 unknown=0 busy=UNAVAILABLE'
+            ' ready=UNAVAILABLE runnerUnknown=2 elapsedSeconds=0 timeoutSeconds=1800'
+            ' pending=UNAVAILABLE reason=waiting-for-controllers')
+    private = 'private-owner-progress-fixture'
+    payload = script_payload(action=action)
+    payload['contract']['name'] = 'task-259-disposable-fixture'
+    payload['checkAdmissions'] = action == 'preflight'
+    payload.update(operation=OPERATION, ownerPid=None)
+    # The State adapter proves fresh preflight takes the absent-state branch;
+    # maintenance uses only a tmp-owned lock, never an installed pool directory.
+    payload['sources']['managed_pool'] += '''
+import os, pathlib, sys, time
+_fixture_release = pathlib.Path(%r)
+_fixture_launches = pathlib.Path(%r)
+with _fixture_launches.open('a') as stream: stream.write('launch\\n')
+_fixture_root = pathlib.Path('/var/lib/codex-relay-pools/task-259-disposable-fixture')
+_fixture_open = os.open
+def _open(path, flags, *args, **kwargs):
+    if pathlib.Path(path) == _fixture_root / 'pool.lock':
+        path = %r
+    else:
+        raise AssertionError('unexpected host open')
+    return _fixture_open(path, flags, *args, **kwargs)
+os.open = _open
+def protected_parents(root): assert root == _fixture_root
+class State:
+    def __init__(self, root):
+        assert root == _fixture_root
+        if %r == 'preflight': raise FileNotFoundError()
+class Host:
+    def __init__(self, contract): pass
+def fixture_wait(progress):
+    progress(%r)
+    print(%r, file=sys.stderr, flush=True)
+    deadline = time.monotonic() + 40
+    while not _fixture_release.exists():
+        if time.monotonic() > deadline: raise AssertionError('fixture release timeout')
+        time.sleep(.01)
+def maintenance(contract, state, github, host, *, operation, action, owner_pid, progress):
+    fixture_wait(progress)
+    return {'operation': operation, 'action': action}
+''' % (str(release), str(launches), str(lock), action, line, private)
+    payload['sources']['serial_pool_installation'] += '''
+def preflight(config, github, digest):
+    assert pool.QUALIFIED
+    pool.fixture_wait(lambda line: print(line, file=__import__('sys').stderr, flush=True))
+    return None
+'''
+    pending = json.dumps(payload)
+    monkeypatch.setattr(pool_transport, '_owner_payload', lambda *args, **kwargs: (pending, None))
+    # Preserve the exact helper, including its failure-evidence prefix. Its
+    # source is intentionally larger than the generic progress argv ceiling.
+    assert pool_transport.OWNER_POOL_SCRIPT.startswith('def report_failure(')
+    assert len(pool_transport.OWNER_POOL_SCRIPT) > 4096
+    guard = SimpleNamespace(poll=lambda: None)
+    target = {'host': 'synthetic-ssh.invalid', 'user': 'root'}
+    results, failures = [], []
+    def run():
+        try:
+            if action == 'preflight':
+                results.append(pool_transport.preflight_pool(target, '/synthetic/key', payload['config'],
+                                                            guard, check_admissions=True))
+            else:
+                results.append(pool_transport.maintain_pool(target, '/synthetic/key', payload['config'],
+                                                           OPERATION, action, guard))
+        except Exception as error:
+            failures.append(error)
+    reader = threading.Thread(target=run)
+    reader.start()
+    seen = ''
+    try:
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and line not in seen and reader.is_alive():
+            seen += capsys.readouterr().out
+            time.sleep(.02)
+        assert line in seen, (seen, failures, results)
+        assert reader.is_alive(), 'progress must arrive before the helper receipt'
+        assert private not in seen
+    finally:
+        release.touch()
+        reader.join(timeout=45)
+    assert not reader.is_alive() and not failures, failures
+    assert launches.read_text() == 'launch\n'
+    assert results == (['MANAGED_POOL_PREFLIGHT=PASS'] if action == 'preflight'
+                       else [{'operation': OPERATION, 'action': action}])
+    assert not list(tmp_path.glob('relay-ansible-progress-*'))
+    recorded = calls.read_text()
+    assert 'StrictHostKeyChecking=yes' in recorded and '/synthetic/key' in recorded
+    assert private not in recorded

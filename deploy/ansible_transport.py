@@ -42,11 +42,20 @@ try:
     raw = sys.stdin.buffer.read(limit + 1)
     if len(raw) > limit: raise ValueError()
     request = json.loads(raw)
-    if set(request) != {'argv', 'input'} or not isinstance(request['argv'], list) or not 1 <= len(request['argv']) <= 32 or not all(isinstance(v, str) and len(v) <= 4096 for v in request['argv']) or not isinstance(request['input'], str):
+    if not isinstance(request, dict) or set(request) != {'argv', 'input'} or not isinstance(request['input'], str):
+        raise ValueError()
+    argv = request['argv']
+    if not isinstance(argv, list) or not 1 <= len(argv) <= 32 or not all(isinstance(v, str) for v in argv):
+        raise ValueError()
+    # The owner-pool envelope carries a fixed Python helper with its diagnostic
+    # prefix. Allow a larger inline source argument only for that launch shape.
+    if limit == 557056 and len(argv) == 4 and argv[:3] == ['/usr/bin/python3', '-I', '-c']:
+        if len(argv[3].encode('utf-8')) > 32768: raise ValueError()
+    elif any(len(arg) > 4096 for arg in argv):
         raise ValueError()
     os.mkdir(directory, 0o700)
     owned = True
-    process = subprocess.Popen(request['argv'], stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    process = subprocess.Popen(argv, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
     def send_input():
         try:
             process.stdin.write(request['input'].encode('utf-8'))
