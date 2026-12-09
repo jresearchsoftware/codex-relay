@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "package": "org.jresearch.ai/codex-relay",
-  "version": "11.3.0",
+  "version": "11.4.0",
   "license": "MIT",
   "redistribution_authority": "https://github.com/jresearchsoftware/codex-relay/issues/169#issuecomment-6314092881",
   "components": [
@@ -16,7 +16,7 @@
       "copyright": "Copyright (c) 2026 Codex Relay contributors",
       "license_file": "LICENSE",
       "source": "https://github.com/jresearchsoftware/codex-relay",
-      "contract_revision": "e927dfcbc72b3168f8895199c3c4781279e3db48"
+      "contract_revision": "ccab46f17685ff558a8ed957447543dbffd9e819"
     },
     {
       "paths": [

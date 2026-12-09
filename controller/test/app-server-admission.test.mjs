@@ -59,7 +59,7 @@ test('Writer binds App Server execution to the selected repository and original 
     createAdmission: () => ({
       assertOpen: async () => admissionCalls.push('open'),
       assertSlotComplete: async slot => admissionCalls.push(slot),
-      assertAppServerAttemptsComplete: async task => admissionCalls.push(task),
+      assertAppServerAttemptsSettled: async task => admissionCalls.push(task),
       reserve: async () => ({ version: 1, status: 'active' })
     }) });
   const e = f.envelope;
@@ -146,6 +146,80 @@ test('Writer binds App Server execution to the selected repository and original 
     await admission.initialize();
     return admission;
   };
+
+  await t.test('fresh owner launch after exact App Server settlement needs no prior Outcome', async t => {
+    const { labelRunName } = await import('../src/launch-metadata.mjs');
+    const f = await fixture(t, { route: 'app-server', labelLaunch: true, createAdmission });
+    const { envelope, admissionControl, journal, broker, store, api, issue, events } = f;
+    const { runId, issueNumber: task, step, attemptId, appServerTarget: target } = envelope;
+    await f.command(f.root, ['clone', '--quiet', f.remote, f.cwd]);
+    await f.command(f.cwd, ['switch', '-c', envelope.branch, envelope.startHead]);
+    const preservedHead = await f.commit();
+    const checkpoint = { attemptId, socketPath: target.socketPath, projectRoot: target.projectRoot,
+      handoffContract: target.handoffContract, cwd: join(target.workspaceRoot, attemptId),
+      threadId: '12345678-1234-1234-1234-123456789abc', turnId: '12345678-1234-1234-1234-123456789abd',
+      phase: 'turn-started' };
+    const saved = { version: envelope.version, envelope,
+      execution: { reserved: true, returned: false, appServer: checkpoint } };
+    await journal.put(runId, saved);
+    journal.withExistingControllerLock = async (e, observe) => {
+      assert.deepEqual(e, envelope);
+      return observe();
+    };
+    const request = { ...f.admissionRequest, runId: runId + 1, step: null };
+    issue.labels.push({ name: 'codex-ready-app-server' });
+    events.push({ id: 73, event: 'labeled', actor: { login: config.owner, type: 'User' },
+      label: { name: 'codex-ready-app-server' }, created_at: '2026-09-04T12:04:00Z' });
+    api.getRun = async id => id === request.runId ? { ...f.run, id, created_at: '2026-09-04T12:04:01Z',
+      display_title: labelRunName(request, issue) } : { ...f.run, status: 'completed', conclusion: 'failure' };
+    const original = await store.get(runId);
+    await assert.rejects(broker.invoke(request), { code: 'EXECUTION_SLOT_UNAVAILABLE' });
+    assert.deepEqual(await store.get(runId), original);
+
+    const { assertOriginalWorkflowCompleted, installedAdmissionControl } = await import('../src/admission-cli.mjs');
+    assert.equal(typeof installedAdmissionControl().assertAppServerAttemptsSettled, 'function');
+    await assert.rejects(admissionControl.assertAppServerAttemptsSettled(task), error =>
+      error.code === 'PRIOR_EXECUTION_UNRESOLVED' && error.details.unknown.includes(runId));
+    const settlement = await admissionControl.reconcileAppServer({ runId, task, step, settle: true,
+      checkRun: e => assertOriginalWorkflowCompleted(e, { get: () => api.getRun(runId) }),
+      inspect: async (e, observed) => {
+        assert.deepEqual(e, envelope);
+        assert.deepEqual(observed, checkpoint);
+        return { child: 'started', containment: 'turn_failed', appServer: { ...checkpoint,
+          phase: 'terminal', status: 'failed', containment: 'turn_failed',
+          latestTurnId: checkpoint.turnId, goalStatus: 'paused' } };
+      }
+    });
+    assert.equal(settlement.settled, true);
+    assert.equal(settlement.outcomePresent, false);
+    assert.equal(settlement.publicationPending, false);
+    const settled = await store.get(runId);
+    assert.deepEqual(settled.envelope, original.envelope);
+    assert.equal(settled.outcome, null);
+    await assert.rejects(broker.invoke(f.admissionRequest), { code: 'APP_SERVER_EXECUTION_ALREADY_SETTLED' });
+    for (const effect of [{ publicationIntent: { head: preservedHead } },
+      { prIntent: true }, { commentIntent: { key: 'outcome' } },
+      { commentBodies: { outcome: { sha256: 'a'.repeat(64) } } },
+      { readyConsumption: { status: 'uncertain' } }, { handoffComplete: false }]) {
+      await store.put(runId, { ...settled, ...effect });
+      await assert.rejects(broker.invoke(request), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
+      assert.equal(await store.get(request.runId), null);
+    }
+    await store.put(runId, settled);
+    const admitted = await broker.invoke(request);
+    assert.equal(admitted.envelope.step, step + 1);
+    assert.equal(admitted.envelope.request.lineage.attempt, attemptId);
+    assert.equal(admitted.envelope.startHead, envelope.startHead);
+    assert.deepEqual(issue.labels, [{ name: `step-${step + 1}` }]);
+    await assert.rejects(broker.invoke(request), { code: 'PREDISPATCH_ATTEMPT_FINALIZED' });
+    assert.equal((await store.all()).length, 2);
+    assert.deepEqual(await store.get(runId), settled);
+    assert.deepEqual(await journal.get(runId), saved);
+    assert.equal(await f.command(f.cwd, ['rev-parse', 'HEAD']), preservedHead);
+    assert.equal(await f.remoteHead(), null);
+    assert.equal(f.comments.length, 0);
+    assert.equal(f.pushes(), 0);
+  });
 
   await t.test('normal App Server publication completes after the workflow read token expires', async t => {
     const { createGithubApi } = await import('../src/github-api.mjs');
@@ -259,7 +333,7 @@ test('Writer binds App Server execution to the selected repository and original 
     assert.equal(f.comments.length, 0);
     assert.equal(f.pushes(), 0);
     await assert.rejects(broker.invoke(collectRequest), { code: 'COLLECTION_NOT_ADMITTED' });
-    await assert.rejects(admissionControl.assertAppServerAttemptsComplete(issueNumber), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
+    await assert.rejects(admissionControl.assertAppServerAttemptsSettled(issueNumber), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
 
     const operationId = '12345678-1234-1234-1234-123456789abc';
     await admissionControl.quiesce({ operationId, target: 'a'.repeat(40) });

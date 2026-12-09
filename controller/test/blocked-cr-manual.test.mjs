@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fixture, memoryStore } from './fixture.mjs';
 import { createPublicationBroker } from '../src/publication-broker.mjs';
-import { blockedCrContinuation } from '../src/blocked-cr-continuation.mjs';
+import { publishedCrContinuation } from '../src/cr-continuation.mjs';
 import { readTaskAuthority } from '../src/task-authority.mjs';
 import { REPOSITORY, REVIEWER, WRITER, digest } from '../src/execution-contract.mjs';
 import { CONSUMER } from '../../consumer/consumer.mjs';
@@ -61,7 +61,7 @@ async function manualFixture(t, { mainAdvance = false } = {}) {
     : ['switch', '-c', f.envelope.branch, f.envelope.startHead]);
   assert.equal(await f.command(f.source, ['rev-parse', 'HEAD']), f.envelope.startHead);
 
-  async function publishBlocked(envelope, { includeResolution = false } = {}) {
+  async function publishStopped(envelope, { includeResolution = false, status = 'blocked' } = {}) {
     await writeFile(join(f.source, 'docs/work.md'), `manual source progress ${++progress}\n`);
     await f.command(f.source, ['commit', '-am', `manual progress ${progress}`]);
     await f.command(f.source, ['push', f.remote, envelope.branch]);
@@ -71,7 +71,7 @@ async function manualFixture(t, { mainAdvance = false } = {}) {
       parent: { kind: 'pull_request', number: 43 }, charter_sha256: sha256Body(charter),
       authority: envelope.request.authority, admission: admissionBinding(envelope.request), step: envelope.step,
       ...(includeResolution ? { authority_resolution: envelope.request.authority_resolution } : {}),
-      attempt: envelope.attemptId, status: 'blocked', result: { kind: 'git', revision: head,
+      attempt: envelope.attemptId, status, result: { kind: 'git', revision: head,
         identities: [{ kind: 'github-actions-run', id: String(envelope.runId) }] }, warnings: [],
       limitations: ['An owner decision must resolve the external blocker.'], summary: 'Safe manual source progress is published.' };
     const outcome = await manual.dispatch({ operation: 'manual-outcome-direct', runId: envelope.runId,
@@ -80,6 +80,7 @@ async function manualFixture(t, { mainAdvance = false } = {}) {
     assert.equal(outcome.status, 'BLOCKED'); assert.equal(outcome.manual, true);
     assert.equal(record.publishedHead, null); assert.equal(record.outcome.head, head);
     assert.ok(record.manualSubmission.publishedResult);
+    assert.equal(record.manualSubmission.publishedResult.status, status);
     return record;
   }
   function resolveBlocker(envelope) {
@@ -109,16 +110,16 @@ async function manualFixture(t, { mainAdvance = false } = {}) {
       lineage: { attempt: record.envelope.attemptId, step: record.envelope.step, sha256: digest(record.envelope) },
       previousRecord: record, targetBase: record.envelope.targetBase };
   }
-  return { ...f, broker, publishBlocked, resolveBlocker, nextReady, helperInput };
+  return { ...f, broker, publishStopped, resolveBlocker, nextReady, helperInput };
 }
 
-test('native manual BLOCKED publication admits successive fresh Steps on the same immutable CR without an automatic push receipt', async t => {
+test('native manual blocked and failed results admit fresh Steps on the same CR without automatic push receipts', async t => {
   const f = await manualFixture(t);
   const originalReview = copy(f.review);
   const originalLifecycle = await f.lifecycleStore.get(f.review.id);
   let envelope = f.envelope;
-  for (let iteration = 0; iteration < 2; iteration++) {
-    const record = await f.publishBlocked(envelope);
+  for (const status of ['blocked', 'failed']) {
+    const record = await f.publishStopped(envelope, { status });
     const oldRecord = copy(record); const oldComments = copy(f.comments);
     f.resolveBlocker(envelope);
     const admitted = await f.nextReady(envelope);
@@ -141,13 +142,13 @@ test('native manual BLOCKED publication admits successive fresh Steps on the sam
 
 test('manual same-CR continuation rejects missing or forged canonical submission and native Writer evidence', async t => {
   const f = await manualFixture(t);
-  const record = await f.publishBlocked(f.envelope, { includeResolution: true });
+  const record = await f.publishStopped(f.envelope, { includeResolution: true });
   f.resolveBlocker(f.envelope);
   const input = await f.helperInput(record);
-  assert.equal((await blockedCrContinuation(f.api, input)).starting_head, record.outcome.head);
+  assert.equal((await publishedCrContinuation(f.api, input)).starting_head, record.outcome.head);
   const retained = copy(record);
   delete retained.manualSubmission.publishedResult;
-  assert.equal((await blockedCrContinuation(f.api, { ...input, previousRecord: retained })).starting_head, record.outcome.head);
+  assert.equal((await publishedCrContinuation(f.api, { ...input, previousRecord: retained })).starting_head, record.outcome.head);
   for (const mutate of [
     value => { delete value.manualSubmission; },
     value => { value.manualSubmission.sha256 = 'f'.repeat(64); },
@@ -156,12 +157,12 @@ test('manual same-CR continuation rejects missing or forged canonical submission
     value => { value.outcome.bodySha256 = 'f'.repeat(64); }
   ]) {
     const changed = copy(record); mutate(changed);
-    await assert.rejects(blockedCrContinuation(f.api, { ...input, previousRecord: changed }),
+    await assert.rejects(publishedCrContinuation(f.api, { ...input, previousRecord: changed }),
       { code: 'AUTHORITY_CONTINUATION_INVALID' });
   }
   const identity = f.api.userIdentity;
   f.api.userIdentity = async login => login === WRITER ? { ...writer, id: writer.id + 1 } : identity(login);
-  await assert.rejects(blockedCrContinuation(f.api, input), { code: 'AUTHORITY_CONTINUATION_INVALID' });
+  await assert.rejects(publishedCrContinuation(f.api, input), { code: 'AUTHORITY_CONTINUATION_INVALID' });
   assert.deepEqual(await f.store.get(f.envelope.runId), record);
 });
 
@@ -169,7 +170,7 @@ test('manual same-CR continuation preserves an unchanged admitted integration ba
   const f = await manualFixture(t, { mainAdvance: true });
   assert.notEqual(f.envelope.historicalBase, f.envelope.targetBase);
   assert.equal(f.pr.base.sha, f.envelope.targetBase);
-  const record = await f.publishBlocked(f.envelope);
+  const record = await f.publishStopped(f.envelope);
   f.resolveBlocker(f.envelope);
   const admitted = await f.nextReady(f.envelope);
   assert.notEqual(admitted.status, 'BLOCKED', JSON.stringify(admitted.envelope));

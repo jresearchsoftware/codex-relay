@@ -127,7 +127,7 @@ export function installedAdmissionControl() {
   // Keep the synchronous factory interface used by the protected Writer. Each
   // async action revalidates the protected migration context and whole stores;
   // a previously observed receipt cannot hide later changes before admission.
-  const methods = ['initialize', 'read', 'assertOpen', 'assertTaskComplete', 'assertSlotComplete',
+  const methods = ['initialize', 'read', 'assertOpen', 'assertAppServerAttemptsSettled', 'assertTaskComplete', 'assertSlotComplete',
     'reserve', 'quiesce', 'status', 'drained', 'phase', 'snapshot', 'recoveryTarget', 'resume', 'complete',
     'preflightConsumerTransition', 'checkConsumerTransition', 'transitionConsumer', 'reconcileAppServer'];
   return Object.fromEntries(methods.map(name => [name, async (...args) => {
