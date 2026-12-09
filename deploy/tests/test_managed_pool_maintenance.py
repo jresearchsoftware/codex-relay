@@ -35,6 +35,13 @@ class Host(ExistingHost):
         self.admission_observations.append(endpoints)
         return not endpoints & self.closed_admissions
 
+    def admission_statuses(self, consumers):
+        assert consumers
+        yield {'active': [123] if self.pending_attempts else [], 'unknown': []}
+
+    def admission_activity(self, consumers, *, unresolved=None):
+        return pool.Host.admission_activity(self, consumers, unresolved=unresolved)
+
     def start(self, member, *, enable=True):
         self.starts.append((member['id'], enable))
         self.labels_at_start.append(copy.deepcopy(self.remote.values[self.local[member['id']]]['labels'])
@@ -406,13 +413,13 @@ def test_bound_consumer_activity_prevents_pool_stop_even_when_runners_look_idle(
     state.value['consumers']['example/peer'] = peer
     calls = []
 
-    def attempts_idle(consumers):
+    def admission_statuses(consumers):
         assert consumers['example/peer'] == peer
         calls.append(True)
-        return len(calls) > 1
+        yield {'active': [123] if len(calls) == 1 else [], 'unknown': []}
 
-    host.attempts_idle = attempts_idle
     maintain(values, 'pause')
+    host.admission_statuses = admission_statuses
     with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_DRAIN_TIMEOUT'):
         maintain(values, 'drain', timeout=0)
     assert host.stops == []
@@ -450,20 +457,75 @@ def test_admission_observation_reads_each_validated_endpoint_once(monkeypatch):
 def test_admission_disposition_controls_pool_wait_before_runner_changes():
     values = fixture()
     _, _, _, host = values
-    observations = [{'active': [], 'unknown': [123]}, {'active': [], 'unknown': []}]
-    status = observations[0]
+    status = {'active': [], 'unknown': []}
     host.admission_statuses = lambda consumers: iter([status])
-    host.attempts_idle = lambda consumers: pool.Host.attempts_idle(host, consumers)
     maintain(values, 'pause')
 
     def unexpected_wait(_):
         pytest.fail('A settled or unknown attempt must not consume the drain timeout')
 
+    status = {'active': [], 'unknown': [123]}
+    progress = []
     with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_UNRESOLVED'):
-        maintain(values, 'drain', timeout=1800, wait=unexpected_wait)
+        maintain(values, 'drain', timeout=1800, wait=unexpected_wait, progress=progress.append)
     assert host.stops == []
-    status = observations[1]
+    assert 'active=0 unknown=1 busy=UNAVAILABLE ready=UNAVAILABLE runnerUnknown=2' in progress[-1]
+    assert progress[-1].endswith('reason=unresolved-admissions')
+    status = {'active': [], 'unknown': []}
     assert maintain(values, 'drain', timeout=1800, wait=unexpected_wait)['stopped'] == ['primary', 'pool-2']
+
+
+def test_unresolved_in_preflight_and_intake_preserves_native_labels_and_maintenance_state():
+    contract, state, github, host = values = fixture()
+    before = copy.deepcopy(github.values)
+    github.qualify = lambda _: pytest.fail('Known unresolved admission must refuse before App qualification')
+    repository = contract['repository']
+    observations = []
+    host.admission_statuses = lambda consumers: iter([{
+        'active': [], 'unknown': [123],
+        'pending': [{'repository': repository, 'task': 259, 'step': 2, 'runId': 123,
+                     'private': 'private-fixture'},
+                    {'repository': 'foreign/private', 'task': 259, 'step': 2, 'runId': 123}],
+    }])
+    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_UNRESOLVED'):
+        pool.maintenance_admission_preflight(contract, state, host, progress=observations.append)
+    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_UNRESOLVED'):
+        maintain(values, 'pause', progress=observations.append)
+    assert len(observations) == 2 and 'general-runner-preflight' in observations[0]
+    assert 'general-runner-intake' in observations[1]
+    assert all(f'pending=Task-259/Step-2/run-123[repository={repository}]' in line
+               and 'private' not in line for line in observations)
+    assert 'maintenance' not in state.value
+    assert github.values == before and not github.label_mutations and not host.stops
+
+
+def test_pool_progress_distinguishes_controller_wait_and_runner_observations():
+    contract, _, github, host = values = fixture()
+    maintain(values, 'pause')
+    host.pending_attempts = True
+    github.values[host.local['primary']]['busy'] = True
+    github.values[host.local['pool-2']]['busy'] = None
+    clock = [0]
+    progress = []
+
+    def wait(seconds):
+        clock[0] += seconds
+        if clock[0] >= 1:
+            host.pending_attempts = False
+        if clock[0] >= 7:
+            for value in github.values.values():
+                value['busy'] = False
+
+    maintain(values, 'drain', now=lambda: clock[0], wait=wait, timeout=30, progress=progress.append)
+    assert clock[0] == 7
+    assert len(progress) == 4
+    assert all(pool.re.fullmatch(pool.POOL_DRAIN_PROGRESS_PATTERN, line) for line in progress)
+    assert 'active=1 unknown=0 busy=UNAVAILABLE ready=UNAVAILABLE runnerUnknown=2' in progress[1]
+    assert progress[1].endswith('waiting-for-controllers')
+    assert 'active=0 unknown=0 busy=1 ready=0 runnerUnknown=1' in progress[2]
+    assert progress[2].endswith('waiting-for-runners')
+    assert 'active=0 unknown=0 busy=0 ready=0 runnerUnknown=0' in progress[3]
+    assert progress[3].endswith('drained')
 
 
 def test_owner_transport_requires_current_ancestor_and_exact_service_cgroup(monkeypatch):

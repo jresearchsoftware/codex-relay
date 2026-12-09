@@ -9,6 +9,8 @@ import re
 import sys
 import uuid
 
+from managed_pool import POOL_DRAIN_PROGRESS_PATTERN
+
 
 def public_log_reference(path):
     """Expose a minted log identity without publishing its host location."""
@@ -250,15 +252,16 @@ _DRAIN_PENDING_IDENTITY = (
     r'Task-[1-9][0-9]{0,15}/Step-[1-9][0-9]{0,15}/run-[1-9][0-9]{0,19}'
     r'(?:\[repository=[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}'
     r'(?:;slot=[a-z][a-z0-9-]{0,31})?\])?')
-DRAIN_PROGRESS_PATTERN = (
+_ADMISSION_DRAIN_PROGRESS_PATTERN = (
     r'ADMISSION_DRAIN_PROGRESS phase=drain active=(?:[0-9]{1,10}|UNAVAILABLE) unknown=(?:[0-9]{1,10}|UNAVAILABLE)'
     r' elapsedSeconds=[0-9]{1,10}'
     r'(?: pending=(?:' + _DRAIN_PENDING_IDENTITY + r'(?:,' + _DRAIN_PENDING_IDENTITY + r'){0,19}|none))?'
     r' reason=(?:waiting-for-controllers|drained|inventory-unknown|lock-or-inventory-unavailable)')
+DRAIN_PROGRESS_PATTERN = r'(?:' + _ADMISSION_DRAIN_PROGRESS_PATTERN + '|' + POOL_DRAIN_PROGRESS_PATTERN + ')'
 
 
 def drain_progress(line):
-    """Forward only the admission CLI's bounded, nonsecret progress grammar.
+    """Forward only bounded, nonsecret admission and pool progress.
 
     stdout remains the single JSON capability result. Arbitrary stderr, task
     descriptions, configuration and backend output stay in their private channel.

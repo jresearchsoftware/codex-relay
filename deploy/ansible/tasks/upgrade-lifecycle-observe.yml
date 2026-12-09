@@ -2,17 +2,33 @@
 # Read-only service intent observation, reusable before quiesce and again
 # immediately before retaining the original managed lifecycle snapshot.
 - name: Inspect managed upgrade service activity before installation
+  # Keep the per-unit systemctl result and ordering, with one remote module
+  # invocation per observation boundary instead of one invocation per unit.
   ansible.builtin.command:
-    argv:
-      - /bin/systemctl
-      - show
-      - '{{ item }}'
-      - --property=MainPID,ExecMainStartTimestampMonotonic,ActiveState,SubState,UnitFileState,LoadState,NeedDaemonReload
-  loop: '{{ [relay_reviewer_service_name, relay_production_runner_service_name, relay_general_runner_service_name, relay_namespace ~ "-relay-manual-outcome.socket"] + (relay_additional_execution_slots | default([]) | map(attribute="relay_runner_service_name") | list) + ([relay_app_server_service_name, relay_app_server_proxy_socket_name] if relay_app_server_manage | default(false) | bool else []) }}'
-  register: relay_upgrade_lifecycle_initial_services
+    argv: '{{ [ansible_facts.discovered_interpreter_python | default("/usr/bin/python3"), "-I", "-c", relay_activity_probe] + relay_activity_units }}'
+  vars:
+    relay_activity_units: '{{ [relay_reviewer_service_name, relay_production_runner_service_name, relay_general_runner_service_name, relay_namespace ~ "-relay-manual-outcome.socket"] + (relay_additional_execution_slots | default([]) | map(attribute="relay_runner_service_name") | list) + ([relay_app_server_service_name, relay_app_server_proxy_socket_name] if relay_app_server_manage | default(false) | bool else []) }}'
+    relay_activity_probe: |
+      import json
+      import subprocess
+      import sys
+
+      rows = []
+      for unit in sys.argv[1:]:
+          result = subprocess.run([
+              '/bin/systemctl', 'show', unit,
+              '--property=MainPID,ExecMainStartTimestampMonotonic,ActiveState,SubState,UnitFileState,LoadState,NeedDaemonReload',
+          ], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+          rows.append({'item': unit, 'rc': result.returncode, 'stdout': result.stdout,
+                       'stderr': result.stderr[:4096]})
+      print(json.dumps({'results': rows}))
+  register: relay_upgrade_lifecycle_activity_batch
   changed_when: false
-  failed_when: false
   check_mode: false
+
+- name: Decode the managed service activity observation
+  ansible.builtin.set_fact:
+    relay_upgrade_lifecycle_initial_services: '{{ relay_upgrade_lifecycle_activity_batch.stdout | from_json }}'
 
 - name: Require known service activity before a managed upgrade
   ansible.builtin.assert:

@@ -14,7 +14,7 @@ PATTERN = re.compile(PREFIX + UUID + r');invocation=(' + UUID + r');(?:'
 APPLY_PATTERN = re.compile(
     rf'RELAY_APPLY_TIMING=operation={UUID};phase=(?:preparation|intake-pause|runner-drain|'
     rf'source-preparation|consumer-history|pool-preflight|host-policy|host-prerequisites|apt-acquisition|candidate-stage|'
-    rf'reviewer-activity);wall_ms={NUMBER}(?:;owner_run=[1-9][0-9]{{0,19}})?(?:;outcome=(?:completed|failed))?')
+    rf'locked-inventory|stage-allocation|recovery-snapshot|final-revalidation|reviewer-activity);wall_ms={NUMBER}(?:;owner_run=[1-9][0-9]{{0,19}})?(?:;outcome=(?:completed|failed))?')
 
 
 def public_ansible_timing(line, operation=None, invocation=None):

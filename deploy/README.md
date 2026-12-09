@@ -1606,12 +1606,23 @@ completion, creates no lifecycle authority and never launches the helper again.
 A progress-channel or cleanup failure reports a visible warning while retaining
 the original operation result and private evidence.
 
+Managed pool maintenance also reports `POOL_DRAIN_PROGRESS` at preflight,
+intake and drain. It reports the available controller and runner counts, elapsed
+wait, and configured pending attempt identities. Unobserved runner counts remain
+`UNAVAILABLE`. The existing admission classifier stops unresolved effects;
+settled attempts awaiting publication do not hold intake. The installer checks
+before withdrawing pool eligibility and again at the existing mutation boundary.
+Same-run GitHub reservation jobs have already started by installer preflight.
+
 The owner preparation interval reports the native Actions run ID. The installer
 reports its own preparation, intake pause and runner drain durations in
 `RELAY_APPLY_TIMING`. The installer operation UUID joins these durations to
 its Ansible timing records. Within preparation, the same record identifies source
-staging, consumer history, pool preflight, host policy and prerequisites, signed
-package acquisition, candidate staging and Reviewer activity checks. The timed
+staging, locked inventory, stage allocation, consumer history, pool preflight,
+host policy and prerequisites, signed package acquisition, the recovery snapshot,
+candidate staging and Reviewer activity checks. It also measures the final
+revalidation before cutover. The preflight and snapshot service activity checks
+use one target call per observation and keep each unit’s result. The timed
 calls include their transport and can contain Ansible backend spans. Timed
 phases report `outcome=completed` or `outcome=failed` where available.
 A failed runner drain retains its duration before rollback. Successful

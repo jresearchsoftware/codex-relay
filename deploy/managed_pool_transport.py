@@ -15,6 +15,7 @@ OWNER_POOL_SOURCES = ['managed_pool', 'pool_eligibility', 'config', 'pool_migrat
                       'serial_pool_transition', 'serial_pool_host', 'serial_pool_installation', 'pool_authorization']
 OWNER_POOL_INPUT_BYTES = 262144
 OWNER_POOL_OUTPUT_BYTES = 16384
+OWNER_POOL_PROGRESS_INPUT_BYTES = 2 * OWNER_POOL_INPUT_BYTES + 32768
 
 
 OWNER_POOL_SCRIPT = failure_reporting_source() + r'''import json, os, re, sys, types
@@ -34,9 +35,22 @@ try:
     pool.require(action in ['preflight', 'reconcile', 'pause', 'drain', 'restart', 'resume'], 'ACTION_UNSUPPORTED')
     installation = sys.modules['serial_pool_installation']
     contract = payload['contract']
+    pool.require(pool.pool_contract(payload['config']) == contract, 'TOKEN_BINDING_INVALID')
+
+    def progress(line):
+        print(line, file=sys.stderr, flush=True)
+
+    if action == 'preflight' and payload.get('checkAdmissions') is True:
+        from pathlib import Path
+        root = Path('/var/lib/codex-relay-pools') / contract['name']
+        try:
+            state_store = pool.State(root)
+        except FileNotFoundError:
+            pass  # The ordinary preflight owns fresh/serial pool verification.
+        else:
+            pool.maintenance_admission_preflight(contract, state_store, pool.Host(contract), progress=progress)
     auth = sys.modules['pool_authorization'].installation_authorization(payload['config'])
-    pool.require(pool.pool_contract(payload['config']) == contract
-                 and all(auth[key] == contract[key] for key in ['organization', 'appId', 'installationId']),
+    pool.require(all(auth[key] == contract[key] for key in ['organization', 'appId', 'installationId']),
                  'TOKEN_BINDING_INVALID')
     pool.require(isinstance(payload['targetDigest'], str)
                  and re.fullmatch('[0-9a-f]{64}', payload['targetDigest']), 'TARGET_DIGEST_UNPROVEN')
@@ -56,7 +70,7 @@ try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
             report = pool.maintenance(contract, pool.State(root), github, pool.Host(contract),
-                operation=operation, action=action, owner_pid=payload['ownerPid'])
+                operation=operation, action=action, owner_pid=payload['ownerPid'], progress=progress)
             print('MANAGED_POOL_MAINTENANCE=' + json.dumps(report, sort_keys=True))
         finally:
             os.close(fd)
@@ -172,7 +186,7 @@ def projected_consumer(config, source_root=None):
         return json.loads(destination.read_text())
 
 
-def _owner_payload(config, action, revision=None, operation=None, owner_pid=None):
+def _owner_payload(config, action, revision=None, operation=None, owner_pid=None, *, check_admissions=False):
     from managed_pool import pool_contract
     contract = pool_contract(config)
     source_root = Path(__file__).parent
@@ -183,17 +197,21 @@ def _owner_payload(config, action, revision=None, operation=None, owner_pid=None
                'action': action, 'revision': revision}
     if operation is not None:
         payload.update(operation=operation, ownerPid=owner_pid)
+    if check_admissions:
+        payload['checkAdmissions'] = True
     require(len(json.dumps(payload).encode()) <= OWNER_POOL_INPUT_BYTES - 8192, 'OWNER_PREFLIGHT_INPUT_SIZE')
     pending = json.dumps(payload)
     require(len(pending.encode()) <= OWNER_POOL_INPUT_BYTES, 'OWNER_PREFLIGHT_INPUT_SIZE')
     return pending, digest
 
 
-def _owner_transport(target, key, pending, guard, *, local, extra_guard):
+def _owner_transport(target, key, pending, guard, *, local, extra_guard, progress=False):
     """One bounded stdin exchange under the existing owner deployment guards."""
     command = ['/usr/bin/python3', '-I', '-c', OWNER_POOL_SCRIPT]
     require(local or guard is not None and guard.poll() is None, 'HOST_GUARD_LOST')
-    process = TargetProcess(target, key, command, local=local)
+    process = TargetProcess(target, key, command, local=local,
+                            **({'progress': True, 'progress_input_limit': OWNER_POOL_PROGRESS_INPUT_BYTES}
+                               if progress else {}))
     try:
         while True:
             require(local or guard.poll() is None, 'HOST_GUARD_LOST_INSPECT_BEFORE_RETRY')
@@ -222,12 +240,13 @@ def _owner_transport(target, key, pending, guard, *, local, extra_guard):
                 process.wait()
 
 
-def preflight_pool(target, key, config, guard=None, *, local=False, extra_guard=None):
+def preflight_pool(target, key, config, guard=None, *, local=False, extra_guard=None, check_admissions=False):
     """Read-only root preflight, including before an installed pool helper."""
     require(local or guard is not None and guard.poll() is None, 'HOST_GUARD_LOST')
     require(extra_guard is None or extra_guard.poll() is None, 'POOL_GUARD_LOST')
-    pending, digest = _owner_payload(config, 'preflight')
-    output = _owner_transport(target, key, pending, guard, local=local, extra_guard=extra_guard)
+    pending, _ = _owner_payload(config, 'preflight', check_admissions=check_admissions)
+    output = _owner_transport(target, key, pending, guard, local=local, extra_guard=extra_guard,
+                              progress=check_admissions)
     require(output == 'MANAGED_POOL_PREFLIGHT=PASS\n', 'OWNER_PREFLIGHT_RESULT_UNPROVEN')
     return 'MANAGED_POOL_PREFLIGHT=PASS'
 
@@ -250,7 +269,8 @@ def maintain_pool(target, key, config, operation, action, guard=None, *, local=F
     require(action in {'pause', 'drain', 'restart', 'resume'}, 'ACTION_UNSUPPORTED')
     owner_pid = os.getpid() if local or (target or {}).get('connection') == 'local' else None
     pending, _ = _owner_payload(config, action, operation=operation, owner_pid=owner_pid)
-    output = _owner_transport(target, key, pending, guard, local=local, extra_guard=extra_guard)
+    output = _owner_transport(target, key, pending, guard, local=local, extra_guard=extra_guard,
+                              progress=action in ('pause', 'drain'))
     marker = 'MANAGED_POOL_MAINTENANCE='
     require(output.startswith(marker), 'MAINTENANCE_RESULT_UNPROVEN')
     result = json.loads(output.removeprefix(marker))
@@ -313,6 +333,7 @@ def maintain_reserved_pool(config, operation, action, guard, pool_guard, source_
         if action in ('pause', 'restart'):
             require_unchanged_pool_plan(pool.installation_plan(contract, template))
         return pool.maintenance(contract, state_store, github, host, operation=operation, action=action,
-                                owner_pid=os.getpid(), reservation=reservation)
+                                owner_pid=os.getpid(), reservation=reservation,
+                                progress=lambda line: print(line, flush=True))
     finally:
         os.close(fd)

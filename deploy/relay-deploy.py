@@ -1026,7 +1026,8 @@ def run(args, *, reservation_token=None):
                         # installation under the same host mutex before even a
                         # quiesce/reservation may change protected state.
                         from inventory import remote_inventory
-                        locked_inventory = remote_inventory(target, key, config, git_desired=True)
+                        locked_inventory = timed_apply('locked-inventory', remote_inventory,
+                            target, key, config, git_desired=True)
                         locked_installed = locked_inventory['installed']
                         locked_revision = (locked_installed.get('revision')
                             if locked_installed.get('status') == 'present' else 'none'
@@ -1055,21 +1056,24 @@ def run(args, *, reservation_token=None):
                     pool_preflight_needed = ('generalRunnerPool' in config['consumer']
                         and args.phase in ['apply', 'upgrade', 'bootstrap', 'reinstall'])
                     defer_pool_preflight = (pool_preflight_needed and intent_install
-                        and args.phase == 'upgrade' and not args.authorize_lifecycle_recovery
-                        and bounded_binding is None
+                        and args.phase == 'upgrade' and not planned_pool_maintenance
+                        and not args.authorize_lifecycle_recovery and bounded_binding is None
                         and getattr(args, 'predispatch_recovery_request', None) is None)
-                    def check_pool_preflight():
+                    def check_pool_preflight(*, early=False):
                         from managed_pool_transport import preflight_pool
                         return timed_apply('pool-preflight', preflight_pool, target, key, config, guard,
-                            local=args.local_reconcile or args.local_lifecycle, extra_guard=pool_guard)
+                            local=args.local_reconcile or args.local_lifecycle, extra_guard=pool_guard,
+                            **({'check_admissions': True} if early else {}))
                     if pool_preflight_needed and not defer_pool_preflight:
-                        pool_preflight_proof = check_pool_preflight()
+                        if planned_pool_maintenance:
+                            args._intent_failure_stage = 'general-runner-preflight'
+                        pool_preflight_proof = check_pool_preflight(early=planned_pool_maintenance)
                     if intent_install and args.phase in ['apply', 'upgrade', 'bootstrap', 'reinstall']:
                         from install_preflight import PreparedInstall
                         stage_operation = admission_operation_id or str(uuid.uuid4())
                         preparation = PreparedInstall(target, key, values, identity, stage_operation,
                             local=args.local_reconcile or args.local_lifecycle, reinstall=args.phase == 'reinstall')
-                        created_stage = preparation.create()
+                        created_stage = timed_apply('stage-allocation', preparation.create)
                         if isinstance(created_stage, dict) and created_stage.get('preservedPrevious') is True:
                             print('RELAY_INSTALL_PREPARATION=previous-stage-preserved;operation=' + stage_operation, flush=True)
                         args._intent_failure_stage = 'preflight-source'
@@ -1146,7 +1150,7 @@ def run(args, *, reservation_token=None):
                         if source_reuse:
                             # Retain the same original-operation rollback proof;
                             # nomination and stage writes have not changed live state.
-                            preparation.capture()
+                            timed_apply('recovery-snapshot', preparation.capture)
                         else:
                             # Native nomination already proves the identical pool
                             # predicates in its initial/final/post-effect proofs.
@@ -1177,7 +1181,7 @@ def run(args, *, reservation_token=None):
                             args._intent_failure_stage = 'prerequisite-acquisition'
                             timed_apply('apt-acquisition', preflight_play, 'relay-intent-apt-preflight.yml')
                             if preparation.initial is not None and not args.authorize_lifecycle_recovery:
-                                preparation.capture()
+                                timed_apply('recovery-snapshot', preparation.capture)
                             values['relay_intent_stage_source_only'] = False
                             args._intent_failure_stage = 'candidate-stage'
                             def stage_candidate():
@@ -1240,11 +1244,21 @@ def run(args, *, reservation_token=None):
                     if planned_pool_maintenance:
                         apply_timing('preparation', args._apply_preparation_started)
                         args._intent_failure_stage = 'general-runner-intake'
+                        from managed_pool import PoolError
                         pool_maintenance_started = True
-                        observe_target_mutation()
-                        if intent_install:
-                            args._intent_mutation_started = True
-                        timed_apply('intake-pause', pool_maintenance, 'pause')
+                        try:
+                            timed_apply('intake-pause', pool_maintenance, 'pause')
+                        except PoolError as error:
+                            # This exact refusal comes from the locked admission
+                            # read before the pool reserves or withdraws labels.
+                            if str(error) == 'MANAGED_POOL_MAINTENANCE_ADMISSION_UNRESOLVED':
+                                pool_maintenance_started = False
+                            raise
+                        finally:
+                            if pool_maintenance_started:
+                                observe_target_mutation()
+                                if intent_install:
+                                    args._intent_mutation_started = True
                         args._intent_failure_stage = 'general-runner-drain'
                         drained = timed_apply('runner-drain', pool_maintenance, 'drain')
                         if preparation is not None:
@@ -1433,7 +1447,7 @@ def run(args, *, reservation_token=None):
                                     'INSTALL_PREFLIGHT_POOL_POLICY_CHANGED')
                         if not fresh_preparation and preparation.holder is None:
                             preparation.lock_writer()
-                        preparation.final(fresh=fresh_preparation)
+                        timed_apply('final-revalidation', preparation.final, fresh=fresh_preparation)
                         require(hashlib.sha256(config_path.read_bytes()).hexdigest() == args.git_intent['config_sha256']
                                 and source_identity(ROOT) == identity, 'frozen-git-inputs-changed-before-cutover')
                         # Keep the existing Writer kernel lock across the final

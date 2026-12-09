@@ -37,8 +37,10 @@ pattern = sys.argv[2]
 try:
     if directory.parent != pathlib.Path('/run') or not re.fullmatch('relay-ansible-progress-[a-f0-9]{32}', directory.name):
         raise ValueError()
-    raw = sys.stdin.buffer.read(65537)
-    if len(raw) > 65536: raise ValueError()
+    limit = int(sys.argv[3]) if len(sys.argv) == 4 else 65536
+    if limit not in (65536, 557056): raise ValueError()
+    raw = sys.stdin.buffer.read(limit + 1)
+    if len(raw) > limit: raise ValueError()
     request = json.loads(raw)
     if set(request) != {'argv', 'input'} or not isinstance(request['argv'], list) or not 1 <= len(request['argv']) <= 32 or not all(isinstance(v, str) and len(v) <= 4096 for v in request['argv']) or not isinstance(request['input'], str):
         raise ValueError()
@@ -183,7 +185,7 @@ class OperationDirectory:
 
 class TargetProcess:
     """Popen-shaped adapter so existing guard/failure loops retain their semantics."""
-    def __init__(self, target, key, argv, *, local=False, progress=False):
+    def __init__(self, target, key, argv, *, local=False, progress=False, progress_input_limit=65536):
         if local and target is None:
             target = {'user': 'root', 'host': 'localhost', 'connection': 'local'}
         self.target, self.key, self.argv, self.local = target, key, argv, local
@@ -194,7 +196,11 @@ class TargetProcess:
         self.native = False
         self.cancelled = False
         self.progress = progress
+        self.progress_input_limit = progress_input_limit
         self.remote_progress = None
+        self.next_remote_progress = None
+        self.progress_reader = None
+        self.progress_receipt = None
         self.last_progress = None
         self.forwarded_progress = {}
         self.progress_warning = False
@@ -255,7 +261,9 @@ class TargetProcess:
             from lifecycle import DRAIN_PROGRESS_PATTERN
             self.remote_progress = PROGRESS_ROOT / ('relay-ansible-progress-' + uuid.uuid4().hex)
             payload = {'argv': ['/usr/bin/python3', '-I', '-c', DRAIN_PROGRESS_WRAPPER,
-                               str(self.remote_progress), DRAIN_PROGRESS_PATTERN], 'input': json.dumps(payload)}
+                               str(self.remote_progress), DRAIN_PROGRESS_PATTERN, str(self.progress_input_limit)],
+                       'input': json.dumps(payload)}
+            self.next_remote_progress = time.monotonic() + 1
         for name, content in [('inventory.json', inventory), ('operation.json', playbook),
                               ('request.json', payload)]:
             path = work / name
@@ -475,14 +483,40 @@ class TargetProcess:
         return False
 
     def observe_remote_progress(self, timeout):
-        result = run_target(self.target, self.key, ['/usr/bin/python3', '-I', '-c', DRAIN_PROGRESS_READ,
-                            str(self.remote_progress)], timeout=timeout, local=self.local)
-        if result.returncode:
+        self.forward_remote_progress(self.read_remote_progress(timeout))
+
+    def read_remote_progress(self, timeout):
+        return run_target(self.target, self.key, ['/usr/bin/python3', '-I', '-c', DRAIN_PROGRESS_READ,
+                          str(self.remote_progress)], timeout=timeout, local=self.local)
+
+    def forward_remote_progress(self, result):
+        if result is None or result.returncode:
             self.warn_progress()
         elif result.stdout:
             for line in result.stdout.splitlines():
                 if not self.forward_progress(line):
                     self.warn_progress()
+
+    def poll_remote_progress(self):
+        # A read-only progress poll must not occupy the one-second window
+        # used by owner helpers to revalidate their live guards.
+        if self.progress_reader is not None and not self.progress_reader.is_alive():
+            if not self.cancelled:
+                self.forward_remote_progress(self.progress_receipt)
+            self.progress_reader = None
+            self.progress_receipt = None
+        if self.progress_reader is None and not self.cancelled and time.monotonic() >= self.next_remote_progress:
+            self.next_remote_progress = time.monotonic() + 5
+            self.progress_receipt = None
+
+            def read():
+                try:
+                    self.progress_receipt = self.read_remote_progress(15)
+                except (OSError, subprocess.SubprocessError, RuntimeError):
+                    pass  # The main receipt remains decisive.
+
+            self.progress_reader = threading.Thread(target=read, daemon=True)
+            self.progress_reader.start()
 
     def collect_native(self):
         try:
@@ -534,17 +568,11 @@ class TargetProcess:
         deadline = time.monotonic() + timeout if timeout is not None else None
         try:
             if self.remote_progress is not None:
-                next_progress = time.monotonic() + 1
                 while self.process.poll() is None:
                     remaining = max(0, deadline - time.monotonic()) if deadline is not None else 15
                     if remaining <= 0:
                         raise subprocess.TimeoutExpired('relay-target-operation', timeout)
-                    if time.monotonic() >= next_progress:
-                        try:
-                            self.observe_remote_progress(min(15, remaining))
-                        except (OSError, subprocess.SubprocessError, RuntimeError):
-                            self.warn_progress()
-                        next_progress = time.monotonic() + 5
+                    self.poll_remote_progress()
                     remaining = max(0, deadline - time.monotonic()) if deadline is not None else 1
                     if remaining <= 0:
                         raise subprocess.TimeoutExpired('relay-target-operation', timeout)

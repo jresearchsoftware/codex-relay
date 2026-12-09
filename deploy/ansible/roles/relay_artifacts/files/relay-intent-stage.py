@@ -283,13 +283,29 @@ def verify(root, expected):
     return receipt
 
 
-def copy_tree(source, destination, *, retained_binary=None):
+def source_file_unchanged(path, current, mode, raw):
+    """Retain only a canonical protected file with ordinary new-file metadata."""
+    parent = path.parent.stat()
+    expected_group = parent.st_gid if parent.st_mode & stat.S_ISGID else os.getegid()
+    if (current.st_gid != expected_group or stat.S_IMODE(current.st_mode) != mode
+            or current.st_size != len(raw)):
+        return False
+    try:
+        if os.listxattr(path.parent) or os.listxattr(path, follow_symlinks=False):
+            return False
+    except OSError:
+        return False
+    return read_regular(path) == raw and stamp(path.lstat()) == stamp(current)
+
+
+def copy_tree(source, destination, *, retained_binary=None, retained_source=None):
     if destination.exists() or destination.is_symlink():
         protected(destination, directory=True)
     else:
         protected(destination.parent, directory=True)
         destination.mkdir(mode=stat.S_IMODE(source.stat().st_mode))
         destination.chmod(stat.S_IMODE(source.stat().st_mode))
+    retained = False
     for path in source.iterdir():
         target = destination / path.name
         if path.is_symlink():
@@ -298,7 +314,9 @@ def copy_tree(source, destination, *, retained_binary=None):
             temporary.symlink_to(os.readlink(path))
             os.replace(temporary, target)
         elif path.is_dir():
-            copy_tree(path, target, retained_binary=retained_binary)
+            child_retained = copy_tree(path, target, retained_binary=retained_binary,
+                                       retained_source=retained_source)
+            retained |= child_retained
         else:
             raw = read_regular(path)
             mode = stat.S_IMODE(path.stat().st_mode)
@@ -309,7 +327,16 @@ def copy_tree(source, destination, *, retained_binary=None):
                 if (target == retained_binary and stat.S_IMODE(current.st_mode) == mode
                         and read_regular(target) == raw):
                     continue
+                if (retained_source is not None and target.is_relative_to(retained_source)
+                        and source_file_unchanged(target, current, mode, raw)):
+                    retained = True
+                    continue
             atomic(target, raw, mode)
+    if retained:
+        # A previous consume may have reached rename but missed the directory
+        # sync. Sync covered topology once, including retained child entries.
+        sync_directory(destination)
+    return retained
 
 
 def consume_destination(root, data, argument):
@@ -442,7 +469,11 @@ def run(action, root, data, argument=None):
     plan = check_destination(root / 'release', destination, allowed_links(receipt['sourceAcquisition']))
     if action == 'check-destination':
         return plan
-    copy_tree(root / 'release', destination, retained_binary=destination / 'bin/reviewer-mcp-http')
+    # Reviewed source bytes come from the sealed candidate. When reconciling
+    # an already materialized release, consuming identical source needs no
+    # new inodes. All other release and operation inputs take the owning path.
+    copy_tree(root / 'release', destination, retained_binary=destination / 'bin/reviewer-mcp-http',
+              retained_source=None if data.get('reinstall', False) else destination / 'reviewed-source')
     return receipt
 
 

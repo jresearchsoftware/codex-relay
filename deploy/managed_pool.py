@@ -21,6 +21,17 @@ PERMISSION = 'organization_self_hosted_runners'
 # Fixed product projection path; not an owner-supplied arbitrary workflow list.
 LIFECYCLE_WORKFLOW = '.github/workflows/manual-main-production-deploy.yml'
 
+_PROGRESS_REPOSITORY = r'[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}'
+_PROGRESS_ATTEMPT = (r'Task-[1-9][0-9]{0,15}/Step-[1-9][0-9]{0,15}/run-[1-9][0-9]{0,15}'
+                     r'\[repository=' + _PROGRESS_REPOSITORY + r'\]')
+POOL_DRAIN_PROGRESS_PATTERN = (
+    r'POOL_DRAIN_PROGRESS phase=general-runner-(?:preflight|intake|drain)'
+    r' active=(?:[0-9]{1,10}|UNAVAILABLE) unknown=(?:[0-9]{1,10}|UNAVAILABLE)'
+    r' busy=(?:[0-9]{1,2}|UNAVAILABLE) ready=(?:[0-9]{1,2}|UNAVAILABLE) runnerUnknown=[0-9]{1,2}'
+    r' elapsedSeconds=[0-9]{1,5} timeoutSeconds=[0-9]{1,5} pending=(?:none|UNAVAILABLE|'
+    + _PROGRESS_ATTEMPT + r'(?:,' + _PROGRESS_ATTEMPT + r'){0,9})'
+    r' reason=(?:observing|waiting-for-controllers|waiting-for-runners|unresolved-admissions|inventory-unavailable|drained)')
+
 
 class PoolError(RuntimeError):
     pass
@@ -353,15 +364,40 @@ class Host:
             yield json.loads(self.command([admission, 'status'], text=True, timeout=60))
 
     def attempts_idle(self, consumers):
-        active = False
-        for status in self.admission_statuses(consumers):
+        return not self.admission_activity(consumers)['active']
+
+    def admission_activity(self, consumers, *, unresolved=None):
+        endpoint_count = len({consumer['admission'] for consumer in consumers.values()})
+        active = set()
+        pending = set()
+        for observed, status in enumerate(self.admission_statuses(consumers), 1):
+            require(isinstance(status, dict), 'MAINTENANCE_ADMISSION_STATUS_UNPROVEN')
             active_runs, unknown = status.get('active'), status.get('unknown')
-            require(isinstance(active_runs, list) and isinstance(unknown, list),
+            require(all(isinstance(runs, list) and all(type(run) is int and run > 0 for run in runs)
+                        for runs in (active_runs, unknown)),
                     'MAINTENANCE_ADMISSION_STATUS_UNPROVEN')
+            active.update(active_runs)
+            runs = set(active_runs) | set(unknown)
+            locations = status.get('pending')
+            if isinstance(locations, list):
+                for location in locations:
+                    if not isinstance(location, dict):
+                        continue
+                    repository = location.get('repository')
+                    task, step, run = (location.get(key) for key in ('task', 'step', 'runId'))
+                    if (isinstance(repository, str) and repository in consumers
+                            and re.fullmatch(_PROGRESS_REPOSITORY, repository)
+                            and all(type(value) is int and 0 < value < 10**16 for value in (task, step, run))
+                            and run in runs):
+                        pending.add(f'Task-{task}/Step-{step}/run-{run}[repository={repository}]')
+            if unknown and unresolved is not None:
+                # Stop at the first unresolved endpoint. Its unknown count is
+                # observed. The active count is complete only if all were read.
+                unresolved({'active': len(active) if observed == endpoint_count else None,
+                            'unknown': len(set(unknown)), 'pending': sorted(pending)[:10]})
             require(not unknown, 'MAINTENANCE_ADMISSION_UNRESOLVED',
                     observation={'unknownRuns': unknown[:20]})
-            active = active or bool(active_runs)
-        return not active
+        return {'active': len(active), 'unknown': 0, 'pending': sorted(pending)[:10]}
 
     def admission_open(self, consumers):
         return all(status.get('phase') == 'open' for status in self.admission_statuses(consumers))
@@ -456,6 +492,70 @@ def wait_ready(member, runner_id, observe, host, *, now=time.monotonic, wait=tim
         wait(min(0.5, max(0, deadline - now())))
 
 
+def maintenance_consumers(contract, state):
+    consumers = state.get('consumers')
+    consumer_binding = {'namespace': contract['namespace'], 'admission': contract['admission']}
+    require(isinstance(consumers, dict) and consumers.get(contract['repository']) == consumer_binding,
+            'MAINTENANCE_CONSUMERS_UNPROVEN')
+    return consumers
+
+
+def pool_drain_reporter(phase, emit, now, timeout, runner_count):
+    started = now()
+    last_observation = None
+    last_elapsed = None
+    emitted = 0
+
+    def report(reason, admissions=None, runners=None):
+        nonlocal last_observation, last_elapsed, emitted
+        if emit is None:
+            return
+        if admissions is None:
+            admissions = {'active': None, 'unknown': None, 'pending': []}
+        if runners is None:
+            runners = {'busy': None, 'ready': None, 'unknown': runner_count}
+        elapsed = min(99999, max(0, int(now() - started)))
+        observation = (reason, admissions, runners)
+        if (reason.startswith('waiting') and last_elapsed is not None and last_observation[0].startswith('waiting')
+                and (emitted >= 256 or elapsed - last_elapsed < (30 if observation == last_observation else 5))):
+            return
+        last_observation, last_elapsed = observation, elapsed
+        emitted += 1
+        active, unknown, busy, ready = ('UNAVAILABLE' if value is None else str(value)
+            for value in (admissions['active'], admissions['unknown'], runners['busy'], runners['ready']))
+        pending = ','.join(admissions['pending']) or (
+            'none' if admissions['active'] == admissions['unknown'] == 0 else 'UNAVAILABLE')
+        line = (f'POOL_DRAIN_PROGRESS phase=general-runner-{phase} active={active} unknown={unknown}'
+                f' busy={busy} ready={ready} runnerUnknown={runners["unknown"]} elapsedSeconds={elapsed}'
+                f' timeoutSeconds={int(timeout)} pending={pending} reason={reason}')
+        if re.fullmatch(POOL_DRAIN_PROGRESS_PATTERN, line):
+            emit(line)
+    return report
+
+
+def observe_admission_activity(host, consumers, report, *, runners=None):
+    try:
+        return host.admission_activity(consumers,
+            unresolved=lambda activity: report('unresolved-admissions', activity, runners))
+    except Exception as error:
+        if str(error) != 'MANAGED_POOL_MAINTENANCE_ADMISSION_UNRESOLVED':
+            report('inventory-unavailable', runners=runners)
+        raise
+
+
+def maintenance_admission_preflight(contract, state_store, host, *, progress=None):
+    # A serial or fresh pool has no managed state to inspect. Ordinary
+    # preflight still owns validation of that installation shape.
+    state = state_store.read()
+    if not isinstance(state, dict) or state.get('version') != 1 or state.get('binding') != binding(contract):
+        return
+    consumers = maintenance_consumers(contract, state)
+    records = state.get('members')
+    require(isinstance(records, dict) and len(records) <= CAPACITY, 'MAINTENANCE_MEMBERS_UNPROVEN')
+    report = pool_drain_reporter('preflight', progress, time.monotonic, 0, len(records))
+    observe_admission_activity(host, consumers, report)
+
+
 def maintenance(contract, state_store, github, host, *, operation, action, owner_pid=None,
                 now=time.monotonic, wait=time.sleep, timeout=1800,
                 progress=None, reservation=None, check_released=None):
@@ -487,11 +587,10 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
     require(all(isinstance(record, dict) and record.get('phase') in ['registered', 'starting', 'ready', 'draining']
                 and type(record.get('runnerId')) is int and record['runnerId'] > 0 for record in records.values()),
             'MAINTENANCE_REGISTRATION_UNSETTLED')
-    consumers = state.get('consumers')
-    consumer_binding = {'namespace': contract['namespace'], 'admission': contract['admission']}
-    require(isinstance(consumers, dict)
-            and consumers.get(contract['repository']) == consumer_binding,
-            'MAINTENANCE_CONSUMERS_UNPROVEN')
+    consumers = maintenance_consumers(contract, state)
+    if action == 'pause' and state.get('maintenance') is None:
+        intake_progress = pool_drain_reporter('intake', progress, now, 0, len(records))
+        observe_admission_activity(host, consumers, intake_progress)
     group_id = github.qualify(contract)
 
     def observe(member):
@@ -611,21 +710,33 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
         require(intent['phase'] in ['paused', 'draining', 'drained'], 'MAINTENANCE_PAUSE_REQUIRED')
         save('draining')
         deadline = now() + timeout
+        drain_progress = pool_drain_reporter('drain', progress, now, timeout, len(records))
+        drain_progress('observing')
         while True:
             report.update(stopped=[], preserved=[], busy=[])
-            if not host.attempts_idle(consumers):
-                if progress is not None:
-                    progress(report)
+            admissions = observe_admission_activity(host, consumers, drain_progress)
+            if admissions['active']:
+                # The admission inventory is decisive. No runner was inspected
+                # in this iteration and no runner can be stopped on this path.
+                drain_progress('waiting-for-controllers', admissions)
                 require(now() < deadline, 'MAINTENANCE_ADMISSION_DRAIN_TIMEOUT')
                 wait(min(0.5, max(0, deadline - now())))
                 continue
             verify_reservation()
+            runners = {'busy': 0, 'ready': 0, 'unknown': 0}
             for identity in records:
                 member, saved, remote = snapshot(identity)
                 require(labels(remote) == [], 'MAINTENANCE_INTAKE_REOPENED')
+                remote_busy = remote.get('busy')
+                if remote_busy is True:
+                    runners['busy'] += 1
+                runner_unknown = (type(remote_busy) is not bool or remote.get('status') not in ('online', 'offline')
+                                  or remote_busy is True and remote.get('status') != 'online')
                 if reservation is not None:
                     require(saved['active'] and host.ready(member) and remote.get('status') == 'online',
                             'MAINTENANCE_NATIVE_RESERVATION_LISTENER_CHANGED')
+                    runners['ready'] += 1
+                    runners['unknown'] += int(runner_unknown)
                     saved['phase'] = 'preserved'
                     report['preserved'].append(identity)
                     continue
@@ -633,6 +744,7 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
                 if transport is not None:
                     observed = host.owner_transport(member, transport['pid'])
                     require(observed == transport and host.ready(member), 'MAINTENANCE_OWNER_TRANSPORT_CHANGED')
+                    runners['ready'] += int(remote.get('status') == 'online')
                     saved['phase'] = 'preserved'
                     report['preserved'].append(identity)
                 elif host.removal_stopped(member):
@@ -646,15 +758,21 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
                         saved['phase'] = 'stopped'
                         report['stopped'].append(identity)
                     else:
+                        runner_unknown = True
                         report['busy'].append(identity)
                 else:
                     report['busy'].append(identity)
+                runners['unknown'] += int(runner_unknown)
                 state_store.write(state)
-            if progress is not None:
-                progress(report)
-            if not report['busy'] and host.attempts_idle(consumers):
-                save('drained')
-                return report
+            if not report['busy']:
+                admissions = observe_admission_activity(host, consumers, drain_progress, runners=runners)
+                if not admissions['active']:
+                    save('drained')
+                    drain_progress('drained', admissions, runners)
+                    return report
+                drain_progress('waiting-for-controllers', admissions, runners)
+            else:
+                drain_progress('waiting-for-runners', admissions, runners)
             require(now() < deadline, 'MAINTENANCE_DRAIN_TIMEOUT', observation=report)
             wait(min(0.5, max(0, deadline - now())))
 
