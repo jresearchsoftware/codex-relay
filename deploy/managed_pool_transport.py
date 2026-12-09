@@ -52,8 +52,6 @@ try:
     auth = sys.modules['pool_authorization'].installation_authorization(payload['config'])
     pool.require(all(auth[key] == contract[key] for key in ['organization', 'appId', 'installationId']),
                  'TOKEN_BINDING_INVALID')
-    pool.require(isinstance(payload['targetDigest'], str)
-                 and re.fullmatch('[0-9a-f]{64}', payload['targetDigest']), 'TARGET_DIGEST_UNPROVEN')
     github = pool.GitHub(auth['installationToken'], contract['organization'])
     if action in ['pause', 'drain', 'restart', 'resume']:
         import fcntl, stat

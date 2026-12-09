@@ -222,6 +222,7 @@ def test_native_script_rejects_oversized_payload_without_echoing_it():
 @pytest.mark.parametrize('damage', [None, 'private-field', 'foreign-member', 'capacity', 'malformed', 'interrupted'])
 def test_target_reconciliation_keeps_authorization_on_host_and_bounds_the_installed_helper_receipt(damage):
     payload = script_payload(action='reconcile')
+    del payload['targetDigest']
     payload['contract'].update(desiredCapacity=1, members=[{'id': 'primary'}])
     payload['config']['environment'] = {'namespace': 'synthetic-relay'}
     expected_digest = hashlib.sha256((json.dumps(payload['config'], sort_keys=True,
