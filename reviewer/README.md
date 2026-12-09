@@ -440,6 +440,44 @@ returns both effect fields as false. Integration belongs to the separately
 authorized trusted owner channel. `REQUEST_CHANGES` requires an owner-authorized
 publication after review preview; a preview alone grants no mutation authority.
 Task Approval is independent acceptance of the bound result, not PR approval.
+
+#### Review publication deadlines and recovery
+
+`submit_pr_review` uses one 60-second Reviewer budget across discovery,
+decisive publication, native Review and Check verification, and continuation
+evaluation. Individual GitHub requests retain their five-second timeout and
+collection bounds. The shipped ingress sets a 3600-second upstream read and
+send idle timeout and disables upstream retries. A calling connector may stop
+waiting earlier. The public OpenAI documentation for direct remote MCP does
+not specify a delivery deadline for this mTLS route.
+[OpenAI remote MCP transport](https://developers.openai.com/plugins/build/mcp-server)
+
+The service acquires one repository-restricted installation token per review
+call. Each authority evaluation uses one native PR and Issue observation and
+one copy of each corresponding comment collection for that evaluation. These
+observations expire with that evaluation. Reviewer revalidates the live target
+and bound authority before the decisive Review POST and any missing Check
+send. Replay with a verified Check needs only fresh continuation evidence.
+
+| Result | Verified effects and recovery |
+| --- | --- |
+| `REVIEW_DEADLINE_BEFORE_SEND` | `review_effect: not_sent`. This call began no decisive send. Any unspent reservation is normally retryable. Replay the identical input. |
+| `PUBLICATION_UNCERTAIN` | No verified Review receipt. A decisive send may have occurred. Replay the identical input to reconcile native evidence. The durable reservation protects against another decisive POST. |
+| `CHECK_DEADLINE_EXCEEDED` or another partial Check error | The receipt carries the verified Review ID and exact head, with `check_effect: unverified`. A Check may already exist. Follow the stage-specific operator action. The existing Check send budget applies. |
+| `PUBLISHED` or `DUPLICATE_SUPPRESSED` | Both effects are verified. Each receipt carries the native IDs. For an approval, `post_review_continuation` reports a separate current decision. A deadline there gives `CONTINUATION_DEADLINE_EXCEEDED` and `automatic_continuation_authorized: false`, with both effects preserved. Replay the identical input for fresh continuation evidence. |
+| Stale authority, a moved head, or a closed or merged target | The refusal preserves any effects verified for the original operation, including historical effects when its frozen meaning can still be verified. No missing Check send or integration is authorized against that stale or closed target. |
+
+Use the effect fields and native IDs even when `isError` reports a live
+refusal. Unknown effects remain unknown until read back. An explicit hold,
+unavailable continuation decision, or missing required native check prevents
+integration. If the response itself is lost, the same tool input reconciles
+the original GitHub records and returns any effects it can verify. The
+Reviewer records the failed stage and retained effects in its existing
+diagnostics without logging credentials or private provider evidence in the
+tool response.
+
+#### Task authority and closure
+
 The v4 continuation receipt carries effective closure permission, hold/next,
 exact source/admission/Outcome identities and a requirement for trusted owner
 canonical completion evidence. It does not infer Task completion from an
