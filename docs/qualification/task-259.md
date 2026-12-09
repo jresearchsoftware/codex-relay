@@ -179,3 +179,65 @@ The temporary executor-facing TH-013 text reaches manual, CLI and direct and
 team App Server assignments. Existing status mappings and historical reports
 remain valid. The focused tests exercise the delivery and compatibility
 contracts without calling a model.
+
+## Step 4 source preparation and default-model transition
+
+The complete artifact stage previously repeated archive transfer, consumer
+rendering and six remote Node syntax checks after the native source-only pass.
+It now compares the current consumer render with the first-pass digest and
+verifies the protected archive, consumer and Git tree already staged for that
+operation. The subsequent package, Reviewer loader, import and seal checks
+still run. Fallback callers without the same-invocation source evidence take
+the ordinary staging route. Changed archive, consumer bytes or mode, and
+missing or altered source refuse before cutover.
+[Installer contract](../../deploy/README.md#lifecycle-upgrade-and-rollback)
+
+Three paired local Ansible runs reused the same 32,122,880-byte archive from
+`5b2b6b54969fb5799fba7754ea64f280e55dcb21`. The repeated source work took
+6.276, 7.100 and 7.170 seconds before the change and 3.105, 3.245 and
+3.632 seconds with reuse, including the controller's comparison render.
+The second pair ran in reverse order. The staged archive and consumer bytes
+matched in every run. These figures measure the source portion of the second
+stage with local Ansible transport and private filesystem state.
+
+A catalogue comparison with the same product and synthetic configuration found
+one serving-file change for a default-model change: the protected
+`consumer.json`. New admissions use the new default. The leased publisher
+rebinds the gate digest, so existing admission and publication effects still
+require the native transition checks. Reviewer repository access and the
+running Reviewer configuration have their own inputs. Writer repository changes
+also affect execution roots, cleanup and runner eligibility.
+
+The isolated component fixture changed the default model from `gpt-6.1-sol`
+to `gpt-6.1-terra` in 1.275 seconds at the publisher and gate boundary. It
+loaded the new model and digest using the actual consumer parser as an
+unprivileged runtime UID. The interruption case stopped the publisher after
+the durable consumer rename and before gate publication. Installed status
+refused the mismatched digest. An explicit replay of the publisher with the
+same operation UUID repaired that pair and retained the original backup. The
+interruption, recovery and replay took 2.848 seconds in one run.
+[Component fixture](../../deploy/ansible/tests/test_publish_git_consumer.py)
+
+The standalone installed path still needs a qualified way to identify this
+interruption before ordinary recovery attempts installed admission status.
+It also needs exact recovery across private deployment snapshot and manifest
+publication, plus loaded App Server and reservation-aware pool proof. Full
+reconciliation remains the ordinary path for changed effective configuration.
+The historical capacity-two run above supplies baseline context. An installed
+same-capacity comparison for real model, repository policy and product changes,
+and native admission-impact measurement, remain outstanding. Compare each
+inherited check with the state it protects before extending the component path.
+[Owner Decision](https://github.com/jresearchsoftware/codex-relay/issues/259#issuecomment-7549377393)
+
+Step 4 confirms official stable `0.175.0`. The previous version-bound
+compatibility result still applies, so the qualified pin remains `0.173.0`.
+[Official release](https://github.com/openai/codex/releases/tag/rust-v0.175.0)
+
+[Small Improvement #338](https://github.com/jresearchsoftware/codex-relay/issues/338)
+now describes concrete execution impediments and how to report partial or
+negative results for assessment. Historical prompt and publication recovery
+retain their exact bytes. The manual Writer still projects a non-implemented
+claim to BLOCKED, which leaves this PR in Draft. The guidance records this
+mapping limit pending the existing work in
+[Relay #307](https://github.com/jresearchsoftware/codex-relay/issues/307) and
+[Shared Governance #157](https://github.com/jresearchsoftware/shared-governance/issues/157).

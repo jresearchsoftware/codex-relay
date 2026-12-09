@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { OUTCOME_REPORTING_GUIDANCE } from '../../runtime/src/execution-policy.mjs';
+import { OUTCOME_REPORTING_GUIDANCE, PREVIOUS_OUTCOME_REPORTING_GUIDANCE } from '../../runtime/src/execution-policy.mjs';
 import { executeAppServer, inspectAppServerSettlement } from '../src/app-server.mjs';
 import { executionEnded } from '../src/execution-completion.mjs';
 import { automaticExecutionOutcomeSummary } from '../src/outcome.mjs';
@@ -405,19 +405,21 @@ test('native report accepts a same-turn return and preserves text independent of
   assert.ok(bounded.executionWarnings.includes('APP_SERVER_REPORT_TRUNCATED'));
 });
 
-test('native report reconciles a checkpoint bound to the assignment before the guidance changed', async t => {
-  const report = 'The original bounded investigation was complete.';
-  const f = await fixture(t, { nativeReport: true, rootResult: report, pauseAfterDispatch: true });
-  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
-  const [, dispatch] = f.requests.find(([method]) => method === 'turn/start');
-  // Simulate the original native message and trusted hash before the wording change.
-  dispatch.input[0].text = f.args.inputText;
-  const checkpoint = { ...f.checkpoints.at(-1), inputSha256: createHash('sha256').update(f.args.inputText).digest('hex') };
-  const result = await f.run({ checkpoint, mode: 'reconcile' });
-  assert.equal(result.nativeReport, report);
-  assert.equal(result.appServer.inputSha256, checkpoint.inputSha256);
-  assert.equal(f.count('turn/start'), 1);
-});
+for (const suffix of ['', `\n${PREVIOUS_OUTCOME_REPORTING_GUIDANCE}`]) {
+  test(`native report reconciles an earlier assignment ${suffix ? 'with' : 'without'} outcome guidance`, async t => {
+    const report = 'The original bounded investigation was complete.';
+    const f = await fixture(t, { nativeReport: true, rootResult: report, pauseAfterDispatch: true });
+    await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+    const [, dispatch] = f.requests.find(([method]) => method === 'turn/start');
+    // Simulate the original native message and trusted hash before the wording change.
+    dispatch.input[0].text = f.args.inputText + suffix;
+    const checkpoint = { ...f.checkpoints.at(-1), inputSha256: createHash('sha256').update(f.args.inputText + suffix).digest('hex') };
+    const result = await f.run({ checkpoint, mode: 'reconcile' });
+    assert.equal(result.nativeReport, report);
+    assert.equal(result.appServer.inputSha256, checkpoint.inputSha256);
+    assert.equal(f.count('turn/start'), 1);
+  });
+}
 
 test('native report delivers an attributable limitation and retains native interruption separately', async t => {
   const report = 'The Developer failed to start the build. No validated change was produced.';

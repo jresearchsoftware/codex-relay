@@ -70,7 +70,8 @@ for (const remediation of [false, true]) {
     assert.match(prompt, /base SHA: [a-f0-9]{40}/); assert.ok(prompt.split('\n').length <= 15);
     assert.ok(prompt.includes(`Subagents: ${remediation ? 'Off' : 'On'}`));
     assert.ok(prompt.includes(OUTCOME_REPORTING_GUIDANCE));
-    assert.match(prompt, /Submit one canonical Outcome .* Use implemented for a completed result\./);
+    assert.match(prompt, /Submit one canonical Outcome through submit_manual_outcome using the admitted binding\./);
+    assert.doesNotMatch(prompt, /Use implemented for a completed result/);
     assert.equal(currentStep(f.issue.labels), 5);
 
     // An old persisted intent can recover the exact old comment without reposting.
@@ -78,10 +79,11 @@ for (const remediation of [false, true]) {
     const marker = `<!-- relay:${f.envelope.attemptId}:handoff -->`;
     const record = await f.store.get(f.envelope.runId);
     delete record.commentBodies.handoff;
-    const folded = renderManualHandoff(f.envelope, url, binding).previousBody;
+    const historical = renderManualHandoff(f.envelope, url, binding);
+    const folded = historical.previousBody;
     const open = body.replace(`${OUTCOME_REPORTING_GUIDANCE}\n`, '')
       .replace(' Use implemented for a completed result.', '');
-    for (const [oldBody, intent] of [[`${folded}\n\n${marker}`, true], [open, false]]) {
+    for (const [oldBody, intent] of [[`${folded}\n\n${marker}`, true], [open, false], [`${historical.previousGuidanceBody}\n\n${marker}`, false]]) {
       record.commentIntent = intent ? { key: 'handoff', number: f.envelope.number, body: oldBody,
         rendererVersion: 'human-v1' } : null;
       await f.store.put(f.envelope.runId, record);

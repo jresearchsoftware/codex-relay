@@ -1,4 +1,4 @@
-import { OUTCOME_REPORTING_GUIDANCE } from '../../runtime/src/execution-policy.mjs';
+import { OUTCOME_REPORTING_GUIDANCE, PREVIOUS_OUTCOME_REPORTING_GUIDANCE } from '../../runtime/src/execution-policy.mjs';
 import { canonicalAuthorityJson } from '../../contracts/src/github-authority.mjs';
 import { foldManualHandoff, safePublicationText } from '../../contracts/src/publication-rendering.mjs';
 
@@ -28,9 +28,9 @@ export function compactManualPrompt(e, authorityUrl, { outcomeGuidance = true } 
     + (source ? ' Do not reuse an active checkout/slot/exclusive environment. Before pushing, revalidate current authority and exact ref/PR head; stop on sibling progress or uncertain publication.' : ''),
     e.branch ? 'Complete the admitted work and validation; commit and push safe task-owned source work before handoff.'
       : 'Complete the admitted work and validation.');
-  if (outcomeGuidance) lines.push(OUTCOME_REPORTING_GUIDANCE);
+  if (outcomeGuidance) lines.push(outcomeGuidance === 'previous' ? PREVIOUS_OUTCOME_REPORTING_GUIDANCE : OUTCOME_REPORTING_GUIDANCE);
   lines.push('Submit one canonical Outcome through submit_manual_outcome using the admitted binding.'
-    + (outcomeGuidance ? ' Use implemented for a completed result.' : ''));
+    + (outcomeGuidance === 'previous' ? ' Use implemented for a completed result.' : ''));
   return lines.join('\n');
 }
 
@@ -63,6 +63,7 @@ export function renderManualHandoff(e, authorityUrl, outcomeBinding) {
   return {
     body: visible + foldedBinding,
     // Match exact already-published bodies if their old receipt is missing.
+    previousGuidanceBody: renderVisibleHandoff(e, authorityUrl, compactManualPrompt(e, authorityUrl, { outcomeGuidance: 'previous' })) + foldedBinding,
     previousOpenBody: previousVisible + foldedBinding,
     previousBody: `${foldManualHandoff(previousVisible)}${description}\n\n${binding}`,
   };

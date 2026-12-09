@@ -58,8 +58,8 @@ test('worker arguments resolve absent profiles and preserve explicit unknown ide
       buildArgs: ({ profile, inputPath }) => {
         const delivered = readFileSync(inputPath, 'utf8');
         assert.ok(delivered.startsWith(`Admitted task\n\n${OUTCOME_REPORTING_GUIDANCE}\n\n`));
-        assert.match(delivered, /negative, inconclusive or no-change finding is a completed result/);
-        assert.match(delivered, /Reserve BLOCKED for an evidenced obstruction to a required current action or deliverable/);
+        assert.match(delivered, /partial implementation after reasonable best effort is a result, not inherently BLOCKED/);
+        assert.match(delivered, /BLOCKED means a concrete impediment to carrying out a known required action/);
         assert.match(delivered, /Progress-bounded execution/);
         assert.match(delivered, /no fixed correction-count default/);
         assert.match(delivered, /Unknown prior execution state, ambiguous external mutation, uncontained prior execution/);

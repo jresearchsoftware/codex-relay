@@ -760,6 +760,14 @@ class IntentArtifactStageTests(unittest.TestCase):
         (self.root / 'roles').symlink_to(ANSIBLE / 'roles')
         for source_only in (True, False):
             variables['relay_intent_stage_source_only'] = source_only
+            if not source_only:
+                # The native first pass supplies these in memory. The second
+                # pass must work without the controller-side archive.
+                variables['relay_intent_stage_source_inputs'] = {
+                    'archiveSha256': hashlib.sha256(self.archive.read_bytes()).hexdigest(),
+                    'consumerSha256': hashlib.sha256((self.root / 'consumer.json').read_bytes()).hexdigest(),
+                }
+                variables['relay_source_archive'] = str(self.root / 'unavailable-archive.tar')
             play.write_text(yaml.safe_dump([{'hosts': 'all', 'gather_facts': True, 'vars': variables,
                 'tasks': [{'name': 'Run the private artifact stage', 'ansible.builtin.include_tasks':
                            str(ROLE / 'tasks/intent-stage.yml')}]}]))
@@ -772,6 +780,8 @@ class IntentArtifactStageTests(unittest.TestCase):
                 self.assertFalse((self.root / 'release/bin').exists())
                 self.assertFalse((self.root / 'receipt.json').exists())
                 self.assert_old_available()
+            else:
+                self.assertIn('Revalidate the exact source and consumer already checked', result.stdout)
         binary = self.root / 'release/bin/reviewer-mcp-http'
         self.assertTrue(binary.is_file())
         config_path = self.root / 'reviewer-config.json'

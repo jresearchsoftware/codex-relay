@@ -131,8 +131,11 @@ def git_tree(entries):
     return digest(tree).hex()
 
 
-def extract(root, archive_path, expected, links):
+def extract(root, archive_path, expected, links, *, staged_sha=None):
     raw_archive = read_regular(archive_path)
+    archive_sha = hash_bytes(raw_archive)
+    if staged_sha is not None:
+        require(archive_sha == staged_sha, 'INTENT_STAGE_ARCHIVE_CHANGED')
     entries, names, total = [], set(), 0
     with tarfile.open(fileobj=__import__('io').BytesIO(raw_archive)) as archive:
         require(archive.pax_headers.get('comment') == expected['revision'], 'INTENT_STAGE_ARCHIVE_REVISION_CHANGED')
@@ -172,8 +175,9 @@ def extract(root, archive_path, expected, links):
         for alias in aliases:
             path = root / 'release' / alias
             require(path.is_symlink() and os.readlink(path) == known[alias], 'INTENT_STAGE_EXISTING_SOURCE_CHANGED')
-        return {'sourceArchiveSha256': hash_bytes(raw_archive), 'sourceGitTree': expected['tree'],
+        return {'sourceArchiveSha256': archive_sha, 'sourceGitTree': expected['tree'],
                 'compatibilityLinks': links, 'sourceFiles': len(entries), 'sourceBytes': total}
+    require(staged_sha is None, 'INTENT_STAGE_EXISTING_SOURCE_CHANGED')
     source.mkdir(parents=True, mode=0o755)
     for name, mode, raw in entries:
         target = source / name
@@ -202,7 +206,7 @@ def extract(root, archive_path, expected, links):
         sync_directory(directory)
     sync_directory(source.parent)
     sync_directory(root)
-    return {'sourceArchiveSha256': hash_bytes(raw_archive), 'sourceGitTree': expected['tree'], 'compatibilityLinks': links,
+    return {'sourceArchiveSha256': archive_sha, 'sourceGitTree': expected['tree'], 'compatibilityLinks': links,
             'sourceFiles': len(entries), 'sourceBytes': total}
 
 
@@ -409,6 +413,17 @@ def run(action, root, data, argument=None):
     expected = identity(data['sourceIdentity'])
     if action == 'extract':
         return extract(root, argument, expected, data.get('compatibilityLinks', []))
+    if action == 'verify-source':
+        inputs = data['inputs']
+        require(isinstance(inputs, dict) and inputs.keys() == {'archiveSha256', 'consumerSha256'}
+                and all(isinstance(value, str) and re.fullmatch('[a-f0-9]{64}', value)
+                        for value in inputs.values()), 'INTENT_STAGE_SOURCE_INPUTS_INVALID')
+        consumer = root / 'consumer.json'
+        require(stat.S_IMODE(protected(consumer).st_mode) == 0o600
+                and hash_bytes(read_regular(consumer, limit=512 * 1024)) == inputs['consumerSha256'],
+                'INTENT_STAGE_CONSUMER_CHANGED')
+        return extract(root, root / 'source.tar', expected, data.get('compatibilityLinks', []),
+                       staged_sha=inputs['archiveSha256'])
     if action == 'check-toolchain':
         protected(Path(data['prefix']), directory=True)
         protected(Path(data['prefix']) / 'bin', directory=True)
@@ -481,7 +496,8 @@ if __name__ == '__main__':
     try:
         require(os.geteuid() == 0, 'INTENT_STAGE_ROOT_REQUIRED')
         action, root, *arguments = sys.argv[1:]
-        require(action in ('extract', 'seal', 'verify', 'consume', 'normalize-links', 'consume-toolchain', 'check-toolchain', 'check-destination')
+        require(action in ('extract', 'verify-source', 'seal', 'verify', 'consume', 'normalize-links',
+                           'consume-toolchain', 'check-toolchain', 'check-destination')
                 and len(arguments) == (action in ('extract', 'consume', 'check-destination')),
                 'INTENT_STAGE_ARGUMENT_INVALID')
         data = json.loads(sys.stdin.buffer.read(2 * 1024 * 1024 + 1))

@@ -1015,6 +1015,7 @@ def run(args, *, reservation_token=None):
                         for name in ['relay_intent_writer_lock_lease', 'relay_intent_admission_prefix',
                                      'relay_intent_staged_release', 'relay_intent_stage_root',
                                      'relay_intent_stage_operation', 'relay_intent_stage_source_only',
+                                     'relay_intent_stage_source_inputs',
                                      'relay_intent_stage_reinstall', 'relay_intent_preflight_consumer_path',
                                      'relay_intent_preflight_baseline_digest', 'relay_intent_preflight_claim_root',
                                      'relay_intent_preflight_installed_revision']:
@@ -1102,7 +1103,7 @@ def run(args, *, reservation_token=None):
                             args._intent_product_prerequisites = True
                             preflight_play('relay-intent-prerequisites.yml')
                             args._intent_failure_stage = 'preflight-source'
-                        from source_stage import prepare as prepare_source_only
+                        from source_stage import prepare as prepare_source_only, render_consumer
                         def stage_source():
                             if not prepare_source_only(preparation, guard, pool_guard):
                                 preflight_play('relay-intent-stage.yml')
@@ -1185,6 +1186,11 @@ def run(args, *, reservation_token=None):
                             values['relay_intent_stage_source_only'] = False
                             args._intent_failure_stage = 'candidate-stage'
                             def stage_candidate():
+                                staged_inputs = getattr(preparation, 'staged_source_inputs', None)
+                                if staged_inputs is not None:
+                                    require(hashlib.sha256(render_consumer(ROOT, values)).hexdigest()
+                                            == staged_inputs['consumerSha256'], 'INTENT_STAGE_DESIRED_CONSUMER_CHANGED')
+                                    values['relay_intent_stage_source_inputs'] = staged_inputs
                                 preflight_play('relay-intent-stage.yml')
                                 preparation.verify_stage()
                             timed_apply('candidate-stage', stage_candidate)

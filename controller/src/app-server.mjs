@@ -3,7 +3,7 @@ import { chmod, mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CODEX_RESULT_SCHEMA, normalizeCodexSemanticResult } from '../../runtime/src/codex-result-schema.mjs';
-import { OUTCOME_REPORTING_GUIDANCE } from '../../runtime/src/execution-policy.mjs';
+import { OUTCOME_REPORTING_GUIDANCE, PREVIOUS_OUTCOME_REPORTING_GUIDANCE } from '../../runtime/src/execution-policy.mjs';
 import { nativeServiceTier } from '../../runtime/src/codex-profile.mjs';
 import { connectAppServer, verifyManagedTarget } from './app-server-connection.mjs';
 import { appServerTelemetry } from './app-server-telemetry.mjs';
@@ -544,7 +544,8 @@ export async function executeAppServer(
     }
     // A checkpoint established before the wording change binds the original bytes.
     if (handoffContract && state?.inputSha256 !== hash(inputText)) {
-      inputText += `\n${OUTCOME_REPORTING_GUIDANCE}`;
+      const previousInput = `${inputText}\n${PREVIOUS_OUTCOME_REPORTING_GUIDANCE}`;
+      inputText = state?.inputSha256 === hash(previousInput) ? previousInput : `${inputText}\n${OUTCOME_REPORTING_GUIDANCE}`;
     }
     const teamWorkflow = appServerTeamEnabled(target, subagentsAllowed) ? target.teamWorkflow : undefined;
     const rootProfile = teamWorkflow ? COORDINATOR_PROFILE : profile;

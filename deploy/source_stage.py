@@ -5,6 +5,7 @@ Once submitted, an unproved operation stops; it never retries another writer.
 """
 import base64
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -95,6 +96,10 @@ def prepare(preparation, guard, pool_guard):
     guard_alive(pool_guard, 'INTENT_STAGE_POOL_LOCK_LOST')
     require(result == {'status': 'SOURCE_STAGE_READY', 'operationId': preparation.operation,
                        'sourceIdentity': preparation.identity}, 'INTENT_STAGE_NATIVE_RESULT_UNPROVEN')
+    preparation.staged_source_inputs = {
+        'archiveSha256': hashlib.sha256(archive).hexdigest(),
+        'consumerSha256': hashlib.sha256(consumer).hexdigest(),
+    }
     return True
 
 

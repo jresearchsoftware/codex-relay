@@ -1916,8 +1916,13 @@ target rejects corrupt, truncated, oversized or additional members before the
 unchanged validator receives its exact uncompressed tar bytes.
 Unsupported frontend rendering or payload bounds
 retain the original source preparation play before submission. A failed or
-unproved submitted batch stops the operation. First-install prerequisite
-preparation and the later complete artifact path keep their existing ordering.
+unproved submitted batch stops the operation. When the same invocation proceeds
+to the complete artifact stage, it checks that the current consumer render
+matches the first pass. The target checks the private consumer bytes, archive
+digest and complete staged Git tree before reusing them. This avoids repeating
+the archive transfer, remote template action and six syntax calls. Missing
+first-pass evidence uses ordinary source preparation. Changed prepared bytes
+stop the operation before cutover.
 The complete artifact stage renders the desired Reviewer configuration with
 the same template and target gateway discovery as installation. Before
 Apply withdraws runner eligibility, the staged Reviewer validates this
