@@ -192,6 +192,10 @@ the ordinary staging route. Changed archive, consumer bytes or mode, and
 missing or altered source refuse before cutover.
 [Installer contract](../../deploy/README.md#lifecycle-upgrade-and-rollback)
 
+The installed-input catalogue fingerprint covers the changed preparation
+recipe. Upgrades across recipe versions use full reconciliation. Later
+operations on this recipe can use the existing native equivalence checks.
+
 Three paired local Ansible runs reused the same 32,122,880-byte archive from
 `5b2b6b54969fb5799fba7754ea64f280e55dcb21`. The repeated source work took
 6.276, 7.100 and 7.170 seconds before the change and 3.105, 3.245 and
