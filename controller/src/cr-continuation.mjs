@@ -45,8 +45,11 @@ export async function publishedCrContinuation(api, { typed, pr, step, lineage, p
     || sha256Body(native.body ?? '') !== prior.outcome.bodySha256
     || !native.body.endsWith(`<!-- relay:${e.attemptId}:outcome -->`)) invalid();
   const outcome = extractAuthorityRecord(native.body);
-  const expectedStatus = prior.outcome.status === 'BLOCKED' ? 'blocked' : nativeReportHandoff(e) ? 'delivered' : 'implemented';
-  if (outcome?.schema_version !== '4.0' || outcome.kind !== 'outcome' || outcome.status !== expectedStatus
+  // The protected manual receipt uses BLOCKED for both stopped statuses.
+  const statusMatches = prior.outcome.status === 'BLOCKED'
+    ? outcome?.status === 'blocked' || e.route === 'manual' && outcome?.status === 'failed'
+    : outcome?.status === (nativeReportHandoff(e) ? 'delivered' : 'implemented');
+  if (outcome?.schema_version !== '4.0' || outcome.kind !== 'outcome' || !statusMatches
     || outcome.repository !== REPOSITORY || outcome.task !== q.task || outcome.step !== e.step
     || outcome.attempt !== e.attemptId || outcome.parent.kind !== 'pull_request' || outcome.parent.number !== pr.number
     || outcome.charter_sha256 !== e.request.charter_sha256 || !equal(outcome.authority, e.request.authority)
