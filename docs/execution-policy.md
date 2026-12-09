@@ -18,11 +18,41 @@ execution still follows the Step rules in the shared protocol.
 Execution completion, finding closure, bounded result acceptance and whole-Task
 completion are separate judgments. A protected continuation outside an automatic
 worker's capability does not turn completed local implementation into failure.
-`BLOCKED` requires an actual obstruction to the required deliverable; stop affected
+`BLOCKED` requires a concrete impediment to carrying out a known required action
+that the executor would otherwise be able to perform; stop affected
 actions while continuing independent authorized work. For compound publication
 and continuation, verify actual native admission/start or the complete manual
 handoff before claiming the continuation occurred. Ready is not running.
 
+[Relay #338](https://github.com/jresearchsoftware/codex-relay/issues/338)
+places a temporary owner-selected clarification at the executor's reporting
+decision. A solution not found, a disproved approach, a missed acceptance target
+or partial implementation after reasonable best effort is a result, not inherently
+an execution blocker. Report attempted approaches, actual results, limitations,
+unperformed checks and unmet criteria without claiming unfinished work passed.
+Continue meaningful authorized work where useful; proof that every alternative
+is impossible is unnecessary. Independent assessment and the owner determine
+adequacy and continuation. Report delivery, artifact acceptance and whole-Task
+completion remain separate.
+
+The manual prompt and CLI assignment preserve the existing semantic statuses;
+if their mapping cannot express a truthful best-effort result, disclose its exact
+limitation rather than inventing success or a blocker. In particular, CLI has
+only `success`/`blocked`. For manual submission, Writer accepts `implemented`,
+`blocked` and `failed`. It projects the latter two to `BLOCKED` and keeps their
+PRs Draft. With the [Relay #307](https://github.com/jresearchsoftware/codex-relay/issues/307)
+correction, independent review binds to the exact published result and its
+original terminal Outcome. The owner can mark a settled stopped result Ready
+after disposition of the stopping reason.
+The App Server assignment passes the clarification through the direct route
+and the Coordinator's full Developer assignment, preserving its native prose
+report and execution-status contract. Writer verifies native delivery and
+preserves the prose for independent assessment. Exact already-admitted assignment
+and publication bytes remain recoverable; historical Outcomes are unchanged.
+Remove redundant local clarification once the effective correction proposed in
+[Shared Governance #157](https://github.com/jresearchsoftware/shared-governance/issues/157)
+is accepted and adopted by Relay; #155 / 12.5.3 alone does not resolve this
+owner clarification.
 Confirmed material residual defects need explicit evidence, outcome impact,
 disposition and a discoverable existing/authorized tracker or owner risk decision.
 Workers hand publication needs to Writer; they cannot create authority or publish

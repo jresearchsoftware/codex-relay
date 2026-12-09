@@ -143,6 +143,10 @@ class ControllerDiagnosticTests(unittest.TestCase):
     def test_public_failure_is_one_stdout_json_without_child_output(self):
         diagnostic = self.failure('import sys;sys.stderr.write(\'{"code":"ADMISSION_NOT_DRAINED"}\\n\');sys.exit(1)')
         error = publication.ConsumerPublicationError('CONSUMER_PUBLICATION_CONTROLLER_FAILED', diagnostic)
+        # This assertion owns only the public envelope. The host recorder has
+        # separate coverage; a synthetic retained receipt prevents this fixture
+        # from submitting an expected error to a real cohosted system journal.
+        error._deployment_failure_evidence = {'status': 'stored'}
         arguments = [str(ROOT / 'deploy/ansible/scripts/publish_git_consumer.py')]
         for name in ('source', 'config-root', 'desired', 'claim-root', 'repository', 'operation', 'revision'):
             arguments.extend(['--' + name, '/private/input'])
@@ -260,6 +264,17 @@ class PublishConsumerTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == 'linux' and os.geteuid() == 0, 'root Linux identity transition required')
     def test_private_umask_actual_node_transition_publishes_a_runtime_readable_consumer(self):
+        self._native_profile_transition('effort', 'medium')
+
+    @unittest.skipUnless(sys.platform == 'linux' and os.geteuid() == 0, 'root Linux identity transition required')
+    def test_default_model_only_actual_node_transition(self):
+        self._native_profile_transition('cliModelId', 'gpt-6.1-terra')
+
+    @unittest.skipUnless(sys.platform == 'linux' and os.geteuid() == 0, 'root Linux identity transition required')
+    def test_default_model_only_interrupted_publication_recovers_same_operation(self):
+        self._native_profile_transition('cliModelId', 'gpt-6.1-terra', interrupt=True)
+
+    def _native_profile_transition(self, field, value, *, interrupt=False):
         with tempfile.TemporaryDirectory(prefix='relay-consumer-native-', dir='/run') as temporary:
             root = Path(temporary)
             root.chmod(0o755)
@@ -280,11 +295,22 @@ class PublishConsumerTests(unittest.TestCase):
             derive_managed_pool_slots(deployment)
             old = deployment['consumer']
             old['paths']['claimRoot'] = str(claims)
+            # Native expected-error diagnostics must remain inside this fixture,
+            # including the primary-slot override and independent fallback.
+            for name, paths in [('primary', old['paths']), *[
+                    (slot['id'], slot['paths']) for slot in old.get('executionSlots', [])]]:
+                paths['diagnosticsRoot'] = str(root / 'diagnostics' / name)
+                paths['diagnosticsConfig'] = str(root / 'diagnostics-config' / (name + '.json'))
+                paths['diagnosticsStore'] = str(root / 'diagnostics-store' / name)
             old['defaultProfile']['effort'] = 'xhigh'
             consumer.write_text(json.dumps(old))
             consumer.chmod(0o644)
             new = json.loads(json.dumps(old))
-            new['defaultProfile']['effort'] = 'medium'
+            new['defaultProfile'][field] = value
+            self.assertNotEqual(old['defaultProfile'][field], value)
+            unchanged = json.loads(json.dumps(new))
+            unchanged['defaultProfile'][field] = old['defaultProfile'][field]
+            self.assertEqual(unchanged, old)
             desired = config / ('.consumer-' + OP + '.desired.json')
             desired.write_text(json.dumps(new))
             desired.chmod(0o600)
@@ -310,8 +336,13 @@ class PublishConsumerTests(unittest.TestCase):
             diagnostic = dict(caught.exception.controller_diagnostic)
             self.assertGreaterEqual(diagnostic.pop('timing')['elapsedMs'], 0)
             self.assertEqual(diagnostic, {
-                'action': 'consumer-transition-check', 'failure': 'nonzero_exit',
-                'exit_code': 1, 'code': 'ADMISSION_PHASE_INVALID'})
+                'action': 'consumer-transition-check', 'failure': 'nonzero_exit', 'exit_code': 1})
+            # Ordinary admission errors include their actionable prose before
+            # the machine receipt; this is intentionally not a publisher-only
+            # envelope, so inspect the actual native receipt separately.
+            stderr = caught.exception.__cause__.stderr.decode()
+            self.assertEqual(json.loads(stderr.splitlines()[-1])['code'], 'ADMISSION_PHASE_INVALID')
+            self.assertIn('Relay admission consumer-transition-check failed (ADMISSION_PHASE_INVALID)', stderr)
             self.assertTrue(admission('drain-check', '--operation', OP)['drained'])
             admission('phase', '--operation', OP, '--phase', 'applying')
 
@@ -321,6 +352,41 @@ class PublishConsumerTests(unittest.TestCase):
                         fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 return publication._execute(argv, environment)
 
+            started = time.monotonic()
+            if interrupt:
+                # Terminate the real publisher only after its durable consumer
+                # rename. Validators, the Writer flock and all admission CLI
+                # calls remain real; only the process interruption is injected.
+                program = '''import importlib.util,os,signal,sys
+from pathlib import Path
+spec=importlib.util.spec_from_file_location('publication',sys.argv[1])
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+atomic=m._atomic
+consumer=Path(sys.argv[3])/'consumer.json'
+def interrupted(path,raw,mode):
+    atomic(path,raw,mode)
+    if Path(path)==consumer:os.kill(os.getpid(),signal.SIGTERM)
+m._atomic=interrupted
+m.publish(*sys.argv[2:])
+'''
+                stopped = subprocess.run([sys.executable, '-c', program, str(Path(publication.__file__)),
+                    str(source), str(config), str(desired), str(claims), repository, OP, REVISION],
+                    capture_output=True, text=True, timeout=30)
+                self.assertEqual(stopped.returncode, -15, stopped.stderr)
+                self.assertEqual(consumer.read_bytes(), desired.read_bytes())
+                backup = config / ('consumer-before-' + OP + '.json')
+                original_backup = backup.read_bytes()
+                self.assertEqual(json.loads(original_backup), old)
+                gate_path = claims / 'admission-v1.json'
+                interrupted_gate = json.loads(gate_path.read_bytes())
+                self.assertEqual(interrupted_gate['consumerDigest'], initialized['consumerDigest'])
+                self.assertEqual((interrupted_gate['operationId'], interrupted_gate['target'],
+                                  interrupted_gate['phase']), (OP, REVISION, 'applying'))
+                # Installed status refuses a mismatched consumer and gate.
+                denied = subprocess.run(['/usr/bin/node', str(cli), 'status'], env=env,
+                    capture_output=True, text=True, timeout=30)
+                self.assertNotEqual(denied.returncode, 0)
+                self.assertIn('CONSUMER_CONFIG_CHANGED', denied.stderr)
             previous = os.umask(0o077)
             try:
                 result = publication.publish(source, config, desired, claims, repository, OP, REVISION,
@@ -336,20 +402,33 @@ class PublishConsumerTests(unittest.TestCase):
             self.assertEqual(observed['unknown'], [])
             backup = config / ('consumer-before-' + OP + '.json')
             self.assertEqual(json.loads(backup.read_bytes()), old)
+            if interrupt:
+                self.assertEqual(backup.read_bytes(), original_backup)
             program = ('import{pathToFileURL}from"node:url";import{readFileSync}from"node:fs";'
                 'const m=await import(pathToFileURL(process.argv[1]));'
                 'const c=m.loadConsumer(process.argv[2]);let denied=false;'
                 'try{readFileSync(process.argv[3])}catch(e){if(e.code==="EACCES")denied=true;else throw e}'
                 'if(!denied)throw Error("private backup readable by runtime UID");'
-                'console.log(JSON.stringify({effort:c.defaultProfile.effort,digest:m.consumerDigest(c)}));')
+                'console.log(JSON.stringify({value:c.defaultProfile[process.argv[4]],digest:m.consumerDigest(c)}));')
             runtime = subprocess.run(['/usr/bin/node', '--input-type=module', '-e', program,
-                str(source / 'consumer/consumer-config.mjs'), str(consumer), str(backup)],
+                str(source / 'consumer/consumer-config.mjs'), str(consumer), str(backup), field],
                 capture_output=True, text=True, env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'},
                 user=65534, group=65534, extra_groups=[], timeout=30)
             self.assertEqual(runtime.returncode, 0, runtime.stderr)
-            self.assertEqual(json.loads(runtime.stdout), {'effort': 'medium', 'digest': observed['consumerDigest']})
+            self.assertEqual(json.loads(runtime.stdout), {'value': value, 'digest': observed['consumerDigest']})
             self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
             self.assertEqual(stat.S_IMODE(consumer.stat().st_mode), 0o644)
+            replay = publication.publish(source, config, desired, claims, repository, OP, REVISION,
+                execute=actual_locked_execute)
+            self.assertEqual(replay['status'], 'UNCHANGED')
+            self.assertEqual(backup.read_bytes(), json.dumps(old).encode())
+            self.assertEqual(admission('status', '--operation', OP), observed)
+            if os.environ.get('RELAY_TEST_COMPONENT_TIMING') == '1':
+                print('RELAY_TEST_COMPONENT_TIMING=' + json.dumps({
+                    'component': 'consumer-default-profile', 'field': field,
+                    'interrupted': interrupt, 'elapsedMs': round((time.monotonic() - started) * 1000),
+                    'scope': 'isolated native file/Node transition, recovery and replay; no installed Apply',
+                }, sort_keys=True))
 
     def test_failed_precheck_preserves_actual_config_and_does_not_create_backup(self):
         self.fail_check = True

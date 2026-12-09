@@ -40,7 +40,10 @@ class QuietHandler(SimpleHTTPRequestHandler):
 
 @pytest.fixture
 def package_fixture():
-    with tempfile.TemporaryDirectory(prefix='relay-intent-packages-', dir='/run') as temporary:
+    # Staging executes the selected fixture binaries as root and as nobody.
+    # Keep a protected parent on hosts whose /run does not allow execution.
+    parent = '/var/lib' if os.statvfs('/run').f_flag & os.ST_NOEXEC else '/run'
+    with tempfile.TemporaryDirectory(prefix='relay-intent-packages-', dir=parent) as temporary:
         root = Path(temporary); root.chmod(0o755)
         live = root / 'live'; live.mkdir(mode=0o755)
         stage = root / 'stage'; stage.mkdir(mode=0o700)
@@ -164,11 +167,25 @@ def test_runner_stage_failure_preserves_every_live_byte(package_fixture, failure
     assert not (f['stage'] / 'runner-package/manifest.json').exists()
 
 
-def test_runner_stage_seal_and_tamper_rejection_preserve_live_distribution(package_fixture):
-    f = package_fixture; values = runner_package(f); before = snapshot(f['live'])
+@pytest.mark.parametrize('cache', ['missing', 'exact', 'corrupt'])
+def test_runner_stage_seal_and_tamper_rejection_preserve_live_distribution(package_fixture, cache):
+    f = package_fixture; values = runner_package(f)
+    archive = Path(values['relay_runner_package_archive'])
+    expected = (f['public'] / 'runner.tar.gz').read_bytes()
+    if cache == 'exact':
+        archive.write_bytes(expected)
+        # A request to the only configured endpoint would fail.
+        values['relay_runner_package_url'] += '.missing'
+    elif cache == 'corrupt':
+        archive.write_bytes(b'wrong archive bytes')
+    before = snapshot(f['live'])
     result = run_stage(f, 'runner', values)
     assert result.returncode == 0, result.stdout + result.stderr
     assert snapshot(f['live']) == before
+    staged = f['stage'] / 'runner-package/archive.tar.gz'
+    assert staged.read_bytes() == expected and staged.stat().st_mode & 0o777 == 0o600
+    if cache != 'missing':
+        assert staged.stat().st_ino != archive.stat().st_ino and staged.stat().st_nlink == 1
     assert guard(f, 'runner', 'verify', values).returncode == 0
     assert guard(f, 'runner', 'verify', values, operation='12345678-1234-1234-1234-123456789abd').returncode != 0
     payload = f['stage'] / 'runner-package/payload/bin/Runner.Listener'

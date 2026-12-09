@@ -1,6 +1,8 @@
 """Deterministic tests for the host-local read-only GitHub App gate."""
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import pathlib
@@ -181,6 +183,69 @@ class AppQualificationTests(unittest.TestCase):
                 required,
                 "APP_INSTALLATION",
             )
+
+    def test_preflight_batches_shared_requests_and_keeps_each_repository_probe(self):
+        repositories = [f"example/{name}" for name in ("one", "two", "three", "four")]
+        configured_names = "contents,issues,pull_requests,workflows"
+        pool = {"appId": "1001", "installationId": "2001", "organization": "example", "repositories": repositories}
+        config = {"role": "writer", "app_id": "1001", "installation_id": "2001", "slug": "expected",
+                  "expected_actor": "expected[bot]", "repository": repositories[0]}
+        environment = {"RELAY_MANAGED_POOL_BINDING": json.dumps(pool),
+                       "RELAY_EXPECTED_WRITE_PERMISSION_NAMES": configured_names, "RELAY_TOKEN_PERMISSIONS": "metadata:read"}
+        with mock.patch.dict(os.environ, environment, clear=True):
+            required = self.helper.expected_installation_permissions(config)
+            installation = {"id": 2001, "app_id": 1001, "app_slug": "expected", "repository_selection": "selected",
+                            "account": {"login": "example", "type": "Organization"}, "permissions": required}
+            common = [(mock.call("GET", "/app", "synthetic-jwt"), {"id": 1001, "slug": "expected"}),
+                      (mock.call("GET", "/app/installations/2001", "synthetic-jwt"), installation)]
+            targets = []
+            for index, repository in enumerate(repositories):
+                token = f"synthetic-token-{index}"
+                permissions = {"metadata": "read"}
+                targets.append([
+                    (mock.call("GET", f"/repos/{repository}/installation", "synthetic-jwt"), installation),
+                    (mock.call("POST", "/app/installations/2001/access_tokens", "synthetic-jwt",
+                               body={"repositories": [repository.split("/")[1]], "permissions": permissions}),
+                     {"token": token, "expires_at": "synthetic-expiry", "permissions": permissions}),
+                    (mock.call("GET", f"/repos/{repository}", token), {"full_name": repository}),
+                ])
+            individual = [request for target in targets for request in common + target]
+            batch = common + [request for target in targets for request in target]
+            with mock.patch.object(self.helper, "create_app_jwt", return_value="synthetic-jwt") as sign, \
+                    mock.patch.object(self.helper, "parse_expiry", return_value=3600), \
+                    mock.patch.object(self.helper, "request_json", side_effect=[result for _, result in individual]) as request:
+                for repository in repositories:
+                    self.helper.qualify({**config, "repository": repository})
+                self.assertEqual(request.call_args_list, [call for call, _ in individual])
+                self.assertEqual(request.call_count, 20)
+                self.assertEqual(sign.call_count, 4)
+
+            for invalid_response, replacement, expected in (
+                (None, None, "APP_QUALIFICATION_PASS repositories=4\n"),
+                (5, {**installation, "id": 999}, "APP_QUALIFICATION_FAIL code=REPOSITORY_INSTALLATION_INSTALLATION_MISMATCH\n"),
+                (6, {"token": "synthetic-token", "expires_at": "synthetic-expiry",
+                     "permissions": {"metadata": "read", "actions": "write"}},
+                 "APP_QUALIFICATION_FAIL code=TOKEN_PERMISSION_SCOPE_TOO_BROAD\n"),
+                (7, {"full_name": "other/two"}, "APP_QUALIFICATION_FAIL code=REPOSITORY_PROBE_SCOPE_MISMATCH\n"),
+            ):
+                with self.subTest(invalid_response=invalid_response):
+                    responses = [result for _, result in batch]
+                    if invalid_response is not None:
+                        responses[invalid_response] = replacement
+                    stdin = mock.Mock(buffer=io.BytesIO(json.dumps(repositories).encode()))
+                    output = io.StringIO()
+                    with mock.patch.object(self.helper.sys, "stdin", stdin), contextlib.redirect_stdout(output), \
+                            mock.patch.object(self.helper, "validate_configuration", return_value=config) as validate, \
+                            mock.patch.object(self.helper, "create_app_jwt", return_value="synthetic-jwt") as sign, \
+                            mock.patch.object(self.helper, "parse_expiry", return_value=3600), \
+                            mock.patch.object(self.helper, "request_json", side_effect=responses) as request:
+                        self.assertEqual(self.helper.main(["--batch"]), int(invalid_response is not None))
+                    validate.assert_called_once_with(repositories[0])
+                    self.assertEqual(sign.call_count, 1)
+                    expected_requests = batch if invalid_response is None else batch[:invalid_response + 1]
+                    self.assertEqual(request.call_args_list, [call for call, _ in expected_requests])
+                    self.assertEqual(request.call_count, 14 if invalid_response is None else invalid_response + 1)
+                    self.assertEqual(output.getvalue(), expected)
 
     def test_pool_binding_cannot_expand_reviewer_permissions(self):
         with mock.patch.dict(os.environ, {"RELAY_MANAGED_POOL_BINDING": json.dumps({

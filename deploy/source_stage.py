@@ -5,6 +5,7 @@ Once submitted, an unproved operation stops; it never retries another writer.
 """
 import base64
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,8 @@ import subprocess
 import sys
 import zlib
 
-MAX_ARCHIVE = 24 * 1024 * 1024
+MAX_COMPRESSED_ARCHIVE = 24 * 1024 * 1024
+MAX_DECODED_ARCHIVE = 48 * 1024 * 1024
 MAX_CONSUMER = 512 * 1024
 MAX_HELPER = 256 * 1024
 MAX_INPUT = 36 * 1024 * 1024
@@ -62,14 +64,15 @@ def prepare(preparation, guard, pool_guard):
         scope['identity'](preparation.identity)
         archive_path = Path(preparation.values['relay_source_archive'])
         before = archive_path.stat()
-        require(0 < before.st_size <= MAX_ARCHIVE)
-        archive = archive_path.read_bytes()
+        require(0 < before.st_size <= MAX_DECODED_ARCHIVE)
+        with archive_path.open('rb') as stream:
+            archive = stream.read(before.st_size + 1)
         after = archive_path.stat()
         require(len(archive) == before.st_size and all(getattr(before, key) == getattr(after, key)
                 for key in ['st_dev', 'st_ino', 'st_size', 'st_mtime_ns', 'st_ctime_ns']))
         consumer = render_consumer(root, preparation.values)
         compressed = gzip.compress(archive, compresslevel=1, mtime=0)
-        require(len(compressed) <= MAX_ARCHIVE)
+        require(len(compressed) <= MAX_COMPRESSED_ARCHIVE)
         payload = {'operationId': preparation.operation, 'sourceIdentity': preparation.identity,
             'stage': preparation.stage, 'installRoot': preparation.values['relay_install_root'],
             'releaseRoot': preparation.values['relay_release_root'], 'reinstall': preparation.reinstall,
@@ -93,18 +96,22 @@ def prepare(preparation, guard, pool_guard):
     guard_alive(pool_guard, 'INTENT_STAGE_POOL_LOCK_LOST')
     require(result == {'status': 'SOURCE_STAGE_READY', 'operationId': preparation.operation,
                        'sourceIdentity': preparation.identity}, 'INTENT_STAGE_NATIVE_RESULT_UNPROVEN')
+    preparation.staged_source_inputs = {
+        'archiveSha256': hashlib.sha256(archive).hexdigest(),
+        'consumerSha256': hashlib.sha256(consumer).hexdigest(),
+    }
     return True
 
 
 def decode_archive(encoded):
     # One gzip member, full CRC/trailer verification, and an output bound before
     # allocating the complete archive. Concatenated members/trailing bytes refuse.
-    require(isinstance(encoded, str) and 0 < len(encoded) <= ((MAX_ARCHIVE + 2) // 3) * 4)
+    require(isinstance(encoded, str) and 0 < len(encoded) <= ((MAX_COMPRESSED_ARCHIVE + 2) // 3) * 4)
     compressed = base64.b64decode(encoded, validate=True)
-    require(0 < len(compressed) <= MAX_ARCHIVE)
+    require(0 < len(compressed) <= MAX_COMPRESSED_ARCHIVE)
     decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
-    archive = decoder.decompress(compressed, MAX_ARCHIVE + 1)
-    require(0 < len(archive) <= MAX_ARCHIVE and decoder.eof
+    archive = decoder.decompress(compressed, MAX_DECODED_ARCHIVE + 1)
+    require(0 < len(archive) <= MAX_DECODED_ARCHIVE and decoder.eof
             and not decoder.unused_data and not decoder.unconsumed_tail,
             'INTENT_STAGE_NATIVE_ARCHIVE_INVALID')
     return archive
@@ -126,7 +133,7 @@ def native(payload):
     require(parent.is_absolute() and stage.parent == parent, 'INTENT_STAGE_NATIVE_BINDING_INVALID')
     archive = decode_archive(payload['archiveGzipBase64'])
     consumer = base64.b64decode(payload['consumerBase64'], validate=True)
-    require(0 < len(archive) <= MAX_ARCHIVE and 0 < len(consumer) <= MAX_CONSUMER)
+    require(0 < len(consumer) <= MAX_CONSUMER)
     require(isinstance(json.loads(consumer), dict))
     scope['atomic'](stage / 'source.tar', archive, 0o600)
     scope['run']('extract', stage, {'operationId': payload['operationId'], 'sourceIdentity': identity,

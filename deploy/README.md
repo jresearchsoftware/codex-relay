@@ -1606,11 +1606,40 @@ completion, creates no lifecycle authority and never launches the helper again.
 A progress-channel or cleanup failure reports a visible warning while retaining
 the original operation result and private evidence.
 
+Managed pool maintenance also reports `POOL_DRAIN_PROGRESS` at preflight,
+intake and drain. The SSH/Ansible progress transport carries the bounded inline
+pool helper with its diagnostic prefix in the original invocation. It reports
+the available controller and runner counts, elapsed
+wait, and configured pending attempt identities. Unobserved runner counts remain
+`UNAVAILABLE`. The existing admission classifier stops unresolved effects;
+settled attempts awaiting publication do not hold intake. The installer checks
+before withdrawing pool eligibility and again at the existing mutation boundary.
+Same-run GitHub reservation jobs have already started by installer preflight.
+
 The owner preparation interval reports the native Actions run ID. The installer
 reports its own preparation, intake pause and runner drain durations in
 `RELAY_APPLY_TIMING`. The installer operation UUID joins these durations to
-its Ansible timing records. The outer Actions setup and teardown and process
-handoff gaps are outside these measurements.
+its Ansible timing records. Within preparation, the same record identifies source
+staging, locked inventory, stage allocation, consumer history, pool preflight,
+host policy and prerequisites, signed package acquisition, the recovery snapshot,
+candidate staging and Reviewer activity checks. It also measures the final
+revalidation before cutover. The preflight and snapshot service activity checks
+use one target call per observation and keep each unit’s result. The timed
+calls include their transport and can contain Ansible backend spans. Timed
+phases report `outcome=completed` or `outcome=failed` where available.
+A failed runner drain retains its duration before rollback. Successful
+intake-pause and runner-drain records keep their existing format. An older
+installed owner wrapper filters unfamiliar records during a product upgrade.
+Outer Actions setup, teardown and process handoff gaps are outside these
+measurements. See [the Apply timing comparison](../docs/qualification/task-259.md)
+for the observed configuration and upgrade paths.
+
+The private native source-staging transport accepts up to 48 MiB of decoded
+tar, 24 MiB of gzip and 36 MiB for the complete JSON request. Larger inputs
+take the existing Ansible staging path when detected before submission. The
+extractor validates the same frozen Git tree on either route. For a newly
+materialized private tree, each file is fsynced and the final directory
+topology is synced from leaves to root before reporting readiness.
 
 Apply also emits bounded `RELAY_ANSIBLE_TIMING` records through the existing
 private backend log and public progress filter. Each record carries the lifecycle
@@ -1889,13 +1918,50 @@ target rejects corrupt, truncated, oversized or additional members before the
 unchanged validator receives its exact uncompressed tar bytes.
 Unsupported frontend rendering or payload bounds
 retain the original source preparation play before submission. A failed or
-unproved submitted batch stops the operation. First-install prerequisite
-preparation and the later complete artifact path keep their existing ordering.
+unproved submitted batch stops the operation. When the same invocation proceeds
+to the complete artifact stage, it checks that the current consumer render
+matches the first pass. The target checks the private consumer bytes, archive
+digest and complete staged Git tree before reusing them. This avoids repeating
+the archive transfer, remote template action and six syntax calls. Missing
+first-pass evidence uses ordinary source preparation. Changed prepared bytes
+stop the operation before cutover.
 The complete artifact stage renders the desired Reviewer configuration with
 the same template and target gateway discovery as installation. Before
 Apply withdraws runner eligibility, the staged Reviewer validates this
 configuration with `--check-config`. That check exits before credential
 loading, binding the listener or opening SQLite.
+At each host-prerequisite observation, Reviewer and Writer App qualification
+checks the App identity and installation permissions once per role. Each
+configured repository still requires its own installation lookup, short-lived
+metadata-only token and canonical repository readback. A failure in any target
+fails the observation. The batch reports only the number of repositories
+proved. The fixed installed qualification commands retain their existing
+single-target reports.
+
+Git-owned pool preflight proves the live installed consumer and its retained
+admission gate. Only the non-Git SERIAL preflight uses a rendered desired
+consumer digest. Pool maintenance and installed reconciliation use their own
+operation or installed-snapshot bindings. The owner transport omits the
+consumer-rendering subprocess where its digest has no reader.
+
+Runner staging can copy the pinned archive from its existing protected cache.
+The stage uses a private file and checks that copy against the pinned SHA
+before the ordinary archive validator and extraction. A missing, oversized or
+wrong-hash cache candidate uses the checksummed download. An unsafe cache path
+still refuses. Staging preserves the cache and active Runner distribution.
+
+Each ordinary sealed-stage verification carries the artifact, Runner, Codex
+and destination checks through one private target call. The same source
+validators run in order, and the controller compares the returned stage receipt
+with its original observation. The installer retains the initial and final
+revalidation boundaries and refuses changed package receipts or unsafe
+destination state before cutover.
+
+Initial activity, the cutover snapshot and final service validation each
+read their unit properties in one target call. The final validation still
+checks each unit's command result, readiness, activation and enablement,
+including the preserved General Runner PID and start time.
+
 Consumption for an existing release retains the protected Reviewer executable
 when its bytes and mode match the sealed candidate. The loaded-process proof
 can then verify the original mapped inode.

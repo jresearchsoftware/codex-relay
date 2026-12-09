@@ -11,6 +11,7 @@
          if relay_intent_stage_reinstall | default(false) | bool else relay_release_root)
         ~ '/.stage-' ~ relay_intent_stage_operation
       - relay_source_archive | length > 0
+      - relay_intent_stage_source_inputs is not defined or not (relay_intent_stage_source_only | default(false) | bool)
     fail_msg: INTENT_ARTIFACT_STAGE_INPUT_INVALID
 
 - name: Resolve the frozen product and build identity before isolated staging
@@ -23,6 +24,7 @@
     owner: root
     group: root
     mode: '0600'
+  when: relay_intent_stage_source_inputs is not defined
 
 - name: Validate the complete Git tree and materialize only bounded regular source bytes
   ansible.builtin.command:
@@ -31,6 +33,7 @@
     stdin_add_newline: false
   register: relay_intent_source_acquisition
   changed_when: true
+  when: relay_intent_stage_source_inputs is not defined
 
 - name: Render the desired consumer solely for source compatibility validation
   ansible.builtin.template:
@@ -41,12 +44,30 @@
     mode: '0600'
   no_log: true
   diff: false
+  when: relay_intent_stage_source_inputs is not defined
 
 - name: Parse actual candidate entrypoints without executing their privileged main functions
   ansible.builtin.command:
     argv: ['/usr/bin/node', --check, '{{ relay_intent_stage_root }}/release/reviewed-source/controller/src/{{ item }}']
   loop: [entrypoint.mjs, recover-attempt-publication.mjs, admission-cli.mjs, privileged-writer-entrypoint.mjs, codex-dispatch-entrypoint.mjs, diagnostic-store-entrypoint.mjs]
   changed_when: false
+  when: relay_intent_stage_source_inputs is not defined
+
+- name: Revalidate the exact source and consumer already checked by this operation
+  ansible.builtin.command:
+    argv: ['/usr/bin/python3', '-I', '-c', '{{ lookup("file", playbook_dir + "/roles/relay_artifacts/files/relay-intent-stage.py") }}', verify-source, '{{ relay_intent_stage_root }}']
+    stdin: '{{ {"operationId": relay_intent_stage_operation, "sourceIdentity": relay_source_identity, "compatibilityLinks": relay_compatibility_links, "inputs": relay_intent_stage_source_inputs} | to_json }}'
+    stdin_add_newline: false
+  register: relay_intent_reused_source
+  changed_when: false
+  no_log: true
+  when: relay_intent_stage_source_inputs is defined
+
+- name: Retain the revalidated source acquisition proof for the candidate seal
+  ansible.builtin.set_fact:
+    relay_intent_source_acquisition: '{{ relay_intent_reused_source }}'
+  no_log: true
+  when: relay_intent_stage_source_inputs is defined
 
 - name: Return the exact source and desired consumer before expensive preparation
   ansible.builtin.meta: end_play

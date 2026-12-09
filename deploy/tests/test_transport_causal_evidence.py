@@ -171,6 +171,40 @@ def test_drain_wrapper_small_pipe_drains_stderr_while_submitting_stdin(tmp_path)
     assert not directory.exists()
 
 
+@pytest.mark.parametrize('case', ['regular-source', 'pool-source', 'pool-other-arg',
+                                  'pool-input', 'unexpected-pool-shape'])
+def test_drain_wrapper_refuses_oversized_requests_before_launch(tmp_path, case):
+    from managed_pool_transport import OWNER_POOL_PROGRESS_INPUT_BYTES
+
+    script = transport.DRAIN_PROGRESS_WRAPPER.replace("pathlib.Path('/run')", 'pathlib.Path(' + repr(str(tmp_path)) + ')')
+    directory = tmp_path / ('relay-ansible-progress-' + 'a' * 32)
+    launched = tmp_path / 'launched'
+    source = f'from pathlib import Path; Path({str(launched)!r}).touch()'
+    argv = ['/usr/bin/python3', '-I', '-c', source]
+    limit = OWNER_POOL_PROGRESS_INPUT_BYTES
+    value = ''
+    if case == 'regular-source':
+        limit = 65536
+        argv[3] += '\n#' + 'x' * 4096
+    elif case == 'pool-source':
+        argv[3] += '\n#' + 'é' * 16384
+    elif case == 'pool-other-arg':
+        argv.append('x' * 4097)
+    elif case == 'pool-input':
+        value = 'x' * limit
+    else:
+        argv[3] += '\n#' + 'x' * 4096
+        argv.append('another-argument')
+
+    result = subprocess.run([sys.executable, '-I', '-c', script, str(directory),
+                             lifecycle.DRAIN_PROGRESS_PATTERN, str(limit)],
+                            input=json.dumps({'argv': argv, 'input': value}),
+                            capture_output=True, text=True, timeout=5)
+
+    assert result.returncode == 1 and 'ValueError' in result.stderr
+    assert not directory.exists() and not launched.exists()
+
+
 def test_late_controller_error_survives_bounded_capture_and_durable_projection(monkeypatch, tmp_path):
     backend(monkeypatch, tmp_path, 'sys.stderr.write("FIRST_ERROR\\n"+"x"*2000000+"\\nLATE_ERROR_E999");sys.exit(7)\n')
     process = transport.TargetProcess(None, None, ['/usr/bin/true'], local=True)

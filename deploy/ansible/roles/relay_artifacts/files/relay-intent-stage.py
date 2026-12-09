@@ -61,7 +61,15 @@ def read_regular(path, *, owner_uid=0, limit=MAX_BYTES):
     return raw
 
 
-def atomic(path, raw, mode):
+def sync_directory(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def atomic(path, raw, mode, *, sync_parent=True):
     path = Path(path)
     protected(path.parent, directory=True)
     temporary = path.with_name('.' + path.name + '.stage-' + str(uuid.uuid4()))
@@ -73,11 +81,8 @@ def atomic(path, raw, mode):
             os.fchmod(stream.fileno(), mode)
             os.fsync(stream.fileno())
         os.replace(temporary, path)
-        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+        if sync_parent:
+            sync_directory(path.parent)
     finally:
         if temporary.exists():
             temporary.unlink()
@@ -126,8 +131,11 @@ def git_tree(entries):
     return digest(tree).hex()
 
 
-def extract(root, archive_path, expected, links):
+def extract(root, archive_path, expected, links, *, staged_sha=None):
     raw_archive = read_regular(archive_path)
+    archive_sha = hash_bytes(raw_archive)
+    if staged_sha is not None:
+        require(archive_sha == staged_sha, 'INTENT_STAGE_ARCHIVE_CHANGED')
     entries, names, total = [], set(), 0
     with tarfile.open(fileobj=__import__('io').BytesIO(raw_archive)) as archive:
         require(archive.pax_headers.get('comment') == expected['revision'], 'INTENT_STAGE_ARCHIVE_REVISION_CHANGED')
@@ -167,16 +175,16 @@ def extract(root, archive_path, expected, links):
         for alias in aliases:
             path = root / 'release' / alias
             require(path.is_symlink() and os.readlink(path) == known[alias], 'INTENT_STAGE_EXISTING_SOURCE_CHANGED')
-        return {'sourceArchiveSha256': hash_bytes(raw_archive), 'sourceGitTree': expected['tree'],
+        return {'sourceArchiveSha256': archive_sha, 'sourceGitTree': expected['tree'],
                 'compatibilityLinks': links, 'sourceFiles': len(entries), 'sourceBytes': total}
+    require(staged_sha is None, 'INTENT_STAGE_EXISTING_SOURCE_CHANGED')
     source.mkdir(parents=True, mode=0o755)
     for name, mode, raw in entries:
         target = source / name
         target.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
-        atomic(target, raw, 0o755 if mode == '100755' else 0o644)
-    for directory, _, _ in os.walk(source):
-        Path(directory).chmod(0o755)
-    atomic(source / '.relay-source.json', (json.dumps(expected, sort_keys=True) + '\n').encode(), 0o644)
+        atomic(target, raw, 0o755 if mode == '100755' else 0o644, sync_parent=False)
+    atomic(source / '.relay-source.json', (json.dumps(expected, sort_keys=True) + '\n').encode(),
+           0o644, sync_parent=False)
     for link in links:
         require(isinstance(link, dict) and set(link) == {'alias', 'target'}, 'INTENT_STAGE_LINK_INVALID')
         alias, target = (PurePosixPath(link[key]) for key in ('alias', 'target'))
@@ -187,7 +195,18 @@ def extract(root, archive_path, expected, links):
         require(not destination.exists() and not destination.is_symlink() and original.is_file(), 'INTENT_STAGE_LINK_INVALID')
         destination.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
         destination.symlink_to(os.path.relpath(original, destination.parent))
-    return {'sourceArchiveSha256': hash_bytes(raw_archive), 'sourceGitTree': expected['tree'], 'compatibilityLinks': links,
+    # This is a new private tree. Each file is already fsynced. Persist the
+    # complete directory topology, including fixed aliases, before reporting it
+    # ready, without syncing the same directory after each file rename.
+    def fail_walk(error):
+        raise error
+
+    for directory, _, _ in os.walk(source, topdown=False, onerror=fail_walk):
+        Path(directory).chmod(0o755)
+        sync_directory(directory)
+    sync_directory(source.parent)
+    sync_directory(root)
+    return {'sourceArchiveSha256': archive_sha, 'sourceGitTree': expected['tree'], 'compatibilityLinks': links,
             'sourceFiles': len(entries), 'sourceBytes': total}
 
 
@@ -268,13 +287,29 @@ def verify(root, expected):
     return receipt
 
 
-def copy_tree(source, destination, *, retained_binary=None):
+def source_file_unchanged(path, current, mode, raw):
+    """Retain only a canonical protected file with ordinary new-file metadata."""
+    parent = path.parent.stat()
+    expected_group = parent.st_gid if parent.st_mode & stat.S_ISGID else os.getegid()
+    if (current.st_gid != expected_group or stat.S_IMODE(current.st_mode) != mode
+            or current.st_size != len(raw)):
+        return False
+    try:
+        if os.listxattr(path.parent) or os.listxattr(path, follow_symlinks=False):
+            return False
+    except OSError:
+        return False
+    return read_regular(path) == raw and stamp(path.lstat()) == stamp(current)
+
+
+def copy_tree(source, destination, *, retained_binary=None, retained_source=None):
     if destination.exists() or destination.is_symlink():
         protected(destination, directory=True)
     else:
         protected(destination.parent, directory=True)
         destination.mkdir(mode=stat.S_IMODE(source.stat().st_mode))
         destination.chmod(stat.S_IMODE(source.stat().st_mode))
+    retained = False
     for path in source.iterdir():
         target = destination / path.name
         if path.is_symlink():
@@ -283,7 +318,9 @@ def copy_tree(source, destination, *, retained_binary=None):
             temporary.symlink_to(os.readlink(path))
             os.replace(temporary, target)
         elif path.is_dir():
-            copy_tree(path, target, retained_binary=retained_binary)
+            child_retained = copy_tree(path, target, retained_binary=retained_binary,
+                                       retained_source=retained_source)
+            retained |= child_retained
         else:
             raw = read_regular(path)
             mode = stat.S_IMODE(path.stat().st_mode)
@@ -294,7 +331,16 @@ def copy_tree(source, destination, *, retained_binary=None):
                 if (target == retained_binary and stat.S_IMODE(current.st_mode) == mode
                         and read_regular(target) == raw):
                     continue
+                if (retained_source is not None and target.is_relative_to(retained_source)
+                        and source_file_unchanged(target, current, mode, raw)):
+                    retained = True
+                    continue
             atomic(target, raw, mode)
+    if retained:
+        # A previous consume may have reached rename but missed the directory
+        # sync. Sync covered topology once, including retained child entries.
+        sync_directory(destination)
+    return retained
 
 
 def consume_destination(root, data, argument):
@@ -367,6 +413,17 @@ def run(action, root, data, argument=None):
     expected = identity(data['sourceIdentity'])
     if action == 'extract':
         return extract(root, argument, expected, data.get('compatibilityLinks', []))
+    if action == 'verify-source':
+        inputs = data['inputs']
+        require(isinstance(inputs, dict) and inputs.keys() == {'archiveSha256', 'consumerSha256'}
+                and all(isinstance(value, str) and re.fullmatch('[a-f0-9]{64}', value)
+                        for value in inputs.values()), 'INTENT_STAGE_SOURCE_INPUTS_INVALID')
+        consumer = root / 'consumer.json'
+        require(stat.S_IMODE(protected(consumer).st_mode) == 0o600
+                and hash_bytes(read_regular(consumer, limit=512 * 1024)) == inputs['consumerSha256'],
+                'INTENT_STAGE_CONSUMER_CHANGED')
+        return extract(root, root / 'source.tar', expected, data.get('compatibilityLinks', []),
+                       staged_sha=inputs['archiveSha256'])
     if action == 'check-toolchain':
         protected(Path(data['prefix']), directory=True)
         protected(Path(data['prefix']) / 'bin', directory=True)
@@ -427,7 +484,11 @@ def run(action, root, data, argument=None):
     plan = check_destination(root / 'release', destination, allowed_links(receipt['sourceAcquisition']))
     if action == 'check-destination':
         return plan
-    copy_tree(root / 'release', destination, retained_binary=destination / 'bin/reviewer-mcp-http')
+    # Reviewed source bytes come from the sealed candidate. When reconciling
+    # an already materialized release, consuming identical source needs no
+    # new inodes. All other release and operation inputs take the owning path.
+    copy_tree(root / 'release', destination, retained_binary=destination / 'bin/reviewer-mcp-http',
+              retained_source=None if data.get('reinstall', False) else destination / 'reviewed-source')
     return receipt
 
 
@@ -435,7 +496,8 @@ if __name__ == '__main__':
     try:
         require(os.geteuid() == 0, 'INTENT_STAGE_ROOT_REQUIRED')
         action, root, *arguments = sys.argv[1:]
-        require(action in ('extract', 'seal', 'verify', 'consume', 'normalize-links', 'consume-toolchain', 'check-toolchain', 'check-destination')
+        require(action in ('extract', 'verify-source', 'seal', 'verify', 'consume', 'normalize-links',
+                           'consume-toolchain', 'check-toolchain', 'check-destination')
                 and len(arguments) == (action in ('extract', 'consume', 'check-destination')),
                 'INTENT_STAGE_ARGUMENT_INVALID')
         data = json.loads(sys.stdin.buffer.read(2 * 1024 * 1024 + 1))

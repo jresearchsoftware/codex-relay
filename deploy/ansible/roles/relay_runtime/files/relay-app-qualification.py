@@ -24,6 +24,8 @@ API = "https://api.github.com"
 API_VERSION = "2022-11-28"
 TOKEN_TTL_MIN_SECONDS = 60
 TOKEN_TTL_MAX_SECONDS = 7200
+MAX_REPOSITORY_INPUT = 64 * 1024
+REPOSITORY_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 PERMISSION_LEVELS = {"none": 0, "read": 1, "write": 2, "admin": 3}
 SAFE_PERMISSION_LEVELS = {"read", "write"}
 EXPECTED_WRITE_PERMISSION_NAMES = {
@@ -56,7 +58,7 @@ def require_numeric(value, field):
         fail(f"INVALID_{field}")
 
 
-def validate_configuration():
+def validate_configuration(repository=None):
     role = env_required("RELAY_APP_ROLE")
     if role not in {"reviewer", "writer"}:
         fail("INVALID_APP_ROLE")
@@ -68,8 +70,9 @@ def validate_configuration():
     expected_actor = env_required("RELAY_EXPECTED_ACTOR")
     if expected_actor != f"{slug}[bot]":
         fail("EXPECTED_ACTOR_MAPPING_INVALID")
-    repository = env_required("RELAY_EXPECTED_REPOSITORY")
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
+    if repository is None:
+        repository = env_required("RELAY_EXPECTED_REPOSITORY")
+    if not REPOSITORY_NAME.fullmatch(repository):
         fail("INVALID_REPOSITORY")
     key_path = pathlib.Path(env_required("GITHUB_APP_PRIVATE_KEY_FILE"))
     expected_mode = int(env_required("RELAY_EXPECTED_KEY_MODE"), 8)
@@ -277,7 +280,7 @@ def parse_expiry(value):
     return ttl
 
 
-def qualify(config):
+def qualify_app_installation(config):
     app_jwt = create_app_jwt(config)
     app = request_json("GET", "/app", app_jwt)
     validate_app_identity(app, config)
@@ -292,7 +295,10 @@ def qualify(config):
         installation.get("permissions"), installation_permissions, "APP_INSTALLATION",
         exact=config["role"] == "reviewer",
     )
+    return app_jwt, installation_permissions
 
+
+def qualify_repository(config, app_jwt, installation_permissions):
     repository_installation = validate_installation(
         request_json("GET", f"/repos/{config['repository']}/installation", app_jwt),
         config,
@@ -341,8 +347,45 @@ def qualify(config):
     }
 
 
-def main():
+def qualify(config):
+    return qualify_repository(config, *qualify_app_installation(config))
+
+
+def read_repositories(stream):
+    raw = stream.read(MAX_REPOSITORY_INPUT + 1)
+    if len(raw) > MAX_REPOSITORY_INPUT:
+        fail("REPOSITORIES_INVALID")
     try:
+        repositories = json.loads(raw)
+    except (ValueError, RecursionError):
+        fail("REPOSITORIES_INVALID")
+    if (not isinstance(repositories, list) or not repositories
+            or any(not isinstance(repository, str) or not REPOSITORY_NAME.fullmatch(repository)
+                   for repository in repositories)):
+        fail("REPOSITORIES_INVALID")
+    return repositories
+
+
+def qualify_repositories(config, repositories):
+    # One process, credential and installation per role. Each target still
+    # proves its installation and receives a separately scoped probe token.
+    app_jwt, installation_permissions = qualify_app_installation(config)
+    for repository in repositories:
+        target = {**config, "repository": repository}
+        if expected_installation_permissions(target) != installation_permissions:
+            fail("APP_INSTALLATION_PERMISSIONS_CHANGED")
+        qualify_repository(target, app_jwt, installation_permissions)
+
+
+def main(argv=()):
+    try:
+        if argv == ["--batch"]:
+            repositories = read_repositories(sys.stdin.buffer)
+            qualify_repositories(validate_configuration(repositories[0]), repositories)
+            print(f"APP_QUALIFICATION_PASS repositories={len(repositories)}")
+            return 0
+        if argv:
+            fail("INVALID_ARGUMENTS")
         result = qualify(validate_configuration())
     except QualificationFailure as error:
         print(f"APP_QUALIFICATION_FAIL code={error}")
@@ -369,4 +412,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

@@ -188,8 +188,9 @@ def test_all_selected_app_repositories_and_readonly_stable_receipt(target):
     first = f['inspect'](); second = f['inspect']()
     assert first == second
     assert first['checks']['appRepositories'] == 4
-    assert {(row['role'], row['repository']) for row in f['apps']} == {
-        (role, repository) for role in ['writer', 'reviewer'] for repository in f['values']['relay_writer_repositories']}
+    assert [(row['role'], row['repositories']) for row in f['apps']] == [
+        (role, f['values']['relay_' + role + '_repositories'])
+        for role in ['reviewer', 'writer', 'reviewer', 'writer']]
     assert snapshot(f['root']) == before
     serialized = json.dumps(first)
     assert 'PRIVATE KEY' not in serialized and 'synthetic-private-canary-token' not in serialized
@@ -520,19 +521,28 @@ def test_existing_ca_is_required_and_fresh_preparation_remains_explicitly_pendin
     with pytest.raises(host.HostPreflightError, match='HOST_CLIENT_CA_MISSING'): f['inspect']()
 
 
-def test_original_app_qualifier_uses_only_desired_identity_and_sanitized_metadata_token_probe():
+def test_app_qualifier_batches_only_desired_repositories_with_a_sanitized_metadata_token_probe():
     seen = []
+    repositories = ['example-org/sample', 'example-org/second']
     settings = {'role': 'writer', 'appId': '101', 'installationId': '201', 'slug': 'synthetic-writer',
-                'actor': 'synthetic-writer[bot]', 'repository': 'example-org/sample', 'key': '/protected/key.pem', 'mode': '0600'}
-    def execute(argv, *, env):
-        seen.append((argv, env))
-        return subprocess.CompletedProcess(argv, 0, b'APP_QUALIFICATION_PASS role=writer\n', b'')
+                'actor': 'synthetic-writer[bot]', 'repositories': repositories,
+                'key': '/protected/key.pem', 'mode': '0600'}
+    def execute(argv, *, env, input):
+        seen.append((argv, env, json.loads(input)))
+        return subprocess.CompletedProcess(argv, 0, b'APP_QUALIFICATION_PASS repositories=2\n', b'')
     host.qualify_app('/candidate', settings, execute=execute)
-    assert seen[0][1]['RELAY_TOKEN_PERMISSIONS'] == 'metadata:read'
-    assert set(seen[0][1]) <= {'PATH', 'LANG', 'LC_ALL', 'OPENSSL_CONF', 'RELAY_APP_ROLE', 'GITHUB_APP_ID',
-        'GITHUB_APP_INSTALLATION_ID', 'RELAY_EXPECTED_APP_SLUG', 'RELAY_EXPECTED_ACTOR', 'RELAY_EXPECTED_REPOSITORY',
+    [(argv, environment, request)] = seen
+    assert environment['RELAY_TOKEN_PERMISSIONS'] == 'metadata:read'
+    assert set(environment) <= {'PATH', 'LANG', 'LC_ALL', 'OPENSSL_CONF', 'RELAY_APP_ROLE', 'GITHUB_APP_ID',
+        'GITHUB_APP_INSTALLATION_ID', 'RELAY_EXPECTED_APP_SLUG', 'RELAY_EXPECTED_ACTOR',
         'GITHUB_APP_PRIVATE_KEY_FILE', 'RELAY_EXPECTED_KEY_MODE', 'RELAY_EXPECTED_WRITE_PERMISSION_NAMES', 'RELAY_TOKEN_PERMISSIONS'}
-    assert seen[0][0][-1].endswith('/relay-app-qualification.py')
+    assert argv[-2].endswith('/relay-app-qualification.py') and argv[-1] == '--batch'
+    assert request == repositories
+
+    def partial_receipt(argv, *, env, input):
+        return subprocess.CompletedProcess(argv, 0, b'APP_QUALIFICATION_PASS repositories=1\n', b'')
+    with pytest.raises(host.HostPreflightError, match='HOST_APP_QUALIFICATION_FAILED'):
+        host.qualify_app('/candidate', settings, execute=partial_receipt)
 
 
 def test_client_ca_material_uses_owning_source_pins_and_rejects_credential_residue(tmp_path):

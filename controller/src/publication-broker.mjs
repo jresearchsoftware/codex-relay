@@ -1,7 +1,7 @@
 import { deliveryStatus, executionEnded, nativeReportHandoff } from './execution-completion.mjs';
 import { attributableNativeReport, executionDeliverable } from './execution-delivery.mjs';
 import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
-import { PROGRESS_BOUNDED_EXECUTION } from '../../runtime/src/execution-policy.mjs';
+import { PREVIOUS_PROGRESS_BOUNDED_EXECUTION } from '../../runtime/src/execution-policy.mjs';
 import { REPOSITORY, VERSION, WRITER, digest, exactSha, fail, positive, validateEnvelope } from './execution-contract.mjs';
 import { canonicalAuthorityJson, sha256Body, authorityMode, admissionBinding } from '../../contracts/src/github-authority.mjs';
 import { admitEnvelope, revalidateReadyEvent, readyTransitions, revalidateAuthority, revalidateIntegrationBase, assertPr, linkedIssue, startsAtPublishedIssueBase } from './live-authority.mjs';
@@ -1296,7 +1296,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         const continuationBinding = e.reviewId && e.startHead !== e.request.reviewed_head_sha
           ? `Admitted source PR: https://github.com/${REPOSITORY}/pull/${e.number}\nAdmitted branch: ${e.branch}\nRequired starting head: ${e.startHead}\nOriginal CR reviewed head (finding provenance): ${e.request.reviewed_head_sha}\nUse the admitted starting head above; the original CR reviewed head remains finding provenance.\n` : '';
         const requestBinding = `\nStable Task charter SHA-256: ${e.request.charter_sha256}\nEffective authority SHA-256: ${e.authorityDigest}\nExecution admission SHA-256: ${admissionBinding(e.request).sha256}\n${continuationBinding}Selected trusted Decisions: ${e.request.authority.decisions.map(ref => `https://github.com/${REPOSITORY}/issues/${ref.parent.number}#issuecomment-${ref.id} (SHA-256 ${ref.sha256})`).join('; ') || 'none'}\nRead the stable Task charter and these exact selected trusted sources. Verify currentness; historical prose and ordinary comments grant no execution authority.\n`;
-        const body = `MANUAL_CODEX_HANDOFF_READY\nThread: ${e.thread}\nAttempt: ${e.attemptId}\nModel: ${e.profile.cliModelId}; effort: ${e.profile.effort}\nSubagents: ${e.subagentsAllowed ? 'On' : 'Off'}\n\nCopyable prompt:\n\n\`\`\`text\nExecute the project-defined procedure for this canonical authority:\n${url}${requestBinding}\nThread: ${e.thread}\nCodex model: ${e.profile.cliModelId}\nCodex effort: ${e.profile.effort}\nSubagents: ${e.subagentsAllowed ? 'On' : 'Off'}\nFollow repository instructions and live authority. Commit and push safe task-owned work before handoff.\n\n${PROGRESS_BOUNDED_EXECUTION}\n\`\`\``;
+        const body = `MANUAL_CODEX_HANDOFF_READY\nThread: ${e.thread}\nAttempt: ${e.attemptId}\nModel: ${e.profile.cliModelId}; effort: ${e.profile.effort}\nSubagents: ${e.subagentsAllowed ? 'On' : 'Off'}\n\nCopyable prompt:\n\n\`\`\`text\nExecute the project-defined procedure for this canonical authority:\n${url}${requestBinding}\nThread: ${e.thread}\nCodex model: ${e.profile.cliModelId}\nCodex effort: ${e.profile.effort}\nSubagents: ${e.subagentsAllowed ? 'On' : 'Off'}\nFollow repository instructions and live authority. Commit and push safe task-owned work before handoff.\n\n${PREVIOUS_PROGRESS_BOUNDED_EXECUTION}\n\`\`\``;
         const outcomeBinding = {
           repository: REPOSITORY, task: e.issueNumber, run_id: e.runId,
           result: { schema_version: '4.0', kind: 'outcome', repository: REPOSITORY, task: e.issueNumber,
@@ -1305,7 +1305,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
             admission: admissionBinding(e.request), attempt: e.attemptId }
         };
         const handoff = renderManualHandoff(e, url, outcomeBinding);
-        const comment = await commentOnce(r, 'handoff', e.number, handoff.body, { legacyBodies: [handoff.previousBody, body] });
+        const comment = await commentOnce(r, 'handoff', e.number, handoff.body, { legacyBodies: [handoff.previousGuidanceBody, handoff.previousOpenBody, handoff.previousBody, body] });
         return receipt({ status: 'handed-off', commentId: comment.id });
       }
       if (request.operation === 'terminal-outcome') {
