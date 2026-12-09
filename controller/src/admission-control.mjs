@@ -6,12 +6,13 @@ import { parseConsumerJson, configuredRepositories } from '../../consumer/consum
 import { CONSUMER, INSTALLATION_CONSUMER } from '../../consumer/consumer.mjs';
 import { digest, exactSha, fail, positive, VERSION, REPOSITORY } from './execution-contract.mjs';
 import { admissionBinding, canonicalAuthorityJson, validateAuthorityRecord } from '../../contracts/src/github-authority.mjs';
-import { completedPredispatchRecovery, pendingPredispatchRecord, predispatchNoWorkerRecord,
-  consumedPredispatchMarker, predispatchReadyReplacementReported } from './predispatch-recovery.mjs';
+import * as predispatch from './predispatch-recovery.mjs';
 import { deliveryStatus, executionEnded, terminalObservation } from './execution-completion.mjs';
 import { manualAttemptHasConflictingActivity, attemptHasPendingPublicationEffects } from './execution-effects.mjs';
 
 export const ADMISSION_STATE_BYTES = 4096;
+const { completedPredispatchRecovery, pendingPredispatchRecord, predispatchNoWorkerRecord,
+  consumedPredispatchMarker } = predispatch;
 const PHASES = new Set(['open', 'quiesced', 'drained', 'applying', 'verified', 'recovery-required']);
 const operation = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
 const fields = ['version', 'consumerDigest', 'phase', 'operationId', 'target', 'previousActive', 'verifiedRevision'];
@@ -418,7 +419,9 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
         // external-effect boundary even after the physical slot is released.
         // The fresh admission path independently binds the reported ready
         // replacement to its native event and original retirement protocol.
-        const reportedReplacement = appServerAdmission && predispatchReadyReplacementReported(record);
+        // Clean Reinstall can load this module against an older retained
+        // dependency. Only current fresh admission uses the new export.
+        const reportedReplacement = appServerAdmission && predispatch.predispatchReadyReplacementReported(record);
         if (!safe || !resourceOnly && !reportedReplacement
           && (!pendingPredispatchRecord(record) || record.readyConsumption)) unknown.push(e);
         continue;
