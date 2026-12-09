@@ -1666,6 +1666,29 @@ installed identity receipt means verification failed and leaves drift
 unconfirmed. The failed run and its Actions summary carry the same operator
 explanation and next action.
 
+A timeout during the admission drain before Apply names the
+`general-runner-drain` stage and
+`MANAGED_POOL_MAINTENANCE_ADMISSION_DRAIN_TIMEOUT` in the failed command and
+Actions summary. The report includes the drain elapsed time, the last blocking
+admission counts, and the busy runner count when that count was observed. It
+identifies an observed blocker in the selected execution repository by
+Task, Step, and Actions run. Its native run status, Controller lifecycle, and
+Writer Outcome are independent observations. A completed workflow can still
+have outstanding Relay effects. Relay makes one bounded public read of the
+identified native run at timeout. If that read is unavailable, including for
+private runs, the workflow status is unverified. Other repositories' admission
+identities stay protected.
+
+The report records whether rollback verified ready runners. Pool readiness
+does not verify the installed product or runtime activation. Follow the
+reported next action before retrying Apply. An executing run needs time to
+settle with its Relay publication. For a terminal or unverified run with
+outstanding effects, give the Relay operator the original run and reported
+operation for [execution recovery assessment](../controller/README.md#terminal-prepublication-recovery)
+or [Writer publication recovery assessment](../controller/README.md#writer-publication-recovery).
+The operator verifies which procedure applies to the actual retained state and
+confirms pool readiness before another Apply.
+
 For a Git-managed deployment, open **Actions → Owner Relay lifecycle → Run
 workflow** on the protected configuration branch and select **diagnose**.
 Leave **diagnostic_log** blank to inspect the installed target. To correlate a

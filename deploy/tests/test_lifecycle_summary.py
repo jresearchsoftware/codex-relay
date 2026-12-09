@@ -48,11 +48,12 @@ def workflow_fixture(request, tmp_path):
     summary = tmp_path / 'summary'
     code = javascript(step).replace('/opt/codex-relay', str(install)).replace('/usr/bin/sudo', str(helper))
 
-    def run(lines, exit_code=0, sha=CONFIG, output_error=False, action='apply', log=''):
+    def run(lines, exit_code=0, sha=CONFIG, output_error=False, action='apply', log='', helper_body=None):
         helper.write_text('#!' + sys.executable + '\nimport json, os, sys\n'
                           + 'from pathlib import Path\nPath(' + repr(str(tmp_path / 'helper-call')) + ').write_text(json.dumps({'
                           + '"argv": sys.argv[1:], "stdin": sys.stdin.read(), "has_token_env": "RELAY_GIT_TOKEN" in os.environ}))\n'
-                          + 'print(' + repr('\n'.join(lines)) + ')\nsys.exit(' + str(exit_code) + ')\n')
+                          + (helper_body if helper_body is not None else
+                             'print(' + repr('\n'.join(lines)) + ')\nsys.exit(' + str(exit_code) + ')\n'))
         helper.chmod(0o755)
         summary.write_text('')
         program = code
@@ -157,6 +158,117 @@ def test_failed_apply_summary_keeps_the_safe_terminal_explanation(workflow_fixtu
     result, summary = run(['RELAY_OWNER_LIFECYCLE_REPORT=' + json.dumps(message)], 1)
     assert result.returncode == 1
     assert message in summary
+
+
+@pytest.mark.skipif(not NODE, reason='Node required for projected workflow fixtures')
+@pytest.mark.parametrize('workflow_fixture', ['git'], indirect=True)
+@pytest.mark.parametrize('case', ['drain', 'unknown', 'post-check', 'success'])
+def test_projected_apply_renders_actual_owner_and_deployment_results(workflow_fixture, tmp_path, case):
+    run, _ = workflow_fixture
+    primitive = tmp_path / 'deployment-fixture.py'
+    primitive.write_text(f'''
+import importlib.util
+import sys
+from pathlib import Path
+sys.path[:0] = {repr([str(ROOT / 'deploy'), str(ROOT / 'deploy/tests'), *sys.path])}
+import pytest
+import lifecycle
+import managed_pool
+from test_intent_install import invocation, install, inventory, observed, CONTRACT, TARGET
+
+case = {case!r}
+work = Path({str(tmp_path)!r})
+with pytest.MonkeyPatch.context() as patch:
+    args, _, receipt, _ = invocation.__wrapped__(work, patch)
+    args.phase = 'install'
+    inventory_row = observed(metadata=CONTRACT) if case in ('drain', 'unknown') else observed(TARGET, CONTRACT)
+    if case in ('post-check', 'success'):
+        inventory_row['configuration']['status'] = 'equivalent'
+        inventory_row['installed']['gitConfigReceipt'] = receipt
+    patch.setattr(inventory, 'remote_inventory', lambda *_a, **_kw: inventory_row)
+    spec = importlib.util.spec_from_file_location('fixture_cli', {str(ROOT / 'deploy/relay-deploy.py')!r})
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    patch.setattr(cli, 'arguments', lambda: args)
+    patch.setattr(cli, 'report_failure', lambda *_a, **_kw: {{'status': 'unavailable'}})
+    operation = '01234567-abcd-4123-8123-0123456789ab'
+    def inner(selected):
+        if case in ('post-check', 'success'):
+            assert selected.phase == 'post-check'
+            selected._intent_failure_stage = 'post-check'
+            with (work / 'backend.log').open('w') as log:
+                recap = 'localhost : ok=1 changed=0 unreachable=0 failed=0'
+                identity = f'RELAY_INSTALLED_REVISION={{TARGET}};consumer={{receipt["config_sha"]}};previous=none'
+                output = [recap, identity if case == 'success' else 'synthetic-private-log']
+                status = cli.run_backend([sys.executable, '-c', 'print(' + repr(chr(10).join(output)) + ')'],
+                                         work, None, log)
+            assert status == 0
+            cli.verify_post_check((work / 'backend.log').read_text(), TARGET, receipt['config_sha'])
+            return
+        selected._intent_mutation_started = True
+        lifecycle.observe_target_mutation()
+        if case == 'unknown':
+            raise RuntimeError('synthetic-private-unknown details')
+        selected._intent_failure_stage = 'general-runner-drain'
+        selected._intent_old_availability_restored = True
+        lifecycle.observe_failure_state(boundary='pool-restored', operation_id=operation, repository='example/relay', pool_drain={{
+            'elapsedSeconds': 1802, 'active': 1, 'unknown': 0, 'restoredRunners': 6,
+            'hostLog': 'synthetic-private-host-log', 'blocker': {{
+                'task': 42, 'step': 2, 'runId': 67890, 'repository': 'example/relay',
+                'inventoryState': 'active', 'controllerLifecycle': 'active', 'outcome': 'absent',
+                'workflowStatus': 'completed', 'workflowConclusion': 'failure'}}}})
+        raise managed_pool.PoolError(lifecycle.DRAIN_FAILURE)
+    patch.setattr(cli, 'run', lambda options: install.run(options, inner, cli.ROOT, {{'revision': TARGET}}))
+    sys.exit(cli.main())
+''')
+    helper = f'''
+sys.path.insert(0, {str(ROOT / 'deploy')!r})
+import owner_lifecycle
+import lifecycle
+def apply(_argument):
+    lifecycle.observe_failure_state(phase='apply', boundary='installed-anchor', requested={INSTALLED!r},
+                                    config={CONFIG!r}, run='123', repository='example/relay', git_owner=True)
+    lifecycle.progress('STAGING', {INSTALLED!r})
+    lifecycle.observe_target_mutation()
+    owner_lifecycle.public_primitive([sys.executable, {str(primitive)!r}])
+    print('RELAY_OWNER_LIFECYCLE_RESULT=OPEN;requested={INSTALLED};config={CONFIG};installed={INSTALLED};installed_config={CONFIG}')
+owner_lifecycle.run = apply
+owner_lifecycle.report_failure = lambda *_a, **_kw: {{'status': 'unavailable'}}
+sys.exit(owner_lifecycle.main(['fixture']))
+'''
+    result, summary = run([], helper_body=helper)
+    public = result.stdout + result.stderr + summary
+    assert 'synthetic-private' not in public
+    if case == 'success':
+        assert result.returncode == 0, result.stderr
+        assert '| Lifecycle outcome | OPEN |' in summary
+        return
+    assert result.returncode == 1
+    assert '| Verified installed product | unknown |' in summary
+    assert 'Relay did not automatically repeat this operation.' in summary
+    if case == 'drain':
+        cli = subprocess.run([sys.executable, str(primitive)], capture_output=True, text=True)
+        assert cli.returncode == 1
+        assert 'RELAY_DEPLOYMENT_BLOCKED=MANAGED_POOL_MAINTENANCE_ADMISSION_DRAIN_TIMEOUT\n' in cli.stderr
+        assert 'synthetic-private' not in cli.stdout + cli.stderr
+        for expected in ['general-runner-drain', 'MANAGED_POOL_MAINTENANCE_ADMISSION_DRAIN_TIMEOUT',
+                         '1802 seconds', '1 active and 0 unresolved attempts',
+                         'example/relay Task #42 Step 2, Actions run 67890',
+                         'Controller lifecycle: active. Writer Outcome: absent.',
+                         'Native workflow status: completed (failure)', 'rollback verified 6 ready runners',
+                         'The installed product is unverified.', 'Runtime activation is unverified.',
+                         'The last acknowledged gate state was open.', 'Reconcile the original Actions run 67890']:
+            assert expected in result.stderr and expected in summary
+        assert 'verified boundary was source staging' not in summary
+        assert 'RELAY_OWNER_LIFECYCLE_BLOCKED=MANAGED_POOL_MAINTENANCE_ADMISSION_DRAIN_TIMEOUT;' in result.stderr
+    elif case == 'post-check':
+        assert 'Ansible exited with code 0 before the deployment post-check failed.' in summary
+        assert 'exact installed product and configuration receipt is missing' in summary
+        assert 'did not enter a target installation or activation mutation' in summary
+    else:
+        assert 'public deployment helper did not provide a verified failed predicate' in summary
+        assert 'may have changed the target' in summary
+        assert 'supported read-only deployment diagnostic' in summary
 
 
 @pytest.mark.skipif(not NODE, reason='Node required for projected workflow fixtures')

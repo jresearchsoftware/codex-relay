@@ -1,5 +1,6 @@
 """Maintenance preserves native registrations and reconciles uncertain labels."""
 import copy
+import json
 import os
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import pytest
 
 from test_managed_pool import setup, Host as ExistingHost
 import managed_pool as pool
+from lifecycle import DRAIN_FAILURE
 
 
 class Host(ExistingHost):
@@ -417,6 +419,81 @@ def test_bound_consumer_activity_prevents_pool_stop_even_when_runners_look_idle(
         maintain(values, 'drain', timeout=0)
     assert host.stops == []
     assert maintain(values, 'drain', timeout=0)['stopped'] == ['primary', 'pool-2']
+
+
+def test_drain_timeout_reuses_one_blocking_inventory_and_looks_up_only_its_bound_run():
+    values = fixture()
+    contract, _, github, host = values
+    own = {'repository': contract['repository'], 'task': 42, 'step': 3, 'runId': 79,
+           'inventoryState': 'active', 'controllerLifecycle': 'active', 'outcome': 'absent'}
+    host.contract = contract
+    host.admission_statuses = lambda _: iter([{'active': [78, 79], 'unknown': [], 'pending': [
+        {**own, 'repository': 'private/peer', 'runId': 78}, {**own, 'raw': 'private-host-transcript'}]}])
+    host.attempts_idle = pool.Host.attempts_idle.__get__(host)
+    observed = []
+
+    def workflow_status(repository, run_id):
+        observed.append((repository, run_id))
+        return {'workflowStatus': 'completed', 'workflowConclusion': 'failure'}
+
+    github.workflow_status = workflow_status
+    maintain(values, 'pause')
+    with pytest.raises(pool.PoolError, match=DRAIN_FAILURE) as failure:
+        maintain(values, 'drain', timeout=2, now=iter([0, 2, 2]).__next__, wait=lambda _: pytest.fail('late wait'))
+    assert observed == [(contract['repository'], 79)]
+    assert failure.value.observation == {'elapsedSeconds': 2, 'active': 2, 'unknown': 0,
+        'blocker': {**own, 'workflowStatus': 'completed', 'workflowConclusion': 'failure'}}
+    assert host.stops == []
+
+
+@pytest.mark.parametrize('matches', [True, False])
+def test_target_transport_binds_drain_evidence_to_the_failed_operation(monkeypatch, matches):
+    import managed_pool_transport as transport
+
+    operation = '01234567-abcd-4123-8123-0123456789ab'
+    receipt = {'operation': operation if matches else 'foreign-operation', 'observation': {
+        'active': 1, 'unknown': 0, 'elapsedSeconds': 1800, 'private': 'synthetic-private-log',
+        'blocker': {'repository': 'example/peer', 'task': 42, 'step': 2, 'runId': 79}}}
+    errors = f'MANAGED_POOL_DRAIN_OBSERVATION={json.dumps(receipt)}\n{DRAIN_FAILURE}\n'
+
+    class FailedTarget:
+        returncode = 1
+
+        def communicate(self, **_options):
+            return '', errors
+
+        def poll(self):
+            return self.returncode
+
+    monkeypatch.setattr(transport, 'TargetProcess', lambda *_a, **_kw: FailedTarget())
+    request = json.dumps({'action': 'drain', 'operation': operation, 'contract': {'repository': 'example/relay'}})
+    with pytest.raises(pool.PoolError, match=DRAIN_FAILURE) as failure:
+        transport._owner_transport(None, None, request, None, local=True, extra_guard=None)
+    assert getattr(failure.value, 'observation', None) == (
+        {'active': 1, 'unknown': 0, 'elapsedSeconds': 1800} if matches else None)
+    assert failure.value.__cause__.stderr == errors
+
+
+def test_native_run_state_read_uses_no_runner_credential_and_requires_exact_identity(monkeypatch):
+    observed = []
+    row = {'id': 42, 'run_attempt': 1, 'repository': {'full_name': 'example/relay'},
+           'status': 'completed', 'conclusion': 'failure'}
+
+    def request(http_request, *, timeout):
+        observed.append((http_request.get_method(), http_request.full_url, timeout))
+        assert http_request.get_header('Authorization') is None
+        from io import BytesIO
+        return BytesIO(json.dumps(row).encode())
+
+    monkeypatch.setattr(pool.urllib.request, 'urlopen', request)
+    github = pool.GitHub('synthetic-runner-token', 'example')
+    assert github.workflow_status('example/relay', 42) == {
+        'workflowStatus': 'completed', 'workflowConclusion': 'failure'}
+    row['repository']['full_name'] = 'example/peer'
+    assert github.workflow_status('example/relay', 42) == {}
+    row.update(repository={'full_name': 'example/relay'}, run_attempt=2)
+    assert github.workflow_status('example/relay', 42) == {}
+    assert observed == [('GET', 'https://api.github.com/repos/example/relay/actions/runs/42/attempts/1', 5)] * 3
 
 
 def test_admission_observation_reads_each_validated_endpoint_once(monkeypatch):

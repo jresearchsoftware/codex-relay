@@ -7,6 +7,7 @@ from contextvars import ContextVar
 import json
 import os
 import re
+import subprocess
 import sys
 import uuid
 
@@ -365,7 +366,8 @@ _DEPLOYMENT_BOUNDARIES = {
     'quiesced': 'closed admission', 'drained': 'admission drain', 'backend-started': 'backend launch',
     'backend-returned': 'backend exit', 'installed': 'installed identity verification',
     'activation': 'runtime activation verification', 'open': 'admission reopening',
-    'original-open': 'restoration of the original admission and availability'
+    'original-open': 'restoration of the original admission and availability',
+    'pool-paused': 'General runner intake pause', 'pool-restored': 'General runner pool rollback'
 }
 _BACKEND_DEPENDENCIES = frozenset({
     'ansible-playbook', 'apt-package-metadata', 'release-artifacts', 'codex-package-and-runtime',
@@ -500,6 +502,44 @@ _SHA = r'[0-9a-f]{40}'
 _UUID = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 _RUN = r'[1-9][0-9]{0,19}'
 _PROOF_RECEIPT = 'RELAY_DEPLOYMENT_POST_CHECK='
+DRAIN_FAILURE = 'MANAGED_POOL_MAINTENANCE_ADMISSION_DRAIN_TIMEOUT'
+
+
+def drain_observation(value, repository):
+    """Project the bounded facts that the owner of the selected target may see."""
+    import re
+    if not isinstance(value, dict):
+        return {}
+    bounds = {'elapsedSeconds': 1_000_000, 'active': 1_000_000, 'unknown': 1_000_000,
+              'busyRunners': 32, 'restoredRunners': 32}
+    result = {key: value[key] for key, limit in bounds.items()
+              if type(value.get(key)) is int and 0 <= value[key] <= limit}
+    blocker = value.get('blocker')
+    if (isinstance(repository, str) and isinstance(blocker, dict) and blocker.get('repository') == repository
+            and re.fullmatch(r'[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}', repository)
+            and all(type(blocker.get(key)) is int and 0 < blocker[key] <= 9007199254740991
+                    for key in ('task', 'step', 'runId'))):
+        selected = {key: blocker[key] for key in ('repository', 'task', 'step', 'runId')}
+        for key, values in [('inventoryState', ('active', 'unknown')),
+                            ('controllerLifecycle', ('active', 'complete')),
+                            ('outcome', ('absent', 'recorded', 'unverified'))]:
+            if blocker.get(key) in values:
+                selected[key] = blocker[key]
+        status = blocker.get('workflowStatus')
+        if status in ('requested', 'waiting', 'pending', 'queued', 'in_progress', 'completed'):
+            selected['workflowStatus'] = status
+            conclusion = blocker.get('workflowConclusion')
+            if status == 'completed' and conclusion in ('action_required', 'cancelled', 'failure', 'neutral',
+                    'skipped', 'stale', 'success', 'timed_out', 'startup_failure'):
+                selected['workflowConclusion'] = conclusion
+        result['blocker'] = selected
+    return result
+
+
+def drain_observation_source():
+    """Use the same bounded projection in the existing isolated pool helper."""
+    import inspect
+    return f'DRAIN_FAILURE = {DRAIN_FAILURE!r}\n' + inspect.getsource(drain_observation) + '\n'
 
 
 def post_check_receipt(check):
@@ -519,7 +559,15 @@ def child_post_check(stderr):
     return match[1] if match and match[1] in _POST_CHECK_PREDICATES else None
 
 
-def child_install_failure(stdout, product):
+def pool_drain_receipt():
+    state = _operation.get() or {}
+    if 'pool_drain' in state:
+        return {'poolDrain': drain_observation(state['pool_drain'], state.get('repository')),
+                'operation': state.get('operation_id')}
+    return {}
+
+
+def child_install_failure(stdout, product, repository=None):
     """Use only the installer's fixed terminal envelope for target effects."""
     if not isinstance(stdout, str):
         return {}
@@ -531,18 +579,35 @@ def child_install_failure(stdout, product):
         row = json.loads(line.split('=', 1)[1])
     except (ValueError, RecursionError):
         return {}
-    if not isinstance(row, dict) or row.get('status') != 'FAIL' or row.get('target') != product:
+    if (not isinstance(row, dict) or row.get('status') != 'FAIL' or row.get('target') != product
+            or not isinstance(product, str) or not re.fullmatch(_SHA, product)):
         return {}
     log = row.get('log')
     result = {'log': log} if isinstance(log, str) and re.fullmatch('protected-log/' + _LOG_NAME, log) else {}
+    if row.get('stage') == 'general-runner-drain' and row.get('cause') == DRAIN_FAILURE:
+        operation = row.get('operation')
+        drain = {}
+        if isinstance(operation, str) and re.fullmatch(_UUID, operation):
+            result['operation_id'] = operation
+            drain = drain_observation(row.get('poolDrain'), repository)
+        result.update(boundary='pool-restored' if 'restoredRunners' in drain else 'pool-paused', pool_drain=drain)
     if (row.get('strategy') == 'verify' and row.get('stage') == 'post-check'
             and row.get('hostMutation') is False):
         result.update(effect='not-entered')
     if row.get('oldAvailability') == 'verified-restored-original-open-gate':
         result.update(admission='open')
-        if isinstance(row.get('installed'), str) and re.fullmatch(_SHA, row['installed']):
+        if 'pool_drain' not in result and isinstance(row.get('installed'), str) and re.fullmatch(_SHA, row['installed']):
             result.update(installed=row['installed'])
     return result
+
+
+def child_deployment_failure_code(error):
+    if (isinstance(error, subprocess.CalledProcessError)
+            and getattr(error, 'deployment_dependency', None) == 'public-deployment-primitive'):
+        state = _operation.get() or {}
+        if 'pool_drain' in child_install_failure(error.output, state.get('requested'), state.get('repository')):
+            return DRAIN_FAILURE
+        return child_post_check(error.stderr)
 
 
 def log_post_check(log, nonce, predicate, receipt, product, readonly):
@@ -658,7 +723,7 @@ def deployment_failure(error, evidence=None):
             if dependency == 'public-deployment-primitive':
                 # Only the fixed child protocol is read. Extract numeric exit
                 # and fixed dependencies from its existing progress, never text.
-                install_failure = child_install_failure(current.output, state.get('requested'))
+                install_failure = child_install_failure(current.output, state.get('requested'), state.get('repository'))
                 state = {**state, **install_failure}
                 if install_failure.get('effect') == 'not-entered':
                     state['installed'] = state.get('installed_anchor')
@@ -666,7 +731,7 @@ def deployment_failure(error, evidence=None):
                     details.setdefault('check', check)
                     details.setdefault('child_post_check', True)
                     state.update(boundary='backend-returned', attempted='deployment post-check')
-                else:
+                elif 'pool_drain' not in install_failure:
                     details.setdefault('unproved_child_check', True)
                 stream = current.output or ''
                 if isinstance(stream, str):
@@ -696,7 +761,8 @@ def deployment_failure(error, evidence=None):
                 details.setdefault('check', code)
                 if post_check_receipt(code):
                     details.setdefault('child_post_check', True)
-            elif type(current).__name__ == 'PoolError' and re.fullmatch(r'MANAGED_POOL_[A-Z_]{1,100}', code):
+            elif ('pool_drain' not in state and type(current).__name__ == 'PoolError'
+                  and re.fullmatch(r'MANAGED_POOL_[A-Z_]{1,100}', code)):
                 details.setdefault('check', code)
                 details.setdefault('action', 'Verify the selected managed runner group and its trusted workflow access in pool preflight.')
         current = current.__cause__
@@ -726,6 +792,30 @@ def deployment_failure(error, evidence=None):
     if details.get('check'):
         check = details['check']
         sentences.append(_DEPLOYMENT_PROOFS.get(check, f'The {check} check failed.'))
+    pool_drain = state.get('pool_drain')
+    if pool_drain is not None:
+        sentences.append(f'General runner admission drain (general-runner-drain) reached its deadline ({DRAIN_FAILURE}).')
+        if 'elapsedSeconds' in pool_drain:
+            sentences.append(f'Drain elapsed time was {pool_drain["elapsedSeconds"]} seconds.')
+        if 'active' in pool_drain or 'unknown' in pool_drain:
+            sentences.append(f'The last blocking admission inventory had {pool_drain.get("active", "an unknown number of")} active '
+                             f'and {pool_drain.get("unknown", "an unknown number of")} unresolved attempts.')
+        else:
+            sentences.append('Blocking admission counts are unavailable.')
+        if 'busyRunners' in pool_drain:
+            sentences.append(f'The last runner observation had {pool_drain["busyRunners"]} busy runners.')
+        if blocker := pool_drain.get('blocker'):
+            sentences.append(f'Observed blocker {blocker["repository"]} Task #{blocker["task"]} Step {blocker["step"]}, '
+                             f'Actions run {blocker["runId"]} (admission {blocker.get("inventoryState", "state unverified")}).')
+            sentences.append(f'Controller lifecycle: {blocker.get("controllerLifecycle", "unverified")}. '
+                             f'Writer Outcome: {blocker.get("outcome", "unverified")}.')
+            workflow = blocker.get('workflowStatus', 'unverified')
+            conclusion = blocker.get('workflowConclusion')
+            sentences.append(f'Native workflow status: {workflow}' + (f' ({conclusion}).' if conclusion else '.'))
+        if 'restoredRunners' in pool_drain:
+            sentences.append(f'Pool rollback verified {pool_drain["restoredRunners"]} ready runners.')
+        else:
+            sentences.append('Pool rollback readiness is unverified.')
     backend = state.get('backend')
     exit_code = state.get('backend_exit')
     admission_error = details.get('admission')
@@ -760,16 +850,18 @@ def deployment_failure(error, evidence=None):
     if backend in _BACKEND_DEPENDENCIES and isinstance(exit_code, int) and exit_code != 0:
         action = f'ended on signal {-exit_code}' if exit_code < 0 else f'exited with code {exit_code}'
         sentences.append(f'Ansible {action} while reporting {backend}.')
-    elif not github and 'cause' in details:
+    elif not github and pool_drain is None and 'cause' in details:
         sentences.append(details['cause'])
-    elif not github and not admission_error and not details.get('check'):
+    elif not github and not admission_error and pool_drain is None and not details.get('check'):
         sentences.append('The cause at the failed boundary is unconfirmed.')
     attempts = state.get('backend_attempts', 0)
     if attempts:
         sentences.append(f'{attempts} backend invocation{"s" if attempts != 1 else ""} started in this command.')
     sentences.append('Relay did not automatically repeat this operation.')
     effect = state.get('effect')
-    if effect == 'not-entered':
+    if pool_drain is not None:
+        sentences.append('This invocation stopped before admission quiesce and target installation or activation.')
+    elif effect == 'not-entered':
         sentences.append('This invocation did not enter a target installation or activation mutation.')
     elif effect == 'possible':
         sentences.append('The invocation may have changed the target. Reconcile its effects before another mutation.')
@@ -789,6 +881,16 @@ def deployment_failure(error, evidence=None):
     elif (evidence or {}).get('status') == 'unavailable':
         sentences.append('Protected evidence retention could not be verified.')
     action = details.get('action') if effect == 'not-entered' and admission not in {'closed', 'unknown-write'} else None
+    if pool_drain is not None:
+        blocker = pool_drain.get('blocker')
+        if blocker and blocker.get('workflowStatus') in {'requested', 'waiting', 'pending', 'queued', 'in_progress'}:
+            action = (f'Wait for the original Actions run {blocker["runId"]} in {blocker["repository"]} and its Relay '
+                      'publication to settle, then confirm pool readiness before retrying Apply.')
+        elif blocker:
+            action = (f'Reconcile the original Actions run {blocker["runId"]} in {blocker["repository"]} with the Relay '
+                      'operator using the documented execution and publication recovery assessment before retrying Apply.')
+        else:
+            action = 'Have the Relay operator reconcile the outstanding admission records and pool readiness for this target before retrying Apply.'
     if not action and github and effect == 'not-entered' and admission not in {'closed', 'unknown-write'}:
         if github['reason'] == 'rate-limit':
             action = 'Check the GitHub rate-limit reset for the configured reader before selecting another owner operation.'

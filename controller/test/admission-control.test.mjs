@@ -611,10 +611,14 @@ test('lifecycle pending identities include configured peer repositories and expl
   assert.deepEqual(state.active, [11, 12, 13, 14, 15, 99]);
   assert.deepEqual(state.unknown, [100]);
   assert.deepEqual(state.pending, [
-    { task: 244, step: 2, runId: 11, repository: installation.repositories[0], executionSlot: 'primary' },
-    { task: 244, step: 2, runId: 12, repository: installation.repositories[1], executionSlot: 'slot-2' },
-    { task: 244, step: 2, runId: 13, repository: installation.repositories[0] },
-    { task: 244, step: 2, runId: 14, repository: installation.repositories[0] }
+    { task: 244, step: 2, runId: 11, repository: installation.repositories[0], executionSlot: 'primary',
+      inventoryState: 'active', controllerLifecycle: 'active', outcome: 'absent' },
+    { task: 244, step: 2, runId: 12, repository: installation.repositories[1], executionSlot: 'slot-2',
+      inventoryState: 'active', controllerLifecycle: 'active', outcome: 'absent' },
+    { task: 244, step: 2, runId: 13, repository: installation.repositories[0],
+      inventoryState: 'active', controllerLifecycle: 'active', outcome: 'absent' },
+    { task: 244, step: 2, runId: 14, repository: installation.repositories[0],
+      inventoryState: 'active', controllerLifecycle: 'active', outcome: 'absent' }
   ]);
 });
 

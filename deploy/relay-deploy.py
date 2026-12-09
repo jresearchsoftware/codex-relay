@@ -25,7 +25,8 @@ from lifecycle import (progress, report_failure, public_log_reference, start_fai
                        stop_failure_observation, print_terminal_failure, observe_failure_state,
                        observe_admission_call, observe_admission_result, observe_backend_start,
                        observe_target_mutation, admission_failure_receipt, LifecycleCheckError,
-                       deployment_diagnosis, log_post_check, post_check_receipt)
+                       deployment_diagnosis, log_post_check, post_check_receipt, DRAIN_FAILURE, drain_observation,
+                       pool_drain_receipt)
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / 'deploy/ansible'
@@ -973,6 +974,7 @@ def run(args, *, reservation_token=None):
                     gate_reopened = False
                     preparation = None
                     qualified_local = args.local_reconcile or args.local_lifecycle
+                    pool_drain_observed = None
 
                     def pool_maintenance(action):
                         if reserved_pool:
@@ -1251,7 +1253,17 @@ def run(args, *, reservation_token=None):
                         apply_timing('intake-pause', pause_started)
                         args._intent_failure_stage = 'general-runner-drain'
                         drain_started = time.monotonic()
-                        drained = pool_maintenance('drain')
+                        from managed_pool import PoolError
+                        try:
+                            drained = pool_maintenance('drain')
+                        except PoolError as error:
+                            if str(error) == DRAIN_FAILURE:
+                                repository = deployment_repository(config)
+                                pool_drain_observed = drain_observation(getattr(error, 'observation', None), repository)
+                                pool_drain_observed.setdefault('elapsedSeconds', int(time.monotonic() - drain_started))
+                                observe_failure_state(boundary='pool-paused', pool_drain=pool_drain_observed,
+                                                      repository=repository)
+                            raise
                         if preparation is not None:
                             preparation.stopped_pool_members = frozenset(drained['stopped'])
                         pool_drain_completed = True
@@ -1645,12 +1657,15 @@ def run(args, *, reservation_token=None):
                         # Reconcile the exact paused labels while the original
                         # reservation is still live and the bound gates are open.
                         try:
-                            pool_maintenance('resume' if gate_reopened else 'rollback')
+                            restored = pool_maintenance('resume' if gate_reopened else 'rollback')
                             pool_restored = True
                             if lifecycle_operation is None:
                                 args._intent_old_availability_restored = True
                                 observe_failure_state(boundary='original-open', admission='open',
                                                       installed=args.intent_expected_installed_revision)
+                                if pool_drain_observed is not None:
+                                    pool_drain_observed['restoredRunners'] = len(restored['ready'])
+                                    observe_failure_state(boundary='pool-restored', installed=None)
                         except Exception as recovery_error:
                             report_failure(recovery_error, 'pool-resume-open', private_log=log_name)
                     if not reserved_pool and pool_drain_completed and lifecycle_operation is None:
@@ -1823,7 +1838,7 @@ def main():
         receipt = post_check_receipt(str(cause)) if isinstance(cause, LifecycleCheckError) else None
         if receipt:
             print(receipt, file=sys.stderr)
-        print('RELAY_DEPLOYMENT_BLOCKED=' + message, file=sys.stderr)
+        print('RELAY_DEPLOYMENT_BLOCKED=' + (DRAIN_FAILURE if pool_drain_receipt() else message), file=sys.stderr)
         return 1
     finally:
         stop_failure_observation(observation)

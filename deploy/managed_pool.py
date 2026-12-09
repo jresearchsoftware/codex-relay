@@ -137,20 +137,34 @@ class GitHub:
     def __init__(self, token, organization):
         self.token, self.organization = token, organization
 
-    def request(self, method, path, body=None):
+    def request(self, method, path, body=None, *, timeout=30, authenticated=True):
+        headers = {'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
+                   'User-Agent': 'codex-relay-managed-pool', 'Content-Type': 'application/json'}
+        if authenticated:
+            headers['Authorization'] = 'Bearer ' + self.token
         request = urllib.request.Request('https://api.github.com' + path,
-            data=None if body is None else json.dumps(body).encode(), method=method,
-            headers={'Authorization': 'Bearer ' + self.token, 'Accept': 'application/vnd.github+json',
-                     'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'codex-relay-managed-pool',
-                     'Content-Type': 'application/json'})
+            data=None if body is None else json.dumps(body).encode(), method=method, headers=headers)
         try:
             # Neither response diagnostics nor authorization values reach logs.
-            with urllib.request.urlopen(request, timeout=30) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 raw = response.read(8 * 1024 * 1024 + 1)
                 require(len(raw) <= 8 * 1024 * 1024, 'API_RESPONSE_SIZE')
                 return json.loads(raw) if raw else None
         except (urllib.error.URLError, ValueError) as error:
             raise PoolError('MANAGED_POOL_API_UNPROVEN_INSPECT_BEFORE_RETRY') from None
+
+    def workflow_status(self, repository, run_id):
+        # This token grants only organization runner administration. A public
+        # Actions read needs no token. Private run status may be unavailable.
+        # Admission binds the initial native attempt, even if the run has since
+        # been rerun with the same ID.
+        value = self.request('GET', f'/repos/{repository}/actions/runs/{run_id}/attempts/1',
+                             timeout=5, authenticated=False)
+        if (isinstance(value, dict) and value.get('id') == run_id and value.get('run_attempt') == 1
+                and isinstance(value.get('repository'), dict)
+                and value['repository'].get('full_name') == repository):
+            return {'workflowStatus': value.get('status'), 'workflowConclusion': value.get('conclusion')}
+        return {}
 
     def pages(self, path, field):
         values = []
@@ -353,8 +367,26 @@ class Host:
             yield json.loads(self.command([admission, 'status'], text=True, timeout=60))
 
     def attempts_idle(self, consumers):
-        return all(status.get('active') == [] and status.get('unknown') == []
-                   for status in self.admission_statuses(consumers))
+        self.last_admission_blocker = {}
+        for status in self.admission_statuses(consumers):
+            if status.get('active') == [] and status.get('unknown') == []:
+                continue
+            observation = {key: len(status[key]) for key in ('active', 'unknown')
+                           if isinstance(status.get(key), list)}
+            pending = status.get('pending')
+            if isinstance(pending, list):
+                for candidate in pending:
+                    if (isinstance(candidate, dict) and candidate.get('repository') == self.contract['repository']
+                            and type(candidate.get('runId')) is int and 0 < candidate['runId'] <= 9007199254740991
+                            and any(isinstance(status.get(key), list) and candidate['runId'] in status[key]
+                                    for key in ('active', 'unknown'))):
+                        observation['blocker'] = {key: candidate[key] for key in
+                            ('repository', 'task', 'step', 'runId', 'inventoryState', 'controllerLifecycle', 'outcome')
+                            if key in candidate}
+                        break
+            self.last_admission_blocker = observation
+            return False
+        return True
 
     def admission_open(self, consumers):
         return all(status.get('phase') == 'open' for status in self.admission_statuses(consumers))
@@ -603,13 +635,28 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
     if action == 'drain':
         require(intent['phase'] in ['paused', 'draining', 'drained'], 'MAINTENANCE_PAUSE_REQUIRED')
         save('draining')
-        deadline = now() + timeout
+        started = now()
+        deadline = started + timeout
+
+        def admission_timeout(*, busy=None):
+            observation = {**getattr(host, 'last_admission_blocker', {}),
+                           'elapsedSeconds': int(max(0, now() - started))}
+            if busy is not None:
+                observation['busyRunners'] = busy
+            if blocker := observation.get('blocker'):
+                try:
+                    blocker.update(github.workflow_status(blocker['repository'], blocker['runId']))
+                except (AttributeError, OSError, PoolError):
+                    pass  # The protected inventory still establishes the blocker.
+            require(False, 'MAINTENANCE_ADMISSION_DRAIN_TIMEOUT', observation=observation)
+
         while True:
             report.update(stopped=[], preserved=[], busy=[])
             if not host.attempts_idle(consumers):
                 if progress is not None:
                     progress(report)
-                require(now() < deadline, 'MAINTENANCE_ADMISSION_DRAIN_TIMEOUT')
+                if now() >= deadline:
+                    admission_timeout()
                 wait(min(0.5, max(0, deadline - now())))
                 continue
             verify_reservation()
@@ -645,9 +692,12 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
                 state_store.write(state)
             if progress is not None:
                 progress(report)
-            if not report['busy'] and host.attempts_idle(consumers):
+            idle = not report['busy'] and host.attempts_idle(consumers)
+            if idle:
                 save('drained')
                 return report
+            if not report['busy'] and now() >= deadline:
+                admission_timeout(busy=0)
             require(now() < deadline, 'MAINTENANCE_DRAIN_TIMEOUT', observation=report)
             wait(min(0.5, max(0, deadline - now())))
 

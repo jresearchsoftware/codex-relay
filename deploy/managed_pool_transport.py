@@ -8,7 +8,7 @@ import tempfile
 
 from managed_pool import require
 from ansible_transport import TargetProcess
-from lifecycle import failure_reporting_source
+from lifecycle import DRAIN_FAILURE, drain_observation, drain_observation_source, failure_reporting_source
 
 
 OWNER_POOL_SOURCES = ['managed_pool', 'pool_eligibility', 'config', 'pool_migration',
@@ -17,7 +17,7 @@ OWNER_POOL_INPUT_BYTES = 262144
 OWNER_POOL_OUTPUT_BYTES = 16384
 
 
-OWNER_POOL_SCRIPT = failure_reporting_source() + r'''import json, os, re, sys, types
+OWNER_POOL_SCRIPT = failure_reporting_source() + drain_observation_source() + r'''import json, os, re, sys, types
 try:
     raw = sys.stdin.buffer.read(262145)
     if len(raw) > 262144 or os.geteuid() != 0:
@@ -100,6 +100,10 @@ except Exception as error:
     # Fixed public error codes only. Never print payload, config or credentials.
     import re
     code = str(error)
+    if code == DRAIN_FAILURE and payload.get('action') == 'drain':
+        observation = drain_observation(getattr(error, 'observation', None), contract['repository'])
+        print('MANAGED_POOL_DRAIN_OBSERVATION=' + json.dumps(
+            {'operation': operation, 'observation': observation}, sort_keys=True), file=sys.stderr)
     print(code if re.fullmatch('MANAGED_POOL_[A-Z_]{1,100}', code) else
           'MANAGED_POOL_PREFLIGHT_UNPROVEN_INSPECT_BEFORE_RETRY', file=sys.stderr)
     sys.exit(1)
@@ -194,6 +198,7 @@ def _owner_transport(target, key, pending, guard, *, local, extra_guard):
     command = ['/usr/bin/python3', '-I', '-c', OWNER_POOL_SCRIPT]
     require(local or guard is not None and guard.poll() is None, 'HOST_GUARD_LOST')
     process = TargetProcess(target, key, command, local=local)
+    pending_request = pending
     try:
         while True:
             require(local or guard.poll() is None, 'HOST_GUARD_LOST_INSPECT_BEFORE_RETRY')
@@ -208,6 +213,19 @@ def _owner_transport(target, key, pending, guard, *, local, extra_guard):
             try:
                 require(False, codes[-1].removeprefix('MANAGED_POOL_') if codes else 'OWNER_PREFLIGHT_UNPROVEN')
             except Exception as error:
+                if str(error) == DRAIN_FAILURE:
+                    request = json.loads(pending_request)
+                    before, _, terminal = errors.rstrip().rpartition('\n')
+                    receipt = before.rsplit('\n', 1)[-1]
+                    marker = 'MANAGED_POOL_DRAIN_OBSERVATION='
+                    if (request['action'] == 'drain' and terminal == DRAIN_FAILURE
+                            and len(receipt) <= 4096 and receipt.startswith(marker)):
+                        try:
+                            row = json.loads(receipt[len(marker):])
+                        except (ValueError, RecursionError):
+                            row = None
+                        if isinstance(row, dict) and row.get('operation') == request['operation']:
+                            error.observation = drain_observation(row.get('observation'), request['contract']['repository'])
                 raise error from subprocess.CalledProcessError(process.returncode, 'owner-pool-target',
                     output=output, stderr=errors)
         require(len(output.encode()) <= OWNER_POOL_OUTPUT_BYTES, 'OWNER_POOL_RESULT_SIZE_UNPROVEN')

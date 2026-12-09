@@ -335,8 +335,9 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
   async function noPredispatchResource(e) {
     return journal && !await journal.get(e.runId, e.repository) && checkoutAbsent && await checkoutAbsent(e);
   }
-  async function currentInventory({ task, slot, resourceOnly, requireTerminalOutcome, backend }) {
+  async function currentInventory({ task, slot, resourceOnly, requireTerminalOutcome, backend, describePending }) {
     const active = []; const unknown = [];
+    const records = describePending ? new Map() : null;
     const rows = store.scan ? await store.scan()
       : (await store.all()).map(record => ({ runId: record?.envelope?.runId, repository: record?.envelope?.repository, record }));
     for (const row of rows) {
@@ -357,6 +358,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
       // A handoff is not evidence of physical runner occupation.
       if (resourceOnly && identity.route === 'manual') continue;
       const e = validRecord(record);
+      records?.set(e, record);
       // Historical identity remains immutable. Resource/effect eligibility is
       // independent of the current consumer digest or the old Task's status.
       if (e.route === 'manual') {
@@ -458,11 +460,21 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
         unknown.push(e);
       }
     }
-    const pending = [...active, ...unknown].flatMap(e => {
+    const pending = [...active, ...unknown].flatMap((e, index) => {
       const location = verifiedPendingLocation(e, installation);
-      return location.repository && positive(e.issueNumber) && positive(e.step)
-        && e.attemptId === `run-${e.runId}`
-        ? [{ task: e.issueNumber, step: e.step, runId: e.runId, ...location }] : [];
+      if (!location.repository || !positive(e.issueNumber) || !positive(e.step)
+        || e.attemptId !== `run-${e.runId}`) return [];
+      const observed = { task: e.issueNumber, step: e.step, runId: e.runId, ...location };
+      const record = records?.get(e);
+      if (record) {
+        observed.inventoryState = index < active.length ? 'active' : 'unknown';
+        const lifecycle = record.controllerLifecycle;
+        if (lifecycle?.version === 1 && ['active', 'complete'].includes(lifecycle.status)) {
+          observed.controllerLifecycle = lifecycle.status;
+        }
+        observed.outcome = record.outcome == null ? 'absent' : terminalAdmissionOutcome(record) ? 'recorded' : 'unverified';
+      }
+      return [observed];
     });
     const runIds = records => records.map(e => e.runId).sort((a, b) => a - b);
     const first = active[0] ?? unknown[0];
@@ -471,8 +483,8 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
       state: active.length ? 'active' : 'unknown' } : undefined;
     return { active: runIds(active), unknown: runIds(unknown), pending, ...(slotConflict ? { slotConflict } : {}) };
   }
-  async function inventory({ task = null, slot = null, resourceOnly = false, requireTerminalOutcome = task !== null } = {}) {
-    const current = await currentInventory({ task, slot, resourceOnly, requireTerminalOutcome });
+  async function inventory({ task = null, slot = null, resourceOnly = false, requireTerminalOutcome = task !== null, describePending = false } = {}) {
+    const current = await currentInventory({ task, slot, resourceOnly, requireTerminalOutcome, describePending });
     if (!supplementalInventory) return { ...current,
       unknown: [...new Set(current.unknown)].sort((a, b) => a - b) };
     const supplemental = await supplementalInventory({ task, slot, resourceOnly });
@@ -520,7 +532,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
     },
     async status({ operationId } = {}) {
       const state = await read(); if (operationId !== undefined) bound(state, operationId);
-      return { ...state, ...await inventory() };
+      return { ...state, ...await inventory({ describePending: true }) };
     },
     async preflightConsumerTransition({ desiredDigest }) {
       if (!configDigest(desiredDigest)) fail('ADMISSION_CONFIG_INVALID');
