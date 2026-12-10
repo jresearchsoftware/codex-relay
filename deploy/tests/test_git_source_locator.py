@@ -450,3 +450,36 @@ def test_actual_locator_copy_check_mode_keeps_qualified_pair_unchanged(pair, tmp
     assert result.returncode == 0, result.stdout + result.stderr
     assert re.search(r'localhost\s*:\s*ok=1\s+changed=0\s+unreachable=0\s+failed=0', result.stdout)
     assert target.read_bytes() == before
+
+
+@pytest.mark.skipif(sys.platform != 'linux' or getattr(os, 'geteuid', lambda: 1)() != 0
+                    or not shutil.which('ansible-playbook'), reason='native root localhost Ansible required')
+def test_resume_postcheck_template_accepts_only_verified_model_publication(tmp_path):
+    ansible = ROOT / 'deploy/ansible'
+    role = ansible / 'roles/relay_controller'
+    tasks = yaml.safe_load((role / 'tasks/runtime-entrypoints.yml').read_text())
+    snapshot = next(t for t in tasks if t['name'] == 'Install the root-owned explicit consumer snapshot')
+    # Standalone play retains the installed role task and its actual template.
+    snapshot['ansible.builtin.template']['src'] = str(role / 'templates/consumer.json.j2')
+    config = configuration.load(ROOT / 'deploy/example.json', ROOT)
+    values = configuration.compile_inputs(config)
+    current = copy.deepcopy(config['consumer'])
+    current['defaultProfile']['executionDigestModel'] = 'synthetic-previous-model'
+    target = tmp_path / 'consumer.json'
+    target.write_text(json.dumps(current) + '\n')
+    target.chmod(0o644)
+    values.update(relay_consumer_config_path=str(target), relay_git_consumer_transition=False,
+                  ansible_python_interpreter='/usr/bin/python3')
+    play = tmp_path / 'play.yml'
+    play.write_text(yaml.safe_dump([{'hosts': 'localhost', 'connection': 'local', 'gather_facts': False,
+        'vars_files': [str(ansible / 'group_vars/all.yml')], 'vars': values, 'tasks': [snapshot]}]))
+    before = target.read_bytes()
+    for verified, changes in [(False, 1), (True, 0)]:
+        result = subprocess.run(['ansible-playbook', '-i', 'localhost,', '--check', str(play),
+            '-e', json.dumps({'relay_git_model_resume_verified': verified})], cwd=tmp_path,
+            env={**os.environ, 'ANSIBLE_NOCOLOR': '1', 'ANSIBLE_LOCAL_TEMP': str(tmp_path / 'local'),
+                 'ANSIBLE_REMOTE_TEMP': str(tmp_path / 'remote'), 'HOME': str(tmp_path)},
+            text=True, capture_output=True, timeout=60)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert re.search(rf'localhost\s*:\s*ok=\d+\s+changed={changes}\s+unreachable=0\s+failed=0', result.stdout)
+        assert target.read_bytes() == before
