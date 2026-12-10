@@ -453,11 +453,18 @@ def observe_admission_result(action, phase=None):
             observe_failure_state(boundary='activation', installed=state.get('requested'), activation='verified')
 
 
+def observe_deployment_phase(phase):
+    # Install runs several deployment phases in one observation. Keep the
+    # operation's effects and last verified state, but retire its backend result.
+    observe_failure_state(phase=phase, attempted=None, proof_backend=None, backend=None, backend_exit=None, log=None)
+
+
 def observe_backend_start():
     state = _operation.get()
     if state is not None:
         observe_failure_state(boundary='backend-started', backend_attempts=state['backend_attempts'] + 1,
-                              attempted='deployment backend', backend='ansible-playbook', backend_exit=None)
+                              attempted='deployment backend', proof_backend=None,
+                              backend='ansible-playbook', backend_exit=None)
 
 
 def observe_target_mutation():
@@ -505,13 +512,14 @@ def admission_failure_receipt(stderr):
             if type(drain.get(key)) is int and 0 <= drain[key] <= 1_000_000}}
 
 
-_POST_CHECK_PREDICATES = frozenset({
-    'backend-recap', 'post-check-drift', 'installed-identity-proof', 'previous-revision-proof'
-})
+_INSTALL_PROOF_PHASES = frozenset({'apply', 'upgrade', 'bootstrap', 'reinstall'})
+_INSTALL_PROOF_PREDICATES = frozenset({'backend-recap', 'installed-identity-proof', 'previous-revision-proof'})
+_POST_CHECK_PREDICATES = _INSTALL_PROOF_PREDICATES | {'post-check-drift'}
 _SHA = r'[0-9a-f]{40}'
 _UUID = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 _RUN = r'[1-9][0-9]{0,19}'
 _PROOF_RECEIPT = 'RELAY_DEPLOYMENT_POST_CHECK='
+_INSTALL_PROOF_RECEIPT = 'RELAY_DEPLOYMENT_INSTALL_PROOF='
 DRAIN_FAILURE = 'MANAGED_POOL_MAINTENANCE_ADMISSION_DRAIN_TIMEOUT'
 
 
@@ -552,21 +560,37 @@ def drain_observation_source():
     return f'DRAIN_FAILURE = {DRAIN_FAILURE!r}\n' + inspect.getsource(drain_observation) + '\n'
 
 
-def post_check_receipt(check):
+def backend_proof_phase(check):
     state = _operation.get() or {}
-    return (f'{_PROOF_RECEIPT}{check};backend_exit=0'
-            if check in _POST_CHECK_PREDICATES and state.get('backend_exit') == 0 else None)
+    phase = state.get('phase')
+    if state.get('proof_backend') == (phase, 0):
+        if phase == 'post-check' and check in _POST_CHECK_PREDICATES:
+            return phase
+        if phase in _INSTALL_PROOF_PHASES and check in _INSTALL_PROOF_PREDICATES:
+            return phase
 
 
-def child_post_check(stderr):
+def backend_proof_receipt(check):
+    phase = backend_proof_phase(check)
+    if phase == 'post-check':
+        return f'{_PROOF_RECEIPT}{check};backend_exit=0'
+    if phase in _INSTALL_PROOF_PHASES:
+        return f'{_INSTALL_PROOF_RECEIPT}{phase};check={check};backend_exit=0'
+
+
+def child_backend_proof(stderr):
     if not isinstance(stderr, str):
         return None
-    before, _, blocked = stderr.rstrip().rpartition('\n')
+    before, _, blocked = stderr[-65536:].rstrip().rpartition('\n')
     if not blocked.startswith('RELAY_DEPLOYMENT_BLOCKED='):
         return None
     receipt = before.rsplit('\n', 1)[-1]
-    match = re.fullmatch(_PROOF_RECEIPT + r'([a-z-]+);backend_exit=0', receipt)
-    return match[1] if match and match[1] in _POST_CHECK_PREDICATES else None
+    post_check = re.fullmatch(_PROOF_RECEIPT + r'([a-z-]+);backend_exit=0', receipt)
+    if post_check and post_check[1] in _POST_CHECK_PREDICATES:
+        return 'post-check', post_check[1]
+    install = re.fullmatch(_INSTALL_PROOF_RECEIPT + r'([a-z-]+);check=([a-z-]+);backend_exit=0', receipt)
+    if install and install[1] in _INSTALL_PROOF_PHASES and install[2] in _INSTALL_PROOF_PREDICATES:
+        return install[1], install[2]
 
 
 def pool_drain_receipt():
@@ -617,12 +641,13 @@ def child_deployment_failure_code(error):
         state = _operation.get() or {}
         if 'pool_drain' in child_install_failure(error.output, state.get('requested'), state.get('repository')):
             return DRAIN_FAILURE
-        return child_post_check(error.stderr)
+        if proof := child_backend_proof(error.stderr):
+            return proof[1]
 
 
 def log_post_check(log, nonce, predicate, receipt, product, readonly):
     """Append a safe observation to the existing log after backend output ends."""
-    if not post_check_receipt(predicate):
+    if backend_proof_phase(predicate) != 'post-check':
         return
     row = {'nonce': nonce, 'check': predicate, 'product': product,
            'config': receipt.get('config_sha'), 'run': str(receipt.get('workflow_run_id', '')),
@@ -737,10 +762,12 @@ def deployment_failure(error, evidence=None):
                 state = {**state, **install_failure}
                 if install_failure.get('effect') == 'not-entered':
                     state['installed'] = state.get('installed_anchor')
-                if check := child_post_check(current.stderr):
+                if proof := child_backend_proof(current.stderr):
+                    proof_phase, check = proof
                     details.setdefault('check', check)
-                    details.setdefault('child_post_check', True)
-                    state.update(boundary='backend-returned', attempted='deployment post-check')
+                    details.setdefault('proof_phase', proof_phase)
+                    state.update(boundary='backend-returned', attempted=(
+                        'deployment post-check' if proof_phase == 'post-check' else 'deployment backend'))
                 elif 'pool_drain' not in install_failure:
                     details.setdefault('unproved_child_check', True)
                 stream = current.output or ''
@@ -769,8 +796,8 @@ def deployment_failure(error, evidence=None):
                 details.setdefault('action', _CHECK_ACTIONS[code])
             elif isinstance(current, LifecycleCheckError) and re.fullmatch('[a-z][a-z0-9-]{0,100}', code):
                 details.setdefault('check', code)
-                if post_check_receipt(code):
-                    details.setdefault('child_post_check', True)
+                if proof_phase := backend_proof_phase(code):
+                    details.setdefault('proof_phase', proof_phase)
             elif ('pool_drain' not in state and type(current).__name__ == 'PoolError'
                   and re.fullmatch(r'MANAGED_POOL_[A-Z_]{1,100}', code)):
                 details.setdefault('check', code)
@@ -795,8 +822,11 @@ def deployment_failure(error, evidence=None):
     operation_id = state.get('operation_id')
     if isinstance(operation_id, str) and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', operation_id):
         sentences.append(f'Admission operation {operation_id}.')
-    if details.get('child_post_check'):
+    proof_phase = details.get('proof_phase')
+    if proof_phase == 'post-check':
         sentences.append('Ansible exited with code 0 before the deployment post-check failed.')
+    elif proof_phase in _INSTALL_PROOF_PHASES:
+        sentences.append(f'Ansible exited with code 0 before verification failed in the deployment {proof_phase} phase.')
     elif details.get('unproved_child_check') and not details.get('child_backend'):
         sentences.append('The public deployment helper did not provide a verified failed predicate.')
     if details.get('check'):
@@ -915,6 +945,7 @@ def deployment_failure(error, evidence=None):
         if state.get('git_owner'):
             action += ' In Owner Relay lifecycle select diagnose' + (
                 f' with diagnostic_log set to {reference.removeprefix("protected-log/")}.' if reference and reference == state.get('log')
+                and proof_phase not in _INSTALL_PROOF_PHASES
                 else ' to inspect the installed target.')
         elif state.get('operation') != 'owner':
             action += ' Use relay-deploy.py --config with the same configuration and --phase diagnose.'

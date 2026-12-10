@@ -1708,6 +1708,11 @@ installed identity receipt means verification failed and leaves drift
 unconfirmed. The failed run and its Actions summary carry the same operator
 explanation and next action.
 
+If Ansible exits with code 0 during an installation phase and its recap or
+installed identity proof fails, the report names that phase and the rejected
+proof. The target may have changed. Use Diagnose to inspect the target before
+repeating Apply.
+
 A timeout during the admission drain before Apply names the
 `general-runner-drain` stage and
 `MANAGED_POOL_MAINTENANCE_ADMISSION_DRAIN_TIMEOUT` in the failed command and

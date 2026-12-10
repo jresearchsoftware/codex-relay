@@ -685,6 +685,33 @@ if a[a.index('-i')+2].endswith('relay-production-bootstrap-disposition.yml'):
                 finally:
                     backend.write_text(original)
 
+    def test_apply_reports_shared_proof_failures_in_the_mutating_phase(self):
+        backend = self.bin / 'ansible-playbook'
+        original = backend.read_text()
+        for before, after, code in [
+            ('failed=0', 'recap-omitted', 'backend-recap'),
+            ('RELAY_INSTALLED_REVISION=', 'wrong-proof=', 'installed-identity-proof'),
+            ('previous=none', 'previous=', 'previous-revision-proof'),
+        ]:
+            with self.subTest(code=code):
+                try:
+                    backend.write_text(original.replace(before, after))
+                    result = self.invoke('--phase', 'apply')
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f'RELAY_DEPLOYMENT_INSTALL_PROOF=apply;check={code};backend_exit=0', result.stderr)
+                    self.assertIn(f'RELAY_DEPLOYMENT_BLOCKED={code}', result.stderr)
+                    self.assertIn('verification failed in the deployment apply phase', result.stderr)
+                    self.assertNotIn('RELAY_DEPLOYMENT_POST_CHECK=', result.stderr)
+                    self.assertNotIn('deployment post-check failed', result.stderr)
+                    self.assertIn('The invocation may have changed the target.', result.stderr)
+                    self.assertIn('The installed product is unverified.', result.stderr)
+                    self.assertIn('Runtime activation is unverified.', result.stderr)
+                    self.assertIn('Admission state is unverified.', result.stderr)
+                    self.assertIn('Next action: Run the supported read-only deployment diagnostic', result.stderr)
+                    self.assertFalse(json.loads(self.capture.read_text())['_test_check_mode'])
+                finally:
+                    backend.write_text(original)
+
     def test_deployment_diagnose_without_task_uses_only_target_reads(self):
         original = self.config.read_bytes()
         result = self.invoke('--phase', 'diagnose')

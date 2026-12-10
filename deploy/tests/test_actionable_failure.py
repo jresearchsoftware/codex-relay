@@ -280,9 +280,9 @@ def test_post_check_log_reader_reuses_the_protected_log_without_exposing_raw_byt
     log = FixtureLog(tmp_path / 'relay-aaaaaaaaaaaa-post-check-abcdef.log')
     config_sha = 'd' * 40
     nonce = 'b' * 32
-    observation = lifecycle.start_failure_observation('deployment')
+    observation = lifecycle.start_failure_observation('deployment', phase='post-check')
     try:
-        lifecycle.observe_failure_state(backend_exit=0)
+        lifecycle.observe_failure_state(proof_backend=('post-check', 0))
         with log.open('w') as stream:
             log.chmod(0o600)
             stream.write('RELAY_DEPLOYMENT_PROOF_LOG=' + nonce + '\n' + SECRET)
@@ -307,3 +307,36 @@ def test_post_check_log_reader_reuses_the_protected_log_without_exposing_raw_byt
     assert lifecycle.read_post_check(alias) is None
     log.chmod(0o640)
     assert lifecycle.read_post_check(log) is None
+
+
+def test_successive_deployment_phases_retire_the_previous_backend_result():
+    observation = lifecycle.start_failure_observation('deployment', phase='install')
+    check = 'installed-identity-proof'
+    try:
+        lifecycle.observe_deployment_phase('apply')
+        lifecycle.observe_target_mutation()
+        lifecycle.observe_backend_start()
+        lifecycle.observe_failure_state(proof_backend=('apply', 0), backend_exit=0,
+                                        installed=REVISION, activation='verified', admission='closed')
+        assert lifecycle.backend_proof_receipt(check).startswith('RELAY_DEPLOYMENT_INSTALL_PROOF=apply;')
+        lifecycle.observe_deployment_phase('post-check')
+        assert lifecycle.backend_proof_receipt(check) is None
+        lifecycle.observe_backend_start()
+        assert lifecycle.backend_proof_receipt(check) is None
+        lifecycle.observe_failure_state(proof_backend=('post-check', 0), backend_exit=0)
+        assert lifecycle.backend_proof_receipt(check).startswith('RELAY_DEPLOYMENT_POST_CHECK=')
+        lifecycle.observe_deployment_phase('apply')
+        # A previous or preparatory backend can supply a zero exit without
+        # completing the backend whose proof the current phase will inspect.
+        lifecycle.observe_failure_state(backend_exit=0)
+        assert lifecycle.backend_proof_receipt(check) is None
+        text = lifecycle.deployment_failure(lifecycle.LifecycleCheckError(check))
+        assert 'exact installed product and configuration receipt is missing' in text
+        assert 'Ansible exited' not in text
+        assert 'may have changed the target' in text
+        assert f'Last verified installed product was {REVISION}' in text
+        assert 'Runtime activation was verified' in text
+        assert 'last acknowledged gate state was closed' in text
+        assert '2 backend invocations started' in text
+    finally:
+        lifecycle.stop_failure_observation(observation)

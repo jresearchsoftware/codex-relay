@@ -162,7 +162,7 @@ def test_failed_apply_summary_keeps_the_safe_terminal_explanation(workflow_fixtu
 
 @pytest.mark.skipif(not NODE, reason='Node required for projected workflow fixtures')
 @pytest.mark.parametrize('workflow_fixture', ['git'], indirect=True)
-@pytest.mark.parametrize('case', ['drain', 'unknown', 'post-check', 'success'])
+@pytest.mark.parametrize('case', ['drain', 'unknown', 'mutating-proof', 'post-check', 'success'])
 def test_projected_apply_renders_actual_owner_and_deployment_results(workflow_fixture, tmp_path, case):
     run, _ = workflow_fixture
     primitive = tmp_path / 'deployment-fixture.py'
@@ -193,17 +193,28 @@ with pytest.MonkeyPatch.context() as patch:
     patch.setattr(cli, 'report_failure', lambda *_a, **_kw: {{'status': 'unavailable'}})
     operation = '01234567-abcd-4123-8123-0123456789ab'
     def inner(selected):
-        if case in ('post-check', 'success'):
-            assert selected.phase == 'post-check'
-            selected._intent_failure_stage = 'post-check'
+        cli.observe_deployment_phase(selected.phase)
+        if case in ('mutating-proof', 'post-check', 'success'):
+            phase = 'apply' if case == 'mutating-proof' else 'post-check'
+            assert selected.phase == phase
+            selected._intent_failure_stage = phase
+            selected._intent_log_path = f'relay-{{TARGET[:12]}}-{{phase}}-abcdef.log'
+            selected._intent_mutation_started = phase == 'apply'
             with (work / 'backend.log').open('w') as log:
                 recap = 'localhost : ok=1 changed=0 unreachable=0 failed=0'
                 identity = f'RELAY_INSTALLED_REVISION={{TARGET}};consumer={{receipt["config_sha"]}};previous=none'
                 output = [recap, identity if case == 'success' else 'synthetic-private-log']
-                status = cli.run_backend([sys.executable, '-c', 'print(' + repr(chr(10).join(output)) + ')'],
-                                         work, None, log)
+                argv = [sys.executable, '-c', 'print(' + repr(chr(10).join(output)) + ')']
+                if phase == 'post-check':
+                    argv.append('--check')
+                status = cli.run_backend(argv, work, None, log)
             assert status == 0
-            cli.verify_post_check((work / 'backend.log').read_text(), TARGET, receipt['config_sha'])
+            lifecycle.observe_failure_state(proof_backend=(phase, status))
+            evidence = (work / 'backend.log').read_text()
+            if phase == 'post-check':
+                cli.verify_post_check(evidence, TARGET, receipt['config_sha'])
+            else:
+                cli.require_lifecycle_proof(identity in evidence, 'installed-identity-proof')
             return
         selected._intent_mutation_started = True
         lifecycle.observe_target_mutation()
@@ -265,6 +276,16 @@ sys.exit(owner_lifecycle.main(['fixture']))
         assert 'Ansible exited with code 0 before the deployment post-check failed.' in summary
         assert 'exact installed product and configuration receipt is missing' in summary
         assert 'did not enter a target installation or activation mutation' in summary
+    elif case == 'mutating-proof':
+        assert 'RELAY_OWNER_LIFECYCLE_BLOCKED=installed-identity-proof;' in result.stderr
+        for expected in ['verification failed in the deployment apply phase',
+                         'exact installed product and configuration receipt is missing',
+                         'The invocation may have changed the target.',
+                         'The installed product is unverified.', 'Runtime activation is unverified.',
+                         'Admission state is unverified.', 'In Owner Relay lifecycle select diagnose to inspect the installed target.']:
+            assert expected in result.stderr and expected in summary
+        assert 'deployment post-check failed' not in public
+        assert 'diagnostic_log set to' not in public
     else:
         assert 'public deployment helper did not provide a verified failed predicate' in summary
         assert 'may have changed the target' in summary

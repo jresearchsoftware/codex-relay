@@ -23,10 +23,10 @@ from config import load, loads, compile_inputs, require, selector, deployment_re
 from git_source_locator import expected_locator, resume_receipt
 from lifecycle import (progress, report_failure, public_log_reference, start_failure_observation,
                        stop_failure_observation, print_terminal_failure, observe_failure_state,
-                       observe_admission_call, observe_admission_result, observe_backend_start,
+                       observe_admission_call, observe_admission_result, observe_backend_start, observe_deployment_phase,
                        observe_target_mutation, admission_failure_receipt, LifecycleCheckError,
-                       deployment_diagnosis, log_post_check, post_check_receipt, DRAIN_FAILURE, drain_observation,
-                       pool_drain_receipt)
+                       deployment_diagnosis, log_post_check, backend_proof_receipt, DRAIN_FAILURE, drain_observation,
+                       pool_drain_receipt, require as require_lifecycle_proof)
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / 'deploy/ansible'
@@ -415,6 +415,7 @@ def arguments():
 
 
 def run(args, *, reservation_token=None):
+    observe_deployment_phase(args.phase)
     if not hasattr(args, '_apply_preparation_started'):
         args._apply_preparation_started = time.monotonic()
     os.umask(0o077)
@@ -1559,6 +1560,9 @@ def run(args, *, reservation_token=None):
                             SimpleNamespace(poll=cutover_poll))
                     else:
                         returncode = None if completed_pool_reinstall else run_backend(argv, BACKEND, env, log, guard, pool_guard)
+                    if not fast_source and not completed_pool_reinstall:
+                        # Only this invocation supplies the phase's final proof.
+                        observe_failure_state(proof_backend=(args.phase, returncode))
                     if preparation is not None:
                         preparation.release_writer()
                         args._intent_failure_stage = 'activation-verification'
@@ -1759,7 +1763,7 @@ def run(args, *, reservation_token=None):
                         log_post_check(log, nonce, str(error), dispatch, revision, args._diagnostic_readonly_verify)
                     raise
             elif not fast_source:
-                require('failed=0' in evidence, 'backend-recap')
+                require_lifecycle_proof('failed=0' in evidence, 'backend-recap')
             if args.phase == 'tls-check':
                 require(f'TLS_BOOTSTRAP_CHECK=PASS;head={revision}' in evidence, 'tls-check-proof')
             if args.phase in ['tls-prepare', 'tls-dry-run', 'tls-issue']:
@@ -1790,9 +1794,10 @@ def run(args, *, reservation_token=None):
                 elif args.phase == 'post-check':
                     previous_revision = post_check_previous
                 else:
-                    require(f'RELAY_INSTALLED_REVISION={revision};consumer={consumer_revision};' in evidence, 'installed-identity-proof')
+                    require_lifecycle_proof(f'RELAY_INSTALLED_REVISION={revision};consumer={consumer_revision};' in evidence,
+                                            'installed-identity-proof')
                     previous = re.search(r'RELAY_INSTALLED_REVISION=[0-9a-f]{40};consumer=[0-9a-f]{40};previous=([a-z0-9]+)', evidence)
-                    require(previous is not None, 'previous-revision-proof')
+                    require_lifecycle_proof(previous is not None, 'previous-revision-proof')
                     previous_revision = previous[1]
                 observe_failure_state(installed=revision, **({'boundary': 'installed'} if not lifecycle_operation else {}))
                 print(f'installed_revision={revision}\nprevious_revision={previous_revision}\nRELAY_INSTALL_RESULT=PASS')
@@ -1874,7 +1879,7 @@ def main():
                 known = re.fullmatch(r'MANAGED_POOL_[A-Z_]{1,100}', code)
             message = code if known else type(error).__name__
         cause = error.__cause__ if candidate.startswith('RELAY_INSTALL_FAILED;') else error
-        receipt = post_check_receipt(str(cause)) if isinstance(cause, LifecycleCheckError) else None
+        receipt = backend_proof_receipt(str(cause)) if isinstance(cause, LifecycleCheckError) else None
         if receipt:
             print(receipt, file=sys.stderr)
         print('RELAY_DEPLOYMENT_BLOCKED=' + (DRAIN_FAILURE if pool_drain_receipt() else message), file=sys.stderr)
