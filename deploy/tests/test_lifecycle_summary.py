@@ -178,6 +178,20 @@ from test_intent_install import invocation, install, inventory, observed, CONTRA
 
 case = {case!r}
 work = Path({str(tmp_path)!r})
+if case == 'mutating-proof':
+    from test_deployment import EntrypointTests
+    EntrypointTests.setUpClass()
+    try:
+        fixture = EntrypointTests()
+        backend = fixture.bin / 'ansible-playbook'
+        backend.write_text(backend.read_text().replace('RELAY_INSTALLED_REVISION=', 'synthetic-private-log='))
+        result = fixture.invoke('--phase', 'apply')
+        sys.stdout.write(result.stdout)
+        sys.stderr.write(result.stderr)
+        sys.exit(result.returncode)
+    finally:
+        EntrypointTests.tearDownClass()
+
 with pytest.MonkeyPatch.context() as patch:
     args, _, receipt, _ = invocation.__wrapped__(work, patch)
     args.phase = 'install'
@@ -194,27 +208,18 @@ with pytest.MonkeyPatch.context() as patch:
     operation = '01234567-abcd-4123-8123-0123456789ab'
     def inner(selected):
         cli.observe_deployment_phase(selected.phase)
-        if case in ('mutating-proof', 'post-check', 'success'):
-            phase = 'apply' if case == 'mutating-proof' else 'post-check'
-            assert selected.phase == phase
-            selected._intent_failure_stage = phase
-            selected._intent_log_path = f'relay-{{TARGET[:12]}}-{{phase}}-abcdef.log'
-            selected._intent_mutation_started = phase == 'apply'
+        if case in ('post-check', 'success'):
+            assert selected.phase == 'post-check'
+            selected._intent_failure_stage = 'post-check'
             with (work / 'backend.log').open('w') as log:
                 recap = 'localhost : ok=1 changed=0 unreachable=0 failed=0'
                 identity = f'RELAY_INSTALLED_REVISION={{TARGET}};consumer={{receipt["config_sha"]}};previous=none'
                 output = [recap, identity if case == 'success' else 'synthetic-private-log']
-                argv = [sys.executable, '-c', 'print(' + repr(chr(10).join(output)) + ')']
-                if phase == 'post-check':
-                    argv.append('--check')
+                argv = [sys.executable, '-c', 'print(' + repr(chr(10).join(output)) + ')', '--check']
                 status = cli.run_backend(argv, work, None, log)
             assert status == 0
-            lifecycle.observe_failure_state(proof_backend=(phase, status))
-            evidence = (work / 'backend.log').read_text()
-            if phase == 'post-check':
-                cli.verify_post_check(evidence, TARGET, receipt['config_sha'])
-            else:
-                cli.require_lifecycle_proof(identity in evidence, 'installed-identity-proof')
+            lifecycle.observe_failure_state(proof_backend=('post-check', status))
+            cli.verify_post_check((work / 'backend.log').read_text(), TARGET, receipt['config_sha'])
             return
         selected._intent_mutation_started = True
         lifecycle.observe_target_mutation()
