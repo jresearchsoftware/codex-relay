@@ -339,19 +339,20 @@ class PublishConsumerTests(unittest.TestCase):
 
             initialized = admission('initialize')
             admission('quiesce', '--operation', OP, '--target', REVISION)
+            premature = ['/usr/bin/node', str(cli), 'consumer-transition-check',
+                         '--operation', OP, '--revision', REVISION]
             with self.assertRaises(publication.ConsumerPublicationError) as caught:
-                publication._execute(['/usr/bin/node', str(cli), 'consumer-transition-check',
-                                      '--operation', OP, '--revision', REVISION], {**env, 'RELAY_TRANSITION_TRACE': '1'})
+                publication._execute(premature, {**env, 'RELAY_TRANSITION_TRACE': '1'})
             diagnostic = dict(caught.exception.controller_diagnostic)
             self.assertGreaterEqual(diagnostic.pop('timing')['elapsedMs'], 0)
             self.assertEqual(diagnostic, {
-                'action': 'consumer-transition-check', 'failure': 'nonzero_exit', 'exit_code': 1})
-            # Ordinary admission errors include their actionable prose before
-            # the machine receipt; this is intentionally not a publisher-only
-            # envelope, so inspect the actual native receipt separately.
-            stderr = caught.exception.__cause__.stderr.decode()
-            self.assertEqual(json.loads(stderr.splitlines()[-1])['code'], 'ADMISSION_PHASE_INVALID')
-            self.assertIn('Relay admission consumer-transition-check failed (ADMISSION_PHASE_INVALID)', stderr)
+                'action': 'consumer-transition-check', 'failure': 'nonzero_exit', 'exit_code': 1,
+                'code': 'ADMISSION_PHASE_INVALID'})
+            self.assertNotIn(b'Relay admission consumer-transition-check failed', caught.exception.__cause__.stderr)
+            operator = subprocess.run(premature, env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(operator.returncode, 1)
+            self.assertIn('Relay admission consumer-transition-check failed (ADMISSION_PHASE_INVALID)', operator.stderr)
+            self.assertEqual(json.loads(operator.stderr.splitlines()[-1])['code'], 'ADMISSION_PHASE_INVALID')
             self.assertTrue(admission('drain-check', '--operation', OP)['drained'])
             admission('phase', '--operation', OP, '--phase', 'applying')
 
