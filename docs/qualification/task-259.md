@@ -332,3 +332,155 @@ either policy change.
 The official stable Codex release for this cycle was 0.175.0. The previously
 observed native approval-policy incompatibility on that exact release still
 applies, so the qualified pin remains 0.173.0. [Release notes](https://github.com/openai/codex/releases/tag/rust-v0.175.0)
+
+## Step 7 default-model Apply and original-operation recovery
+
+The isolated Debian 12 qualification used a new offline Docker target with
+real systemd, a private cgroup namespace and a private network namespace
+containing only `lo`. No shared TEST installation or PROD resource was used.
+The ordinary public `relay-deploy.py --phase install` subprocess received a
+protected frozen Git-pair receipt and selected `strategy: default-model`.
+The fixture supplied synthetic installed metadata and synthetic GitHub
+identities. The actual consumer parser, root-protected source files, Writer
+publication mutex and lease, durable writes and deployment entrypoint ran.
+This establishes the component transition through the public entrypoint; it
+is not native Actions reservation, external App, full installation or service
+qualification.
+
+The clean published source commit
+`6cf183c41277ea3a3a78cb8f169b19a205652dbd`, tree
+`0b6a67f4717ae305a3e65caf5515f97309327d59`, included the bounded installed
+Writer source proof. The fixture copied the complete source graph and rendered
+the actual fixed Writer template at its configured path as root:root `0750`.
+The ordinary Apply took 1.728 seconds; repeating the identical command took
+0.918 seconds. Other baseline compilation and validation shared the host, so
+these observations supply no isolated speed ratio or PROD savings claim.
+The admission gate and synthetic frozen active-attempt bytes remained
+unchanged, a separate fixture process continued, and no synthetic GitHub
+request was made. The result explicitly reported
+`verification: default-model-and-admission-policy` and
+`installationHealth: not-revalidated`.
+
+A separate one-time fixture observer wrapped the existing calls without changing
+product code. That public process took 1.854 seconds: 1.707 seconds inside the
+entrypoint and 0.148 seconds of interpreter/observer setup. The non-overlapping
+observations were target identity 0.115 s, host-lock acquisition 0.0003 s,
+installed Writer/source/wrapper proof 0.352 s, Writer preflight and readback
+0.438 s, durable original intent 0.007 s, Writer publication and readback
+0.486 s, snapshot 0.008 s and manifest 0.006 s. The remaining entrypoint work
+was 0.294 s. Six Node calls took 0.725 s within those Writer categories; the
+consumer's durable write took 0.005 s within publication. The observer counted
+zero QUIESCE, DRAIN, Ansible backend, pool preflight, pool maintenance,
+reservation maintenance and pool reconcile calls. These counts describe the
+observed local route, not native runner occupancy. Host contention and this
+partial fixture prevent a universal latency-floor claim.
+
+A fault wrapper terminated the actual public CLI process with SIGKILL after
+each completed, fsynced atomic write: original operation intent, consumer,
+deployment snapshot and release manifest. Each original operation recovered
+through the ordinary public CLI and then replayed again successfully. A changed
+Git configuration pair was refused without changing the retained operation.
+The snapshot fault reproduced Step 6's new-snapshot/old-manifest split; recovery
+retained the original operation UUID and finished both publications. Separate
+public-CLI negative cases refused a drifted Writer wrapper and changed installed
+consumer-parser bytes without creating an operation or changing consumer bytes.
+A mixed model/credential-policy delta selected full reconciliation and refused
+its missing full recovery evidence in this deliberately partial fixture. These
+are process-interruption tests, not power-loss or native workflow proofs.
+[Transaction regression](../../deploy/tests/test_model_transition.py) ·
+[Actual Writer and parser regression](../../deploy/tests/test_model_consumer.py)
+
+The earlier 598-second native capacity-two full reconciliation remains historical
+context. It is separate from the installed local comparison below. Native
+admission/reservation impact remains unmeasured here. Repository-policy and
+changed-product qualification remain deferred under the Step 7 Decision.
+
+### Installed comparison at capacity two
+
+The same isolated host then completed an ordinary full installation of the
+admitted base, including actual Reviewer activation, Production Runner and two
+General Runner services. The synthetic Runner was corrected to block in bash
+`read` on a private FIFO without a `sleep` child. The synthetic HTTPS provider
+derived online/offline from actual service state. This corrected a fixture
+shape that the unmodified idle-process guard properly refused. Initial setup
+also required explicit activation and owning pool reconciliation after deferred
+fresh pool setup left no pool lock. Those setup refusals and a manually stopped
+setup attempt are excluded from the measurements. The clean measured baseline
+and candidate transitions used automatic owning drain where selected, without
+manual service intervention. External registration, App access and Runner
+business execution remain synthetic.
+
+| Observed public model-change Apply | Admitted base | Candidate |
+| --- | ---: | ---: |
+| Product, unchanged within each operation | `e655e5d8063b0bc2404c2550a8b46fc21cb3648c` | `853fa6999bacccdac5a19d95166f397b74cdfd47` |
+| Requested effective delta | `gpt-6.1-sol` to `gpt-6.1-terra` | `gpt-6.1-sol` to `gpt-6.1-terra` |
+| Strategy | `reconcile` | `default-model` |
+| Whole public subprocess | 337.685 s | 1.116 s |
+| Pool intake pause / automatic drain | 1.744 / 1.293 s | Not invoked |
+| Local admission gate | Closed through reconciliation | Open, unchanged bytes/inode/timestamps |
+| Reviewer, Production and two pool process identities | Replaced | Preserved |
+
+The baseline preparation interval was 37.584 seconds. Its gate's recorded
+`applying`-file timestamp to `open` timestamp spanned 278.065 seconds, a lower
+bound on the closed interval. The read-only observer began after QUIESCE and
+does not establish the earlier boundary or genuine queued Task delay. Candidate
+configuration commit `8ebc7b7011dbde3b7cbfa9dc26c616ba303f808e` selected the
+bounded scoped result; the full gate hash, inode, modification and change
+timestamps remained identical. The actual Reviewer, Production, both pool
+services and external ingress retained their PID/start identities. An independent
+periodic recovery oneshot completed normally; it caused no core process change.
+
+An initial reverse-direction candidate transition took 1.066 seconds. Installing
+the candidate product itself took 342.480 seconds through `upgrade`; that setup
+is excluded from the model-only comparison. Replaying the matching-direction
+frozen Git pair through the same public command passed in 0.685 seconds,
+retained original operation `ad5c0235-915f-4b18-b8b0-25172487434c`, created no
+new backup and left no active operation record. The real runtime UID loaded the
+requested `gpt-6.1-terra` through the actual consumer parser. The actual admission
+helper reported an open gate with zero active and unknown attempts, and its
+digest matched that runtime readback.
+
+These are individual local observations with the same configured capacity and
+corrected external fixture, not a universal latency target or PROD savings
+claim. Full native dispatch-to-readback wait, registered-runner occupancy and
+native admission-delay qualification remain outstanding. The earlier component
+timing and SIGKILL series use their separately identified frozen source.
+[Structured observations](task-259-step-7-evidence/summary.json)
+
+### Previously unresolved deployment tests
+
+Step 6 left 18 test IDs without a passing rerun. Step 7 reran all 18 on the
+admitted base and the candidate in two identically prepared Debian test
+containers. The legacy issued-TLS readiness case passed on both. The same
+17 IDs failed on both. Ten were serial-pool transport diagnostic or native
+fixture expectations. Three were credential or TLS failure-report expectations.
+The other four covered the consumer-history diagnostic, the archived owner
+bootstrap, the host-preflight diagnostic and a predispatch fixture module
+import. In the consumer-history case the caller still refused the transition,
+but its diagnostic lacked the expected `ADMISSION_NOT_DRAINED` code. These
+are observed paired failures and remain open test debt.
+
+### Step 7 candidate validation
+
+The full Linux deployment suite on `853fa6999bacccdac5a19d95166f397b74cdfd47`
+finished with 3,643 passed, 134 skipped and 18 failed. The complete base run
+on `e655e5d8063b0bc2404c2550a8b46fc21cb3648c` recorded 3,496 passed, 106
+skipped and 133 failed. The containers differed in executable temporary
+mounts and available host facilities, so the aggregate difference does not
+measure an improvement. All 18 candidate failure IDs also failed on the base.
+Rerunning those exact IDs on each revision in the same disposable systemd
+container with executable temporary storage and local hostname resolution
+reproduced all 18 on each. Sixteen overlap the Step 6 cases above. The other
+two exercise real process mappings for SQLite and post-start general software.
+Both revisions refused at the mapped file's device/inode check. The full
+candidate run also emitted a Python dependency deprecation warning for
+`crypt`. The deployment suite remains red.
+
+The full Node suite recorded 1,544 passed and six skipped. Rust formatting
+and all 204 locked Rust tests passed. Three-consumer qualification, tracked
+candidate checks, whitespace checks and actionlint on the rendered owner
+workflow passed. Earlier full runs exposed a stale publication-recipe hash in
+the installed-state catalogue. The corrected hash passed all 197 focused
+catalogue and related regressions and the catalogue failures disappeared from
+the subsequent full run. The native source checks are recorded in
+[GitHub Actions](https://github.com/jresearchsoftware/codex-relay/actions/runs/48627096341).

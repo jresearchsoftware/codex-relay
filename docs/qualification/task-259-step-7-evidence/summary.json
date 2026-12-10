@@ -1,0 +1,686 @@
+{
+  "schemaVersion": 1,
+  "task": 259,
+  "step": 7,
+  "scope": "Isolated Linux public Apply qualification; no PROD or genuine native GitHub registration/reservation proof.",
+  "environment": {
+    "distribution": "Debian 12",
+    "transport": "qualified root-local public CLI",
+    "systemd": "real PID 1",
+    "network": "private namespace, lo only",
+    "cgroup": "private namespace",
+    "desiredPoolCapacity": 2,
+    "runnerRepresentation": "synthetic distribution: bash builtin read blocks on a private FIFO without a sleep descendant",
+    "remoteRunnerStatus": "synthetic HTTPS responses derive online/offline from actual namespace systemd service state",
+    "syntheticRunnerArchiveSha256": "7b2f9bd2aca711f57fd9a57919eb642ddbfd07dc5dfd4ffc8e5950eefb6a2fc9",
+    "externalBoundaries": [
+      "GitHub/App responses and registrations are synthetic",
+      "Runner and Codex distribution business programs are synthetic",
+      "Reviewer binary, Ansible, systemd, filesystem protection, consumer parser and Writer lease are actual implementations"
+    ]
+  },
+  "comparison": {
+    "before": {
+      "label": "baseline-model-before",
+      "revision": "e655e5d8063b0bc2404c2550a8b46fc21cb3648c",
+      "config": "1ede901834d076f9b4615ddb921528554f7134a7",
+      "model": "gpt-6.1-terra",
+      "seconds": 337.68497095257044,
+      "exit": 0,
+      "beforeUnits": {
+        "t230-259-s7-pool-pool-1.service": {
+          "MainPID": "252082",
+          "ExecMainStartTimestampMonotonic": "37879846640222",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-pool-pool-2.service": {
+          "MainPID": "252226",
+          "ExecMainStartTimestampMonotonic": "37879848956179",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-reviewer-recovery.service": {
+          "MainPID": "0",
+          "ExecMainStartTimestampMonotonic": "37880166980149",
+          "ActiveState": "inactive"
+        },
+        "t230-259-s7-reviewer.service": {
+          "MainPID": "250533",
+          "ExecMainStartTimestampMonotonic": "37879831698884",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-runner.service": {
+          "MainPID": "254872",
+          "ExecMainStartTimestampMonotonic": "37879873916139",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-test-ingress.service": {
+          "MainPID": "2134",
+          "ExecMainStartTimestampMonotonic": "37877635328625",
+          "ActiveState": "active"
+        }
+      },
+      "afterUnits": {
+        "t230-259-s7-pool-pool-1.service": {
+          "MainPID": "332743",
+          "ExecMainStartTimestampMonotonic": "37880531292231",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-pool-pool-2.service": {
+          "MainPID": "332908",
+          "ExecMainStartTimestampMonotonic": "37880533732226",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-reviewer-recovery.service": {
+          "MainPID": "0",
+          "ExecMainStartTimestampMonotonic": "37880512208194",
+          "ActiveState": "failed"
+        },
+        "t230-259-s7-reviewer.service": {
+          "MainPID": "331095",
+          "ExecMainStartTimestampMonotonic": "37880516135866",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-runner.service": {
+          "MainPID": "331119",
+          "ExecMainStartTimestampMonotonic": "37880516348223",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-test-ingress.service": {
+          "MainPID": "2134",
+          "ExecMainStartTimestampMonotonic": "37877635328625",
+          "ActiveState": "active"
+        }
+      },
+      "publicPlan": {
+        "attested_run_id": 990008,
+        "config": "1ede901834d076f9b4615ddb921528554f7134a7",
+        "dispatch_run_id": 990008,
+        "installed": "e655e5d8063b0bc2404c2550a8b46fc21cb3648c",
+        "phase": "apply",
+        "strategy": "reconcile",
+        "target": "e655e5d8063b0bc2404c2550a8b46fc21cb3648c"
+      },
+      "publicResult": {
+        "attested_run_id": 990008,
+        "config": "1ede901834d076f9b4615ddb921528554f7134a7",
+        "dispatch_run_id": 990008,
+        "integration": {
+          "compatibility": "compatible",
+          "deploymentDirectory": "/qualification/logs/integration-e655e5d8063b0bc2404c2550a8b46fc21cb3648c-b5d54381dc2c49cf-deployment",
+          "directory": "/qualification/logs/integration-e655e5d8063b0bc2404c2550a8b46fc21cb3648c-b5d54381dc2c49cf",
+          "files": [
+            ".github/workflows/codex-relay-routing.yml",
+            ".github/workflows/manual-writer-publication-recovery.yml",
+            ".github/relay-workflows.json"
+          ],
+          "next": "Publish the generated directory through the receiving repository normal change process. The completed host installation does not need another installer run."
+        },
+        "next": "Publish the generated directory contents through the consumer repository normal change process; no installer rerun is required.",
+        "product": "e655e5d8063b0bc2404c2550a8b46fc21cb3648c",
+        "readiness": "preserved-existing",
+        "status": "PASS",
+        "strategy": "reconcile"
+      },
+      "coreUnitsUnchanged": false
+    },
+    "afterMatchingDirection": {
+      "label": "candidate-model-matching-direction",
+      "revision": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+      "config": "8ebc7b7011dbde3b7cbfa9dc26c616ba303f808e",
+      "model": "gpt-6.1-terra",
+      "seconds": 1.1163841262459755,
+      "exit": 0,
+      "beforeUnits": {
+        "t230-259-s7-pool-pool-1.service": {
+          "MainPID": "375004",
+          "ExecMainStartTimestampMonotonic": "37880904900222",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-pool-pool-2.service": {
+          "MainPID": "375169",
+          "ExecMainStartTimestampMonotonic": "37880907108233",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-reviewer-recovery.service": {
+          "MainPID": "375691",
+          "ExecMainStartTimestampMonotonic": "37881158737500",
+          "ActiveState": "activating"
+        },
+        "t230-259-s7-reviewer.service": {
+          "MainPID": "373331",
+          "ExecMainStartTimestampMonotonic": "37880890348669",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-runner.service": {
+          "MainPID": "373355",
+          "ExecMainStartTimestampMonotonic": "37880890624229",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-test-ingress.service": {
+          "MainPID": "2134",
+          "ExecMainStartTimestampMonotonic": "37877635328625",
+          "ActiveState": "active"
+        }
+      },
+      "afterUnits": {
+        "t230-259-s7-pool-pool-1.service": {
+          "MainPID": "375004",
+          "ExecMainStartTimestampMonotonic": "37880904900222",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-pool-pool-2.service": {
+          "MainPID": "375169",
+          "ExecMainStartTimestampMonotonic": "37880907108233",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-reviewer-recovery.service": {
+          "MainPID": "0",
+          "ExecMainStartTimestampMonotonic": "37881158737500",
+          "ActiveState": "inactive"
+        },
+        "t230-259-s7-reviewer.service": {
+          "MainPID": "373331",
+          "ExecMainStartTimestampMonotonic": "37880890348669",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-runner.service": {
+          "MainPID": "373355",
+          "ExecMainStartTimestampMonotonic": "37880890624229",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-test-ingress.service": {
+          "MainPID": "2134",
+          "ExecMainStartTimestampMonotonic": "37877635328625",
+          "ActiveState": "active"
+        }
+      },
+      "gateBefore": {
+        "sha256": "11807960790b8ce4f30bbd269702148f4b4e76ff4bd409c0e659246a405e64e7",
+        "inode": 17711355,
+        "size": 192,
+        "mtimeNs": "1796932584379425591",
+        "ctimeNs": "1796932584383425604",
+        "phase": "open"
+      },
+      "gateAfter": {
+        "sha256": "11807960790b8ce4f30bbd269702148f4b4e76ff4bd409c0e659246a405e64e7",
+        "inode": 17711355,
+        "size": 192,
+        "mtimeNs": "1796932584379425591",
+        "ctimeNs": "1796932584383425604",
+        "phase": "open"
+      },
+      "gateUnchanged": true,
+      "publicPlan": {
+        "config": "8ebc7b7011dbde3b7cbfa9dc26c616ba303f808e",
+        "installed": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+        "phase": "apply",
+        "strategy": "default-model",
+        "target": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+        "verification": "default-model-and-admission-policy"
+      },
+      "publicResult": {
+        "attested_run_id": 990011,
+        "config": "8ebc7b7011dbde3b7cbfa9dc26c616ba303f808e",
+        "dispatch_run_id": 990011,
+        "installationHealth": "not-revalidated",
+        "product": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+        "readiness": "preserved-existing",
+        "status": "PASS",
+        "strategy": "default-model",
+        "verification": "default-model-and-admission-policy"
+      },
+      "coreUnitsUnchanged": true
+    },
+    "reverseDirection": {
+      "label": "candidate-model-after",
+      "revision": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+      "config": "516a8a84f4d32f15d98c624a634e2c36efe36db2",
+      "model": "gpt-6.1-sol",
+      "seconds": 1.0659826770424843,
+      "exit": 0,
+      "beforeUnits": {
+        "t230-259-s7-pool-pool-1.service": {
+          "MainPID": "375004",
+          "ExecMainStartTimestampMonotonic": "37880904900222",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-pool-pool-2.service": {
+          "MainPID": "375169",
+          "ExecMainStartTimestampMonotonic": "37880907108233",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-reviewer-recovery.service": {
+          "MainPID": "0",
+          "ExecMainStartTimestampMonotonic": "37880946984228",
+          "ActiveState": "inactive"
+        },
+        "t230-259-s7-reviewer.service": {
+          "MainPID": "373331",
+          "ExecMainStartTimestampMonotonic": "37880890348669",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-runner.service": {
+          "MainPID": "373355",
+          "ExecMainStartTimestampMonotonic": "37880890624229",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-test-ingress.service": {
+          "MainPID": "2134",
+          "ExecMainStartTimestampMonotonic": "37877635328625",
+          "ActiveState": "active"
+        }
+      },
+      "afterUnits": {
+        "t230-259-s7-pool-pool-1.service": {
+          "MainPID": "375004",
+          "ExecMainStartTimestampMonotonic": "37880904900222",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-pool-pool-2.service": {
+          "MainPID": "375169",
+          "ExecMainStartTimestampMonotonic": "37880907108233",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-reviewer-recovery.service": {
+          "MainPID": "0",
+          "ExecMainStartTimestampMonotonic": "37880946984228",
+          "ActiveState": "inactive"
+        },
+        "t230-259-s7-reviewer.service": {
+          "MainPID": "373331",
+          "ExecMainStartTimestampMonotonic": "37880890348669",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-runner.service": {
+          "MainPID": "373355",
+          "ExecMainStartTimestampMonotonic": "37880890624229",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-test-ingress.service": {
+          "MainPID": "2134",
+          "ExecMainStartTimestampMonotonic": "37877635328625",
+          "ActiveState": "active"
+        }
+      },
+      "gateBefore": {
+        "sha256": "11807960790b8ce4f30bbd269702148f4b4e76ff4bd409c0e659246a405e64e7",
+        "inode": 17711355,
+        "size": 192,
+        "mtimeNs": "1796932584379425591",
+        "ctimeNs": "1796932584383425604",
+        "phase": "open"
+      },
+      "gateAfter": {
+        "sha256": "11807960790b8ce4f30bbd269702148f4b4e76ff4bd409c0e659246a405e64e7",
+        "inode": 17711355,
+        "size": 192,
+        "mtimeNs": "1796932584379425591",
+        "ctimeNs": "1796932584383425604",
+        "phase": "open"
+      },
+      "gateUnchanged": true,
+      "publicPlan": {
+        "config": "516a8a84f4d32f15d98c624a634e2c36efe36db2",
+        "installed": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+        "phase": "apply",
+        "strategy": "default-model",
+        "target": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+        "verification": "default-model-and-admission-policy"
+      },
+      "publicResult": {
+        "attested_run_id": 990010,
+        "config": "516a8a84f4d32f15d98c624a634e2c36efe36db2",
+        "dispatch_run_id": 990010,
+        "installationHealth": "not-revalidated",
+        "product": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+        "readiness": "preserved-existing",
+        "status": "PASS",
+        "strategy": "default-model",
+        "verification": "default-model-and-admission-policy"
+      },
+      "coreUnitsUnchanged": true
+    },
+    "candidateInstallationExcludedFromComparison": {
+      "label": "candidate-install",
+      "revision": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+      "config": "4f5fed47b7bc35f2542fcdb0ff839f9015a96a4b",
+      "model": "gpt-6.1-terra",
+      "seconds": 342.479554310441,
+      "exit": 0,
+      "beforeUnits": {
+        "t230-259-s7-pool-pool-1.service": {
+          "MainPID": "332743",
+          "ExecMainStartTimestampMonotonic": "37880531292231",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-pool-pool-2.service": {
+          "MainPID": "332908",
+          "ExecMainStartTimestampMonotonic": "37880533732226",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-reviewer-recovery.service": {
+          "MainPID": "332959",
+          "ExecMainStartTimestampMonotonic": "37880565300261",
+          "ActiveState": "activating"
+        },
+        "t230-259-s7-reviewer.service": {
+          "MainPID": "331095",
+          "ExecMainStartTimestampMonotonic": "37880516135866",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-runner.service": {
+          "MainPID": "331119",
+          "ExecMainStartTimestampMonotonic": "37880516348223",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-test-ingress.service": {
+          "MainPID": "2134",
+          "ExecMainStartTimestampMonotonic": "37877635328625",
+          "ActiveState": "active"
+        }
+      },
+      "afterUnits": {
+        "t230-259-s7-pool-pool-1.service": {
+          "MainPID": "375004",
+          "ExecMainStartTimestampMonotonic": "37880904900222",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-pool-pool-2.service": {
+          "MainPID": "375169",
+          "ExecMainStartTimestampMonotonic": "37880907108233",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-reviewer-recovery.service": {
+          "MainPID": "0",
+          "ExecMainStartTimestampMonotonic": "37880900496132",
+          "ActiveState": "failed"
+        },
+        "t230-259-s7-reviewer.service": {
+          "MainPID": "373331",
+          "ExecMainStartTimestampMonotonic": "37880890348669",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-runner.service": {
+          "MainPID": "373355",
+          "ExecMainStartTimestampMonotonic": "37880890624229",
+          "ActiveState": "active"
+        },
+        "t230-259-s7-test-ingress.service": {
+          "MainPID": "2134",
+          "ExecMainStartTimestampMonotonic": "37877635328625",
+          "ActiveState": "active"
+        }
+      },
+      "publicPlan": {
+        "attested_run_id": 990009,
+        "config": "4f5fed47b7bc35f2542fcdb0ff839f9015a96a4b",
+        "dispatch_run_id": 990009,
+        "installed": "e655e5d8063b0bc2404c2550a8b46fc21cb3648c",
+        "phase": "upgrade",
+        "strategy": "upgrade",
+        "target": "853fa6999bacccdac5a19d95166f397b74cdfd47"
+      },
+      "publicResult": {
+        "attested_run_id": 990009,
+        "config": "4f5fed47b7bc35f2542fcdb0ff839f9015a96a4b",
+        "dispatch_run_id": 990009,
+        "integration": {
+          "compatibility": "compatible",
+          "deploymentDirectory": "/qualification/logs/integration-853fa6999bacccdac5a19d95166f397b74cdfd47-e25ed3e8a5e53294-deployment",
+          "directory": "/qualification/logs/integration-853fa6999bacccdac5a19d95166f397b74cdfd47-e25ed3e8a5e53294",
+          "files": [
+            ".github/workflows/codex-relay-routing.yml",
+            ".github/workflows/manual-writer-publication-recovery.yml",
+            ".github/relay-workflows.json"
+          ],
+          "next": "Publish the generated directory through the receiving repository normal change process. The completed host installation does not need another installer run."
+        },
+        "next": "Publish the generated directory contents through the consumer repository normal change process; no installer rerun is required.",
+        "product": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+        "readiness": "preserved-existing",
+        "status": "PASS",
+        "strategy": "upgrade"
+      },
+      "coreUnitsUnchanged": false
+    },
+    "limits": [
+      "Single before/after pair on the same host and configured capacity; no universal speed target or PROD savings claim.",
+      "Different product commits are the code under comparison; each measured Apply keeps its own product revision unchanged.",
+      "No manual service intervention occurred inside either measured model-change Apply.",
+      "Full native owner wait, queued Task delay and native reservation occupancy are unmeasured."
+    ]
+  },
+  "installedFrozenPairReplay": {
+    "revision": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+    "config": "8ebc7b7011dbde3b7cbfa9dc26c616ba303f808e",
+    "seconds": 0.685067318379879,
+    "exit": 0,
+    "sameOperationId": "ad5c0235-915f-4b18-b8b0-25172487434c",
+    "backupNamesUnchanged": true,
+    "operationRecordAbsent": true,
+    "gateUnchanged": true,
+    "coreUnitsUnchanged": true,
+    "periodicRecoveryTimer": {
+      "before": {
+        "MainPID": "375825",
+        "ExecMainStartTimestampMonotonic": "37881191436103",
+        "ActiveState": "activating"
+      },
+      "after": {
+        "MainPID": "0",
+        "ExecMainStartTimestampMonotonic": "37881191436103",
+        "ActiveState": "inactive"
+      },
+      "scope": "independent periodic oneshot; no core PID/start changes"
+    },
+    "runtimeUidConsumer": {
+      "model": "gpt-6.1-terra",
+      "executionDigest": "85c81088f49a69edef6bf2c8bd152e142f8f0e1913eee2e6ac4581bb1f36beeb"
+    },
+    "admissionStatus": {
+      "version": 1,
+      "consumerDigest": "85c81088f49a69edef6bf2c8bd152e142f8f0e1913eee2e6ac4581bb1f36beeb",
+      "phase": "open",
+      "operationId": null,
+      "target": null,
+      "previousActive": null,
+      "verifiedRevision": null,
+      "active": [],
+      "unknown": [],
+      "pending": []
+    },
+    "publicOutput": "RELAY_INSTALL_PLAN={\"config\": \"8ebc7b7011dbde3b7cbfa9dc26c616ba303f808e\", \"installed\": \"853fa6999bacccdac5a19d95166f397b74cdfd47\", \"phase\": \"apply\", \"strategy\": \"default-model\", \"target\": \"853fa6999bacccdac5a19d95166f397b74cdfd47\", \"verification\": \"default-model-and-admission-policy\"}\nRELAY_INSTALL_MODEL_VERIFIED=853fa6999bacccdac5a19d95166f397b74cdfd47;config=8ebc7b7011dbde3b7cbfa9dc26c616ba303f808e\nRELAY_INSTALL_RESULT={\"attested_run_id\": 990011, \"config\": \"8ebc7b7011dbde3b7cbfa9dc26c616ba303f808e\", \"dispatch_run_id\": 990011, \"installationHealth\": \"not-revalidated\", \"product\": \"853fa6999bacccdac5a19d95166f397b74cdfd47\", \"readiness\": \"preserved-existing\", \"status\": \"PASS\", \"strategy\": \"default-model\", \"verification\": \"default-model-and-admission-policy\"}\n",
+    "stderr": ""
+  },
+  "installedReverseFrozenPairReplay": {
+    "revision": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+    "config": "516a8a84f4d32f15d98c624a634e2c36efe36db2",
+    "seconds": 0.6575878784060478,
+    "exit": 0,
+    "sameOperationId": "42fb7e05-813f-48f1-856c-ff1f121e8810",
+    "backupNamesUnchanged": true,
+    "operationRecordAbsent": true,
+    "gateUnchanged": true,
+    "coreUnitsUnchanged": true,
+    "periodicRecoveryTimer": {
+      "before": {
+        "MainPID": "375534",
+        "ExecMainStartTimestampMonotonic": "37881092584219",
+        "ActiveState": "activating"
+      },
+      "after": {
+        "MainPID": "0",
+        "ExecMainStartTimestampMonotonic": "37881092584219",
+        "ActiveState": "inactive"
+      },
+      "scope": "independent periodic oneshot; no core PID/start changes"
+    },
+    "runtimeUidConsumer": {
+      "model": "gpt-6.1-sol",
+      "executionDigest": "85c81088f49a69edef6bf2c8bd152e142f8f0e1913eee2e6ac4581bb1f36beeb"
+    },
+    "admissionStatus": {
+      "version": 1,
+      "consumerDigest": "85c81088f49a69edef6bf2c8bd152e142f8f0e1913eee2e6ac4581bb1f36beeb",
+      "phase": "open",
+      "operationId": null,
+      "target": null,
+      "previousActive": null,
+      "verifiedRevision": null,
+      "active": [],
+      "unknown": [],
+      "pending": []
+    },
+    "publicOutput": "RELAY_INSTALL_PLAN={\"config\": \"516a8a84f4d32f15d98c624a634e2c36efe36db2\", \"installed\": \"853fa6999bacccdac5a19d95166f397b74cdfd47\", \"phase\": \"apply\", \"strategy\": \"default-model\", \"target\": \"853fa6999bacccdac5a19d95166f397b74cdfd47\", \"verification\": \"default-model-and-admission-policy\"}\nRELAY_INSTALL_MODEL_VERIFIED=853fa6999bacccdac5a19d95166f397b74cdfd47;config=516a8a84f4d32f15d98c624a634e2c36efe36db2\nRELAY_INSTALL_RESULT={\"attested_run_id\": 990010, \"config\": \"516a8a84f4d32f15d98c624a634e2c36efe36db2\", \"dispatch_run_id\": 990010, \"installationHealth\": \"not-revalidated\", \"product\": \"853fa6999bacccdac5a19d95166f397b74cdfd47\", \"readiness\": \"preserved-existing\", \"status\": \"PASS\", \"strategy\": \"default-model\", \"verification\": \"default-model-and-admission-policy\"}\n",
+    "stderr": ""
+  },
+  "publicInterruptionSeries": {
+    "productRevision": "6cf183c41277ea3a3a78cb8f169b19a205652dbd",
+    "gitTree": "0b6a67f4717ae305a3e65caf5515f97309327d59",
+    "scope": "Separate synthetic installed-state series with actual parser, lease, protected writes and public entrypoint; SIGKILL process interruption, not power loss.",
+    "cases": [
+      {
+        "case": "f4-intent",
+        "faultPoint": "production-operation.json",
+        "interruptedExit": -9,
+        "interruptionSeconds": 1.4697079509496689,
+        "splitState": {
+          "snapshotModel": "gpt-6.1-sol",
+          "manifestConfig": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "operationId": "c58b8300-2d20-4d9b-929d-9b3ba3b62b2c",
+        "changedPairRefused": true,
+        "recoveryAndReplay": [
+          {
+            "seconds": 0.8498737588524818,
+            "exit": 0,
+            "sameOperation": true
+          },
+          {
+            "seconds": 0.8361633196473122,
+            "exit": 0,
+            "sameOperation": true
+          }
+        ]
+      },
+      {
+        "case": "f4-consumer",
+        "faultPoint": "consumer.json",
+        "interruptedExit": -9,
+        "interruptionSeconds": 2.5437755584716797,
+        "splitState": {
+          "snapshotModel": "gpt-6.1-sol",
+          "manifestConfig": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "operationId": "ad396692-ea56-4e6e-93be-586fdcb8389f",
+        "changedPairRefused": true,
+        "recoveryAndReplay": [
+          {
+            "seconds": 0.9639529883861542,
+            "exit": 0,
+            "sameOperation": true
+          },
+          {
+            "seconds": 0.9502775967121124,
+            "exit": 0,
+            "sameOperation": true
+          }
+        ]
+      },
+      {
+        "case": "f4-snapshot",
+        "faultPoint": "deployment-config.json",
+        "interruptedExit": -9,
+        "interruptionSeconds": 3.433238998055458,
+        "splitState": {
+          "snapshotModel": "gpt-6.1-terra",
+          "manifestConfig": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "operationId": "61630824-de97-4ac1-9ee5-950e01f05020",
+        "changedPairRefused": true,
+        "recoveryAndReplay": [
+          {
+            "seconds": 1.0132200345396996,
+            "exit": 0,
+            "sameOperation": true
+          },
+          {
+            "seconds": 1.5070291757583618,
+            "exit": 0,
+            "sameOperation": true
+          }
+        ]
+      },
+      {
+        "case": "f4-manifest",
+        "faultPoint": "artifact-manifest.json",
+        "interruptedExit": -9,
+        "interruptionSeconds": 1.6107281893491745,
+        "splitState": {
+          "snapshotModel": "gpt-6.1-terra",
+          "manifestConfig": "f124e09b719e9f7688fcb4c57c652e1045522ebb"
+        },
+        "operationId": "4dc25e12-1586-47c2-a9bf-3adb479cb6b3",
+        "changedPairRefused": true,
+        "recoveryAndReplay": [
+          {
+            "seconds": 1.2036827057600021,
+            "exit": 0,
+            "sameOperation": true
+          },
+          {
+            "seconds": 0.941390722990036,
+            "exit": 0,
+            "sameOperation": true
+          }
+        ]
+      }
+    ]
+  },
+  "setupWarnings": [
+    "Baseline fresh readiness Apply initially found no managed-pool lock/state after deferred pool setup. Explicit public activation and actual owning pool reconciliation prepared the disposable fixture.",
+    "The historical fake Runner spawned sleep descendants and always reported online. Its corrected synthetic representation and status model let the unmodified owning drain finish automatically.",
+    "A manual stop used during setup caused a safe cgroup-guard refusal; that attempt is excluded. Its original pool operation was completed through owning drain/restart/resume, without resetting protected records.",
+    "The independent periodic Reviewer recovery oneshot can change its own activity/start observation. Core Reviewer, Production, pool and ingress process identities remained unchanged during candidate model transitions and replays."
+  ],
+  "baselineGateObservation": {
+    "limit": "Started after QUIESCE; applying-to-open file timestamps and observation span are a lower bound, not complete native admission impact.",
+    "observations": [
+      {
+        "observedMonotonic": 37880282.19707219,
+        "observedTimeNs": 1796931961187452174,
+        "fileMtimeNs": 1796931932833338712,
+        "phase": "applying",
+        "operationId": "1cd477d1-312d-42d8-8f64-35490ab0971f",
+        "consumerDigest": "1530820185199ff57553bc47c49d6304c375930f2fc04eb26b7e3b6175b87f32"
+      },
+      {
+        "observedMonotonic": 37880290.17535933,
+        "observedTimeNs": 1796931969165736180,
+        "fileMtimeNs": 1796931969113455146,
+        "phase": "applying",
+        "operationId": "1cd477d1-312d-42d8-8f64-35490ab0971f",
+        "consumerDigest": "85c81088f49a69edef6bf2c8bd152e142f8f0e1913eee2e6ac4581bb1f36beeb"
+      },
+      {
+        "observedMonotonic": 37880530.27090788,
+        "observedTimeNs": 1796932209261285302,
+        "fileMtimeNs": 1796932209222224885,
+        "phase": "verified",
+        "operationId": "1cd477d1-312d-42d8-8f64-35490ab0971f",
+        "consumerDigest": "85c81088f49a69edef6bf2c8bd152e142f8f0e1913eee2e6ac4581bb1f36beeb"
+      },
+      {
+        "observedMonotonic": 37880531.928551145,
+        "observedTimeNs": 1796932210918928320,
+        "fileMtimeNs": 1796932210898230253,
+        "phase": "open",
+        "operationId": null,
+        "consumerDigest": "85c81088f49a69edef6bf2c8bd152e142f8f0e1913eee2e6ac4581bb1f36beeb"
+      }
+    ],
+    "applyingStampToOpenStampSeconds": 278.064891541,
+    "observedClosedSpanSeconds": 249.7314789518714
+  }
+}
