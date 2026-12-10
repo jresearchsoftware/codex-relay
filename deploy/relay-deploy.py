@@ -388,6 +388,7 @@ def arguments():
     p.add_argument('--expected-installed-head', help=argparse.SUPPRESS)
     p.add_argument('--git-config-receipt', type=Path, help=argparse.SUPPRESS)
     p.add_argument('--native-reservation-attempt', type=int, help=argparse.SUPPRESS)
+    p.add_argument('--defer-full-reconcile', action='store_true', help=argparse.SUPPRESS)
     p.add_argument('--workflow-consumer-revision', help=argparse.SUPPRESS)
     p.add_argument('--authorize-apply-recovery', action='store_true',
                    help='Owner-authorized matching installed-config apply recovery after diagnosis')
@@ -447,6 +448,7 @@ def run(args, *, reservation_token=None):
             run_install_phase = run
         return install(args, run_install_phase, ROOT, source_identity(ROOT), guard_factory=apply_guard)
     require(not getattr(args, 'continue_install_recovery', False), 'install-continuation-interface-only')
+    require(not getattr(args, 'defer_full_reconcile', False), 'component-dispatch-install-only')
     require(getattr(args, 'retained_runner_maintenance', None) is None or getattr(args, 'intent_install', False),
             'runner-maintenance-install-only')
     intent_install = getattr(args, 'intent_install', False)

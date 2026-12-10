@@ -159,6 +159,44 @@ after the active mutation boundary retains the original operation and its
 specific forward-recovery evidence. Preparation does not certify those future
 results or provide a generic rollback of a partially installed system.
 
+### Default-model changes
+
+A Git-managed local Apply can select `strategy=default-model` when only
+`consumer.defaultProfile.cliModelId` changes at one installed product revision.
+The protected Writer mutex serializes policy publication with admission.
+The installed consumer retains its original execution digest through a
+Writer-managed model anchor. Each admission reads a complete policy. Existing
+attempts keep their frozen model and execution binding. The transition leaves
+the gate open and does not drain work, restart services or reconcile packages.
+Repository allowlists, model effort, credentials and mixed changes continue
+through the full installer. A missing or inconsistent component prerequisite
+requires the established full path or refusal.
+
+This path currently requires root on the configured local Linux target and
+validated Git desired-state authority. It is selected under the existing host
+lock before broad inventory, consumer integration, pool locks or service work.
+Other transports and broader changes retain the full route. On the current
+same-run deployment projection, a primary `component_apply` job executes this
+ordinary Apply first. Only an authenticated pre-mutation full-path result lets
+the lifecycle and reservation jobs start. Its scoped success skips those jobs;
+already running work and the remaining native runner capacity stay available.
+The helper verifies the exact reviewed projection and same-run/attempt job
+ordering; the actual installer revalidates component eligibility under its lock.
+The intact legacy projection remains accepted for full-route installation of
+the compatible runtime before the new projection is published. See the
+[rollout procedure](../deploy/README.md#standalone-private-deployment-projection).
+
+Before policy publication the installer binds the old snapshot, original and
+intended manifests, Git receipt and operation UUID in the existing protected
+production operation record. Ordinary Apply for the same frozen pair can finish
+that operation after interruption, including when the new snapshot and old
+manifest coexist. The original dispatch receipt remains the attestation.
+A conflicting pair or unexpected file identity stops the transition. A
+subsequent dispatch of a completed pair can verify the scope recorded in the
+manifest. `verification=default-model-and-admission-policy` covers the model
+policy and its necessary admission and installation bindings. It carries no
+fresh attestation for unrelated services or drift.
+
 ### Configuration provenance without reinstalling unchanged inputs
 
 When only the configuration Git commit changes, `install` may select

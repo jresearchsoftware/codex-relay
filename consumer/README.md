@@ -70,6 +70,14 @@ requires reconciliation before cutover. The bounded
 preserves the complete original attempt set and readers. Do not invent a digest
 or discard publication reservations. An admitted worker executes its
 resolved model, effort and any selected automatic speed. Relay never reads a moving Model Landscape.
+A qualified Git-managed default-model-only Apply also preserves the execution
+digest. The protected Writer publisher derives `defaultProfile.executionDigestModel`
+from the installed policy under its existing lock. This internal value keeps
+the original digest representation across later model changes. New admissions
+read `cliModelId`; admitted attempts retain their resolved profiles. Desired
+deployment configuration cannot supply the internal anchor. See
+[default-model changes](../docs/git-managed-installation.md#default-model-changes).
+
 For a managed pool only, changing `generalRunnerPool.desiredCapacity` preserves
 the execution digest. All repository, identity, path and security fields remain
 bound, including the complete repository list and runtime-user map. Its internal

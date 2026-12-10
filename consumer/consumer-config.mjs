@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, lstatSync } from 'node:fs';
 import { dirname, isAbsolute } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { resolveExecutionDefaults } from '../contracts/src/execution-defaults.mjs';
 
 // These observations are safe even during an uncaught module-import failure.
@@ -124,8 +125,9 @@ export function validateConsumer(c) {
     requireConfig(identity.name !== c.reviewerApp.slug && !identity.email.includes(c.reviewerApp.expectedActor), field, 'separate-reviewer-commit-identity', 'commit identity distinct from Reviewer actor', true);
   }
   const profile = c.defaultProfile;
-  if (!profile || !keys(profile, ['cliModelId', ...['effort', 'speed'].filter(field => Object.hasOwn(profile, field))])
+  if (!profile || !keys(profile, ['cliModelId', ...['effort', 'speed', 'executionDigestModel'].filter(field => Object.hasOwn(profile, field))])
     || !text(profile.cliModelId, /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
+    || (Object.hasOwn(profile, 'executionDigestModel') && !text(profile.executionDigestModel, /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/))
     || (Object.hasOwn(profile, 'effort') && !text(profile.effort, /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/))) reject('defaultProfile', 'execution-profile', 'exact cliModelId with optional bounded effort and speed', profile);
   if (Object.hasOwn(profile, 'speed')) requireConfig(['standard', 'fast'].includes(profile.speed),
     'defaultProfile.speed', 'execution-speed', 'standard or fast', profile.speed);
@@ -247,8 +249,50 @@ export function assertRootConsumer(pathname) {
 // attempt's immutable identity. Managed configurations keep all resource-slot
 // bindings stable so changing capacity cannot strand original-run recovery.
 // Every runtime identity, helper, path and repository binding remains hashed.
-export const consumerDigest = c => createHash('sha256').update(JSON.stringify(c.generalRunnerPool
-  ? { ...c, generalRunnerPool: {} } : c)).digest('hex');
+export const consumerDigest = c => {
+  let bound = c;
+  if (Object.hasOwn(c.defaultProfile, 'executionDigestModel')) {
+    const { executionDigestModel, ...profile } = c.defaultProfile;
+    // Preserve the original digest byte representation and frozen admitted
+    // profiles. Only the default for a future admission is allowed to move.
+    bound = { ...c, defaultProfile: { ...profile, cliModelId: executionDigestModel } };
+  }
+  return createHash('sha256').update(JSON.stringify(bound.generalRunnerPool
+    ? { ...bound, generalRunnerPool: {} } : bound)).digest('hex');
+};
+
+function requestedConsumer(value) {
+  if (Object.hasOwn(value?.defaultProfile ?? {}, 'executionDigestModel'))
+    reject('defaultProfile.executionDigestModel', 'installer-owned-anchor', 'absent from desired configuration', true);
+  return validateConsumer(value);
+}
+function effectiveConsumer(value) {
+  const { executionDigestModel, ...defaultProfile } = value.defaultProfile;
+  return { ...value, defaultProfile };
+}
+// The protected publisher alone admits the anchor, after checking the complete
+// effective delta under the same Writer mutex as admission/publication.
+export function prepareModelConsumer(previous, desired) {
+  previous = validateConsumer(previous); desired = requestedConsumer(desired);
+  const old = effectiveConsumer(previous);
+  if (!isDeepStrictEqual({ ...old, defaultProfile: { ...old.defaultProfile, cliModelId: desired.defaultProfile.cliModelId } },
+    desired)) reject('configuration', 'model-only-delta', 'only defaultProfile.cliModelId changes', true);
+  // Retain the protected baseline's nested insertion order: it is part of the
+  // legacy digest ABI, unlike canonical desired/snapshot serialization.
+  const prepared = validateConsumer({ ...old, defaultProfile: { ...old.defaultProfile,
+    cliModelId: desired.defaultProfile.cliModelId,
+    executionDigestModel: previous.defaultProfile.executionDigestModel ?? previous.defaultProfile.cliModelId } });
+  if (consumerDigest(prepared) !== consumerDigest(previous))
+    reject('configuration', 'model-only-digest', 'unchanged original execution digest', true);
+  return prepared;
+}
+// Callers obtain executionDigest from the authenticated protected gate. The
+// anchor is never stripped as an unverified normalization of external input.
+export function verifyModelConsumer(current, desired, executionDigest) {
+  current = validateConsumer(current); desired = requestedConsumer(desired);
+  return /^[a-f0-9]{64}$/.test(executionDigest ?? '') && consumerDigest(current) === executionDigest
+    && isDeepStrictEqual(effectiveConsumer(current), desired);
+}
 
 export const configuredRepositories = c => c.repositories ?? [c.repository];
 export function resolveAppServerTarget(c, repository = c.repository) {

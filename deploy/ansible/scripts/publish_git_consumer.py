@@ -251,7 +251,8 @@ def _execute(argv, env, *, timeout=None):
 
 
 def publish(source, config_root, desired, claim_root, repository, operation, revision, *,
-            writer_lock_lease=None, controller_revision=None, owner_uid=0, boundary=Path('/'), execute=_execute):
+            writer_lock_lease=None, controller_revision=None, owner_uid=0, boundary=Path('/'), execute=_execute,
+            model_only=False, verify_only=False, previous_desired=None):
     """All path arguments originate in the trusted installer, never runner input.
 
     owner_uid/boundary/execute are fixture seams, unavailable on the command line.
@@ -309,6 +310,77 @@ def publish(source, config_root, desired, claim_root, repository, operation, rev
         env = {'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C',
                'RELAY_CONSUMER_CONFIG': str(consumer), 'RELAY_REPOSITORY': repository,
                'RELAY_TRANSITION_TRACE': '1'}
+
+        if model_only:
+            require(writer_lock_lease is not None, 'CONSUMER_PUBLICATION_WRITER_LEASE_UNPROVEN')
+            require(not (config_root / 'serial-pool-compat-v1.json').exists(),
+                    'CONSUMER_PUBLICATION_MODEL_LEGACY_UNSUPPORTED')
+            # The original operation backup is immutable. It authenticates an
+            # interrupted rename/replay before checking the still-open gate.
+            baseline = backup if backup.exists() else consumer
+            baseline_bytes = _read(baseline, options)
+            require(previous_desired is not None, 'CONSUMER_PUBLICATION_MODEL_PREVIOUS_REQUIRED')
+            previous_desired = Path(previous_desired)
+            require(previous_desired.parent == config_root
+                    and previous_desired.name == '.consumer-' + operation + '.previous.json',
+                    'CONSUMER_PUBLICATION_DESIRED_PATH_INVALID')
+            previous_bytes = _read(previous_desired, options)
+            program = """import {pathToFileURL} from 'node:url';
+const m=await import(pathToFileURL(process.argv[1]));
+const previous=m.loadConsumer(process.argv[2]), desired=m.loadConsumer(process.argv[3]);
+const expected=m.loadConsumer(process.argv[4]);
+const prepared=m.prepareModelConsumer(previous,desired), executionDigest=m.consumerDigest(previous);
+if(!m.verifyModelConsumer(previous,expected,executionDigest))throw Error('MODEL_PREVIOUS_MISMATCH');
+console.log(JSON.stringify({anchor:prepared.defaultProfile.executionDigestModel,executionDigest}));"""
+            proof = execute(['/usr/bin/node', '--input-type=module', '-e', program, str(validator),
+                             str(baseline), str(desired), str(previous_desired)], env)
+            anchor, execution_digest = proof.get('anchor'), proof.get('executionDigest')
+            require(isinstance(anchor, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}', anchor)
+                    and isinstance(execution_digest, str) and re.fullmatch(r'[a-f0-9]{64}', execution_digest),
+                    'CONSUMER_PUBLICATION_MODEL_PROOF_INVALID')
+            requested = json.loads(desired_bytes)
+            require('executionDigestModel' not in requested['defaultProfile'],
+                    'CONSUMER_PUBLICATION_MODEL_ANCHOR_EXTERNAL')
+            prepared = json.loads(baseline_bytes)
+            prepared['defaultProfile']['cliModelId'] = requested['defaultProfile']['cliModelId']
+            prepared['defaultProfile']['executionDigestModel'] = anchor
+            prepared_bytes = (json.dumps(prepared, ensure_ascii=False, separators=(',', ':')) + '\n').encode()
+            require(old_bytes in (baseline_bytes, prepared_bytes), 'CONSUMER_PUBLICATION_MODEL_CURRENT_CHANGED')
+            require(lease['consumerDigest'] == execution_digest, 'CONSUMER_PUBLICATION_WRITER_LEASE_DIGEST_CHANGED')
+            gate_path = claim_root / 'admission-v1.json'
+            gate_bytes = _read(gate_path, options, limit=4096)
+            # Validate the actual gate with its owning parser without inspecting
+            # unrelated attempts: this transition changes no execution binding.
+            gate_program = """import {pathToFileURL} from 'node:url';
+const {createAdmissionControl}=await import(pathToFileURL(process.argv[1]));
+const gate=await createAdmissionControl({root:process.argv[2],consumerDigest:process.argv[3]}).read();
+console.log(JSON.stringify(gate));"""
+            gate = execute(['/usr/bin/node', '--input-type=module', '-e', gate_program,
+                            str(source / 'controller/src/admission-control.mjs'), str(claim_root), execution_digest], env)
+            require(gate.get('phase') == 'open' and gate.get('consumerDigest') == execution_digest,
+                    'CONSUMER_PUBLICATION_MODEL_GATE_NOT_OPEN')
+            require(_read(desired, options) == desired_bytes
+                    and _read(previous_desired, options) == previous_bytes
+                    and _read(baseline, options) == baseline_bytes
+                    and _read(consumer, options) == old_bytes
+                    and _read(gate_path, options, limit=4096) == gate_bytes,
+                    'CONSUMER_PUBLICATION_INPUT_CHANGED')
+            # Recheck the live kernel lease at the actual mutation boundary.
+            module['verify'](writer_lock_lease, lock_path, operation=operation,
+                target=controller_revision, consumer_digest=execution_digest, owner_uid=owner_uid, boundary=boundary)
+            if not verify_only:
+                if not backup.exists():
+                    _atomic(backup, baseline_bytes, 0o600)
+                if old_bytes != prepared_bytes:
+                    _atomic(consumer, prepared_bytes, 0o644)
+                require(_read(consumer, options) == prepared_bytes
+                        and _read(backup, options) == baseline_bytes
+                        and _read(gate_path, options, limit=4096) == gate_bytes,
+                        'CONSUMER_PUBLICATION_MODEL_READBACK_CHANGED')
+                module['verify'](writer_lock_lease, lock_path, operation=operation,
+                    target=controller_revision, consumer_digest=execution_digest, owner_uid=owner_uid, boundary=boundary)
+            return {'status': 'VERIFIED' if verify_only else 'PUBLISHED', 'operationId': operation,
+                    'target': revision, 'consumerDigest': execution_digest, 'scope': 'default-model-only'}
 
         def digest(path):
             # The product's actual validator owns normalization and digest rules.
