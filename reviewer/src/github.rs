@@ -5,6 +5,7 @@ use reqwest::{Client, Request, RequestBuilder};
 use serde_json::{json, Value};
 use std::{
     env, fs,
+    sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -114,12 +115,15 @@ impl MutationFailure {
 pub struct Github {
     client: Client,
     api: String,
+    request_token: Option<(String, Arc<tokio::sync::OnceCell<String>>)>,
     #[cfg(test)]
     test_installation_id: Option<String>,
     #[cfg(test)]
     test_check_mode: Option<String>,
     #[cfg(test)]
     test_check_attempt: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    #[cfg(test)]
+    pub(crate) test_review_budget: Option<std::time::Duration>,
 }
 impl Github {
     pub fn new() -> Self {
@@ -143,12 +147,15 @@ impl Github {
                 .build()
                 .expect("HTTP client"),
             api,
+            request_token: None,
             #[cfg(test)]
             test_installation_id: None,
             #[cfg(test)]
             test_check_mode: None,
             #[cfg(test)]
             test_check_attempt: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            #[cfg(test)]
+            test_review_budget: None,
         }
     }
     #[cfg(test)]
@@ -164,9 +171,11 @@ impl Github {
                 .build()
                 .expect("HTTP client"),
             api: base,
+            request_token: None,
             test_installation_id: Some("1".into()),
             test_check_mode: mode.map(ToOwned::to_owned),
             test_check_attempt: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            test_review_budget: None,
         }
     }
 
@@ -201,7 +210,26 @@ impl Github {
         Ok(jwt)
     }
 
+    // Keep the repository-restricted credential within one bounded tool call.
+    // Native objects themselves are always fetched afresh at each boundary.
+    pub(crate) fn for_review_request(&self, repository: &str) -> Self {
+        let mut github = self.clone();
+        github.request_token = Some((repository.to_owned(), Arc::default()));
+        github
+    }
+
     async fn token(&self, repository: &str) -> Result<String, &'static str> {
+        match &self.request_token {
+            Some((bound, token)) if bound == repository => token
+                .get_or_try_init(|| self.issue_token(repository))
+                .await
+                .cloned(),
+            Some(_) => Err("GITHUB_AUTH_FAILED"),
+            None => self.issue_token(repository).await,
+        }
+    }
+
+    async fn issue_token(&self, repository: &str) -> Result<String, &'static str> {
         // Config admission and caller validation supply owner/name. GitHub's
         // installation-token restriction takes the name within that installation.
         let (_, name) = repository.split_once('/').ok_or("GITHUB_AUTH_FAILED")?;
@@ -579,12 +607,13 @@ impl Github {
         .await?;
         Ok(())
     }
-    pub async fn find_review(
+    pub(crate) async fn review_publication(
         &self,
         repository: &str,
         number: i64,
         marker: &str,
-    ) -> Result<Option<Value>, &'static str> {
+        actor: &str,
+    ) -> Result<(Option<Value>, Option<i64>), &'static str> {
         let mut reviews = Vec::new();
         for page in 1..=20 {
             let (current, has_next) = self
@@ -611,18 +640,28 @@ impl Github {
                 return Err("GITHUB_PAGINATION_LIMIT");
             }
         }
-        let matches: Vec<_> = reviews
-            .into_iter()
-            .filter(|r| {
-                r.get("body")
-                    .and_then(Value::as_str)
-                    .is_some_and(|b| b.contains(marker))
-            })
-            .collect();
-        if matches.len() > 1 {
-            return Err("REVIEW_PUBLICATION_AMBIGUOUS");
+        let mut original = None;
+        let mut latest = None;
+        for review in reviews {
+            if review["user"]["login"] == actor
+                && matches!(
+                    review["state"].as_str(),
+                    Some("CHANGES_REQUESTED" | "APPROVED" | "DISMISSED")
+                )
+            {
+                let id = review["id"]
+                    .as_i64()
+                    .filter(|id| *id > 0)
+                    .ok_or("GITHUB_RESPONSE_INVALID")?;
+                latest = latest.max(Some(id));
+            }
+            if review["body"].as_str().is_some_and(|b| b.contains(marker))
+                && original.replace(review).is_some()
+            {
+                return Err("REVIEW_PUBLICATION_AMBIGUOUS");
+            }
         }
-        Ok(matches.into_iter().next())
+        Ok((original, latest))
     }
     pub(crate) async fn find_checks(
         &self,

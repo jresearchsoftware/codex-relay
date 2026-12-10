@@ -10,6 +10,7 @@ import { setTimeout } from 'node:timers/promises';
 import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
 import { createAdmissionControl, verifiedPendingLocation } from '../src/admission-control.mjs';
 import { createAttemptStore } from '../src/attempt-store.mjs';
+import { withStoreLock } from '../src/store-lock.mjs';
 import { parseAdmissionArguments, drainAdmission, readDrainSnapshot, readAdmissionSnapshot } from '../src/admission-cli.mjs';
 import { runAttempt } from '../src/attempt.mjs';
 import { reportRoutingResult } from '../src/entrypoint.mjs';
@@ -41,6 +42,23 @@ async function fixtureWithGate(t, options = {}) {
   } });
   return f;
 }
+
+test('App Server settlement shares the deployed Writer mutex without rewriting its mode', {
+  skip: process.getuid?.() !== 0
+}, async t => {
+  const { root } = await control(t);
+  const lock = join(root, 'publication-v2.lock');
+  await writeFile(lock, '', { mode: 0o644 });
+  await chmod(lock, 0o644);
+  await assert.rejects(withStoreLock(lock, () => assert.fail('Ordinary locks must stay private')), { code: 'STORE_LOCK_UNSAFE' });
+  await withStoreLock(lock, async () => {
+    await assert.rejects(withStoreLock(lock, () => assert.fail('Settlement raced the Writer'), { protectedWriter: true }),
+      { code: 'STORE_LOCK_BUSY' });
+  }, { protectedWriter: true });
+  await chmod(lock, 0o664);
+  await assert.rejects(withStoreLock(lock, () => assert.fail('Group-writable Writer mutex'), { protectedWriter: true }),
+    { code: 'STORE_LOCK_UNSAFE' });
+});
 
 test('a non-regular gate fails closed without waiting for a FIFO writer', { timeout: 2000 }, async t => {
   const { admission, root } = await control(t);
@@ -209,6 +227,226 @@ test('maintenance can drain a contained historical attempt without manufacturing
   await assert.rejects(admission.drained({ operationId }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
   await store.put(runId, { ...record, controllerLifecycle: { ...record.controllerLifecycle, containment: 'unknown' } });
   await assert.rejects(admission.drained({ operationId }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
+});
+
+async function retainedAppServerAttempt(t, status = 'failed') {
+  const gate = await control(t);
+  const envelope = { version: VERSION, runId: 118, attemptId: 'run-118', step: 2, route: 'auto',
+    backend: 'app-server', consumerDigest: CONSUMER_DIGEST, repository: CONSUMER.repository, issueNumber: 78,
+    appServerTarget: { socketPath: '/run/relay-test/control.sock', workspaceRoot: '/srv/relay-test/checkouts' } };
+  const record = { envelope, controllerLifecycle: await gate.admission.reserve() };
+  const binding = { runId: envelope.runId, attemptId: envelope.attemptId };
+  const containment = `turn_${status}`;
+  const execution = { reserved: true, returned: true, child: 'started', containment, appServer: {
+    phase: 'terminal', attemptId: envelope.attemptId, socketPath: envelope.appServerTarget.socketPath,
+    cwd: join(envelope.appServerTarget.workspaceRoot, envelope.attemptId),
+    threadId: '12345678-1234-1234-1234-123456789abc', turnId: '12345678-1234-1234-1234-123456789abd',
+    status, containment
+  } };
+  const saved = { version: VERSION, envelope, execution };
+  await gate.store.put(binding.runId, record);
+  return { ...gate, binding, record, saved };
+}
+
+for (const status of ['completed', 'failed', 'interrupted']) {
+  test(`App Server ${status} execution can settle before any Outcome`, async t => {
+    const { admission, binding, saved, store, journal } = await retainedAppServerAttempt(t, status);
+    await admission.quiesce({ operationId, target });
+    assert.deepEqual((await admission.status()).active, [binding.runId]);
+    assert.equal((await admission.drained({ operationId })).drained, false);
+
+    await journal.put(binding.runId, saved);
+    assert.deepEqual(await admission.complete(binding), { complete: true });
+    const record = await store.get(binding.runId);
+    assert.deepEqual(record.controllerLifecycle, { version: 1, status: 'complete', child: 'started',
+      containment: saved.execution.containment, appServer: saved.execution.appServer });
+    assert.equal(record.outcome, undefined);
+    assert.equal(record.prNumber, undefined);
+    assert.deepEqual(await journal.get(binding.runId), saved);
+    assert.deepEqual(await admission.complete(binding), { complete: true });
+    assert.deepEqual(await store.get(binding.runId), record);
+    await admission.assertSlotComplete('primary');
+    await assert.rejects(admission.assertTaskComplete(saved.envelope.issueNumber), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
+
+    const drained = await drainAdmission({ operationId, timeout: 1800 }, {
+      snapshot: id => admission.drained({ operationId: id }),
+      wait: () => assert.fail('A settled App Server attempt must not delay maintenance')
+    });
+    assert.equal(drained.drained, true);
+    assert.deepEqual(drained.active, []);
+    assert.deepEqual(drained.unknown, []);
+  });
+}
+
+test('App Server execution settlement releases its slot while an unresolved comment effect still holds Apply', async t => {
+  const { admission, binding, record, saved, store, journal } = await retainedAppServerAttempt(t);
+  record.commentIntent = { kind: 'outcome' };
+  await store.put(binding.runId, record);
+  await journal.put(binding.runId, saved);
+  assert.deepEqual(await admission.complete(binding), { complete: true });
+  await admission.assertSlotComplete('primary');
+  const settled = await store.get(binding.runId);
+  assert.deepEqual(settled.commentIntent, record.commentIntent);
+  assert.equal(settled.outcome, undefined);
+  await admission.quiesce({ operationId, target });
+  const inventory = await admission.status();
+  assert.deepEqual(inventory.active, []);
+  assert.deepEqual(inventory.unknown, [binding.runId]);
+  await assert.rejects(admission.drained({ operationId }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
+});
+
+test('an App Server return with contradictory native binding is unknown and does not become an active drain wait', async t => {
+  const { admission, binding, record, saved, store, journal } = await retainedAppServerAttempt(t);
+  saved.execution.appServer.cwd = join(saved.envelope.appServerTarget.workspaceRoot, 'run-foreign');
+  await journal.put(binding.runId, saved);
+  await assert.rejects(admission.complete(binding), { code: 'ADMISSION_COMPLETION_UNKNOWN' });
+  assert.deepEqual(await store.get(binding.runId), record);
+  await assert.rejects(admission.assertSlotComplete('primary'), { code: 'EXECUTION_SLOT_UNAVAILABLE' });
+  await admission.quiesce({ operationId, target });
+  const inventory = await admission.status();
+  assert.deepEqual(inventory.active, []);
+  assert.deepEqual(inventory.unknown, [binding.runId]);
+  await assert.rejects(drainAdmission({ operationId, timeout: 1800 }, {
+    snapshot: id => admission.drained({ operationId: id }),
+    wait: () => assert.fail('Contradictory execution evidence must stop drain immediately')
+  }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
+});
+
+test('a terminal App Server checkpoint with a lost controller receipt requires reconciliation without a drain wait', async t => {
+  const { admission, binding, journal, saved } = await retainedAppServerAttempt(t);
+  await journal.put(binding.runId, { ...saved, execution: { ...saved.execution, returned: false } });
+  await admission.quiesce({ operationId, target });
+  await assert.rejects(admission.drained({ operationId }), error => {
+    assert.equal(error.code, 'ADMISSION_DRAIN_UNKNOWN');
+    assert.deepEqual(error.details.inventory.unknown, [binding.runId]);
+    return true;
+  });
+  await assert.rejects(admission.complete(binding), { code: 'ADMISSION_COMPLETION_UNKNOWN' });
+});
+
+test('a live App Server controller holds drain while a returned turn is still being finalized', async t => {
+  const { admission, binding, journal } = await retainedAppServerAttempt(t);
+  journal.withExistingControllerLock = () => {
+    throw Object.assign(new Error('held by original controller'), { code: 'ATTEMPT_CONTROLLER_BUSY' });
+  };
+  await admission.quiesce({ operationId, target });
+  const held = await admission.drained({ operationId });
+  assert.equal(held.drained, false);
+  assert.deepEqual(held.active, [binding.runId]);
+  assert.deepEqual(held.unknown, []);
+});
+
+test('the original controller lock distinguishes live dispatch from an abandoned nonterminal checkpoint', async t => {
+  const { admission, binding, record, saved, store, journal, root } = await retainedAppServerAttempt(t);
+  const lock = join(root, 'original-controller.lock');
+  journal.withExistingControllerLock = async (e, action) => {
+    assert.deepEqual(e, saved.envelope);
+    return withStoreLock(lock, action, { busyCode: 'ATTEMPT_CONTROLLER_BUSY' });
+  };
+  await admission.quiesce({ operationId, target });
+  const inventory = () => admission.status();
+  const assertActive = async () => {
+    const { active, unknown } = await inventory();
+    assert.deepEqual(active, [binding.runId]);
+    assert.deepEqual(unknown, []);
+  };
+  await assertActive(); // Writer reserved admission before the runner journal exists.
+
+  const checkpoint = {
+    phase: 'turn-starting', attemptId: binding.attemptId, socketPath: saved.execution.appServer.socketPath,
+    cwd: saved.execution.appServer.cwd, threadId: saved.execution.appServer.threadId
+  };
+  const interrupted = { ...saved, execution: { reserved: true, returned: false, appServer: checkpoint }, diagnostic: null };
+  await withStoreLock(lock, async () => {
+    await journal.put(binding.runId, { ...saved, execution: null, diagnostic: null });
+    await assertActive();
+    await journal.put(binding.runId, interrupted);
+    await assertActive();
+  });
+
+  await assert.rejects(drainAdmission({ operationId, timeout: 1800 }, {
+    snapshot: id => admission.drained({ operationId: id }),
+    wait: () => assert.fail('An abandoned checkpoint must stop drain immediately')
+  }), error => {
+    assert.equal(error.code, 'ADMISSION_DRAIN_UNKNOWN');
+    assert.deepEqual(error.details.inventory.active, []);
+    assert.deepEqual(error.details.inventory.unknown, [binding.runId]);
+    return true;
+  });
+  await assert.rejects(admission.assertSlotComplete('primary'), error => {
+    assert.equal(error.code, 'EXECUTION_SLOT_UNAVAILABLE');
+    assert.equal(error.details.slotConflict.state, 'unknown');
+    return true;
+  });
+  await assert.rejects(admission.assertTaskComplete(saved.envelope.issueNumber), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
+  assert.deepEqual(await store.get(binding.runId), record);
+  assert.deepEqual(await journal.get(binding.runId), interrupted);
+});
+
+test('historical App Server inspection and settlement retain the original journal and effects', async t => {
+  const { admission, binding, record, saved, store, journal } = await retainedAppServerAttempt(t);
+  const evidence = { child: saved.execution.child, containment: saved.execution.containment, appServer: saved.execution.appServer };
+  const checkpoint = { ...evidence.appServer, phase: 'turn-starting' };
+  delete checkpoint.turnId; delete checkpoint.status; delete checkpoint.containment;
+  saved.execution = { reserved: true, returned: false, appServer: checkpoint };
+  record.commentIntent = { kind: 'outcome' };
+  await store.put(binding.runId, record);
+  await journal.put(binding.runId, saved);
+  const calls = [];
+  journal.withExistingControllerLock = async (e, run) => {
+    assert.deepEqual(e, saved.envelope);
+    calls.push('lock');
+    try { return await run(); }
+    finally { calls.push('unlock'); }
+  };
+  const request = { runId: binding.runId, task: saved.envelope.issueNumber, step: saved.envelope.step,
+    checkRun: async e => { assert.deepEqual(e, saved.envelope); calls.push('terminal-run'); },
+    inspect: async (e, native) => {
+      assert.deepEqual(e, saved.envelope);
+      assert.deepEqual(native, checkpoint);
+      calls.push('inspect');
+      return evidence;
+    }
+  };
+  const expected = { runId: request.runId, task: request.task, step: request.step, attemptId: binding.attemptId,
+    child: 'started', containment: 'turn_failed', threadId: evidence.appServer.threadId,
+    turnId: evidence.appServer.turnId, latestTurnId: evidence.appServer.turnId,
+    publicationPending: true, outcomePresent: false };
+  await assert.rejects(admission.reconcileAppServer({ ...request, step: request.step + 1, settle: true }),
+    { code: 'APP_SERVER_SETTLEMENT_BINDING_CHANGED' });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(await admission.reconcileAppServer({ ...request, settle: false }), { ...expected, settled: false });
+  assert.deepEqual(await store.get(binding.runId), record);
+  assert.deepEqual(await admission.reconcileAppServer({ ...request, settle: true }), { ...expected, settled: true });
+  assert.deepEqual(await store.get(binding.runId), { ...record,
+    controllerLifecycle: { version: 1, status: 'complete', ...evidence, recoveredFrom: 'native-inspection' } });
+  assert.deepEqual(await journal.get(binding.runId), saved);
+  await admission.assertSlotComplete('primary');
+  await admission.quiesce({ operationId, target });
+  await assert.rejects(admission.drained({ operationId }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
+  assert.deepEqual(await admission.reconcileAppServer({ ...request, settle: true }), { ...expected, settled: true });
+  const pass = ['lock', 'terminal-run', 'inspect', 'terminal-run', 'unlock'];
+  assert.deepEqual(calls, [...pass, ...pass]);
+});
+
+test('historical App Server reconciliation leaves the reservation intact without terminal native proof', async t => {
+  const { admission, binding, record, saved, store, journal } = await retainedAppServerAttempt(t);
+  await journal.put(binding.runId, saved);
+  journal.withExistingControllerLock = async (_envelope, run) => run();
+  const request = { runId: binding.runId, task: saved.envelope.issueNumber, step: saved.envelope.step, settle: true };
+  const stop = code => { throw Object.assign(new Error(code), { code }); };
+  await assert.rejects(admission.reconcileAppServer({ ...request,
+    checkRun: () => stop('APP_SERVER_SETTLEMENT_RUN_ACTIVE'), inspect: () => assert.fail('Do not inspect a live run')
+  }), { code: 'APP_SERVER_SETTLEMENT_RUN_ACTIVE' });
+  await assert.rejects(admission.reconcileAppServer({ ...request,
+    checkRun: () => {}, inspect: () => stop('APP_SERVER_SETTLEMENT_UNPROVEN')
+  }), { code: 'APP_SERVER_SETTLEMENT_UNPROVEN' });
+  await assert.rejects(admission.reconcileAppServer({ ...request, checkRun: () => {},
+    inspect: () => ({ ...saved.execution, containment: 'turn_interrupted',
+      appServer: { ...saved.execution.appServer, containment: 'turn_interrupted', status: 'interrupted' } })
+  }), { code: 'APP_SERVER_SETTLEMENT_EVIDENCE_CHANGED' });
+  assert.deepEqual(await store.get(binding.runId), record);
+  assert.deepEqual(await journal.get(binding.runId), saved);
 });
 
 test('quiesce denies new automatic admission before label consumption, journal reservation or GitHub mutation', async t => {

@@ -13,6 +13,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -172,6 +173,36 @@ class IntentArtifactStageTests(unittest.TestCase):
         self.assertEqual((source / 'source-proof.txt').read_bytes(), (self.repository / 'source-proof.txt').read_bytes())
         self.assertEqual(stat.S_IMODE((source / 'executable.sh').stat().st_mode), 0o755)
         self.assertEqual(stat.S_IMODE((source / 'reviewer/src').stat().st_mode), 0o755)
+        self.assert_old_available()
+
+    def test_fresh_source_syncs_directory_topology_once_before_reporting_ready(self):
+        source = self.root / 'release/reviewed-source'
+        alias = source / 'compat/source-link'
+        expected = {**self.expected, 'compatibilityLinks': [
+            {'alias': 'compat/source-link', 'target': 'source-proof.txt'}]}
+        synced = []
+        real_sync = stage.sync_directory
+
+        def observe_sync(path):
+            self.assertTrue(alias.is_symlink())
+            self.assertTrue((source / '.relay-source.json').is_file())
+            synced.append(Path(path))
+            real_sync(path)
+
+        with patch.object(stage, 'sync_directory', side_effect=observe_sync):
+            stage.run('extract', self.root, expected, self.archive)
+        directories = {self.root, source.parent, source, *(p for p in source.rglob('*') if p.is_dir())}
+        self.assertEqual(set(synced), directories)
+        self.assertEqual(len(synced), len(directories))
+        for directory in directories - {self.root}:
+            self.assertLess(synced.index(directory), synced.index(directory.parent))
+        self.assert_old_available()
+
+    def test_fresh_source_durability_failure_refuses_preparation(self):
+        with patch.object(stage, 'sync_directory', side_effect=OSError('fixture sync failure')):
+            with self.assertRaisesRegex(OSError, 'fixture sync failure'):
+                stage.run('extract', self.root, self.expected, self.archive)
+        self.assertFalse((self.root / 'receipt.json').exists())
         self.assert_old_available()
 
     def _filesystem_snapshot(self, roots):
@@ -359,6 +390,30 @@ class IntentArtifactStageTests(unittest.TestCase):
         stage.run('consume', self.root, self.expected, destination)
         self.assertNotEqual(binary.stat().st_ino, original[1])
         self.assertEqual(binary.read_bytes(), Path('/usr/bin/true').read_bytes())
+
+    def test_same_release_preserves_exact_source_and_replaces_drift(self):
+        self.prepare()
+        destination = self.parent / self.revision
+        stage.run('consume', self.root, self.expected, destination)
+        source = destination / 'reviewed-source'
+        unchanged = source / 'controller/src/entrypoint.mjs'
+        wrong_bytes = source / 'source-proof.txt'
+        wrong_mode = source / 'executable.sh'
+        original = stage.stamp(unchanged.stat())
+        changed_bytes = wrong_bytes.stat().st_ino
+        changed_mode = wrong_mode.stat().st_ino
+        wrong_bytes.write_bytes(b'changed source')
+        wrong_mode.chmod(0o644)
+
+        with patch.object(stage, 'sync_directory', wraps=stage.sync_directory) as sync:
+            stage.run('consume', self.root, self.expected, destination)
+        synced = {call.args[0] for call in sync.call_args_list}
+        self.assertTrue({unchanged.parent, unchanged.parent.parent, source, destination} <= synced)
+        self.assertEqual(stage.stamp(unchanged.stat()), original)
+        self.assertNotEqual(wrong_bytes.stat().st_ino, changed_bytes)
+        self.assertEqual(wrong_bytes.read_bytes(), (self.root / 'release/reviewed-source/source-proof.txt').read_bytes())
+        self.assertNotEqual(wrong_mode.stat().st_ino, changed_mode)
+        self.assertEqual(stat.S_IMODE(wrong_mode.stat().st_mode), 0o755)
 
     def test_changed_bytes_modes_unknown_aliases_and_hardlinks_fail_before_consume(self):
         self.prepare()
@@ -705,6 +760,14 @@ class IntentArtifactStageTests(unittest.TestCase):
         (self.root / 'roles').symlink_to(ANSIBLE / 'roles')
         for source_only in (True, False):
             variables['relay_intent_stage_source_only'] = source_only
+            if not source_only:
+                # The native first pass supplies these in memory. The second
+                # pass must work without the controller-side archive.
+                variables['relay_intent_stage_source_inputs'] = {
+                    'archiveSha256': hashlib.sha256(self.archive.read_bytes()).hexdigest(),
+                    'consumerSha256': hashlib.sha256((self.root / 'consumer.json').read_bytes()).hexdigest(),
+                }
+                variables['relay_source_archive'] = str(self.root / 'unavailable-archive.tar')
             play.write_text(yaml.safe_dump([{'hosts': 'all', 'gather_facts': True, 'vars': variables,
                 'tasks': [{'name': 'Run the private artifact stage', 'ansible.builtin.include_tasks':
                            str(ROLE / 'tasks/intent-stage.yml')}]}]))
@@ -717,6 +780,8 @@ class IntentArtifactStageTests(unittest.TestCase):
                 self.assertFalse((self.root / 'release/bin').exists())
                 self.assertFalse((self.root / 'receipt.json').exists())
                 self.assert_old_available()
+            else:
+                self.assertIn('Revalidate the exact source and consumer already checked', result.stdout)
         binary = self.root / 'release/bin/reviewer-mcp-http'
         self.assertTrue(binary.is_file())
         config_path = self.root / 'reviewer-config.json'

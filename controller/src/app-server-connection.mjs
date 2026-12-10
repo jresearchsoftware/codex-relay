@@ -119,6 +119,13 @@ function jsonRpc(socket, head, onNotification, ownsRequest) {
           }));
           return;
         }
+        if (pending.method === 'thread/backgroundTerminals/list' && code === -32600 && pending.threadId &&
+            value.error.message === `thread not found: ${pending.threadId}`) {
+          pending.finish(Object.assign(new Error('App Server has no loaded terminal inventory for the thread'), {
+            code: 'APP_SERVER_TERMINAL_THREAD_UNLOADED'
+          }));
+          return;
+        }
         if (pending.method === 'thread/goal/get' && code === -32600 &&
             value.error.message === 'goals feature is disabled') {
           pending.finish(Object.assign(new Error('The App Server goal API is disabled'), {

@@ -10,6 +10,9 @@ import subprocess
 import sys
 
 
+RUNNER_CACHE_REUSE_LIMIT = 512 * 1024 * 1024
+
+
 def require(value, code='INTENT_PACKAGE_UNPROVEN'):
     if not value:
         raise ValueError(code)
@@ -191,6 +194,34 @@ def verify(root, expected):
     return value
 
 
+def stage_cached_runner_archive(cache, destination, archive_sha):
+    # The caller already proved the cache namespace. Never alias it into the
+    # private stage, and authorize extraction using the copied bytes' own hash.
+    try:
+        descriptor = os.open(cache, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return False
+    with os.fdopen(descriptor, 'rb') as source:
+        info = os.fstat(source.fileno())
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == 0
+                and not info.st_mode & 0o022, 'INTENT_PACKAGE_PATH_UNSAFE')
+        if not 0 < info.st_size <= RUNNER_CACHE_REUSE_LIMIT:
+            return False
+        staged = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(staged, 'wb') as output:
+            remaining = info.st_size
+            while remaining:
+                chunk = source.read(min(remaining, 1024 * 1024))
+                if not chunk:
+                    break
+                output.write(chunk)
+                remaining -= len(chunk)
+    if file_sha(destination) == archive_sha:
+        return True
+    destination.unlink()
+    return False
+
+
 def relocate_codex(root):
     packages = root / 'package-home/packages'
     for path in packages.rglob('*'):
@@ -275,6 +306,8 @@ def main():
         inspect_live(kind, values)
         require(not os.path.lexists(root))
         root.mkdir(mode=0o700)
+        if kind == 'runner' and stage_cached_runner_archive(values['archive'], root / 'archive.tar.gz', archive_sha):
+            print('RUNNER_ARCHIVE_CACHE_REUSED')
     elif action == 'seal':
         require(real(root, True) and not os.path.lexists(root / 'manifest.json'))
         if kind == 'runner':

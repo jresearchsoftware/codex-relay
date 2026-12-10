@@ -557,6 +557,56 @@ def remote(request, *, root=Path('/'), owner_uid=0, service_probe=None):
     return {'status': 'old-open-restored', 'operationId': operation}
 
 
+def verify_staged_artifacts(request, *, run=subprocess.run):
+    """Run the existing seal, package and destination proofs in one target call."""
+    def checked(source, *arguments, data):
+        result = run(['/usr/bin/python3', '-I', '-c', source, *arguments],
+                     input=encoded(data), capture_output=True, timeout=180, check=False)
+        if result.returncode:
+            codes = re.findall(rb'(?m)^(?:INTENT_STAGE|INTENT_PACKAGE|INTENT_RUNNER|'
+                               rb'RUNNER_ACTIVE|RUNNER_REGISTERED)_[A-Z_]{1,100}$', result.stderr)
+            # Retain the native bounded failure and the private causal chain.
+            raise RuntimeError(codes[-1].decode() if codes else 'INSTALL_PREFLIGHT_STAGE_PROOF_UNPROVEN') from (
+                subprocess.CalledProcessError(result.returncode, 'fixed-stage-proof',
+                                              output=result.stdout, stderr=result.stderr))
+        require(len(result.stdout) <= 2 * 1024 * 1024, 'STAGE_RESULT_SIZE')
+        return json.loads(result.stdout)
+
+    stage = request['stage']
+    release_root = request['values']['relay_release_root']
+    bound = {'operationId': request['operation'], 'sourceIdentity': request['identity']}
+    receipt = checked(request['artifactSource'], 'verify', stage, data=bound)
+    require(isinstance(receipt, dict) and isinstance(receipt.get('packages'), dict)
+            and receipt['packages'].keys() == {'runner', 'codex'}, 'PACKAGE_RECEIPTS_UNPROVEN')
+    values = request['values']
+    for kind in ['runner', 'codex']:
+        sealed = receipt['packages'][kind]
+        require(isinstance(sealed, dict) and sealed.get('kind') == kind
+                and sealed.get('operationId') == request['operation']
+                and isinstance(sealed.get('packageVersion'), str)
+                and isinstance(sealed.get('archiveSha256'), str)
+                and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', sealed['packageVersion'])
+                and (re.fullmatch('[a-f0-9]{64}', sealed['archiveSha256'])
+                     if kind == 'runner' else sealed['archiveSha256'] == '-'), 'PACKAGE_RECEIPT_INVALID')
+        if kind == 'runner':
+            inputs = {'root': values['relay_runner_root'],
+                      'archive': values.get('relay_runner_package_archive', values['relay_runner_package_cache_root']
+                                            + '/actions-runner-linux-x64-' + sealed['packageVersion'] + '.tar.gz'),
+                      'user': values['relay_runner_user'], 'service': values['relay_runner_service_name']}
+        else:
+            inputs = {'home': values['relay_codex_package_home'], 'installDir': values['relay_codex_package_install_dir'],
+                      'binary': values['relay_codex_binary_path'], 'installer': values.get('relay_codex_installer_path',
+                          values['relay_runner_package_cache_root'] + '/codex-install.sh')}
+        observed = checked(request['packageSource'], 'verify', kind, stage, request['operation'],
+                           sealed['packageVersion'], sealed['archiveSha256'], data=inputs)
+        require(observed == sealed, 'PACKAGE_RECEIPT_CHANGED')
+    plan = checked(request['artifactSource'], 'check-destination', stage,
+                   release_root + '/' + request['identity']['revision'],
+                   data={**bound, 'releaseRoot': release_root, 'reinstall': request['reinstall']})
+    require(isinstance(plan, dict) and plan.get('status') == 'DESTINATION_READY', 'DESTINATION_UNPROVEN')
+    return receipt
+
+
 class PreparedInstall:
     def __init__(self, target, key, values, identity, operation, *, local=False, reinstall=False):
         self.target, self.key, self.values, self.identity = target, key, values, identity
@@ -619,9 +669,13 @@ class PreparedInstall:
 
     def execute(self, argv, *, payload=None, timeout=180):
         from ansible_transport import run_target
-        dependency = ('source-verification' if argv[-1] == 'verify' else 'source-preparation') if any(
-            value.endswith('/deploy/source_upgrade.py') for value in argv) else (
-            'host-prerequisites' if any(value.endswith('/deploy/host_preflight.py') for value in argv) else None)
+        dependency = None
+        if argv[-1] == 'verify-stage':
+            dependency = 'source-verification'
+        elif any(value.endswith('/deploy/source_upgrade.py') for value in argv):
+            dependency = 'source-verification' if argv[-1] == 'verify' else 'source-preparation'
+        elif any(value.endswith('/deploy/host_preflight.py') for value in argv):
+            dependency = 'host-prerequisites'
         result = run_target(self.target, self.key, argv,
                             input=json.dumps(payload) if payload is not None else None,
                             timeout=timeout, local=self.local,
@@ -629,7 +683,7 @@ class PreparedInstall:
         if result.returncode:
             # Only a bounded code crosses the private transport, never its raw
             # input, command output, config, credential or filesystem details.
-            codes = re.findall(r'(?m)^(?:INSTALL_PREFLIGHT|PREDISPATCH_BRIDGE|PREDISPATCH|BOUNDED_RECOVERY|HOST|CONSUMER_PREFLIGHT|INTENT_STAGE|INTENT_PACKAGE|INTENT_RUNNER|RUNNER_ACTIVE|WRITER_LOCK|SOURCE_UPGRADE|ADMISSION)_[A-Z_]{1,100}$', result.stderr)
+            codes = re.findall(r'(?m)^(?:INSTALL_PREFLIGHT|PREDISPATCH_BRIDGE|PREDISPATCH|BOUNDED_RECOVERY|HOST|CONSUMER_PREFLIGHT|INTENT_STAGE|INTENT_PACKAGE|INTENT_RUNNER|RUNNER_ACTIVE|RUNNER_REGISTERED|WRITER_LOCK|SOURCE_UPGRADE|ADMISSION)_[A-Z_]{1,100}$', result.stderr)
             error = RuntimeError(codes[-1] if codes else 'INSTALL_PREFLIGHT_PREREQUISITE_UNPROVEN')
             error.next_action = ('Correct the named prerequisite using the existing installed version or its owner-supported '
                                  'credential/package procedure; retain the old entrypoint and retry the same frozen Git pair.')
@@ -817,41 +871,25 @@ try {
     def verify_stage(self):
         if self.source_reuse:
             return self.verify_source_reuse()
-        helper = Path(__file__).parent / 'ansible/roles/relay_artifacts/files/relay-intent-stage.py'
-        receipt = self.execute(['/usr/bin/python3', '-I', '-c', helper.read_text(), 'verify', self.stage],
-                               payload={'operationId': self.operation, 'sourceIdentity': self.identity})
+        from host_preflight import resolved
+        from lifecycle import failure_reporting_source
+
+        backend = Path(__file__).parent / 'ansible/roles'
+        artifact = backend / 'relay_artifacts/files/relay-intent-stage.py'
+        package = backend / 'relay_runner/files/relay-intent-package.py'
+        values = resolved(self.values)
+        keys = ('relay_release_root', 'relay_runner_root', 'relay_runner_package_archive',
+                'relay_runner_package_cache_root', 'relay_runner_user', 'relay_runner_service_name',
+                'relay_codex_package_home', 'relay_codex_package_install_dir', 'relay_codex_binary_path',
+                'relay_codex_installer_path')
+        launcher = failure_reporting_source() + Path(__file__).read_text()
+        receipt = self.execute(['/usr/bin/python3', '-I', '-c', launcher, 'verify-stage'], payload={
+            'stage': self.stage, 'operation': self.operation, 'identity': self.identity, 'reinstall': self.reinstall,
+            'values': {key: values[key] for key in keys if key in values},
+            'artifactSource': artifact.read_text(), 'packageSource': package.read_text(),
+        }, timeout=730)
         require(isinstance(receipt, dict) and isinstance(receipt.get('packages'), dict)
                 and receipt['packages'].keys() == {'runner', 'codex'}, 'PACKAGE_RECEIPTS_UNPROVEN')
-        from host_preflight import resolved
-        values = resolved(self.values)
-        package_helper = Path(__file__).parent / 'ansible/roles/relay_runner/files/relay-intent-package.py'
-        for kind in ['runner', 'codex']:
-            sealed = receipt['packages'][kind]
-            require(isinstance(sealed, dict) and sealed.get('kind') == kind
-                    and sealed.get('operationId') == self.operation
-                    and isinstance(sealed.get('packageVersion'), str)
-                    and isinstance(sealed.get('archiveSha256'), str)
-                    and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', sealed.get('packageVersion', ''))
-                    and (re.fullmatch('[0-9a-f]{64}', sealed.get('archiveSha256', ''))
-                         if kind == 'runner' else sealed.get('archiveSha256') == '-'), 'PACKAGE_RECEIPT_INVALID')
-            if kind == 'runner':
-                payload = {'root': values['relay_runner_root'],
-                    'archive': values.get('relay_runner_package_archive', values['relay_runner_package_cache_root']
-                                         + '/actions-runner-linux-x64-' + sealed['packageVersion'] + '.tar.gz'),
-                    'user': values['relay_runner_user'], 'service': values['relay_runner_service_name'],
-                    'packageVersion': sealed['packageVersion']}
-            else:
-                payload = {'home': values['relay_codex_package_home'], 'installDir': values['relay_codex_package_install_dir'],
-                    'binary': values['relay_codex_binary_path'], 'installer': values.get('relay_codex_installer_path',
-                        values['relay_runner_package_cache_root'] + '/codex-install.sh')}
-            observed = self.execute(['/usr/bin/python3', '-I', '-c', package_helper.read_text(),
-                'verify', kind, self.stage, self.operation, sealed['packageVersion'], sealed['archiveSha256']], payload=payload)
-            require(observed == sealed, 'PACKAGE_RECEIPT_CHANGED')
-        destination = self.values['relay_release_root'] + '/' + self.identity['revision']
-        plan = self.execute(['/usr/bin/python3', '-I', '-c', helper.read_text(),
-            'check-destination', self.stage, destination], payload={'operationId': self.operation,
-                'sourceIdentity': self.identity, 'releaseRoot': self.values['relay_release_root'], 'reinstall': self.reinstall})
-        require(isinstance(plan, dict) and plan.get('status') == 'DESTINATION_READY', 'DESTINATION_UNPROVEN')
         if self.stage_observation is None:
             self.stage_observation = json.loads(encoded(receipt))
         else:
@@ -1071,12 +1109,19 @@ if __name__ == '__main__':
         require(os.geteuid() == 0, 'ROOT_REQUIRED')
         raw = sys.stdin.buffer.read(1024 * 1024 + 1)
         require(len(raw) <= 1024 * 1024, 'INPUT_SIZE')
-        print(json.dumps(remote(json.loads(raw))))
+        request = json.loads(raw)
+        if sys.argv[1:] == ['verify-stage']:
+            result = verify_staged_artifacts(request)
+        else:
+            require(not sys.argv[1:], 'ACTION_INVALID')
+            result = remote(request)
+        print(json.dumps(result))
     except Exception as error:
         if 'report_failure' in globals():
             report_failure(error, 'install-preflight')
         else:
             print('RELAY_DEPLOYMENT_FAILURE_EVIDENCE={"phase":"install-preflight","status":"unavailable","reason":"NO_CONFIGURED_HOST_STORE"}', file=sys.stderr)
         code = str(error)
-        print(code if re.fullmatch('INSTALL_PREFLIGHT_[A-Z_]{1,100}', code) else 'INSTALL_PREFLIGHT_UNPROVEN', file=sys.stderr)
+        print(code if re.fullmatch(r'(?:INSTALL_PREFLIGHT|INTENT_STAGE|INTENT_PACKAGE|INTENT_RUNNER|RUNNER_ACTIVE|RUNNER_REGISTERED)_[A-Z_]{1,100}', code)
+              else 'INSTALL_PREFLIGHT_UNPROVEN', file=sys.stderr)
         sys.exit(40)

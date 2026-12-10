@@ -37,6 +37,14 @@ class Host(ExistingHost):
         self.admission_observations.append(endpoints)
         return not endpoints & self.closed_admissions
 
+    def admission_statuses(self, consumers):
+        assert consumers
+        yield {'active': [123] if self.pending_attempts else [], 'unknown': []}
+
+    def admission_activity(self, consumers, *, unresolved=None, diagnostic_repository=None):
+        return pool.Host.admission_activity(self, consumers, unresolved=unresolved,
+                                            diagnostic_repository=diagnostic_repository)
+
     def start(self, member, *, enable=True):
         self.starts.append((member['id'], enable))
         self.labels_at_start.append(copy.deepcopy(self.remote.values[self.local[member['id']]]['labels'])
@@ -408,13 +416,13 @@ def test_bound_consumer_activity_prevents_pool_stop_even_when_runners_look_idle(
     state.value['consumers']['example/peer'] = peer
     calls = []
 
-    def attempts_idle(consumers):
+    def admission_statuses(consumers):
         assert consumers['example/peer'] == peer
         calls.append(True)
-        return len(calls) > 1
+        yield {'active': [123] if len(calls) == 1 else [], 'unknown': []}
 
-    host.attempts_idle = attempts_idle
     maintain(values, 'pause')
+    host.admission_statuses = admission_statuses
     with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_DRAIN_TIMEOUT'):
         maintain(values, 'drain', timeout=0)
     assert host.stops == []
@@ -426,10 +434,14 @@ def test_drain_timeout_reuses_one_blocking_inventory_and_looks_up_only_its_bound
     contract, _, github, host = values
     own = {'repository': contract['repository'], 'task': 42, 'step': 3, 'runId': 79,
            'inventoryState': 'active', 'controllerLifecycle': 'active', 'outcome': 'absent'}
-    host.contract = contract
-    host.admission_statuses = lambda _: iter([{'active': [78, 79], 'unknown': [], 'pending': [
-        {**own, 'repository': 'private/peer', 'runId': 78}, {**own, 'raw': 'private-host-transcript'}]}])
-    host.attempts_idle = pool.Host.attempts_idle.__get__(host)
+    inventory_reads = []
+
+    def admission_statuses(_):
+        inventory_reads.append(True)
+        yield {'active': [78, 79], 'unknown': [], 'pending': [
+            {**own, 'repository': 'private/peer', 'runId': 78}, {**own, 'raw': 'private-host-transcript'}]}
+
+    host.admission_statuses = admission_statuses
     observed = []
 
     def workflow_status(repository, run_id):
@@ -438,8 +450,10 @@ def test_drain_timeout_reuses_one_blocking_inventory_and_looks_up_only_its_bound
 
     github.workflow_status = workflow_status
     maintain(values, 'pause')
+    inventory_reads.clear()
     with pytest.raises(pool.PoolError, match=DRAIN_FAILURE) as failure:
-        maintain(values, 'drain', timeout=2, now=iter([0, 2, 2]).__next__, wait=lambda _: pytest.fail('late wait'))
+        maintain(values, 'drain', timeout=2, now=iter([0, 0, 2]).__next__, wait=lambda _: pytest.fail('late wait'))
+    assert inventory_reads == [True]
     assert observed == [(contract['repository'], 79)]
     assert failure.value.observation == {'elapsedSeconds': 2, 'active': 2, 'unknown': 0,
         'blocker': {**own, 'workflowStatus': 'completed', 'workflowConclusion': 'failure'}}
@@ -447,7 +461,8 @@ def test_drain_timeout_reuses_one_blocking_inventory_and_looks_up_only_its_bound
 
 
 @pytest.mark.parametrize('matches', [True, False])
-def test_target_transport_binds_drain_evidence_to_the_failed_operation(monkeypatch, matches):
+@pytest.mark.parametrize('cleanup_warning', [True, False])
+def test_target_transport_binds_drain_evidence_to_the_failed_operation(monkeypatch, matches, cleanup_warning):
     import managed_pool_transport as transport
 
     operation = '01234567-abcd-4123-8123-0123456789ab'
@@ -455,6 +470,8 @@ def test_target_transport_binds_drain_evidence_to_the_failed_operation(monkeypat
         'active': 1, 'unknown': 0, 'elapsedSeconds': 1800, 'private': 'synthetic-private-log',
         'blocker': {'repository': 'example/peer', 'task': 42, 'step': 2, 'runId': 79}}}
     errors = f'MANAGED_POOL_DRAIN_OBSERVATION={json.dumps(receipt)}\n{DRAIN_FAILURE}\n'
+    if cleanup_warning:
+        errors += 'ANSIBLE_PROGRESS_CHANNEL_CLEANUP_UNPROVEN\n'
 
     class FailedTarget:
         returncode = 1
@@ -468,7 +485,7 @@ def test_target_transport_binds_drain_evidence_to_the_failed_operation(monkeypat
     monkeypatch.setattr(transport, 'TargetProcess', lambda *_a, **_kw: FailedTarget())
     request = json.dumps({'action': 'drain', 'operation': operation, 'contract': {'repository': 'example/relay'}})
     with pytest.raises(pool.PoolError, match=DRAIN_FAILURE) as failure:
-        transport._owner_transport(None, None, request, None, local=True, extra_guard=None)
+        transport._owner_transport(None, None, request, None, local=True, extra_guard=None, progress=True)
     assert getattr(failure.value, 'observation', None) == (
         {'active': 1, 'unknown': 0, 'elapsedSeconds': 1800} if matches else None)
     assert failure.value.__cause__.stderr == errors
@@ -511,7 +528,9 @@ def test_admission_observation_reads_each_validated_endpoint_once(monkeypatch):
         'example/b': {'namespace': 'relay-primary', 'admission': primary},
         'example/c': {'namespace': 'relay-peer', 'admission': peer},
     }
-    assert not host.attempts_idle(consumers)
+    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_UNRESOLVED') as error:
+        host.attempts_idle(consumers)
+    assert error.value.observation == {'unknownRuns': [123]}
     assert checked == [peer]
     host.command = lambda argv, **kwargs: '{"phase":"open","active":[],"unknown":[]}'
     checked.clear()
@@ -520,6 +539,81 @@ def test_admission_observation_reads_each_validated_endpoint_once(monkeypatch):
     consumers['example/c']['admission'] = primary
     with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_BINDING_UNPROVEN'):
         host.attempts_idle(consumers)
+
+
+def test_admission_disposition_controls_pool_wait_before_runner_changes():
+    values = fixture()
+    _, _, _, host = values
+    status = {'active': [], 'unknown': []}
+    host.admission_statuses = lambda consumers: iter([status])
+    maintain(values, 'pause')
+
+    def unexpected_wait(_):
+        pytest.fail('A settled or unknown attempt must not consume the drain timeout')
+
+    status = {'active': [], 'unknown': [123]}
+    progress = []
+    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_UNRESOLVED'):
+        maintain(values, 'drain', timeout=1800, wait=unexpected_wait, progress=progress.append)
+    assert host.stops == []
+    assert 'active=0 unknown=1 busy=UNAVAILABLE ready=UNAVAILABLE runnerUnknown=2' in progress[-1]
+    assert progress[-1].endswith('reason=unresolved-admissions')
+    status = {'active': [], 'unknown': []}
+    assert maintain(values, 'drain', timeout=1800, wait=unexpected_wait)['stopped'] == ['primary', 'pool-2']
+
+
+def test_unresolved_in_preflight_and_intake_preserves_native_labels_and_maintenance_state():
+    contract, state, github, host = values = fixture()
+    before = copy.deepcopy(github.values)
+    github.qualify = lambda _: pytest.fail('Known unresolved admission must refuse before App qualification')
+    repository = contract['repository']
+    observations = []
+    host.admission_statuses = lambda consumers: iter([{
+        'active': [], 'unknown': [123],
+        'pending': [{'repository': repository, 'task': 259, 'step': 2, 'runId': 123,
+                     'private': 'private-fixture'},
+                    {'repository': 'foreign/private', 'task': 259, 'step': 2, 'runId': 123}],
+    }])
+    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_UNRESOLVED'):
+        pool.maintenance_admission_preflight(contract, state, host, progress=observations.append)
+    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_UNRESOLVED'):
+        maintain(values, 'pause', progress=observations.append)
+    assert len(observations) == 2 and 'general-runner-preflight' in observations[0]
+    assert 'general-runner-intake' in observations[1]
+    assert all(f'pending=Task-259/Step-2/run-123[repository={repository}]' in line
+               and 'private' not in line for line in observations)
+    assert 'maintenance' not in state.value
+    assert github.values == before and not github.label_mutations and not host.stops
+
+
+def test_pool_progress_distinguishes_controller_wait_and_runner_observations():
+    contract, _, github, host = values = fixture()
+    maintain(values, 'pause')
+    host.pending_attempts = True
+    github.values[host.local['primary']]['busy'] = True
+    github.values[host.local['pool-2']]['busy'] = None
+    clock = [0]
+    progress = []
+
+    def wait(seconds):
+        clock[0] += seconds
+        if clock[0] >= 1:
+            host.pending_attempts = False
+        if clock[0] >= 7:
+            for value in github.values.values():
+                value['busy'] = False
+
+    maintain(values, 'drain', now=lambda: clock[0], wait=wait, timeout=30, progress=progress.append)
+    assert clock[0] == 7
+    assert len(progress) == 4
+    from lifecycle import POOL_DRAIN_PROGRESS_PATTERN
+    assert all(pool.re.fullmatch(POOL_DRAIN_PROGRESS_PATTERN, line) for line in progress)
+    assert 'active=1 unknown=0 busy=UNAVAILABLE ready=UNAVAILABLE runnerUnknown=2' in progress[1]
+    assert progress[1].endswith('waiting-for-controllers')
+    assert 'active=0 unknown=0 busy=1 ready=0 runnerUnknown=1' in progress[2]
+    assert progress[2].endswith('waiting-for-runners')
+    assert 'active=0 unknown=0 busy=0 ready=0 runnerUnknown=0' in progress[3]
+    assert progress[3].endswith('drained')
 
 
 def test_owner_transport_requires_current_ancestor_and_exact_service_cgroup(monkeypatch):

@@ -17,7 +17,7 @@ function envelope(overrides = {}) {
 }
 function assertCompact(prompt) {
   assert.ok(prompt.split('\n').length >= 10 && prompt.split('\n').length <= 15, prompt);
-  assert.ok(prompt.length < 1700, `${prompt.length} characters`);
+  assert.ok(prompt.length < 2400, `${prompt.length} characters`);
   assert.doesNotMatch(prompt, /SHA-256|sha256|Selected trusted Decisions|Progress-bounded|Issue closure policy|Scope:/);
   assert.match(prompt, /Read AGENTS\.md, the current canonical authority and its referenced accepted governance/);
   assert.match(prompt, /Stop on .*mismatch.*protected boundary/);

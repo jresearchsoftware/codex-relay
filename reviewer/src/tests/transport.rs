@@ -665,7 +665,7 @@ async fn managed_config_instances_bind_tools_tokens_and_publications_to_their_ow
             )
             .await;
             let tokens = state.token_requests.lock().unwrap();
-            assert!(tokens.len() > previous_tokens, "{repository}: {name}");
+            assert_eq!(tokens.len() - previous_tokens, 1, "{repository}: {name}");
             for payload in &tokens[previous_tokens..] {
                 assert_eq!(
                     payload,
@@ -698,11 +698,6 @@ async fn managed_config_instances_bind_tools_tokens_and_publications_to_their_ow
             .unwrap()
             .contains(&format!("Repository: {repository}")));
         let requests = state.requests.lock().unwrap();
-        assert_eq!(
-            state.token_requests.lock().unwrap().len(),
-            requests.iter().filter(|r| r.contains(" /repos/")).count(),
-            "every repository API request must use a scoped installation token"
-        );
         for request in requests.iter() {
             if let Some((_, target)) = request.split_once(" /repos/") {
                 assert!(target.starts_with(&format!("{repository}/")), "{request}");

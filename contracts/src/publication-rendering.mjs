@@ -27,7 +27,8 @@ function identity(record) {
 function core(record, title, authorityModel) {
   const lines = [`## Relay ${title}`, '', identity(record), '', `Authority model: ${authorityModel}`];
   if (record.purpose) lines.push('', `Purpose: ${text(record.purpose)}`);
-  if (record.status) lines.push('', `Status: ${text(record.status)}${record.kind === 'outcome' ? ' (execution claim)' : ''}`);
+  if (record.status) lines.push('', `Status: ${text(record.status)}${record.kind === 'outcome'
+    ? record.status === 'delivered' ? ' (Writer delivery)' : ' (execution claim)' : ''}`);
   if (record.verdict || record.kind === 'change-request') lines.push('', `Verdict: ${text(record.verdict ?? 'REQUEST_CHANGES')}`);
   if (record.summary) lines.push('', text(record.summary));
   return lines;

@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { executeAppServer } from '../src/app-server.mjs';
+import { OUTCOME_REPORTING_GUIDANCE, PREVIOUS_OUTCOME_REPORTING_GUIDANCE } from '../../runtime/src/execution-policy.mjs';
+import { executeAppServer, inspectAppServerSettlement } from '../src/app-server.mjs';
+import { executionEnded } from '../src/execution-completion.mjs';
 import { automaticExecutionOutcomeSummary } from '../src/outcome.mjs';
 import { APP_SERVER_USAGE_SCOPE, APP_SERVER_USAGE_SOURCE, normalizeCodexUsage } from '../src/codex-usage.mjs';
 
@@ -56,6 +59,7 @@ async function fixture(t, options = {}) {
     args.target.projectRoot = join(root, 'saved-project');
     await mkdir(args.target.projectRoot);
   }
+  if (options.nativeReport) args.target.handoffContract = 'native-report-v1';
   if (team) args.target.teamWorkflow = 'coordinator-developer-v1';
   const startupCwd = args.target.projectRoot ? join(cwd, '.git', 'relay-runtime') : cwd;
   const projectCwd = args.target.projectRoot ?? cwd;
@@ -65,7 +69,7 @@ async function fixture(t, options = {}) {
     status: { type: turn?.status === 'inProgress' ? 'active' : 'idle' },
     environments: [{ environmentId: 'local', cwd, runtimeWorkspaceRoots: [cwd] }]
   });
-  const connect = async (path, { onNotification }) => {
+  const connect = async (path, { onNotification = () => {} } = {}) => {
     assert.equal(path, args.target.socketPath);
     connections++;
     return {
@@ -123,7 +127,10 @@ async function fixture(t, options = {}) {
             return {};
           case 'thread/turns/list':
             if (params.threadId === CHILD) {
-              if (team?.completed && childTurn.status === 'inProgress') childTurn.status = team.childStatus ?? 'completed';
+              if (team?.completed && childTurn.status === 'inProgress') {
+                childTurn.status = team.childStatus ?? 'completed';
+                childTurn.completedAt = team.childCompletedAt;
+              }
               return page([childTurn, ...(team?.childFollowup ? [{ id: OTHER_TURN, rootTurnId: TURN, status: 'completed' }] : [])]);
             }
             if (team?.additionalDescendant && params.threadId === OTHER_TURN) return page();
@@ -173,17 +180,18 @@ async function fixture(t, options = {}) {
             const semantic = first
               ? options.rootResult ?? (team && args.subagentsAllowed && !team.sameTurn ? 'Developer dispatched.' : SEMANTIC)
               : options.continuationResult ?? { ...SEMANTIC, summary: 'Completed native continuation' };
-            const final = { turnId: params.turnId, item: { type: 'agentMessage', phase: 'final_answer', text: typeof semantic === 'string' ? semantic : JSON.stringify(semantic) } };
+            const final = { turnId: params.turnId, item: { type: 'agentMessage', phase: first ? options.rootPhase ?? 'final_answer' : 'final_answer', text: typeof semantic === 'string' ? semantic : JSON.stringify(semantic) } };
             if (team && args.subagentsAllowed) {
-              if (!first) return page([{ ...final, completedAtMs: 40 }]);
+              if (!first) return page([{ ...final, startedAtMs: team.finalStartedAt ?? team.finalCompletedAt ?? 40, completedAtMs: team.finalCompletedAt ?? 40 }]);
               const completion = { turnId: TURN, completedAtMs: 30, item: { type: 'subAgentActivity', kind: 'completed',
                 id: `subagent-completed-${CHILD_TURN}`, agentThreadId: CHILD } };
-              return page([user,
+              const rows = [user,
                 ...(team.noSpawn || team.omitStartItem ? [] : [{ turnId: TURN, completedAtMs: 10, item: { type: 'subAgentActivity', kind: 'started',
                   id: 'spawn', agentThreadId: CHILD, model: team.childModel ?? args.profile.cliModelId,
                   reasoningEffort: args.profile.effort } }]),
-                { ...final, completedAtMs: team.sameTurn ? 40 : 20 },
-                ...(team.completed && !team.omitCompletionItem ? [completion] : [])]);
+                { ...final, startedAtMs: team.sameTurn ? 40 : 20, completedAtMs: team.sameTurn ? 41 : 21 },
+                ...(team.completed && !team.omitCompletionItem ? [completion] : [])];
+              return page(params.sortDirection === 'desc' ? rows.reverse() : rows);
             }
             if (options.items) return options.items(params, { user, final, turn });
             if (!options.historyPages || !first) return page([...(first || options.foreignContinuationInput ? [user] : []), final]);
@@ -251,7 +259,12 @@ async function fixture(t, options = {}) {
                 : { data: [], nextCursor: 'more-descendants' };
             }
             return page();
+          case 'thread/queue/list':
+            return page(options.pendingQueue ? [{ id: 'later-work' }] : []);
           case 'thread/backgroundTerminals/list':
+            if (options.unloadedTerminalError) {
+              throw Object.assign(new Error('No loaded terminal inventory'), { code: options.unloadedTerminalError });
+            }
             if (params.threadId === CHILD) return page(team?.pendingChildTerminal ? [{ processId: 'child-fixture' }] : []);
             if ((options.descendantPages || team?.additionalDescendant) && params.threadId === OTHER_TURN) return page();
             assert.equal(params.threadId, THREAD);
@@ -282,7 +295,7 @@ async function fixture(t, options = {}) {
   };
   const count = method => requests.filter(([actual]) => actual === method).length;
   return {
-    args, checkpoints, requests, count,
+    args, checkpoints, requests, count, connect,
     get connections() { return connections; },
     run: (more = {}) => executeAppServer(args, {
       connect, pollMs: 0,
@@ -338,6 +351,158 @@ test('team launch waits through Developer work and idle wake, then returns one o
     /Coordinator server-selected model: gpt-6-luna; effort: high[\s\S]*Developer native spawn selected model: gpt-6.2-sol; effort: medium/);
   assert.deepEqual(await f.run({ checkpoint: result.appServer, mode: 'reconcile' }), result);
   assert.equal(f.count('turn/start'), 1);
+});
+
+test('native report waits for the Developer return and original wake, including across disconnect', async t => {
+  const team = {};
+  let reads = 0;
+  const report = 'Completed the bounded comparison. Measurements remain inconclusive. The separate hosted validation is still due.';
+  const f = await fixture(t, { team, nativeReport: true, subagentsAllowed: true,
+    disconnectTurn: true, disconnectContinuation: true, continuationResult: report,
+    onRequest(method) {
+      if (method === 'thread/backgroundTerminals/list') assert.equal(team.wake, true);
+      if (method !== 'thread/list') return;
+      if (++reads === 3) team.completed = true;
+      if (reads === 5) team.wake = true;
+    }
+  });
+  const result = await f.run();
+  assert.equal(result.nativeReport, report);
+  assert.equal(result.result, undefined);
+  assert.equal(result.appServer.handoffContract, 'native-report-v1');
+  assert.equal(result.appServer.nativeReportTurnId, OTHER_TURN);
+  const [, dispatch] = f.requests.find(([method]) => method === 'turn/start');
+  const [, startup] = f.requests.find(([method]) => method === 'thread/start');
+  assert.equal(dispatch.input[0].text, `${f.args.inputText}\n${OUTCOME_REPORTING_GUIDANCE}`);
+  assert.equal(dispatch.outputSchema, undefined);
+  assert.match(startup.developerInstructions, /Pass the full original assignment/);
+  assert.equal(f.count('turn/start'), 1);
+  assert.ok(f.connections > 1);
+  assert.deepEqual(await f.run({ checkpoint: result.appServer, mode: 'reconcile' }), result);
+  await assert.rejects(executeAppServer({ ...f.args, target: { ...f.args.target, handoffContract: undefined } },
+    { checkpoint: result.appServer, saveCheckpoint: async () => {} }), { code: 'APP_SERVER_CHECKPOINT_INVALID' });
+});
+
+test('native report accepts a same-turn return and preserves text independent of legacy formatting', async t => {
+  for (const rootResult of ['Implemented the fixture. The focused check passed.', { status: 'success', blockedReason: null },
+    { status: 'success', blockedReason: '' }]) {
+    const f = await fixture(t, { nativeReport: true, team: { completed: true, sameTurn: true }, subagentsAllowed: true, rootResult });
+    const result = await f.run();
+    assert.equal(result.nativeReport, typeof rootResult === 'string' ? rootResult : JSON.stringify(rootResult));
+    assert.equal(result.appServer.nativeReportTurnId, TURN);
+    assert.equal(result.result, undefined);
+  }
+  const report = 'The investigation found no reproducer across the three required cases.';
+  const direct = await fixture(t, { nativeReport: true, rootResult: report });
+  assert.equal((await direct.run()).nativeReport, report);
+  const [, dispatch] = direct.requests.find(([method]) => method === 'turn/start');
+  assert.equal(dispatch.input[0].text, `${direct.args.inputText}\n${OUTCOME_REPORTING_GUIDANCE}`);
+  assert.equal(dispatch.outputSchema, undefined);
+  const long = await fixture(t, { nativeReport: true, rootResult: 'Report.\n' + '語'.repeat(8192) });
+  const bounded = await long.run();
+  assert.ok(Buffer.byteLength(bounded.nativeReport) <= 16 * 1024);
+  assert.ok(!bounded.nativeReport.includes('�'));
+  assert.ok(bounded.executionWarnings.includes('APP_SERVER_REPORT_TRUNCATED'));
+});
+
+for (const suffix of ['', `\n${PREVIOUS_OUTCOME_REPORTING_GUIDANCE}`]) {
+  test(`native report reconciles an earlier assignment ${suffix ? 'with' : 'without'} outcome guidance`, async t => {
+    const report = 'The original bounded investigation was complete.';
+    const f = await fixture(t, { nativeReport: true, rootResult: report, pauseAfterDispatch: true });
+    await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+    const [, dispatch] = f.requests.find(([method]) => method === 'turn/start');
+    // Simulate the original native message and trusted hash before the wording change.
+    dispatch.input[0].text = f.args.inputText + suffix;
+    const checkpoint = { ...f.checkpoints.at(-1), inputSha256: createHash('sha256').update(f.args.inputText + suffix).digest('hex') };
+    const result = await f.run({ checkpoint, mode: 'reconcile' });
+    assert.equal(result.nativeReport, report);
+    assert.equal(result.appServer.inputSha256, checkpoint.inputSha256);
+    assert.equal(f.count('turn/start'), 1);
+  });
+}
+
+test('native report delivers an attributable limitation and retains native interruption separately', async t => {
+  const report = 'The Developer failed to start the build. No validated change was produced.';
+  const f = await fixture(t, { nativeReport: true, subagentsAllowed: true, continuationResult: report,
+    team: { completed: true, childStatus: 'failed', childCompletedAt: 2, wake: true, omitCompletionItem: true, finalCompletedAt: 3500 } });
+  assert.equal((await f.run()).nativeReport, report);
+  const partial = await fixture(t, { nativeReport: true, subagentsAllowed: true, continuationResult: report,
+    team: { completed: true, childStatus: 'failed', childCompletedAt: 2, wake: true, omitCompletionItem: true, finalCompletedAt: 2500 } });
+  await assert.rejects(partial.run({ recoveryMs: 40 }), { code: 'APP_SERVER_REPORT_TIMING_UNVERIFIED' });
+  assert.equal(partial.checkpoints.at(-1).nativeReport, report);
+  assert.equal(partial.checkpoints.at(-1).nativeReportPartial, true);
+  assert.equal(partial.checkpoints.at(-1).containment, 'turn_completed');
+  const blocked = await fixture(t, { nativeReport: true, goalStatus: 'blocked', rootResult: 'The native goal is blocked.' });
+  await assert.rejects(blocked.run(), { code: 'APP_SERVER_GOAL_BLOCKED' });
+  assert.equal(blocked.checkpoints.at(-1).nativeReport, 'The native goal is blocked.');
+  const interrupted = await fixture(t, { nativeReport: true, team: {}, subagentsAllowed: true, pauseAfterDispatch: true });
+  await assert.rejects(interrupted.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  await assert.rejects(interrupted.run({ checkpoint: interrupted.checkpoints.at(-1), mode: 'interrupt' }),
+    { code: 'APP_SERVER_EXECUTION_INTERRUPTED' });
+  assert.equal(interrupted.count('turn/start'), 1);
+});
+
+test('native report protects collection when return, causal binding or final disposition is missing', async t => {
+  for (const team of [{ completed: true }, { completed: true, sameTurn: true, omitCompletionItem: true },
+    { completed: true, sameTurn: true, childFollowup: true }, { hidden: true }]) {
+    const f = await fixture(t, { nativeReport: true, team, subagentsAllowed: true, pauseAfterDispatch: true });
+    await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+    await assert.rejects(f.run({ checkpoint: f.checkpoints.at(-1), mode: 'reconcile' }),
+      { code: 'APP_SERVER_TURN_ACTIVE' });
+    assert.equal(f.count('thread/backgroundTerminals/list'), 0);
+  }
+  const commentary = await fixture(t, { nativeReport: true, rootPhase: 'commentary', pauseAfterDispatch: true });
+  await assert.rejects(commentary.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  await assert.rejects(commentary.run({ checkpoint: commentary.checkpoints.at(-1), mode: 'reconcile' }),
+    { code: 'APP_SERVER_TURN_ACTIVE' });
+  const conflicting = await fixture(t, { nativeReport: true, subagentsAllowed: true, foreignChildRoot: true,
+    team: { completed: true, sameTurn: true } });
+  await assert.rejects(conflicting.run(), { code: 'APP_SERVER_TURN_BINDING_INVALID' });
+  assert.equal(conflicting.count('thread/backgroundTerminals/list'), 0);
+});
+
+test('a missing fresh handoff records terminal native settlement only when all descendants are known', async t => {
+  const settled = await fixture(t, { nativeReport: true, rootPhase: 'commentary' });
+  await assert.rejects(settled.run({ recoveryMs: 250 }), error => {
+    assert.equal(error.code, 'APP_SERVER_REPORT_UNVERIFIED');
+    assert.equal(error.details.containment, 'turn_completed');
+    assert.equal(error.details.appServer.phase, 'terminal');
+    assert.equal(error.details.appServer.nativeReport, undefined);
+    return true;
+  });
+  assert.equal(settled.checkpoints.at(-1).failureCode, 'APP_SERVER_REPORT_UNVERIFIED');
+  assert.equal(settled.count('turn/start'), 1);
+
+  const hidden = await fixture(t, { nativeReport: true, team: { hidden: true }, subagentsAllowed: true });
+  await assert.rejects(hidden.run({ recoveryMs: 250 }), error => {
+    assert.equal(error.code, 'APP_SERVER_REPORT_UNVERIFIED');
+    assert.equal(error.details.containment, 'unknown');
+    return true;
+  });
+  assert.equal(hidden.checkpoints.at(-1).phase, 'turn-started');
+  assert.equal(hidden.count('turn/start'), 1);
+});
+
+test('native report reconciles exact unloaded terminal inventory and refuses ambiguous absence', async t => {
+  const unloadedTerminalError = 'APP_SERVER_TERMINAL_THREAD_UNLOADED';
+  const rootResult = 'The original App Server report persisted across reconnect.';
+  const f = await fixture(t, { nativeReport: true, rootResult, unloadedAfterDispatch: true, unloadedTerminalError });
+  assert.equal((await f.run()).nativeReport, rootResult);
+  assert.equal(f.count('thread/queue/list'), 1);
+  assert.equal(f.count('thread/backgroundTerminals/clean'), 0);
+
+  const loaded = await fixture(t, { nativeReport: true, rootResult, unloadedTerminalError });
+  await assert.rejects(loaded.run(), { code: unloadedTerminalError });
+  const denied = await fixture(t, { nativeReport: true, rootResult, unloadedAfterDispatch: true,
+    unloadedTerminalError: 'APP_SERVER_REQUEST_REJECTED' });
+  await assert.rejects(denied.run(), { code: 'APP_SERVER_REQUEST_REJECTED' });
+
+  const withQueue = await fixture(t, { nativeReport: true, rootResult, unloadedAfterDispatch: true,
+    unloadedTerminalError, pendingQueue: true, pauseAfterDispatch: true });
+  await assert.rejects(withQueue.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  await assert.rejects(withQueue.run({ checkpoint: withQueue.checkpoints.at(-1), mode: 'reconcile' }),
+    { code: 'APP_SERVER_TURN_ACTIVE' });
+  assert.equal(withQueue.count('thread/backgroundTerminals/clean'), 0);
 });
 
 test('team launch accepts a short same-turn return and rejects silent profile substitution', async t => {
@@ -409,6 +574,107 @@ test('team launch holds collection on missing disposition and interrupts only it
   assert.deepEqual(active.requests.filter(([method]) => method === 'turn/interrupt'),
     [['turn/interrupt', { threadId: CHILD, turnId: CHILD_TURN }]]);
   assert.equal(active.count('turn/start'), 1);
+});
+
+function settlementEnvelope({ args }) {
+  return { backend: 'app-server', attemptId: args.attemptId, appServerTarget: args.target,
+    thread: args.taskTitle, profile: args.profile, subagentsAllowed: args.subagentsAllowed };
+}
+
+const settlementReads = new Set([
+  'configRequirements/read', 'thread/read', 'thread/turns/list', 'thread/items/list', 'thread/goal/get',
+  'thread/list', 'thread/backgroundTerminals/list', 'thread/queue/list', 'experimentalFeature/list'
+]);
+
+function assertSettlementOnlyReads(f, firstRead, checkpointCount) {
+  assert.ok(f.requests.slice(firstRead).every(([method]) => settlementReads.has(method)));
+  assert.equal(f.checkpoints.length, checkpointCount);
+  assert.equal(f.count('thread/start'), 1);
+  assert.equal(f.count('turn/start'), 1);
+}
+
+test('inspect settles the original legacy team after a lost turn acknowledgement without a semantic result', async t => {
+  let dispatched = false;
+  let lostReadback = false;
+  const f = await fixture(t, { team: { completed: true }, subagentsAllowed: true, projectRoot: true, disconnectTurn: true,
+    onTurnStart() { dispatched = true; },
+    onRequest(method) {
+      if (dispatched && !lostReadback && method === 'thread/read') {
+        lostReadback = true;
+        throw Object.assign(new Error('fixture stopped after the accepted turn lost its acknowledgement'), { code: 'FIXTURE_CHECKPOINT_STOP' });
+      }
+    }
+  });
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  const checkpoint = f.checkpoints.at(-1);
+  assert.equal(checkpoint.phase, 'turn-starting');
+  assert.equal(checkpoint.turnId, undefined);
+  const retained = structuredClone(checkpoint);
+  const firstRead = f.requests.length;
+  const checkpointCount = f.checkpoints.length;
+  const envelope = settlementEnvelope(f);
+  const evidence = await inspectAppServerSettlement(envelope, checkpoint, { connect: f.connect });
+  assert.equal(evidence.child, 'started');
+  assert.equal(evidence.containment, 'turn_completed');
+  assert.equal(evidence.appServer.threadId, THREAD);
+  assert.equal(evidence.appServer.turnId, TURN);
+  assert.equal(evidence.result, undefined);
+  assert.equal(evidence.appServer.result, undefined);
+  assert.equal(executionEnded(envelope, evidence), true);
+  assert.deepEqual(checkpoint, retained);
+  for (const threadId of [THREAD, CHILD]) {
+    assert.ok(f.requests.slice(firstRead).some(([method, params]) => method === 'thread/queue/list' && params.threadId === threadId));
+    assert.ok(f.requests.slice(firstRead).some(([method, params]) => method === 'thread/backgroundTerminals/list' && params.threadId === threadId));
+  }
+  assertSettlementOnlyReads(f, firstRead, checkpointCount);
+});
+
+for (const status of ['failed', 'interrupted']) test(`inspect attributes a terminal ${status} turn without publishing a result`, async t => {
+  let inspect = false;
+  const f = await fixture(t, { pauseAfterDispatch: true,
+    onRequest(_method, _params, _notification, history) {
+      if (inspect) history[0].status = status;
+    }
+  });
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  inspect = true;
+  const firstRead = f.requests.length;
+  const checkpointCount = f.checkpoints.length;
+  const envelope = settlementEnvelope(f);
+  const evidence = await inspectAppServerSettlement(envelope, f.checkpoints.at(-1), { connect: f.connect });
+  assert.equal(evidence.containment, `turn_${status}`);
+  assert.equal(executionEnded(envelope, evidence), true);
+  assertSettlementOnlyReads(f, firstRead, checkpointCount);
+});
+
+for (const [label, options] of [
+  ['active root', { active: true }],
+  ['active descendant despite idle status', { team: { laggingStatus: true, sameTurn: true }, subagentsAllowed: true }],
+  ['missing descendant', { team: { hidden: true }, subagentsAllowed: true }],
+  ['active native goal', { goalStatus: 'active' }],
+  ['queued native work', { pendingQueue: true }],
+  ['background terminal', { pendingTerminals: true }],
+  ['foreign turn input', { foreignInput: true }],
+  ['unattributable terminal inventory', { unloadedTerminalError: 'APP_SERVER_REQUEST_REJECTED' }]
+]) test(`inspect refuses to settle with ${label}`, async t => {
+  const f = await fixture(t, { ...options, pauseAfterDispatch: true });
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  const firstRead = f.requests.length;
+  const checkpointCount = f.checkpoints.length;
+  await assert.rejects(inspectAppServerSettlement(settlementEnvelope(f), f.checkpoints.at(-1), { connect: f.connect }),
+    error => ['APP_SERVER_SETTLEMENT_UNPROVEN', 'APP_SERVER_TURN_BINDING_INVALID', 'APP_SERVER_REQUEST_REJECTED'].includes(error.code));
+  assertSettlementOnlyReads(f, firstRead, checkpointCount);
+});
+
+test('inspect refuses a checkpoint from a different admitted profile before opening the native target', async t => {
+  const f = await fixture(t, { pauseAfterDispatch: true });
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  const connections = f.connections;
+  const envelope = settlementEnvelope(f);
+  envelope.profile = { ...envelope.profile, effort: 'low' };
+  await assert.rejects(inspectAppServerSettlement(envelope, f.checkpoints.at(-1), { connect: f.connect }),
+    error => ['APP_SERVER_CHECKPOINT_INVALID', 'APP_SERVER_SETTLEMENT_UNPROVEN'].includes(error.code));
+  assert.equal(f.connections, connections);
 });
 
 test('team opt-in preserves direct execution when subagents are off and stops if wake is unavailable', async t => {

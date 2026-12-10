@@ -215,18 +215,20 @@ ordinary progress publication. Exact-attempt publication and terminal
 prepublication recovery retain their original evidence and authorization gates;
 recovery does not acquire an additional current-main ancestry requirement.
 
-## Same-CR continuation after a BLOCKED result
+<a id="same-cr-continuation-after-a-blocked-result"></a>
+
+## Same-CR continuation at a published result
 
 For schema-v4 PR remediation, the native CR's reviewed head **A** remains
 immutable finding provenance. A later starting head **B** can be admitted for
 the same Task, PR and CR only from the preceding protected Writer publication
-lineage: a terminal `BLOCKED` Outcome, verified at its canonical native target,
-must attest that exact result. Automatic attempts require the journal's verified
+lineage. A terminal Outcome verified at its canonical native target must
+attest that exact result in its original status. Automatic attempts require the Writer's verified
 `publishedHead`; manual attempts require the protected `manualSubmission`, its
 original admission/claim digest and the canonical Writer Outcome. A worker claim,
 an arbitrary current PR head or a local unpublished commit cannot establish B.
 
-A new Decision is needed only when resolving the blocker changes effective
+A new Decision is needed only when the continuation changes effective
 authority or an explicit hold. Unchanged authority needs no repeated technical
 continuation Decision. A genuine new owner ready event admits the next Step at B;
 a Decision alone neither allocates Step nor launches work. Writer verifies the
@@ -361,20 +363,26 @@ original compatibility Request binding. Writer posts
 the terminal typed Outcome on the unique durably known PR, or the Issue before
 PR creation and for legitimate no-PR/no-change work. A pending PR creation
 intent or ambiguous artifact blocks surface selection; it cannot fall back to
-the Issue. No-change success requires a contained successful worker, complete
-clean collection at the admitted source head and current authority; it performs
-no push and creates no PR. The ordinary native `issue_comment` event on that
+the Issue. A no-change handoff requires route-specific completion evidence,
+collection at the admitted source head and current authority. Known local
+source residue prevents a no-change handoff. A preserved collection with
+incomplete worktree observation discloses that limitation. A no-change handoff
+performs no push and creates no PR. The ordinary native `issue_comment` event
+on that
 typed Outcome is the completion signal: automation verifies Writer identity,
 authority/admission or compatibility Request, attempt and immutable result before acting. No additional label,
 receipt comment, Check or parallel completion ledger is needed.
 
 ### Automatic Outcome size and worker claims
 
-The launcher accepts up to 16,384 Unicode code points in a worker summary.
-The protected runner journal records the accepted semantic result before
-collection and publication. The journal is host evidence with protected access.
-Report-sized deliverables requested by a Task use that Task's authorized
-artifact route.
+The legacy CLI launcher accepts up to 16,384 Unicode code points in a worker
+summary. The protected runner journal records the route-specific handoff before
+collection and publication. For new App Server attempts the admitted target
+binds `native-report-v1`. Its checkpoint carries the attributable native report
+and execution observations. Writer presents the report as executor claims, with
+redaction and a visible warning for truncation. Retained attempts use the
+original interpretation of their journal and checkpoint. The journal is host evidence with protected access. Report-sized
+deliverables requested by a Task use that Task's authorized artifact route.
 
 Writer redacts and escapes worker claims before measuring their UTF-8 size.
 The successful summary can use up to 48 KiB within a 60 KiB budget for the
@@ -633,19 +641,79 @@ or migration ownership still fails closed with the conflicting identity.
 Pending publication retains its exact ref/PR/operation guard and original
 read-back recovery, independently of physical slot availability.
 
-The lifecycle reservation covers the complete controller invocation: checkout,
-Codex execution and containment, collection, Writer publication, and durable
-terminal receipts. An already admitted invocation may finish while admission
-is quiesced. A model exit or an idle runner does not establish drain. The last
-trusted controller operation asks root to complete this reservation; root reads
-the matching runner journal itself and requires known containment, matching
-terminal receipts and no unresolved publication intent. Caller JSON cannot
-assert that proof. Earlier attempts without `controllerLifecycle` require the
-same existing terminal journal evidence. For already recorded controller
-completion with known containment and resolved effects, a missing Outcome
-alone does not block a lifecycle drain. Exact Outcome proof still applies to
-Task continuation and consumer configuration replacement. Missing, mismatched
-or unknown execution and ambiguous publication fail closed.
+The lifecycle reservation covers the controller invocation through checkout,
+execution, containment, collection and Writer finalization. An already
+admitted invocation can finish while quiesced. For App Server, the final
+controller call can durably record exact native containment even if the
+execution failed or Outcome publication was unavailable. Writer obtains this
+disposition from the matching protected journal. The caller cannot assert it.
+A failed or missing final report remains a result failure. The current native
+report route can record terminal containment after its bounded disposition wait
+when the original turn and descendants have settled.
+
+A contained attempt with no unresolved external effects can drain for ordinary
+maintenance without an Outcome. A fresh owner launch for the same Task can
+also proceed after Writer verifies a complete App Server containment receipt,
+settled effects and the new launch's current authority and starting state.
+A pending ref, PR, relationship, handoff, ready-label or comment effect retains
+its exact recovery guard even after resource release. A sealed Outcome comment
+without its final receipt is publication in progress. Exact result acceptance,
+same-CR lineage to a changed head and consumer configuration replacement retain
+their original evidence requirements. An App Server reservation can be active
+before dispatch creates a journal. With a matching journal, an active
+reservation whose original controller lock is free is reported as unknown,
+including when execution stopped before recording a return or diagnostic.
+Native activity and unknown containment retain the reservation. Older attempts
+without lifecycle metadata retain their existing terminal journal contract.
+
+#### Reconciling an exact retained App Server attempt
+
+An authorized host operator can use the root-only `relay-admission
+inspect-app-server-settlement --run RUN --task TASK --step STEP` operation to
+check a retained active lifecycle with a protected App Server checkpoint and a
+missing Outcome. `settle-app-server` takes the same identity and stores the
+observed native containment in the existing Writer lifecycle record. Both
+operations acquire the installation Writer mutex and try the original
+controller lock without waiting. They require the original first routing
+workflow to be terminal and readable through the public GitHub run API, and
+the original managed App Server instance, workspace, user message and native
+history to match. The observer checks descendant identity, root and descendant
+turns, goals, queues and background terminals. Unavailable, active or changed
+evidence stops settlement. Private or otherwise unreadable workflow evidence
+also stops this route.
+
+Settlement leaves the original journal, checkout, result requirements and
+pending Writer effects available for their original recovery paths. It sends
+no execution message, interrupts no work, creates no PR or Outcome, and blocks
+full execution replay of the reconciled attempt on the current controller.
+Run the read-only inspection first and review the reported containment and
+publication state before the separately authorized settlement. An existing
+valid completion receipt makes repeat settlement idempotent. Inspect the
+installed admission status afterward. Reconcile any pending publication through
+its original exact-effect recovery procedure before maintenance or a fresh
+same-Task launch. A later authorized launch leaves this attempt's journal,
+checkout and absent Outcome as recorded.
+
+When the previous installation is itself blocking Apply, a separately
+authorized operator can run the same source-controlled CLI from an
+independently accepted, hash-verified product source staged under a root-owned
+protected directory. Use the existing installation's protected consumer JSON
+and repository selection, for example:
+
+```sh
+env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C \
+  RELAY_CONSUMER_CONFIG=/etc/example-relay/consumer.json \
+  RELAY_REPOSITORY=example/consumer \
+  /usr/bin/node /opt/example-reviewed-source/controller/src/admission-cli.mjs \
+  inspect-app-server-settlement --run 123 --task 45 --step 2
+```
+
+The staged CLI takes the existing mutex itself. Use the same accepted source
+and binding for `settle-app-server` if authorized. It changes no activation
+pointer or service. If the protected checkout, original lock, GitHub evidence,
+or native evidence cannot be established, leave the original state in place
+and retain the diagnostic for the operator. A terminal GitHub check or runner
+idleness alone never resolves the admission.
 
 Drain polls bounded snapshots and releases the Writer lock between snapshots,
 allowing admitted controllers to finish. Each snapshot allows
@@ -849,10 +917,17 @@ exact-head review still decides the finding and acceptance.
 
 ### Publication, execution handoff and integration readiness
 
-Native PR Draft/Ready state projects Codex execution handoff only. Writer keeps
-an active implementation/remediation PR Draft. Blocked, incomplete, failed and
-unconfirmed execution stays Draft, including a domain `BLOCKED` Outcome and a
-controller/journal failure after a successful worker return.
+Writer keeps an active implementation/remediation PR Draft. Writer also leaves
+blocked, incomplete, failed and unconfirmed handoffs Draft. This includes a
+domain `BLOCKED` Outcome and a controller/journal failure after a successful
+worker return.
+
+Once execution has settled and Writer publication is verified, an authorized
+owner or owner orchestration can use ordinary GitHub Ready for review for the
+same exact candidate after disposition of the stopping reason. The owner
+preserves the original Outcome and rechecks the exact PR/head and native state.
+This separate owner action leaves Writer's technical completion and recovery
+records intact. The independent Reviewer applies the current Task authority.
 
 Immediately after its verified non-force progress push, Writer tolerates PR
 list/detail head propagation only between that exact predecessor and published
@@ -861,14 +936,20 @@ Step/title checks remain unchanged. Other reads retain strict observation
 agreement, and successful Outcome/Ready handoff still requires the exact
 published head. A stale PR read never authorizes another push or a new head.
 
-Successful `finish` publishes and reads back one successful exact-candidate
-Outcome while the PR is still Draft. `complete-handoff` then reads the protected
-runner journal: returned successful execution, containment, complete collection,
-exact candidate and matching durable Outcome are required. Writer completes the
-controller reservation, reserves the exact native lifecycle intent, revalidates
-authority, marks that PR Ready and reads back the same open PR/head/state.
-Ready means execution was durably handed off for independent review. It supplies
-no review verdict, check proof, merge authority or integration proof.
+For an eligible handoff, `finish` publishes and reads back one exact-candidate
+Outcome while the PR is still Draft. The new App Server contract uses
+`DELIVERED_PENDING_FRESH_REVIEW` (typed `delivered`) to record delivery without
+asserting implementation success. `complete-handoff` then reads the protected
+runner journal for route-specific completion and containment, complete
+collection, exact candidate and the matching durable Outcome. The CLI route
+uses its structured result. The `native-report-v1` App Server route uses its
+bound native completion evidence and preserves the report for the Reviewer to
+assess. Writer neither infers adequacy from prose nor requires a model-authored
+status. Writer completes the controller reservation, reserves the exact native
+lifecycle intent, revalidates authority, marks that PR Ready and reads back the
+same open PR/head/state. Ready means the candidate and report were durably
+handed off for independent review. Review, native checks, merge and integration
+retain their own evidence and authority.
 
 A failed Ready mutation retains the successful Outcome and Draft. A lost response
 or unavailable readback retains the exact pending intent; no Ready success is
@@ -888,7 +969,7 @@ production routing entrypoint consumes the equivalent action from the verified
 current native CR during Writer admission, before reserving automatic execution
 or consuming the ready command. Both label and workflow-dispatch routing follow
 this path, for automatic and manual remediation. A verified
-[same-CR BLOCKED continuation](#same-cr-continuation-after-a-blocked-result)
+[same-CR continuation at a published result](#same-cr-continuation-at-a-published-result)
 instead binds the Draft transition to its protected admission and Writer-proven
 starting head. The original review action remains bound to the
 admitted CR's authority digest as well as its native review ID and exact head.
@@ -1233,8 +1314,9 @@ successful Outcome before the protected execution handoff makes it Ready, and up
 the original Writer-owned blocked Outcome comment in place. A partially failed
 finish can be resumed using the same successful publication receipt; it cannot
 push again. Unresolved integration stays pending; proven conflict blocks
-readiness while retaining successful publication. A blocked/unknown original
-execution cannot claim readiness. Known
+readiness while retaining successful publication. Writer cannot use a blocked/unknown execution as proof of successful handoff.
+Owner Ready for a confirmed exact terminal candidate follows the separate path
+above. Known
 successful execution with residue retains the same actionable warning as normal
 completion; collection failures remain red. Native exact-head validation, independent review, merge, deployment
 and Issue closure retain their separate gates.

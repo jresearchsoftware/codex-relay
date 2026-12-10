@@ -4,6 +4,7 @@ import { lstat, mkdir, readFile, realpath } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { git, collectProgress, REMOTE } from './trusted-git.mjs';
 import { fail, validateEnvelope } from './execution-contract.mjs';
+import { NATIVE_REPORT_HANDOFF } from './execution-completion.mjs';
 import { establishCanonicalCheckout } from './canonical-checkout.mjs';
 import { normalizeCodexUsage } from './codex-usage.mjs';
 import { nativeServiceTier } from '../../runtime/src/codex-profile.mjs';
@@ -84,13 +85,17 @@ export async function executeCodex(e, { runTask = runGovernedCodexTask, signal, 
     if (typeof e.subagentsAllowed !== 'boolean') fail('SUBAGENTS_PERMISSION_INVALID');
     const launchMetadata = e.step === undefined ? '' : `\n\nSupplied launch metadata (display only):\nTask: #${e.issueNumber}\nStep: ${e.step}\nThread name: ${e.thread}\nUse this supplied Task/Step title for this launch. Old titles do not override it; do not infer or cross-check Step history. This metadata grants no additional task authority.`;
     const integration = `\n\nTask-owned Git work: start from admitted head ${e.startHead}.${remediation ? ` The admitted ${CONSUMER.baseBranch} input is ${e.targetBase}; refs/remotes/main contains the verified current descendant available for integration.` : ''} Choose ordinary local commits, task branches, accepted-upstream merges and conflict resolution. You may amend, squash, cherry-pick, rebase or reset your own unpublished work while preserving the admitted published frontier and everyone else's work. Preserve original authorship when integrating existing commits; the supplied identity is the default for newly authored work, not authentication. Trusted Writer validates all newly published reachable objects, provenance and non-force publication. Return the candidate on the admitted task branch and preserve useful committed progress if blocked.`;
+    const nativeReport = e.appServerTarget?.handoffContract === NATIVE_REPORT_HANDOFF;
+    const handoff = nativeReport
+      ? 'When the admitted work has settled, give a concise final report of what you accomplished, validation you performed, material limitations and any remaining blockers. Use commentary for progress. Deliver any separately requested large artifact through the Task’s authorized route. Writer will establish Git and publication metadata.'
+      : 'Return only JSON with status (success or blocked), summary, validation (array of claims), and blockedReason. Keep the summary concise and decision-bearing. Record substantive validation evidence and material limitations. Deliver any separately requested large artifact through the Task’s authorized route. Do not reconstruct Git/publication metadata.';
     const options = {
       operation: remediation ? 'review-remediation' : 'issue-implementation', profile: e.profile,
       cwd: checkoutPath(e), targetNumber: e.number,
       taskTitle: e.thread, evidence, attemptId: e.attemptId,
       existingFallback: true, signal,
       gitIdentity: remediation ? CODEX_REMEDIATION_IDENTITY : CODEX_WRITER_IDENTITY,
-      inputText: `${e.input}${launchMetadata}\n\nTrusted execution boundary:\nWork in the governed repository checkout toward the admitted task-branch result. The admitted goal permits changes to any repository file necessary to complete it. Preserve repository, security, and authority boundaries. Use local tools and task dependency downloads within this checkout and its contained environment. GitHub publication, PR integration, Issue closure and independent review belong to trusted actors; hand the local candidate to Writer without using GitHub credentials. The local Git metadata is untrusted and will be imported as object bytes only. Keep hooks/config/remotes local and credential-free; trusted Writer does not execute them. Preserve useful commits even when blocked.${integration}\nCapability-owned validation: run applicable unprivileged local checks and report checks you cannot execute. Root/sudo-only installed-runtime proof belongs to native Exact-head CI after Writer publication; do not attempt privilege escalation or claim that proof passed. Pending native proof alone does not block an otherwise completed local implementation.\nSubagents: ${e.subagentsAllowed === true ? 'On, within the resolved execution permission; use is discretionary and evidence-driven' : 'Off'}\nReturn only JSON with status (success or blocked), summary, validation (array of claims), and blockedReason. Keep the summary concise and decision-bearing. Record substantive validation evidence and material limitations. Deliver any separately requested large artifact through the Task’s authorized route. Do not reconstruct Git/publication metadata.`,
+      inputText: `${e.input}${launchMetadata}\n\nTrusted execution boundary:\nWork in the governed repository checkout toward the admitted task-branch result. The admitted goal permits changes to any repository file necessary to complete it. Preserve repository, security, and authority boundaries. Use local tools and task dependency downloads within this checkout and its contained environment. GitHub publication, PR integration, Issue closure and independent review belong to trusted actors; hand the local candidate to Writer without using GitHub credentials. The local Git metadata is untrusted and will be imported as object bytes only. Keep hooks/config/remotes local and credential-free; trusted Writer does not execute them. Preserve useful commits even when blocked.${integration}\nCapability-owned validation: run applicable unprivileged local checks and report checks you cannot execute. Root/sudo-only installed-runtime proof belongs to native Exact-head CI after Writer publication; do not attempt privilege escalation or claim that proof passed. Pending native proof alone does not block an otherwise completed local implementation.\nSubagents: ${e.subagentsAllowed === true ? 'On, within the resolved execution permission; use is discretionary and evidence-driven' : 'Off'}\n${handoff}`,
       buildArgs: ({ inputPath, cwd, profile }) => {
         const tier = nativeServiceTier(profile.speed);
         return ['exec', ...(remediation ? ['--operation', 'review-remediation'] : []),
@@ -101,7 +106,9 @@ export async function executeCodex(e, { runTask = runGovernedCodexTask, signal, 
     if (e.backend === 'app-server') {
       const { executeAppServer } = await import('./app-server.mjs');
       // Older attempts retain the exact assignment bytes bound by their checkpoint.
-      if (checkpoint?.inputSha256 !== sha256Body(options.inputText)) {
+      if (nativeReport) {
+        options.inputText += '\nNative goals may continue this assignment across turns. Use the same admitted scope and reserve the final report for the settled result. Shared memories provide context. Use the current admission to determine which actions and resources are authorized.';
+      } else if (checkpoint?.inputSha256 !== sha256Body(options.inputText)) {
         options.inputText += '\nNative goals may continue this assignment across turns. Use the same admitted scope and return the requested JSON when the work is finished. Shared memories provide context. Use the current admission to determine which actions and resources are authorized.';
       }
       const toolchainRoot = !checkpoint && !signal?.aborted && (mode === undefined || mode === 'execute')

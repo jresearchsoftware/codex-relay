@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { PassThrough } from 'node:stream';
 import { join } from 'node:path';
 import { parseLauncherDiagnostic, parseCodexJsonLines, buildCodexProcessSpec, runGovernedCodexTask, preflightCodexWorkspace, buildCodexEnvironment } from '../src/codex-runtime.mjs';
+import { OUTCOME_REPORTING_GUIDANCE } from '../src/execution-policy.mjs';
 import { causalEvidence } from '../../controller/src/execution-contract.mjs';
 import { reserveRuntimeDiagnostic } from '../../controller/src/diagnostic-fallback.mjs';
 
@@ -56,7 +57,9 @@ test('worker arguments resolve absent profiles and preserve explicit unknown ide
       fallbackStore: options => reserveRuntimeDiagnostic({ ...options, root: join(root, 'fallback') }),
       buildArgs: ({ profile, inputPath }) => {
         const delivered = readFileSync(inputPath, 'utf8');
-        assert.ok(delivered.startsWith('Admitted task\n'));
+        assert.ok(delivered.startsWith(`Admitted task\n\n${OUTCOME_REPORTING_GUIDANCE}\n\n`));
+        assert.match(delivered, /partial implementation after reasonable best effort is a result, not inherently BLOCKED/);
+        assert.match(delivered, /BLOCKED means a concrete impediment to carrying out a known required action/);
         assert.match(delivered, /Progress-bounded execution/);
         assert.match(delivered, /no fixed correction-count default/);
         assert.match(delivered, /Unknown prior execution state, ambiguous external mutation, uncontained prior execution/);

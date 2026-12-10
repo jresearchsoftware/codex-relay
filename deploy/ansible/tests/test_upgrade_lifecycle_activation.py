@@ -119,6 +119,8 @@ class UpgradeActivationTests(unittest.TestCase):
                                + shlex.quote(str(admission)) + ' "$@"\n')
         gate_helper.chmod(0o755)
         tasks = []
+        shared = 'upgrade-lifecycle-read-activity.yml'
+        (root / shared).write_text((ROOT / 'tasks' / shared).read_text().replace('/bin/systemctl', str(systemctl)))
         for name in ('observe', 'snapshot', 'activate', 'validation'):
             source = (ROOT / f'tasks/upgrade-lifecycle-{name}.yml').read_text()
             path = root / ('upgrade-lifecycle-observe.yml' if name == 'observe' else f'{name}.yml')

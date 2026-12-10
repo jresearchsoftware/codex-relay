@@ -1,0 +1,247 @@
+# Task 259 Apply timing evidence
+
+All timestamps are UTC. GitHub run durations include scheduling and teardown. Backend wall time includes Ansible startup and transport. Task wall times include loops, and role spans include gaps and can overlap. The original November configuration reconciliation, the successful December product upgrade and subsequent configuration reconciliation, the failed December upgrade attempt, and the timing qualification in TEST are separate cases. [Task #259](https://github.com/jresearchsoftware/codex-relay/issues/259) · [Owner Decision](https://github.com/jresearchsoftware/codex-relay/issues/259#issuecomment-7512121087)
+
+## November 15 PROD configuration reconciliation
+
+The product stayed at `a5174b29fc5e46f6492d5a919a557ee12ac49b10`. The configuration revision advanced from `dc17d8b9f904f6536d9d76568b94514ffd5afe87` to `5853d221aa9e05c296fd777caa9e0b09ffd1c15f`. The plan logged `reconcile` in phase `apply`. The workflow was created at 14:04:24 and completed at 14:14:17, a GitHub duration of 593 seconds. The protected wrapper reported 577 seconds. [Run and lifecycle log](https://github.com/jresearchsoftware/codex-relay-deployment/actions/runs/43722333477/job/132836809806)
+
+| Observation | UTC | Elapsed from preceding observation |
+| --- | --- | ---: |
+| Frozen Git pair | 14:04:32.007 | |
+| Install plan | 14:04:34.576 | 2.569 s |
+| Prepared preflight | 14:06:38.756 | 124.180 s |
+| QUIESCE | 14:06:39.826 | 1.070 s |
+| DRAIN | 14:06:40.026 | 0.200 s |
+| APPLY | 14:06:48.381 | 8.355 s |
+| Managed pool ready | 14:14:12.512 | 444.131 s |
+| ACTIVATE/VERIFY | 14:14:12.515 | 0.003 s |
+| RESUME | 14:14:12.718 | 0.203 s |
+| OPEN | 14:14:12.954 | 0.236 s |
+| Frozen pair verified | 14:14:13.788 | 0.834 s |
+
+Preflight backend heartbeats at 14:05:56.673 and 14:06:26.678 reported 30 and 60 seconds. This establishes a backend contribution of at least 60 seconds to the 124.180-second window. The 116-line log predates the accepted task timing and has no timing artifacts. The frozen play and configuration select one read-only activity loop before the prepared marker: four fixed units and 31 configured additional slots, or 35 planned individual systemctl invocations. These are execution-slot identities, separate from the six physical pool workers. The log cannot verify each invocation, its duration, or the individual operation and wrapper/transport split for this exact run. The later instrumented upgrade and TEST breakdowns below identify actual costs on those paths. [November lifecycle log](https://github.com/jresearchsoftware/codex-relay-deployment/actions/runs/43722333477/job/132836809806) · [Timing integration](https://github.com/jresearchsoftware/codex-relay/pull/293)
+
+### Why the policy change selected broad reconciliation
+
+For an unchanged product, the [installer plan](../../deploy/intent_install.py) can use read-only verification for the same verified pair or provenance-only verification for byte-identical effective input, with installed equivalence evidence. Real policy changes miss both paths and select `reconcile`. The existing deployment inputs have separate owners. [Input compiler](../../deploy/config.py)
+
+| Effective input changed in November | Deployment consumers |
+| --- | --- |
+| `consumer.repositories` added `jresearchsoftware/codex-relay-deployment` | Compiled consumer policy and Writer App qualification, plus repository-specific launcher and cleanup setup. A Writer-only update would miss these execution inputs. |
+| `environment.reviewerRepositories` added the same repository | Reviewer runtime configuration and Reviewer App qualification. The explicit list takes precedence over the consumer-derived default. |
+| `consumer.defaultProfile.cliModelId` changed from `gpt-6.1-terra` to `gpt-6.1-sol` | Compiled consumer defaults used for new admissions. The generated Reviewer runtime configuration has no corresponding model input. |
+
+See the [consumer template](../../deploy/ansible/roles/relay_controller/templates/consumer.json.j2), [Writer qualification](../../deploy/ansible/roles/relay_controller/templates/relay-writer-app-qualification.j2), [launcher setup](../../deploy/ansible/roles/relay_codex_runtime/tasks/launcher.yml), [cleanup policy](../../deploy/ansible/roles/relay_codex_runtime/templates/relay-codex-cleanup.py.j2), [Reviewer configuration](../../deploy/ansible/roles/relay_runtime/templates/reviewer-mcp.json.j2), and [Reviewer qualification](../../deploy/ansible/roles/relay_runtime/templates/relay-reviewer-app-qualification.j2).
+
+## December 6 PROD successful runs
+
+The 17:20 UTC run performed an upgrade to product `e927dfcbc72b3168f8895199c3c4781279e3db48` on configuration `8c364654396b9e8867fb9e6695df350c2a4ddfe5`. It was dispatched at 17:20:02 and verified the installed pair at 17:33:53.408. Target preparation took 229.954 seconds, with four Ansible backends of 15.721, 13.526, 4.715 and 157.491 seconds. Intake pause took 37.135 seconds and drain took 10.638 seconds, preserving six listeners. QUIESCE began at 17:25:13.648, APPLY at 17:26:02.895, and ACTIVATE/VERIFY at 17:32:56.394. The main backend took 413.311 seconds. RESUME began at 17:33:20.444 and OPEN at 17:33:52.311. [Product-upgrade run and lifecycle log](https://github.com/jresearchsoftware/codex-relay-deployment/actions/runs/47678465983/job/146173683949)
+
+The subsequent configuration reconcile was created at 19:01:04 and ended at 19:14:28. It verified and opened on product `e927dfcbc72b3168f8895199c3c4781279e3db48` and configuration `d8de2333ce9f946835df630ea3d93f4197a91a4e`. Target preparation took 154.375 seconds. Its four Ansible backends took 17.421, 14.374, 4.765 and 75.285 seconds. Intake pause completed at 19:04:20.950 after 30.001 seconds. Runner drain took 10.752 seconds and preserved all six listeners. Two subsequent verification boundaries preceded QUIESCE at 19:04:54.079. APPLY started at 19:05:43.354 and the main backend took 437.511 seconds. ACTIVATE/VERIFY started at 19:13:00.935, RESUME at 19:13:23.398, OPEN at 19:13:53.295, and final verification completed at 19:13:54.295. The public backend marker reports phase `apply`, and the two verified records from December 6 establish the same installed product with different frozen configuration bytes. This records a completed configuration reconcile on the same desired configuration as December 8. [Configuration-reconcile run and lifecycle log](https://github.com/jresearchsoftware/codex-relay-deployment/actions/runs/47688775297/job/146206247379)
+
+The 19:01 reconcile spent 111.845 seconds in preparation backends and 18.452 seconds in the logged host-prerequisite operation, leaving 24.078 seconds between the measured operations and preparation boundaries. The preflight service-activity loop took 5.729 seconds. Its frozen configuration adds an App Server and control socket to the four fixed units and 31 additional slots, or 37 planned systemctl invocations per loop. The lifecycle snapshot repeated it in 4.928 seconds and validation checked activity again in 4.953 seconds. The candidate stage still spent 18.093 seconds sealing source and Reviewer bytes, 12.809 seconds extracting the staged Runner archive and 10.345 seconds installing the staged Codex package. The main backend spent 16.729 seconds consuming sealed source and Reviewer bytes and 8.388 seconds consuming the sealed Codex distribution. Runner and Codex role spans overlapped and covered 361.128 and 355.934 seconds of the 437.511-second main backend. The target host-prerequisite operation also ran again between lifecycle DRAIN and APPLY, with 18.805 seconds between its logged boundaries. This instrumented configuration reconcile establishes that the ordinary path carries artifact, Runner and Codex work even when the product SHA stays fixed. The exact November policy change remains a separate baseline. [Configuration-reconcile log](https://github.com/jresearchsoftware/codex-relay-deployment/actions/runs/47688775297/job/146206247379)
+
+## December 8 PROD product-upgrade attempt
+
+The run was dispatched at 08:53:43 and ended in failure at 09:29:03, 35 minutes 20 seconds later. The previous successful installed-product readback was `e927dfcbc72b3168f8895199c3c4781279e3db48` on December 6. The frozen requested product was `ac9cfa275693c164c4ca33f5f44d050294e3f119`, with configuration revision `d8de2333ce9f946835df630ea3d93f4197a91a4e` and configuration blob `47fbe3daf522d0ecfd897b90621b5c44ec74c0b8`. The protected backend log marker reports phase `upgrade`. The observed preparation ran the full upgrade stage and preflight, then native pool maintenance. The public log does not forward the original install-plan record. [December 6 verified predecessor](https://github.com/jresearchsoftware/codex-relay-deployment/actions/runs/47688775297/job/146206247379) · [December 8 run and lifecycle log](https://github.com/jresearchsoftware/codex-relay-deployment/actions/runs/48023927707/job/147331689237)
+
+| Observation | UTC | Measured wall time |
+| --- | --- | ---: |
+| Lifecycle job starts | 08:53:47 | 4 s from dispatch |
+| Owner preflight starts | 08:53:49.184 | |
+| Frozen Git pair and source staging | 08:53:52.484 | |
+| Owner preparation completes | 08:53:56.269 | 7.086 s |
+| Source-only Ansible stage | 08:53:58.344–08:54:14.917 | 16.571 s backend |
+| Host-policy Ansible preflight | 08:54:20.078–08:54:33.465 | 13.378 s backend |
+| Target host-prerequisite operation | 08:54:33.466–08:54:53.750 | 20.284 s between log boundaries |
+| Isolated APT Ansible preflight | 08:54:53.752–08:54:58.519 | 4.765 s backend |
+| Candidate Ansible stage | 08:54:59.475–08:57:20.499 | 141.021 s backend |
+| Target preparation completes | 08:57:31.254 | 214.922 s overall |
+| Pool intake pause completes | 08:58:02.436 | 31.181 s, six paused |
+| Pool rollback completes | 09:28:36.458 | 1,834.022 s from pause completion, six ready and zero stopped |
+| Lifecycle reports blocked | 09:28:36.772 | |
+| Lifecycle job ends | 09:28:40 | |
+| Last pool reservation job ends | 09:29:03 | |
+
+The four backends account for 175.735 seconds. Together with the 20.284-second host-prerequisite interval they explain 196.019 seconds of target preparation. The remaining 18.903 seconds include gaps between observable boundaries. The source places locked inventory readback, pool and App checks, protected stage creation and verification, and installed-state or history checks in preparation. The forwarded timing has no separate wall time for each of those operations. [Preparation source](../../deploy/relay-deploy.py) · [Lifecycle log](https://github.com/jresearchsoftware/codex-relay-deployment/actions/runs/48023927707/job/147331689237)
+
+Task identifiers resolve to checked-in source locations using the [accepted timing callback](../../deploy/ansible/callback_plugins/relay_timing.py). The largest individual task was building the locked Rust Reviewer release, 84.204 seconds within the 141.021-second candidate stage. Extracting the staged Runner archive took 12.744 seconds, inspecting Codex package destinations took 8.378 seconds, and installing the pinned Codex package into the isolated stage took 7.103 seconds. The source-only stage spent 12.667 seconds on bounded Git-tree validation and materialization. The isolated signed-repository and package-hash verification task took 4.363 seconds. The managed service activity observation ran once in host-policy preflight and took 4.946 seconds as a loop, including Ansible overhead. It enumerates the Reviewer, Production Runner, General Runner, manual Outcome socket, extra execution slot services, and optional App Server units. The resolved slot and App Server configuration again yields 37 planned invocations. Public task timing exposes the aggregate loop wall time, with per-unit execution and duration unavailable. In a completed upgrade the same observation runs again when retaining the lifecycle snapshot. [Artifact build](../../deploy/ansible/roles/relay_artifacts/tasks/main.yml#L174) · [Signed APT verification](../../deploy/ansible/relay-intent-apt-preflight.yml#L7) · [Activity observation](../../deploy/ansible/tasks/upgrade-lifecycle-observe.yml#L4) · [Lifecycle snapshot](../../deploy/ansible/tasks/upgrade-lifecycle-snapshot.yml)
+
+The lifecycle returned from pool pause and entered native runner drain. No runner-drain completion record or QUIESCE, APPLY, activation, or final installed-state readback appeared. In the native-reservation path, drain first checks each participating admission endpoint for empty active and unknown sets, then verifies reservation and listener bindings and checks admission idle again. The default drain deadline is 1,800 seconds. The observed 1,834.022 seconds include waiting and rollback. The log does not establish which admission predicate, endpoint, or transport operation delayed completion, or how often status was polled. The operator-facing error is `input-or-io`. A protected journal submission was reported without readback. The primary evidence establishes the failed stage and rollback result without exposing the protected status or its payload. [Pool maintenance implementation](../../deploy/managed_pool.py) · [Lifecycle log](https://github.com/jresearchsoftware/codex-relay-deployment/actions/runs/48023927707/job/147331689237)
+
+The lifecycle job occupied one General runner and five reservation jobs occupied the rest. The reservation jobs started at 08:53:47 and ended at 09:29:02–03. The Task #259 handoff workflow was created at 08:57:19. Its route job started at 09:28:42 after 31 minutes 23 seconds in queue and ended at 09:29:04. This measures a capacity delay during preparation and drain, before the protected admission gate ever reached QUIESCE. Pool reservation jobs occupied General runners before the actual pool pause boundary. [Deployment run](https://github.com/jresearchsoftware/codex-relay-deployment/actions/runs/48023927707) · [Task routing job](https://github.com/jresearchsoftware/codex-relay/actions/runs/48024491974/job/147333610675)
+
+## Installed TEST and existing baselines
+
+Task #234 independently qualified #258 timing on TEST with product `b465a1127274c595516836af110bd592812c959e` and configuration `7dbe558a49cf8e2317d9a2a2945e80f7a923337b`. GitHub took 703 seconds from dispatch to workflow completion. Owner preparation was 9.736 seconds and target preparation 204.435 seconds. The four preparation backends took 13.718, 14.325, 4.966 and 148.097 seconds. The same managed-service activity task took 4.869 seconds, the isolated APT task 4.500 seconds, and the Reviewer build 93.684 seconds. Pool pause and actual drain took 14.163 and 4.259 seconds respectively. The main backend took 378.483 seconds from APPLY to backend result. The subsequent path reached OPEN and native readback. These measurements establish the availability and meaning of the timing markers in installed TEST. [TEST lifecycle log](https://github.com/jresearchsoftware/codex-relay-deployment-testbed/actions/runs/45505885322/job/138840891857) · [#258 completion record](https://github.com/jresearchsoftware/codex-relay/issues/258#issuecomment-7155405559)
+
+Task #253 measured 95.960 seconds for eligible code-only Apply against a representative 643.395-second baseline, 31.584 seconds for an identical pair, 27.341 seconds for a README-only configuration commit, 511.479 seconds for a real configuration policy change and 519.826 seconds for restoring the original JSON. The configuration cases illustrate the scope of the existing fast paths. The original 124.180-second November preparation remains only coarsely attributed at its exact revision. Likewise, the December 8 drain wait and capacity delay are failed-attempt evidence, separate from the cost of successful configuration Apply or successful upgrade. [Task #253 qualification](task-253.md)
+
+## Candidate source preparation
+
+The frozen December 8 product produced a 32,000,000-byte Git tar and a 9,204,817-byte gzip at the native transport's compression level. The old 24 MiB raw bound selected the Ansible preparation path before submission. With the new raw bound and the old accepted extractor, the exact archive completed one native submission in 3.604 seconds in a local disposable directory. This check validated the staged tar and consumer with the actual Node loader, using synthetic configuration. The gzip and JSON transport limits remain intact. [Native source preparation](../../deploy/source_stage.py)
+
+The extractor now syncs directory topology once after the new private tree is complete. Its individual files still receive their own data syncs. In three pairs of scratch-directory runs on the same host and exact Git archive, the old extractor took 9.366, 18.678 and 28.273 seconds. The candidate took 7.576, 12.390 and 22.194 seconds. Other validation was running on the host. The timings describe a source-materialization microbenchmark and vary with host I/O. They cannot establish an installed Apply speedup. [Frozen archive extractor](../../deploy/ansible/roles/relay_artifacts/files/relay-intent-stage.py)
+
+The candidate measures the existing preparation calls and records failed intake and drain durations through the accepted timing channel. The December 8 source work and capacity wait justify separate phase measurements. The candidate keeps the existing host, pool and Writer checks and adds no remote probes. Those checks guard different effects, and the published evidence cannot establish equivalence for dropping an entire phase. [Deployment timing contract](../../deploy/README.md#ansible-controller-evidence-and-interrupted-transport) · [FPF C.11.DUA at the owner-selected edition](https://github.com/ailev/FPF/blob/4d41bbdc142b072a3c0d57bd3ada09f3f6e63333/FPF-Spec.md#c11dua---make-advice-and-evidence-demands-worth-their-burden)
+
+The admitted base rejected its own CLI-only source-upgrade catalogue as `INSTALLED_RECIPE_NOT_SUPPORTED`. Since the previous fingerprint, the two changed Ansible templates gained the accepted execution-speed behavior. Their existing task owners still render the files in the catalogue. The refreshed fingerprint covers those exact template changes and the private source extractor update. Source-only upgrade still compares the old and new recipe files before nomination and proves canonical bytes, all 32 route checks, installed package inputs and the loaded runtime before preserving it. The first upgrade across changed recipe bytes retains full reconciliation. [Accepted execution-speed change](https://github.com/jresearchsoftware/codex-relay/pull/313) · [Catalogue](../../deploy/installed_state.py) · [Upgrade recipe and runtime proof](../../deploy/source_upgrade_proof.py)
+
+Component-aware configuration cutover and equal-capacity installed before/after measurements remain outstanding. Configuration changes still take full reconciliation. The evidence supports improving shared preparation first while retaining recovery, protected App and admission proofs.
+
+## Step 2 preparation and admission changes
+
+The preparation and snapshot activity observations still query each managed unit separately and keep its exit code, PID, start timestamp, and systemd state. Each observation now uses one Ansible target call. The final activity validation retains its own observation after cutover. The existing timing channel also measures locked inventory, stage allocation, the original recovery snapshot, and final revalidation. Those measurements include transport and can contain other backend work.
+
+The sealed release consumer compares protected regular reviewed-source files with the sealed bytes. It retains a file when the bytes, mode, ordinary new-file group and absence of extended metadata are proven. Each covered directory is synced once, bottom-up, including on an interrupted-operation retry. Other files use the existing protected replacement. This only removes duplicate file writes during consumption of an already materialized release. Package, App, ingress, runtime and original-operation checks still apply.
+
+Apply reports pool admission and runner state while the original operation is in progress. The owning #336 classifier distinguishes active execution from unresolved containment and settled execution awaiting an Outcome. An unresolved preflight can refuse before withdrawing member routing labels. A native same-run workflow already occupies its reservation jobs at that point. All observed runner counts come from verified listener observations, and unavailable inventory remains explicit. [Accepted #336 review](https://github.com/jresearchsoftware/codex-relay/pull/337#pullrequestreview-6243443101)
+
+Accepted TEST evidence from a prior full Apply restored the default profile on the same product at capacity two. The workflow took 598 seconds, target preparation took 117.287 seconds, and the main backend took 372.866 seconds. The preparation, snapshot, and final activity observations took 4.614, 4.629, and 4.761 seconds respectively. The Reviewer retained its process and listener identity. This is a comparable profile-change example on its historical revision. [TEST run](https://github.com/jresearchsoftware/codex-relay-deployment-testbed/actions/runs/45633395926) · [Independent review](https://github.com/jresearchsoftware/codex-relay/pull/299#pullrequestreview-6085347773)
+
+In three paired runs on the same host, consuming the already materialized 2,122-file source tree of integration point `65115bd4bfb212fc9674b852867304776705b213` took 14.373, 13.193, and 11.663 seconds with the previous copy and 3.118, 2.264, and 1.707 seconds with the candidate. The second pair ran in reverse order, and other validation shared the host's I/O. Every pair compared the resulting regular file bytes against the same source. The measurement covers the file-copy portion in a disposable directory and supplies no installed Apply or PROD timing claim.
+
+Routine CLI maintenance compared 0.173.0 with official stable 0.175.0. The official installer selected 0.175.0 in a disposable home under an ordinary UID. The existing loopback qualifier failed its native `approval_policy=never` assertion. The selected CLI remains 0.173.0. [Official release](https://github.com/openai/codex/releases/tag/rust-v0.175.0)
+
+The shared capacity-two TEST fixture was claimed for `run-48252630048`. Its installed baseline remained `017bd3462e70578c4c0caa1af493f1af724d437b`, with the exact TEST locator pinned to that revision, an open gate with zero active or unknown attempts, and four healthy Reviewer/Production/pool services. The same-run reservation route requires a genuine matching owner Actions run and its ephemeral receipt. The claim was released after the same health and gate observations. No installed candidate comparison was completed. Component-aware cutover still needs an exact loaded-input delta proof, a leased consumer transition when the model or Writer digest changes, and a maintenance-aware pool proof. The managed pool keeps its existing lifecycle, and policy changes still use complete reconciliation.
+
+## Step 3 shared preparation and cutover findings
+
+The model-only case changes the validated consumer default profile and the
+admission digest. It does not change the loaded Reviewer configuration.
+Publishing the consumer still needs its existing Writer lease, old digest and
+same-operation gate transition. The Reviewer allowlist has a different owner.
+It changes the loaded Reviewer configuration and access checks. The current
+maintained recovery adapter may adopt only its frozen artifact metadata, so its
+permission to restart Reviewer and the dependent Production Runner does not
+authorize a repository-policy change. Changing the Writer allowlist also
+affects launcher and cleanup policy, repository work directories and managed
+pool eligibility. With no explicit Reviewer allowlist it also changes Reviewer
+input. [Consumer transition](../../deploy/ansible/scripts/publish_git_consumer.py)
+· [Reviewer adoption](../../deploy/retained_activation.py)
+· [Pool reconcile](../../deploy/managed_pool.py)
+
+The source-only catalogue covers CLI installs. It refuses a managed App
+Server. Its pool predicate requires the same idle listeners with routing
+labels; that predicate does not describe the native reservation phase, where
+same-run jobs hold the listeners with labels withdrawn. A same-product
+configuration transition also needs recovery bound to the exact original
+configuration pair through consumer publication, snapshot and manifest
+updates. This candidate keeps full reconciliation for changed effective
+policy. Separate component cutover and installed before/after qualification
+remain outstanding.
+
+| Preparation work | Before | Candidate | Evidence |
+| --- | ---: | ---: | --- |
+| App qualification for four repositories under one role | 20 API requests and 4 JWT signatures | 14 requests and 1 signature | Deterministic qualification fixture |
+| Host prerequisite observation for two repositories under each role | 20 API requests and 4 helper invocations | 16 requests and 2 helper invocations | Same repository-specific token and readback checks |
+| Construct a Git-owned pool preflight request for a synthetic changed default model | 1,042–1,251 ms | 2–3 ms | Three local paired calls, excluding network and target execution |
+| Verify the ordinary sealed stage | 4 target calls | 1 target call | Real artifact, Runner, Codex and destination checks in the isolated test fixture |
+| Stage a Runner archive already present with the pinned SHA | 1 archive download | No download | Real Ansible fixture with an unavailable download endpoint and a separate verified stage copy |
+| Observe final service activity in the instrumented December topology | 37 Ansible target calls | 1 target call with 37 systemctl reads | Same ordered per-unit result and activation assertions |
+
+These are request counts and local preparation measurements. The limits that
+remain include current App and repository access, exact protected source and
+package inputs, admission settlement, native runner maintenance, activation
+and installed Git-pair readback. The measurements neither allocate the gaps in
+the November run nor establish a new end-to-end time.
+
+The historical capacity-two native TEST run for the default-profile change took
+598 seconds from dispatch to workflow completion, with 9.985 seconds of owner
+preparation, 117.287 seconds of target preparation, 11.672 seconds of label
+pause, 4.647 seconds of runner drain and 425.437 seconds from QUIESCE to OPEN.
+The change used product `017bd3462e70578c4c0caa1af493f1af724d437b` and
+configuration `26f72545c743791232f991dfcc032e932fddd9df`. The two actual
+reservation jobs overlapped for about 587 seconds. That measures capacity
+occupancy. There was no correlated delayed new Task in this run.
+[TEST lifecycle log](https://github.com/jresearchsoftware/codex-relay-deployment-testbed/actions/runs/45633395926/job/139272331802)
+
+Runtime qualification used separate disposable filesystem, process and network
+boundaries with synthetic records. The installed Writer trust smoke exercised
+actual Ansible rendering, sudo routing and refusal of unsafe installed source
+or drifted runner-parent metadata. Both starting and candidate sources passed
+after aligning two private harness expectations with the installed diagnostic
+format. This does not exercise a live configuration cutover. The shared TEST
+contour is co-hosted and ordinary full Apply still performs host-level package
+work. The native TEST workflow requires its genuine matching dispatch and
+reservation plus an independently frozen TEST product/config pair. No candidate
+native reservation, installed equal-capacity Apply comparison or PROD timing
+was measured in this step.
+
+The official stable CLI remains 0.175.0. Step 2's version-bound loopback result
+for that release failed the native `approval_policy=never` assertion, so this
+candidate retains qualified 0.173.0. [Official release](https://github.com/openai/codex/releases/tag/rust-v0.175.0)
+
+[Small Improvement #338](https://github.com/jresearchsoftware/codex-relay/issues/338)
+is included under the [Step 3 Decision](https://github.com/jresearchsoftware/codex-relay/issues/259#issuecomment-7545259836).
+The temporary executor-facing TH-013 text reaches manual, CLI and direct and
+team App Server assignments. Existing status mappings and historical reports
+remain valid. The focused tests exercise the delivery and compatibility
+contracts without calling a model.
+
+## Step 4 source preparation and default-model transition
+
+The complete artifact stage previously repeated archive transfer, consumer
+rendering and six remote Node syntax checks after the native source-only pass.
+It now compares the current consumer render with the first-pass digest and
+verifies the protected archive, consumer and Git tree already staged for that
+operation. The subsequent package, Reviewer loader, import and seal checks
+still run. Fallback callers without the same-invocation source evidence take
+the ordinary staging route. Changed archive, consumer bytes or mode, and
+missing or altered source refuse before cutover.
+[Installer contract](../../deploy/README.md#lifecycle-upgrade-and-rollback)
+
+The installed-input catalogue fingerprint covers the changed preparation
+recipe. Upgrades across recipe versions use full reconciliation. Later
+operations on this recipe can use the existing native equivalence checks.
+
+Three paired local Ansible runs reused the same 32,122,880-byte archive from
+`5b2b6b54969fb5799fba7754ea64f280e55dcb21`. The repeated source work took
+6.276, 7.100 and 7.170 seconds before the change and 3.105, 3.245 and
+3.632 seconds with reuse, including the controller's comparison render.
+The second pair ran in reverse order. The staged archive and consumer bytes
+matched in every run. These figures measure the source portion of the second
+stage with local Ansible transport and private filesystem state.
+
+A catalogue comparison with the same product and synthetic configuration found
+one serving-file change for a default-model change: the protected
+`consumer.json`. New admissions use the new default. The leased publisher
+rebinds the gate digest, so existing admission and publication effects still
+require the native transition checks. Reviewer repository access and the
+running Reviewer configuration have their own inputs. Writer repository changes
+also affect execution roots, cleanup and runner eligibility.
+
+The isolated component fixture changed the default model from `gpt-6.1-sol`
+to `gpt-6.1-terra` in 1.275 seconds at the publisher and gate boundary. It
+loaded the new model and digest using the actual consumer parser as an
+unprivileged runtime UID. The interruption case stopped the publisher after
+the durable consumer rename and before gate publication. Installed status
+refused the mismatched digest. An explicit replay of the publisher with the
+same operation UUID repaired that pair and retained the original backup. The
+interruption, recovery and replay took 2.848 seconds in one run.
+[Component fixture](../../deploy/ansible/tests/test_publish_git_consumer.py)
+
+The standalone installed path still needs a qualified way to identify this
+interruption before ordinary recovery attempts installed admission status.
+It also needs exact recovery across private deployment snapshot and manifest
+publication, plus loaded App Server and reservation-aware pool proof. Full
+reconciliation remains the ordinary path for changed effective configuration.
+The historical capacity-two run above supplies baseline context. An installed
+same-capacity comparison for real model, repository policy and product changes,
+and native admission-impact measurement, remain outstanding. Compare each
+inherited check with the state it protects before extending the component path.
+[Owner Decision](https://github.com/jresearchsoftware/codex-relay/issues/259#issuecomment-7549377393)
+
+Step 4 confirms official stable `0.175.0`. The previous version-bound
+compatibility result still applies, so the qualified pin remains `0.173.0`.
+[Official release](https://github.com/openai/codex/releases/tag/rust-v0.175.0)
+
+[Small Improvement #338](https://github.com/jresearchsoftware/codex-relay/issues/338)
+now describes concrete execution impediments and how to report partial or
+negative results for assessment. Historical prompt and publication recovery
+retain their exact bytes. The manual Writer still projects a non-implemented
+claim to BLOCKED, which leaves this PR in Draft. The guidance records this
+mapping limit pending the existing work in
+[Relay #307](https://github.com/jresearchsoftware/codex-relay/issues/307) and
+[Shared Governance #157](https://github.com/jresearchsoftware/shared-governance/issues/157).

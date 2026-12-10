@@ -285,12 +285,8 @@ async fn state(
         .github
         .get_pr(&app.repository, args["pr_number"].as_i64().unwrap())
         .await?;
-    let mut publication_pr = pr.clone();
-    if published && pr["draft"] == true {
-        publication_pr["draft"] = json!(false);
-    }
     if let Some(code) = target_binding_rejection(&app.policy, &pr, args)
-        .or_else(|| publication_rejection(&publication_pr, &args["expected_head_sha"]))
+        .or_else(|| publication_rejection(&pr, &args["expected_head_sha"], !published))
     {
         return Err(code);
     }

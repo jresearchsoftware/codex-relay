@@ -6,12 +6,13 @@ import { parseConsumerJson, configuredRepositories } from '../../consumer/consum
 import { CONSUMER, INSTALLATION_CONSUMER } from '../../consumer/consumer.mjs';
 import { digest, exactSha, fail, positive, VERSION, REPOSITORY } from './execution-contract.mjs';
 import { admissionBinding, canonicalAuthorityJson, validateAuthorityRecord } from '../../contracts/src/github-authority.mjs';
-import { completedPredispatchRecovery, pendingPredispatchRecord, predispatchNoWorkerRecord,
-  consumedPredispatchMarker } from './predispatch-recovery.mjs';
-import { executionEnded, terminalObservation } from './execution-completion.mjs';
+import * as predispatch from './predispatch-recovery.mjs';
+import { deliveryStatus, executionEnded, terminalObservation } from './execution-completion.mjs';
 import { manualAttemptHasConflictingActivity, attemptHasPendingPublicationEffects } from './execution-effects.mjs';
 
 export const ADMISSION_STATE_BYTES = 4096;
+const { completedPredispatchRecovery, pendingPredispatchRecord, predispatchNoWorkerRecord,
+  consumedPredispatchMarker } = predispatch;
 const PHASES = new Set(['open', 'quiesced', 'drained', 'applying', 'verified', 'recovery-required']);
 const operation = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
 const fields = ['version', 'consumerDigest', 'phase', 'operationId', 'target', 'previousActive', 'verifiedRevision'];
@@ -32,7 +33,7 @@ export function verifiedPendingLocation(value, installation = INSTALLATION_CONSU
 // terminal core without requiring a new journal or rewriting retained receipts.
 export function terminalAdmissionOutcome(record) {
   const outcome = record?.outcome;
-  return Boolean(outcome && ['BLOCKED', 'IMPLEMENTED_PENDING_FRESH_REVIEW'].includes(outcome.status)
+  return Boolean(outcome && ['BLOCKED', deliveryStatus(record.envelope)].includes(outcome.status)
     && positive(outcome.outcomeId) && (outcome.head === null || exactSha(outcome.head))
     && (outcome.prNumber === null || positive(outcome.prNumber))
     && (!Object.hasOwn(outcome, 'bodySha256') || configDigest(outcome.bodySha256)));
@@ -155,7 +156,7 @@ export async function completedAdmissionRecord(record, journal) {
       && recovery.publication?.status === 'PUBLISHED'
       && recovery.publication.publishedHead === recovery.binding.head && exactSha(recovery.binding.head)
       && recovery.collection?.head === recovery.binding.head && recovery.collection.clean === true
-      && recovery.outcome?.status === 'IMPLEMENTED_PENDING_FRESH_REVIEW'
+      && recovery.outcome?.status === deliveryStatus(record.envelope)
       && recovery.outcome.head === recovery.binding.head && positive(recovery.outcome.outcomeId)
       && positive(recovery.outcome.prNumber) && record.prNumber === recovery.outcome.prNumber
       && !record.prIntent);
@@ -266,7 +267,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
   }
   function terminalMatches(record, execution) {
     return record.outcome && execution?.outcome
-      && ['BLOCKED', 'IMPLEMENTED_PENDING_FRESH_REVIEW'].includes(record.outcome.status) && positive(record.outcome.outcomeId)
+      && ['BLOCKED', deliveryStatus(record.envelope)].includes(record.outcome.status) && positive(record.outcome.outcomeId)
       && ['status', 'head', 'prNumber', 'outcomeId'].every(key => record.outcome[key] === execution.outcome[key]);
   }
   function prCreationResolved(record) {
@@ -282,11 +283,40 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
       && positive(outcome?.prNumber) && exactSha(outcome.head) && record.publishedHead === outcome.head
       && (outcome.status === 'BLOCKED' ? record.finalHead === null : record.finalHead === outcome.head);
   }
+  async function boundJournal(e) {
+    const saved = await journal.get(e.runId, e.repository);
+    return saved?.version === VERSION && digest(saved.envelope) === digest(e) ? saved : null;
+  }
+  function appServerDisposition(e, saved) {
+    const execution = saved?.execution;
+    if (e.backend !== 'app-server') return null;
+    if (execution === null && saved.diagnostic) return { child: 'not_started', containment: 'not_required' };
+    return execution?.reserved === true && execution.returned === true
+      && executionEnded(e, execution) ? terminalObservation(e, execution) : null;
+  }
+  async function appServerNeedsReconciliation(e) {
+    if (e.backend !== 'app-server') return false;
+    const saved = await journal.get(e.runId, e.repository);
+    // Writer can reserve admission before the controller creates a journal.
+    if (!saved) return false;
+    if (saved.version !== VERSION || digest(saved.envelope) !== digest(e)) return true;
+    // The controller takes this lock before creating the journal. Once a
+    // journal exists, only a lock holder can still advance it. A free lock
+    // signals reconciliation, regardless of checkpoint or diagnostic state.
+    try {
+      return journal.withExistingControllerLock ? await journal.withExistingControllerLock(e, () => true) : true;
+    } catch (error) {
+      if (error.code === 'ATTEMPT_CONTROLLER_BUSY') return false;
+      throw error;
+    }
+  }
+  async function classifyReservation(e, active, unknown) {
+    (await appServerNeedsReconciliation(e) ? unknown : active).push(e);
+  }
   async function contained(record) {
     const e = record.envelope;
-    const saved = await journal.get(e.runId, e.repository);
-    if (!saved || saved.version !== VERSION || digest(saved.envelope) !== digest(e)) return null;
-    if (!terminalMatches(record, saved) || record.publicationIntent || !prCreationResolved(record) || record.commentIntent) return null;
+    const saved = await boundJournal(e);
+    if (!saved || !terminalMatches(record, saved) || record.publicationIntent || !prCreationResolved(record) || record.commentIntent) return null;
     if (saved.execution === null) return { child: 'not_started', containment: 'not_required' };
     const execution = saved.execution;
     if (execution?.reserved !== true || execution.returned !== true || !['started', 'not_started'].includes(execution.child)
@@ -335,7 +365,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
   async function noPredispatchResource(e) {
     return journal && !await journal.get(e.runId, e.repository) && checkoutAbsent && await checkoutAbsent(e);
   }
-  async function currentInventory({ task, slot, resourceOnly, requireTerminalOutcome, backend, describePending }) {
+  async function currentInventory({ task, slot, resourceOnly, requireTerminalOutcome, appServerAdmission = false, describePending }) {
     const active = []; const unknown = [];
     const records = describePending ? new Map() : null;
     const rows = store.scan ? await store.scan()
@@ -354,7 +384,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
           observation: { check: 'inventory.record', expected: 'readable native envelope', observed: { runId: row.runId, code: cause } },
           details: { conflictingRunId: row.runId, repository: row.repository, resource: slot, cause } });
       }
-      if (backend && identity.backend !== backend) continue;
+      if (appServerAdmission && identity.backend !== 'app-server') continue;
       // A handoff is not evidence of physical runner occupation.
       if (resourceOnly && identity.route === 'manual') continue;
       const e = validRecord(record);
@@ -382,14 +412,20 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
         if (resourceOnly && consumedPredispatchMarker(record)
           && await readResourceEvidence(e, slot, () => resourceReleased(record))) continue;
         if (consumedPredispatchMarker(record) && record.controllerLifecycle?.status === 'active' && !record.outcome) {
-          active.push(e);
+          await readResourceEvidence(e, slot, () => classifyReservation(e, active, unknown));
           continue;
         }
         const safe = predispatchNoWorkerRecord(record)
           && await readResourceEvidence(e, slot, () => noPredispatchResource(e));
         // A possibly applied DELETE or Outcome publication remains an
         // external-effect boundary even after the physical slot is released.
-        if (!safe || !resourceOnly && (!pendingPredispatchRecord(record) || record.readyConsumption)) unknown.push(e);
+        // The fresh admission path independently binds the reported ready
+        // replacement to its native event and original retirement protocol.
+        // Clean Reinstall can load this module against an older retained
+        // dependency. Only current fresh admission uses the new export.
+        const reportedReplacement = appServerAdmission && predispatch.predispatchReadyReplacementReported(record);
+        if (!safe || !resourceOnly && !reportedReplacement
+          && (!pendingPredispatchRecord(record) || record.readyConsumption)) unknown.push(e);
         continue;
       }
       if (record.predispatchRecovery) {
@@ -404,7 +440,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
             && !await journal.get(e.runId, e.repository) ? true : await resourceReleased(record);
         });
         if (!released) {
-          if (record.controllerLifecycle?.version === 1 && record.controllerLifecycle.status === 'active' && !record.outcome) active.push(e);
+          if (activeControllerReservation(record)) await readResourceEvidence(e, slot, () => classifyReservation(e, active, unknown));
           else unknown.push(e);
         }
         continue;
@@ -428,7 +464,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
           || recovery.publication?.status !== 'PUBLISHED'
           || recovery.publication.publishedHead !== recovery.binding.head
           || recovery.collection?.head !== recovery.binding.head || recovery.collection.clean !== true
-          || recovery.outcome?.status !== 'IMPLEMENTED_PENDING_FRESH_REVIEW'
+          || recovery.outcome?.status !== deliveryStatus(e)
           || recovery.outcome.head !== recovery.binding.head || !positive(recovery.outcome.outcomeId)
           || !positive(recovery.outcome.prNumber) || record.prNumber !== recovery.outcome.prNumber
           || record.prIntent || record.commentIntent || record.lifecycleIntent) unknown.push(e);
@@ -441,11 +477,8 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
           const containedChild = ['started', 'not_started'].includes(lifecycle.child)
             && executionEnded(e, lifecycle);
           const safeEffects = !attemptHasPendingPublicationEffects(record)
-            && (!record.prIntent || positive(record.prNumber)) && record.handoffComplete !== false;
-          // Maintenance can tolerate missing Outcome evidence once the
-          // operation is safely complete. Conflicting or malformed evidence
-          // still blocks. Task continuation and configuration replacement
-          // retain their terminal result requirement.
+            && (!record.prIntent || record.prIntent === true && positive(record.prNumber))
+            && record.handoffComplete !== false;
           const outcomeSafe = (!requireTerminalOutcome && record.outcome == null) || terminalAdmissionOutcome(record);
           if (!containedChild || !safeEffects || !outcomeSafe) unknown.push(e);
           continue;
@@ -453,7 +486,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
         // A terminal record with unknown containment or external mutation is
         // an immediate boundary. A live controller is allowed bounded drain.
         if (record.outcome && !await contained(record)) unknown.push(e);
-        else active.push(e);
+        else await readResourceEvidence(e, slot, () => classifyReservation(e, active, unknown));
       } else if (!await contained(record)) {
         // Earlier releases did not record the full controller lifecycle. Only
         // their existing matching terminal journal can establish completion.
@@ -501,9 +534,10 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
     },
     read,
     async assertOpen() { if ((await read()).phase !== 'open') fail('ADMISSION_QUIESCED'); },
-    async assertAppServerAttemptsComplete(task) {
+    async assertAppServerAttemptsSettled(task) {
       if (!positive(task)) fail('AUTHORITY_ADMISSION_INVALID');
-      const pending = await currentInventory({ task, slot: null, resourceOnly: false, requireTerminalOutcome: true, backend: 'app-server' });
+      if (supplementalVerify) await supplementalVerify();
+      const pending = await currentInventory({ task, slot: null, resourceOnly: false, requireTerminalOutcome: false, appServerAdmission: true });
       if (pending.active.length || pending.unknown.length) throw Object.assign(new Error('PRIOR_EXECUTION_UNRESOLVED'),
         { code: 'PRIOR_EXECUTION_UNRESOLVED', details: { task, ...pending } });
     },
@@ -617,6 +651,48 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
       if (pending.active.length || pending.unknown.length) fail('ADMISSION_NOT_DRAINED');
       return write({ ...state, phase: 'open', operationId: null, target: null, previousActive: null, verifiedRevision: null });
     },
+    async reconcileAppServer({ runId, task, step, settle, checkRun, inspect }) {
+      if (supplementalVerify) await supplementalVerify();
+      await protect();
+      const record = await store.get(runId);
+      const e = validRecord(record);
+      if (e.repository !== REPOSITORY || e.consumerDigest !== consumerDigest || e.attemptId !== `run-${runId}`
+        || e.issueNumber !== task || e.step !== step || e.route !== 'auto' || e.backend !== 'app-server'
+        || record.admissionBlock || record.predispatchRecovery || record.prepublicationRecovery
+        || record.predispatchPending && !consumedPredispatchMarker(record)
+        || record.controllerLifecycle?.version !== 1) fail('APP_SERVER_SETTLEMENT_BINDING_CHANGED');
+      const report = evidence => ({ runId, task, step, attemptId: e.attemptId, child: evidence.child,
+        containment: evidence.containment, threadId: evidence.appServer.threadId,
+        turnId: evidence.appServer.turnId, latestTurnId: evidence.appServer.latestTurnId ?? evidence.appServer.turnId,
+        publicationPending: attemptHasPendingPublicationEffects(record)
+          || record.prIntent === true && !positive(record.prNumber) || record.handoffComplete === false,
+        outcomePresent: terminalAdmissionOutcome(record), settled: record.controllerLifecycle.status === 'complete' });
+      if (record.controllerLifecycle.status === 'complete' && record.controllerLifecycle.appServer
+        && executionEnded(e, record.controllerLifecycle)) return report(record.controllerLifecycle);
+      if (record.controllerLifecycle.status !== 'active') fail('APP_SERVER_SETTLEMENT_BINDING_CHANGED');
+      return journal.withExistingControllerLock(e, async () => {
+        await checkRun(e);
+        const saved = await boundJournal(e);
+        if (!saved?.execution?.appServer || saved.execution.reserved !== true || record.outcome || saved.outcome)
+          fail('APP_SERVER_SETTLEMENT_EVIDENCE_MISSING');
+        const execution = await inspect(e, saved.execution.appServer);
+        if (execution.child !== 'started' || !executionEnded(e, execution)
+          || saved.execution.returned === true && (!executionEnded(e, saved.execution)
+            || saved.execution.child !== execution.child || saved.execution.containment !== execution.containment
+            || saved.execution.appServer.latestTurnId !== undefined
+              && saved.execution.appServer.latestTurnId !== execution.appServer.latestTurnId))
+          fail('APP_SERVER_SETTLEMENT_EVIDENCE_CHANGED');
+        if (digest(await boundJournal(e)) !== digest(saved)) fail('APP_SERVER_SETTLEMENT_EVIDENCE_CHANGED');
+        await checkRun(e);
+        const evidence = terminalObservation(e, execution);
+        if (settle) {
+          record.controllerLifecycle = { version: 1, status: 'complete', ...evidence, recoveredFrom: 'native-inspection' };
+          delete record.predispatchPending;
+          await store.put(runId, record);
+        }
+        return report(evidence);
+      });
+    },
     async complete({ runId, attemptId }) {
       if (supplementalVerify) await supplementalVerify();
       await protect();
@@ -638,6 +714,10 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
           if (record.prepublicationRecovery) return { complete: true };
           fail('ADMISSION_COMPLETION_UNKNOWN');
         }
+      }
+      if (!evidence && e.backend === 'app-server' && !record.outcome) {
+        const saved = await boundJournal(e);
+        if (!saved?.outcome) evidence = appServerDisposition(e, saved);
       }
       if (!evidence) evidence = await contained(record);
       if (!evidence) fail('ADMISSION_COMPLETION_UNKNOWN');

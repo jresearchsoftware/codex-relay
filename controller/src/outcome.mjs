@@ -1,7 +1,7 @@
 import { exactSha, fail } from './execution-contract.mjs';
 import { threadCorrelationIdentity } from './run-name.mjs';
 import { APP_SERVER_NATIVE_ID, APP_SERVER_USAGE_SOURCE, CODEX_EXEC_USAGE_SOURCE, normalizeAppServerCodexProfile, normalizeCodexUsage } from './codex-usage.mjs';
-import { TEAM_WORKFLOW } from './execution-completion.mjs';
+import { nativeReportHandoff, TEAM_WORKFLOW } from './execution-completion.mjs';
 import { boundedDiagnosticText, safeFailureDiagnosticReference, safeDiagnosticStoreReference, safeFallbackReference, safeLauncherDiagnosticSummary } from './diagnostics.mjs';
 import { admissionBinding, renderAuthorityRecord } from '../../contracts/src/github-authority.mjs';
 import { safePublicationText } from '../../contracts/src/publication-rendering.mjs';
@@ -15,6 +15,7 @@ const OUTCOME_BYTES = 60 * 1024;
 const SUMMARY_BYTES = 48 * 1024;
 const CLAIMS_LIMITATION = 'Worker claims were shortened for publication. Use the published result and primary evidence for review.';
 const CLAIMS_OMITTED = 'Publication warning: Worker summary and validation claims omitted to fit the Outcome.';
+const REPORT_OMITTED = 'Publication warning: The Coordinator report did not fit in the Outcome. Inspect the attributable native report.';
 
 export function boundOutcomeBody(e, body, { pr, status = 'implemented', head, executionWarnings = [], authorityDrift, shortenedClaims } = {}) {
   if (!e.request || !e.requestReference) return body;
@@ -34,7 +35,10 @@ export function boundOutcomeBody(e, body, { pr, status = 'implemented', head, ex
     warnings, limitations: ['Native exact-head checks and independent acceptance remain separate.',
       'Execution and publication grant no deployment, credential, release, merge or Issue-closure authority.',
       ...(shortenedClaims ? [CLAIMS_LIMITATION] : [])],
-    summary: status === 'implemented' ? 'The admitted execution completed; independent review remains required.' : 'The admitted execution stopped; useful durable work and its boundary are recorded above.' };
+    summary: status === 'delivered'
+      ? 'Writer delivered the bound App Server report and observed source result for independent review.'
+      : status === 'implemented' ? 'The admitted execution completed; independent review remains required.'
+        : 'The admitted execution stopped; useful durable work and its boundary are recorded above.' };
   const source = `Authority source native ID: ${e.requestReference.id}\nAuthority digest: ${e.request.authority.sha256}\nAdmission digest: ${record.admission.sha256}`;
   return `${body}\n\n${e.executionSlot ? `Execution slot: ${e.executionSlot}\n\n` : ''}${source}\n\n${renderAuthorityRecord(record)}`;
 }
@@ -49,6 +53,7 @@ export function executionWarningSummary(warnings) {
     APP_SERVER_THREAD_NAME_FAILED: 'The App Server Task/Step rename request failed. The original native thread remains bound to this attempt; its display name may differ from the admitted title.',
     APP_SERVER_THREAD_NAME_MISMATCH: 'The App Server returned a display name different from the admitted Task/Step title. The original native thread remains bound to this attempt without repeating the rename.',
     APP_SERVER_THREAD_NAME_UNVERIFIED: 'The App Server Task/Step display name could not be verified. The original native thread remains bound to this attempt; native identity and execution effects retain their ordinary checks.',
+    APP_SERVER_REPORT_TRUNCATED: 'The App Server report exceeded the retention bound. The Outcome carries a bounded excerpt. Inspect the attributable native report for omitted claims.',
     UNCOMMITTED_WORK_REMAINS: 'Uncommitted checkout work requires reconciliation before acceptance. Uncommitted/non-ignored checkout residue was retained; the owner and independent reviewer must reconcile it before acceptance or another attempt.',
     WORKTREE_OBSERVATION_INCOMPLETE: 'The committed candidate was safely collected, but checkout residue could not be completely observed. Retain local work and inspect the collection diagnostic; no clean-checkout claim is made.',
     RUNTIME_CLEANUP_FAILED: 'The contained execution returned its result, but sandbox cleanup failed. Artifacts and durable diagnostics remain retained; inspect the affected resource before reuse.'
@@ -108,16 +113,18 @@ export function blockedOutcomeToken(e) {
   return e?.target === 'pull_request' ? 'REMEDIATION_BLOCKED' : 'IMPLEMENTATION_BLOCKED';
 }
 
-function publicationClaim(value, maxBytes, secrets) {
+function publicationClaim(value, maxBytes, secrets, { multiline = false, inputTruncated = false } = {}) {
+  const options = multiline ? { ...secrets, preserveNewlines: true, inputTruncated } : secrets;
   const redacted = typeof value === 'string' && value.trim()
-    ? redactDiagnosticText(redactDiagnosticText(value, secrets), secrets) : 'UNAVAILABLE';
-  const escaped = safePublicationText(redacted);
+    ? redactDiagnosticText(redactDiagnosticText(value, options), options).replace(/\r\n?/g, '\n') : 'UNAVAILABLE';
+  const render = text => multiline ? text.split('\n').map(safePublicationText).join('\n> ') : safePublicationText(text);
+  const escaped = render(redacted);
   if (Buffer.byteLength(escaped) <= maxBytes) return { text: escaped, shortened: false };
   let text = '';
   let bytes = 0;
   // Keep each original code point and its Markdown escape/entity together.
   for (const character of redacted) {
-    const part = safePublicationText(character);
+    const part = render(character);
     bytes += Buffer.byteLength(part);
     if (bytes > maxBytes) break;
     text += part;
@@ -150,17 +157,31 @@ export function workerOutcomeClaims(result, { maxBytes = OUTCOME_BYTES, summaryB
   return { text, shortened };
 }
 
-export function automaticOutcomeBody(e, before, after, { taskResult, secrets, summaryBytes, markerKey = 'outcome', ...binding } = {}) {
+function coordinatorReportClaim(report, maxBytes, secrets, { inputTruncated, partial }) {
+  const heading = partial
+    ? '\nCoordinator report (executor claims, final handoff timing unverified)\n\n> '
+    : '\nCoordinator report (executor claims)\n\n> ';
+  const notice = '\n\nPublication warning: The Coordinator report was shortened for publication.';
+  const claim = publicationClaim(report, Math.max(0, maxBytes - Buffer.byteLength(heading + notice)), secrets, { multiline: true, inputTruncated });
+  return { text: heading + claim.text + (claim.shortened ? notice : '') + '\n', shortened: claim.shortened };
+}
+
+export function automaticOutcomeBody(e, before, after, {
+  taskResult, nativeReport, nativeReportTruncated, nativeReportPartial, secrets, summaryBytes, markerKey = 'outcome', ...binding
+} = {}) {
   // Leave room for the native attempt marker and a later PR readiness refresh.
   const limit = OUTCOME_BYTES - Buffer.byteLength(`\n\n<!-- relay:${e.attemptId}:${markerKey} -->`) - (binding.pr ? 128 : 0);
   let suffix = boundOutcomeBody(e, after, binding);
   const claimsBudget = () => limit - Buffer.byteLength(before + suffix);
-  let claims = taskResult ? workerOutcomeClaims(taskResult, { maxBytes: claimsBudget(), summaryBytes, secrets }) : { text: '' };
+  const renderClaims = () => nativeReport ? coordinatorReportClaim(nativeReport, claimsBudget(), secrets,
+    { inputTruncated: nativeReportTruncated, partial: nativeReportPartial })
+    : taskResult ? workerOutcomeClaims(taskResult, { maxBytes: claimsBudget(), summaryBytes, secrets }) : { text: '' };
+  let claims = renderClaims();
   if (claims.shortened) {
     suffix = boundOutcomeBody(e, after, { ...binding, shortenedClaims: true });
-    claims = workerOutcomeClaims(taskResult, { maxBytes: claimsBudget(), summaryBytes, secrets });
+    claims = renderClaims();
   }
-  const body = before + (Buffer.byteLength(claims.text) <= claimsBudget() ? claims.text : CLAIMS_OMITTED) + suffix;
+  const body = before + (Buffer.byteLength(claims.text) <= claimsBudget() ? claims.text : nativeReport ? REPORT_OMITTED : CLAIMS_OMITTED) + suffix;
   if (Buffer.byteLength(body) > limit) fail('OUTCOME_BODY_BUDGET_EXCEEDED');
   return body;
 }
@@ -220,12 +241,17 @@ export function automaticExecutionOutcomeSummary(e, { codexUsage, appServer } = 
     'Actual backend model/effort: UNAVAILABLE',
     `Subagents: permission=${permission}; observed use=${subagentsUsed}`,
     `App Server thread ID: ${appServer?.threadId ?? 'UNAVAILABLE'}`,
+    ...(nativeReportHandoff(e) ? [
+      `Native turn status: ${['completed', 'interrupted', 'failed'].includes(appServer?.status) ? appServer.status : 'UNAVAILABLE'}`,
+      ...(appServer?.goalStatus ? [`Native goal status: ${safeText(appServer.goalStatus)}`] : []),
+      ...(APP_SERVER_NATIVE_ID.test(appServer?.nativeReportTurnId ?? '') ? [`Native report turn ID: ${appServer.nativeReportTurnId}`] : [])
+    ] : []),
     ...(team ? ['Native usage scope: Coordinator root thread'] : []),
     usageOutcomeSummary(nativeUsage, { finalTurnId: appServer?.latestTurnId ?? appServer?.turnId })
   ].join('\n');
 }
 
-export function terminalOutcomeBody(e, { publishedHead, pr, terminalCode, diagnostic, executionWarnings = [], authorityDrift, secrets, appServer } = {}) {
+export function terminalOutcomeBody(e, { publishedHead, pr, terminalCode, diagnostic, executionWarnings = [], authorityDrift, secrets, appServer, nativeReport } = {}) {
   const d = diagnostic && typeof diagnostic === 'object' ? diagnostic : {};
   const head = exactSha(publishedHead) ? publishedHead : 'NONE PUBLISHED';
   const integrationBase = exactSha(pr?.base?.sha) ? pr.base.sha : 'UNAVAILABLE';
@@ -271,12 +297,15 @@ export function terminalOutcomeBody(e, { publishedHead, pr, terminalCode, diagno
     `Result class: ${d.orchestration === 'COMPLETED' ? 'DOMAIN_BLOCKED (task remains incomplete)' : 'ORCHESTRATION_FAILURE_OR_UNCONFIRMED'}`,
     `Admission status: ${admissionStatus}`,
     ...(warnings ? [`Warning summary: ${warnings}`] : []),
-    'Validation: automatic execution terminated without a successful terminal completion; no readiness, review, merge, or production action is implied.',
+    nativeReportHandoff(e)
+      ? 'Delivery stopped at the recorded boundary. Use the published head and any report above as evidence for reconciliation and independent review.'
+      : 'Validation: automatic execution terminated without a successful terminal completion; no readiness, review, merge, or production action is implied.',
     'Independent reconciliation and review remain required.'
   ];
   const taskResult = d.taskSummary || d.validation ? { summary: d.taskSummary, validation: d.validation } : undefined;
-  return automaticOutcomeBody(e, before.join('\n') + '\n', (taskResult ? '\n' : '') + after.join('\n'),
-    { taskResult, summaryBytes: 16 * 1024, pr, status: 'blocked', head: publishedHead, executionWarnings, authorityDrift, secrets });
+  return automaticOutcomeBody(e, before.join('\n') + '\n', (taskResult || nativeReport ? '\n' : '') + after.join('\n'),
+    { taskResult, nativeReport, nativeReportTruncated: appServer?.nativeReportTruncated, nativeReportPartial: appServer?.nativeReportPartial,
+      summaryBytes: 16 * 1024, pr, status: 'blocked', head: publishedHead, executionWarnings, authorityDrift, secrets });
 }
 
 export function safeOutcomePublication(error, status = 'failed') {

@@ -11,6 +11,10 @@ PATTERN = re.compile(PREFIX + UUID + r');invocation=(' + UUID + r');(?:'
     + rf'|kind=backend;wall_ms={NUMBER}'
     + rf'|kind=role;role={ROLE};tasks={NUMBER};start_ms={NUMBER};end_ms={NUMBER};wall_ms={NUMBER}'
     + rf'|kind=summary;wall_ms={NUMBER};observed_union_ms={NUMBER};gap_ms={NUMBER};unfinished={NUMBER};overlap=possible)')
+APPLY_PATTERN = re.compile(
+    rf'RELAY_APPLY_TIMING=operation={UUID};phase=(?:preparation|intake-pause|runner-drain|'
+    rf'source-preparation|consumer-history|pool-preflight|host-policy|host-prerequisites|apt-acquisition|candidate-stage|'
+    rf'locked-inventory|stage-allocation|recovery-snapshot|final-revalidation|reviewer-activity);wall_ms={NUMBER}(?:;owner_run=[1-9][0-9]{{0,19}})?(?:;outcome=(?:completed|failed))?')
 
 
 def public_ansible_timing(line, operation=None, invocation=None):
@@ -18,6 +22,10 @@ def public_ansible_timing(line, operation=None, invocation=None):
     match = PATTERN.fullmatch(line)
     return bool(match and (operation is None or match[1] == operation)
                 and (invocation is None or match[2] == invocation))
+
+
+def public_apply_timing(line):
+    return APPLY_PATTERN.fullmatch(line) is not None
 
 
 def main():

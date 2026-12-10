@@ -7,14 +7,14 @@ This document supplies the native materialization, accepted-source binding and
 recovery mechanics. [AGENTS](../AGENTS.md) and the
 [ownership mapping](relay-guidance-ownership.md) bind the other adopted topics.
 
-The first-party `org.jresearch.ai/codex-relay` **11.2.0** candidate uses the
+The first-party `org.jresearch.ai/codex-relay` **11.4.0** candidate uses the
 native export. Registry, slot, lock, boot index and projected native Skill travel
 together. Root [AGENTS](../AGENTS.md) adopts Shared **12.5.2**, independently
 pinned at the exact Git identity in [the identity contract](vibevm.md#selected-immutable-identities).
 The native product's `>=12.1.0` floor covers GH-014 and HC-001–003. Standalone
 and publisher evidence include exact 12.1.0. The
 [release classification](relay-guidance.md#version-and-provenance) explains
-the MINOR from accepted 11.1.1. Frozen 11.1.1 and earlier registry payloads
+the MINOR from accepted 11.3.0. Frozen 11.3.0 and earlier registry payloads
 preserve their bytes. Source acceptance, publication, installed activation
 and consumer adoption remain separate.
 
@@ -88,6 +88,13 @@ Task #310 freezes independently accepted PR #309 integration
 `9df7cd70e8b863a377c02c12c89668679502f8cc` for execution guidance and 11.2.0
 package provenance.
 
+Task #333 freezes accepted PR #329 integration
+`e927dfcbc72b3168f8895199c3c4781279e3db48` for execution guidance and
+11.3.0 candidate provenance.
+
+Task #307 freezes accepted source `ccab46f17685ff558a8ed957447543dbffd9e819`
+for execution guidance and the 11.4.0 candidate provenance.
+
 Use supported Git/file reads, for example
 `git show <accepted-sha>:AGENTS.md`, then the accepted index and relevant routes.
 An already supplied frozen accepted snapshot is equivalent. Preserve system/
@@ -141,9 +148,9 @@ projection. Keep the portable seed with relative paths and hashes from the
 verified projected files, and preserve local additions.
 
 `prepare-relay-self-adoption.py` stages/checks the selected deterministic VPM
-export at `vibevm/vibepacks/org.jresearch.ai/codex-relay/v11.2.0`. It performs no
+export at `vibevm/vibepacks/org.jresearch.ai/codex-relay/v11.4.0`. It performs no
 resolution or Skill installation and preserves/reports unknown files. It does
-not rewrite frozen accepted versions through `v11.1.1`. Native VibeVM
+not rewrite frozen accepted versions through `v11.3.0`. Native VibeVM
 owns slot, lock, index,
 managed agent blocks and Skill receipt. Review generated and authored changes
 in the same source candidate; [relay-guidance.md](relay-guidance.md) covers the

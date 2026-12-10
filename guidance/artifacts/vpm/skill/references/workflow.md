@@ -32,7 +32,7 @@ Choose the route authorized by the owning project's policy and current Task:
 | Route | Execution and result evidence |
 | --- | --- |
 | Relay automatic CLI | Protected Writer admission and Step; isolated CLI worker executes; Writer imports and publishes the result and one canonical Outcome. |
-| Relay automatic App Server | Protected Writer admission and Step; one Developer runs in the selected App Server instance and task checkout; the same Writer collects and publishes the result and one canonical Outcome. |
+| Relay automatic App Server | Writer admits a Step on the selected App Server instance and task checkout. Use the direct Developer path or the enabled Coordinator–Developer team. The same Writer collects the candidate and publishes one canonical Outcome with the native report. |
 | Relay-admitted manual | Real Writer admission/Step and copyable handoff; manual executor submits the result through the admitted Writer transport. |
 | Explicitly owner-authorized standalone/manual | Canonical Task/CR goal and boundaries, exact source/target identity, safe effects, validation, durable ordinary owner result and independent review. No fabricated native admission, Step, ready event or Writer Outcome. |
 
@@ -181,6 +181,12 @@ sole immutable admission snapshot, including sources, profile, scope,
 boundaries, validation, exact starting state, route, attempt/run and Step.
 Rejected routing does not allocate Step.
 
+When a prior App Server execution lacks an Outcome, the normal owner launch
+can proceed after Writer verifies technical settlement, reconciled external
+effects and the new launch's current authority and starting state. The original
+attempt and its recoverable work remain available. Exact-result acceptance still
+requires its own native evidence.
+
 Follow the original ready event, routing run and applicable trusted Writer
 publication until the requested boundary is verified. For automatic CLI,
 verify the start of the inner Codex process for that attempt. For automatic
@@ -215,12 +221,11 @@ actual values stay `UNAVAILABLE` unless runtime evidence exposes them. Subagent
 permission does not authorize nested Relay execution or expand scope.
 
 Manual routing preserves the exact admitted identity/profile, canonical source
-pointers and full copyable prompt. A new manual execution after BLOCKED uses a
-fresh manual thread where the route requires it. Thread navigation is not Step
-authority. Execute in the owner-provided suitable manual session; the executor
-does not create, relocate or verify its own chat as a launch requirement.
-Consumer client instructions govern rename tools/readback; report their actual
-result without inventing a new Step or blocking on naming alone.
+pointers and full copyable prompt. Execute in the owner-provided manual session
+when it has the checkout, tools and permissions required by the work. The
+executor is responsible for those execution prerequisites. The owner chooses
+the chat and Desktop navigation. Naming and title readback follow the client
+binding and do not determine admission or Step.
 
 When the owner asks to wait for the current manual handoff, keep the current
 interaction open and use supported wait, poll or readback on the original
@@ -278,12 +283,25 @@ Desktop placement uses the thread's configured project folder. Targets without
 continue the original assignment under one Step. The adapter has no execution
 deadline. The self-hosted GitHub Actions routing job can run for up to five days
 (7,200 minutes).
-The last attributable turn supplies the semantic result after task-owned
-work settles. Writer publishes one canonical Outcome. If Task/Step naming
-fails or differs from the intended title, report the issue and continue on
-the original bound thread. Native identity and original-assignment reconciliation remain
-authoritative. Open the paired connection in Desktop and use the Task/Step
-title and the native thread UUID in the Outcome to locate or confirm the chat.
+New direct and team admissions bind the `native-report-v1` handoff. The
+executor gives a normal final answer describing the work, validation claims,
+limitations and any blockers. On the team path the Coordinator uses commentary
+for progress and gives the final report after assessing the Developer's return.
+Relay checks that the report is attributable to the original assignment and
+that task-owned work, including attributable descendant activity, has settled.
+An intermediate completed turn or idle root gives insufficient evidence.
+Retained admissions keep the original result contract, and the CLI and manual
+routes use their own result transports.
+
+Writer publishes one canonical Outcome with the bounded report. An exact
+candidate delivered for assessment has status
+`DELIVERED_PENDING_FRESH_REVIEW` and typed status `delivered`. The report remains
+an executor account, including any limitations or blockers it describes.
+Independent review evaluates that account against the exact candidate and
+primary evidence. If Task/Step naming fails or differs from the intended title,
+report the issue and continue on the original bound thread. Open the paired
+connection in Desktop and use the Task/Step title and native thread UUID in the
+Outcome to locate or confirm the chat.
 
 The Outcome reports the latest attributable cumulative token snapshot received
 for the main native thread, with its source turn. If that turn precedes the final
@@ -310,7 +328,8 @@ This completes the interim manual labeling responsibility from Task #182 and
 Task #177: manual executors supply an accurately bound result; Writer owns the
 verified projection at binding/publication. There is no historical bulk relabel,
 continuous synchronizer or additional owner gate. One canonical Outcome,
-Draft/Ready ownership and independent exact-head acceptance remain unchanged.
+Writer owns execution handoff. The authorized owner can independently mark a
+settled candidate Ready for review as described below.
 
 This Writer responsibility applies to Relay-admitted results. Explicitly
 authorized standalone/manual work keeps owner-maintained numbering and ordinary
@@ -455,24 +474,39 @@ admission. This clarification adds no standalone routing or qualification.
 
 After successful preparation Writer admits and projects the new Step.
 Preserve the branch/PR and exact starting-head gate. The corrected head needs
-fresh independent review. Draft/Ready denotes execution handoff, not acceptance,
-passing CI or merge permission.
+fresh independent review. Writer normally leaves a stopped candidate Draft.
+Under Relay's TH-028 binding, the authorized owner or owner orchestration can
+use GitHub's ordinary **Ready for review** action after confirming that the
+attempt has settled, the Writer publication identifies the exact candidate,
+and the reason for stopping no longer prevents assessment. Verify the same
+PR, head and Ready state. Reuse the published Outcome, including its original
+status, warnings and limitations. A material requirement change uses a trusted
+Task Decision. A separate Decision, Step or execution merely to mark the same
+candidate Ready is unnecessary.
 
-If schema-v4 remediation safely publishes head B and reports terminal `BLOCKED`,
-retain the CR and its original reviewed head A. When effective authority is unchanged and the prior result is contained and
+The independent Reviewer assesses the result against effective Task authority.
+A genuine outstanding requirement remains grounds for a finding, including a
+native Change Request on a Draft PR. APPROVE requires the exact Ready candidate
+and all applicable acceptance evidence. The owner applies the existing
+continuation and closure rules to the native approval.
+
+If schema-v4 remediation safely publishes head B and a terminal Outcome,
+retain the CR and its original reviewed head A. When effective authority is unchanged and the prior execution is contained and
 reconciled, no repetitive technical-continuation Decision is required. A fresh owner ready
 command on the same PR may then admit the next Step at Writer-proven B.
 Writer verifies protected automatic publication or manual submission, authentic
 native Writer Outcome, exact Task/PR/CR, branch/base/attempt lineage and current
 refs. A Decision or current PR head alone neither launches work nor proves B.
 Unresolved attempts, stale authority, foreign/moved/unpublished heads or replayed
-commands stop admission. Do not replace the CR merely because Writer advanced
-the blocked result. This current same-CR path does not rewrite historical
+commands stop admission. The CR retains its finding provenance when Writer advances
+the candidate. This current same-CR path does not rewrite historical
 attempts or qualify an older installation.
 
 ## One canonical Outcome
 
-Automatic workers hand commits and validation claims to Writer. An admitted manual session
+Automatic workers hand commits and validation claims to Writer. For App Server
+admissions using `native-report-v1`, Writer publishes the bounded executor report
+with native execution and exact Git/publication observations. An admitted manual session
 submits `{repository, task, run_id, result}` through `submit_manual_outcome`, with
 positive integer Task/run IDs and a complete compatible Outcome claim from the
 admitted handoff/schema. No owner result-copy comment or second approval is
@@ -594,7 +628,7 @@ without another ceremonial merge prompt:
 
 1. Refresh effective canonical Task/Decision authority, native independent
    approval and the exact reviewed/current PR head, source provenance, required
-   native checks, Draft/Ready, mergeability, warnings, explicit holds and
+   native checks, Draft/Ready, warnings, explicit holds and
    protected boundaries. Changed authority requiring acceptance or a moved
    candidate needs fresh applicable review; incomplete/failing required checks,
    unknown readiness or a hold stop integration. Ordinary base movement is
@@ -613,7 +647,8 @@ without another ceremonial merge prompt:
    canonical repository/PR and `expected_head_sha` equal to the full approved
    SHA. Supply explicit neutral `commit_title`/`commit_message`; the verified PR
    linkage controls closure. Do not omit the head guard or replace squash with
-   another merge method or unattended auto-merge.
+   another merge method or unattended auto-merge. GitHub enforces mergeability
+   during the guarded merge. Handle the actual refusal if the operation fails.
 4. Read back the same PR and merge commit; verify merged state, approved head,
    destination and squash SHA, plus the Task closure state where designated, before
    dependent work. A lost or uncertain merge

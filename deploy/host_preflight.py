@@ -407,16 +407,19 @@ def qualify_app(source_root, settings, *, execute=_execute):
     environment = {'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C', 'OPENSSL_CONF': '/dev/null',
         'RELAY_APP_ROLE': settings['role'], 'GITHUB_APP_ID': str(settings['appId']),
         'GITHUB_APP_INSTALLATION_ID': str(settings['installationId']), 'RELAY_EXPECTED_APP_SLUG': settings['slug'],
-        'RELAY_EXPECTED_ACTOR': settings['actor'], 'RELAY_EXPECTED_REPOSITORY': settings['repository'],
+        'RELAY_EXPECTED_ACTOR': settings['actor'],
         'GITHUB_APP_PRIVATE_KEY_FILE': settings['key'], 'RELAY_EXPECTED_KEY_MODE': settings['mode'],
         'RELAY_EXPECTED_WRITE_PERMISSION_NAMES': ('contents,issues,pull_requests,workflows' if settings['role'] == 'writer'
                                                 else 'pull_requests,checks,issues'),
         'RELAY_TOKEN_PERMISSIONS': 'metadata:read'}
     if settings.get('pool'):
         environment['RELAY_MANAGED_POOL_BINDING'] = json.dumps(settings['pool'], separators=(',', ':'))
-    result = execute(['/usr/bin/python3', '-I', '-B', str(script)], env=environment)
+    repositories = settings['repositories']
+    result = execute(['/usr/bin/python3', '-I', '-B', str(script), '--batch'], env=environment,
+                     input=json.dumps(repositories, separators=(',', ':')).encode())
     code = re.fullmatch(rb'APP_QUALIFICATION_FAIL code=([A-Z][A-Z0-9_]{0,79})\n?', result.stdout)
-    require_probe(result, result.returncode == 0 and result.stdout.startswith(b'APP_QUALIFICATION_PASS '),
+    expected = f'APP_QUALIFICATION_PASS repositories={len(repositories)}\n'.encode()
+    require_probe(result, result.returncode == 0 and result.stdout == expected,
             'HOST_APP_' + code[1].decode() if code else 'HOST_APP_QUALIFICATION_FAILED',
             settings['role'] + '-app', 'repair-selected-app-installation-or-repository-grant-and-repeat-install')
 
@@ -665,7 +668,7 @@ def inspect_inputs(values, source_root, *, root=Path('/'), owner_uid=0, users=No
                 changed = changed or set(account['groups']) != {group(runner['user']), *(group(name) for name in work_groups)}
             require(not changed, 'HOST_ACTIVE_TRANSPORT_IDENTITY_CHANGED', label,
                     'qualify-supported-general-transport-transition-before-repeat-install')
-    credentials = []
+    qualified_app_repositories = 0
     publication = v.get('relay_reviewer_relay_enabled', True)
     for role, required in [('reviewer', True), ('writer', publication)]:
         source = v.get('relay_' + role + '_credential_source_file')
@@ -679,16 +682,15 @@ def inspect_inputs(values, source_root, *, root=Path('/'), owner_uid=0, users=No
         script = str(Path(source_root) / 'deploy/ansible/roles/relay_runtime/files/relay-app-qualification.py')
         probe.inspect('app-qualifier-source', script, protected=True, required=True)
         repositories = v['relay_reviewer_repositories'] if role == 'reviewer' else v.get('relay_writer_repositories', [v['relay_github_repository']])
-        for repository in repositories:
-            settings = {'role': role, 'repository': repository, 'key': str(probe.physical(path)),
-                'mode': format(stat.S_IMODE(info.st_mode), '04o'), 'appId': v['relay_' + role + '_app_id'],
-                'installationId': v['relay_' + role + '_app_installation_id'], 'slug': v['relay_' + role + '_app_slug'],
-                'actor': v['relay_' + role + '_expected_actor']}
-            if role == 'writer' and v.get('relay_general_runner_pool'):
-                pool = v['relay_general_runner_pool']
-                settings['pool'] = {key: pool[key] for key in ('appId', 'installationId', 'organization', 'repositories')}
-            app_qualifier(probe.physical(source_root), settings, execute=execute)
-            credentials.append(role)
+        settings = {'role': role, 'repositories': repositories, 'key': str(probe.physical(path)),
+            'mode': format(stat.S_IMODE(info.st_mode), '04o'), 'appId': v['relay_' + role + '_app_id'],
+            'installationId': v['relay_' + role + '_app_installation_id'], 'slug': v['relay_' + role + '_app_slug'],
+            'actor': v['relay_' + role + '_expected_actor']}
+        if role == 'writer' and v.get('relay_general_runner_pool'):
+            pool = v['relay_general_runner_pool']
+            settings['pool'] = {key: pool[key] for key in ('appId', 'installationId', 'organization', 'repositories')}
+        app_qualifier(probe.physical(source_root), settings, execute=execute)
+        qualified_app_repositories += len(repositories)
     token_source = v.get('relay_codex_credential_source_file')
     primary_token = token_source or runtimes[0]['token']
     token_user = user(runtimes[0]['user'])
@@ -768,7 +770,7 @@ def inspect_inputs(values, source_root, *, root=Path('/'), owner_uid=0, users=No
             'poolStableSha256': fingerprint({**snapshot, 'services': stable_services}),
             'poolActivity': pool_activity, 'pendingProductMaterial': pending,
             'checks': {'destinations': len(probe.observed), 'identities': len(user_cache),
-                       'appRepositories': len(credentials), 'services': len(observed_services)}, 'identityPlan': plans}
+                       'appRepositories': qualified_app_repositories, 'services': len(observed_services)}, 'identityPlan': plans}
 
 
 def main():

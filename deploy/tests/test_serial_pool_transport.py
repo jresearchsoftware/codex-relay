@@ -174,7 +174,8 @@ def preflight(config, github, digest):
         serial_pool_installation=installation,
         pool_authorization='def installation_authorization(config): return ' + repr({'organization': 'example-org', 'appId': '101', 'installationId': '201', 'installationToken': TOKEN}) + '\n')
     return {'sources': sources, 'contract': contract,
-            'config': {'contract': contract, 'proof': proof, 'privateError': private_error},
+            'config': {'contract': contract, 'proof': proof, 'privateError': private_error,
+                       'environment': {'localApply': {'source': 'installed'}}},
             'targetDigest': DIGEST, 'action': action, 'revision': REVISION, 'operationId': OPERATION}
 
 
@@ -221,6 +222,7 @@ def test_native_script_rejects_oversized_payload_without_echoing_it():
 @pytest.mark.parametrize('damage', [None, 'private-field', 'foreign-member', 'capacity', 'malformed', 'interrupted'])
 def test_target_reconciliation_keeps_authorization_on_host_and_bounds_the_installed_helper_receipt(damage):
     payload = script_payload(action='reconcile')
+    del payload['targetDigest']
     payload['contract'].update(desiredCapacity=1, members=[{'id': 'primary'}])
     payload['config']['environment'] = {'namespace': 'synthetic-relay'}
     expected_digest = hashlib.sha256((json.dumps(payload['config'], sort_keys=True,
@@ -312,6 +314,34 @@ def test_owner_target_digest_matches_actual_backend_consumer_template(tmp_path, 
     assert json.loads(rendered) == value['consumer']
     assert json.dumps(value) == original
     assert transport.consumer_digest(value['consumer'], ROOT) == raw_digest
+
+
+@pytest.mark.parametrize(('action', 'source'), [
+    ('preflight', 'git'), ('reconcile', 'git'), ('pause', 'installed'),
+    ('drain', 'installed'), ('restart', 'installed'), ('resume', 'installed'),
+])
+def test_pool_transport_does_not_render_a_consumer_digest_it_cannot_use(exchange, action, source):
+    config, *_ = exchange
+    config['environment']['localApply']['source'] = source
+    pending, digest = transport._owner_payload(config, action)
+    assert 'targetDigest' not in json.loads(pending)
+    assert digest is None
+    transport.projected_consumer.assert_not_called()
+    transport.consumer_digest.assert_not_called()
+
+
+@pytest.mark.skipif(os.geteuid() != 0, reason='production root guard is intentionally retained')
+def test_git_pool_preflight_without_unused_target_digest_still_qualifies_and_checks_history():
+    payload = script_payload(proof={'phase': 'retired', 'completionRequired': False})
+    del payload['targetDigest']
+    payload['config']['environment']['localApply']['source'] = 'git'
+    result = run_script(payload)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == 'MANAGED_POOL_PREFLIGHT=PASS\n'
+    payload['config']['proof']['completionRequired'] = True
+    result = run_script(payload)
+    assert result.returncode != 0
+    assert 'MANAGED_POOL_SERIAL_TRANSITION_RETIRED' in result.stderr
 
 
 def test_installed_prospective_digest_reads_protected_current_graph_without_changing_historical_digest(tmp_path, monkeypatch):

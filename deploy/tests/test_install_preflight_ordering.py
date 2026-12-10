@@ -10,6 +10,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import sys
 from types import SimpleNamespace
@@ -20,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'deploy'))
 import ansible_transport
 import consumer_drift
+from managed_pool import PoolError
 import intent_install
 import inventory
 import install_preflight
@@ -62,6 +64,8 @@ def invocation(tmp_path, monkeypatch):
     import managed_pool_transport
     def pool_preflight(*_args, **_kwargs):
         events.append('pool-preflight')
+        if state['failure'] == 'pool-preflight-unresolved' and _kwargs.get('check_admissions'):
+            raise PoolError('MANAGED_POOL_MAINTENANCE_ADMISSION_UNRESOLVED')
         if state['failure'] == 'pool-preflight':
             raise RuntimeError('INSTALL_PREFLIGHT_INJECTED_POOL_PREFLIGHT')
         if state['failure'] == 'pool-preflight-changed' and events.count('pool-preflight') == 2:
@@ -129,6 +133,9 @@ def invocation(tmp_path, monkeypatch):
 
     def maintain_pool(_target, _key, _config, operation, action, _guard, **_options):
         assert operation == state['preparation'].operation
+        if action == 'pause' and state['failure'] == 'pool-intake-unresolved':
+            events.append('pool-pause')
+            raise PoolError('MANAGED_POOL_MAINTENANCE_ADMISSION_UNRESOLVED')
         injected('pool-' + action)
         return dict.fromkeys(['paused', 'stopped', 'preserved', 'ready', 'busy'], [])
 
@@ -568,11 +575,26 @@ def test_planned_pool_maintenance_stages_full_apply_before_pausing_intake(invoca
     assert {'source-reuse', 'source-promote'}.isdisjoint(events)
     checks = [index for index, name in enumerate(events) if name == 'pool-preflight']
     assert len(checks) == 2
-    assert events.index('history') < checks[0] < events.index('compatibility') < events.index('host')
+    assert checks[0] < events.index('create') < events.index('history') < events.index('compatibility') < events.index('host')
     assert events.index('host') < events.index('build-stage') < events.index('seal') < events.index('reviewer-state')
     assert events.index('drain-check') < checks[1] < events.index('final') < events.index('backend')
     assert events.index('reviewer-state') < events.index('pool-pause') < events.index('pool-drain') < events.index('quiesce')
     assert events.index('phase:verified') < events.index('pool-restart') < events.index('resume') < events.index('pool-resume')
+
+
+@pytest.mark.parametrize('boundary', ['preflight', 'intake'])
+def test_unresolved_pool_admission_preserves_open_installation(invocation, capsys, boundary):
+    args, events, gate, state, records = invocation
+    state['failure'] = 'pool-' + boundary + '-unresolved'
+    with pytest.raises(PoolError, match='MANAGED_POOL_MAINTENANCE_ADMISSION_UNRESOLVED'):
+        backend.run(args)
+    assert gate == {'phase': 'open', 'operation': None}
+    assert records == [{'runId': 7, 'terminal': True}]
+    assert not getattr(args, '_intent_mutation_started', False)
+    assert args._intent_failure_stage == 'general-runner-' + boundary
+    assert {'pool-drain', 'pool-restart', 'pool-resume', 'quiesce'}.isdisjoint(events)
+    assert ('create' in events) is (boundary == 'intake')
+    assert 'RELAY_POOL_RECOVERY_REQUIRED=' not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(('failure', 'phase'), [('pool-pause', 'before-quiesce'),
@@ -676,7 +698,12 @@ def test_reserved_pool_recovers_uncertain_labels_only_on_original_open_boundary(
     failed = events.index('pool-' + phase)
     assert 'pool-' + recovery in events[failed + 1:]
     assert ('quiesce' in events) is (phase == 'resume')
-    assert 'RELAY_POOL_RECOVERY_REQUIRED=' not in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert 'RELAY_POOL_RECOVERY_REQUIRED=' not in output
+    if phase in ('pause', 'drain'):
+        failed_phase = {'pause': 'intake-pause', 'drain': 'runner-drain'}[phase]
+        assert re.search(rf'RELAY_APPLY_TIMING=operation={state["preparation"].operation};'
+                         rf'phase={failed_phase};wall_ms=\d+;owner_run=7;outcome=failed$', output, re.MULTILINE)
 
 
 @pytest.mark.parametrize('failed_handback', ['restart', 'resume'])

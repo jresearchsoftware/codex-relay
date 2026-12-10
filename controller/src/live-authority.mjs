@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 import { failureFacts } from './failure-report.mjs';
 import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
+import { NATIVE_REPORT_HANDOFF } from './execution-completion.mjs';
 import { resolveAppServerTarget } from '../../consumer/consumer-config.mjs';
 import { REPOSITORY, OWNER, REVIEWER, VERSION, fail, requireCurrentProtocol, branchName, exactSha, positive, isAdmissionDomainBlock, DEFAULT_NATIVE_VALIDATIONS, NATIVE_VALIDATIONS, validateEnvelope } from './execution-contract.mjs';
 import { dispatchRunName, labelRunCommandMatches, launchStep } from './launch-metadata.mjs';
@@ -10,7 +11,7 @@ import { findCurrentIssuePullRequest } from './publication-target.mjs';
 import { readTaskAuthority } from './task-authority.mjs';
 import { taskReferences } from './task-relationship.mjs';
 import { authorityMode, createAdmissionSnapshot, validateAdmissionSnapshot, canonicalAuthorityJson, sha256Body } from '../../contracts/src/github-authority.mjs';
-import { blockedCrContinuation } from './blocked-cr-continuation.mjs';
+import { publishedCrContinuation } from './cr-continuation.mjs';
 import { readPriorOutcomeContext, appendPriorOutcomeContext } from './prior-outcome-context.mjs';
 import { rejectOwnerRun } from './owner-run-rejection.mjs';
 
@@ -111,7 +112,7 @@ async function resolveAuthority(api, { target, issueNumber, issue, pr }, { targe
     && priorCr.reviewId === typed.reference.id
     && (previousRecord.publishedHead ?? previousRecord.outcome?.head ?? priorCr.startHead) !== semantic.starting_head;
   if (pr && !snapshot && (pr.head.sha !== semantic.starting_head || retainedCrProgress)) {
-    continuationState = await blockedCrContinuation(api, { typed, pr, step, lineage, previousRecord, targetBase });
+    continuationState = await publishedCrContinuation(api, { typed, pr, step, lineage, previousRecord, targetBase });
   }
   const priorAuthority = previousRecord?.envelope?.request?.authority;
   const newStartingPin = typed.decisions?.some(item => ['branch', 'base_sha', 'starting_head', 'existing_pr']
@@ -283,8 +284,9 @@ export async function admitEnvelope(api, { runId, target, number, route: launchR
     if (!exactSha(targetBase)) fail('TARGET_BASE_INVALID');
     if (pr) assertPr(pr, number);
     assertIssue(issue);
-    const appServerTarget = backend ? resolveAppServerTarget(CONSUMER, REPOSITORY) : undefined;
-    if (backend && !appServerTarget) fail('APP_SERVER_TARGET_NOT_CONFIGURED');
+    const configuredTarget = backend ? resolveAppServerTarget(CONSUMER, REPOSITORY) : undefined;
+    if (backend && !configuredTarget) fail('APP_SERVER_TARGET_NOT_CONFIGURED');
+    const appServerTarget = configuredTarget && { ...configuredTarget, handoffContract: NATIVE_REPORT_HANDOFF };
     const a = await resolveAuthority(api, { target, issueNumber: canonicalIssueNumber, issue, pr },
       { targetBase, step: admittedStep, route, runId, lineage, previousRecord, appServerTarget, admitting: true });
     if (a.request && a.request.route !== route) fail('AUTHORITY_ROUTE_MISMATCH');

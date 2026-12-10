@@ -1,6 +1,7 @@
 """Native source preparation uses the frozen helper and canonical templates."""
 import base64
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -157,9 +158,85 @@ def test_frontend_uses_exact_helper_and_fallback_is_only_before_transport(source
     fixture.preparation.execute = execute
     assert stage.prepare(fixture.preparation, guard, guard) is True
     assert len(calls) == 1 and calls[0][0][:3] == ['/usr/bin/python3', '-I', '-c']
+    staged_inputs = fixture.preparation.staged_source_inputs
+    for key, name in [('archiveSha256', 'source.tar'), ('consumerSha256', 'consumer.json')]:
+        assert staged_inputs[key] == hashlib.sha256((fixture.operation / name).read_bytes()).hexdigest()
     fixture.preparation.identity = {'unsupported': True}
     assert stage.prepare(fixture.preparation, guard, guard) is False
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize(('changed', 'diagnostic'), [
+    (None, None),
+    ('archive', 'INTENT_STAGE_ARCHIVE_CHANGED'),
+    ('consumer', 'INTENT_STAGE_CONSUMER_CHANGED'),
+    ('consumer-mode', 'INTENT_STAGE_CONSUMER_CHANGED'),
+    ('source', 'INTENT_STAGE_EXISTING_SOURCE_CHANGED'),
+    ('missing-source', 'INTENT_STAGE_EXISTING_SOURCE_CHANGED'),
+])
+def test_second_stage_revalidates_exact_native_source_and_consumer(source_fixture, changed, diagnostic):
+    fixture = source_fixture
+    preparation = fixture.preparation
+    guard = SimpleNamespace(poll=lambda: None)
+    preparation.execute = lambda _argv, *, payload: stage.native(payload)
+    assert stage.prepare(preparation, guard, guard)
+    archive = fixture.operation / 'source.tar'
+    consumer = fixture.operation / 'consumer.json'
+    source = fixture.operation / 'release/reviewed-source'
+    entrypoint = source / 'controller/src/entrypoint.mjs'
+    original_inodes = [path.stat().st_ino for path in (archive, consumer, entrypoint)]
+    if changed == 'archive':
+        with archive.open('ab') as stream:
+            stream.write(b'changed')
+    if changed == 'consumer':
+        consumer.write_text('{"changed":true}')
+    if changed == 'consumer-mode':
+        consumer.chmod(0o644)
+    if changed == 'source':
+        entrypoint.write_text('export const changed = true;\n')
+    if changed == 'missing-source':
+        source.rename(source.with_name('removed'))
+    command = subprocess.run(['/usr/bin/python3', '-I', str(HELPER), 'verify-source', preparation.stage],
+        input=json.dumps({'operationId': OP, 'sourceIdentity': preparation.identity,
+                          'inputs': preparation.staged_source_inputs}),
+        text=True, capture_output=True, timeout=30)
+    if diagnostic is not None:
+        assert command.returncode == 1
+        assert command.stderr.strip() == diagnostic
+        return
+    assert command.returncode == 0, command.stderr
+    receipt = json.loads(command.stdout)
+    assert receipt['sourceArchiveSha256'] == preparation.staged_source_inputs['archiveSha256']
+    assert receipt['sourceGitTree'] == preparation.identity['tree']
+    assert [path.stat().st_ino for path in (archive, consumer, entrypoint)] == original_inodes
+
+
+def test_frontend_stages_valid_archive_larger_than_compressed_limit(source_fixture, monkeypatch):
+    fixture = source_fixture
+    with (fixture.repository / 'large-file').open('wb') as stream:
+        stream.truncate(stage.MAX_COMPRESSED_ARCHIVE)
+    fixture.preparation.identity = fixture.freeze()
+    archive_size = fixture.archive.stat().st_size
+    assert stage.MAX_COMPRESSED_ARCHIVE < archive_size <= stage.MAX_DECODED_ARCHIVE
+    guard = SimpleNamespace(poll=lambda: None)
+    submissions = []
+
+    def execute(_argv, *, payload):
+        submissions.append(len(base64.b64decode(payload['archiveGzipBase64'])))
+        return stage.native(payload)
+
+    fixture.preparation.execute = execute
+    assert stage.prepare(fixture.preparation, guard, guard) is True
+    assert len(submissions) == 1 and submissions[0] <= stage.MAX_COMPRESSED_ARCHIVE
+    assert (fixture.operation / 'source.tar').stat().st_size == archive_size
+
+    with monkeypatch.context() as bounds:
+        bounds.setattr(stage, 'MAX_DECODED_ARCHIVE', archive_size - 1)
+        assert stage.prepare(fixture.preparation, guard, guard) is False
+    with monkeypatch.context() as bounds:
+        bounds.setattr(stage, 'MAX_COMPRESSED_ARCHIVE', submissions[0] - 1)
+        assert stage.prepare(fixture.preparation, guard, guard) is False
+    assert len(submissions) == 1
 
 
 def test_submitted_failure_or_lost_guard_is_never_retried_as_another_play(source_fixture):
@@ -203,7 +280,8 @@ def test_consumer_bytes_match_real_owning_ansible_template_action(tmp_path):
 
 @pytest.mark.parametrize('change', ['invalid', 'truncated', 'trailing', 'member', 'crc', 'bomb'])
 def test_compressed_archive_refuses_corrupt_trailing_and_unbounded_streams(monkeypatch, change):
-    monkeypatch.setattr(stage, 'MAX_ARCHIVE', 1024)
+    monkeypatch.setattr(stage, 'MAX_COMPRESSED_ARCHIVE', 64)
+    monkeypatch.setattr(stage, 'MAX_DECODED_ARCHIVE', 1024)
     compressed = gzip.compress(b'actual archive', mtime=0)
     if change == 'invalid':
         compressed = b'not gzip'
@@ -222,6 +300,12 @@ def test_compressed_archive_refuses_corrupt_trailing_and_unbounded_streams(monke
 
 
 def test_compressed_archive_preserves_exact_tar_bytes_and_limit(monkeypatch):
-    monkeypatch.setattr(stage, 'MAX_ARCHIVE', 1024)
+    monkeypatch.setattr(stage, 'MAX_DECODED_ARCHIVE', 1024)
     original = b'x' * 1024
-    assert stage.decode_archive(base64.b64encode(gzip.compress(original, mtime=0)).decode()) == original
+    compressed = gzip.compress(original, mtime=0)
+    monkeypatch.setattr(stage, 'MAX_COMPRESSED_ARCHIVE', len(compressed))
+    encoded = base64.b64encode(compressed).decode()
+    assert stage.decode_archive(encoded) == original
+    monkeypatch.setattr(stage, 'MAX_COMPRESSED_ARCHIVE', len(compressed) - 1)
+    with pytest.raises(ValueError):
+        stage.decode_archive(encoded)

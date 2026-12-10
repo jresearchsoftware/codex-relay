@@ -255,15 +255,25 @@ _DRAIN_PENDING_IDENTITY = (
     r'Task-[1-9][0-9]{0,15}/Step-[1-9][0-9]{0,15}/run-[1-9][0-9]{0,19}'
     r'(?:\[repository=[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}'
     r'(?:;slot=[a-z][a-z0-9-]{0,31})?\])?')
-DRAIN_PROGRESS_PATTERN = (
+_ADMISSION_DRAIN_PROGRESS_PATTERN = (
     r'ADMISSION_DRAIN_PROGRESS phase=drain active=(?:[0-9]{1,10}|UNAVAILABLE) unknown=(?:[0-9]{1,10}|UNAVAILABLE)'
     r' elapsedSeconds=[0-9]{1,10}'
     r'(?: pending=(?:' + _DRAIN_PENDING_IDENTITY + r'(?:,' + _DRAIN_PENDING_IDENTITY + r'){0,19}|none))?'
     r' reason=(?:waiting-for-controllers|drained|inventory-unknown|lock-or-inventory-unavailable)')
+_PROGRESS_ATTEMPT = (r'Task-[1-9][0-9]{0,15}/Step-[1-9][0-9]{0,15}/run-[1-9][0-9]{0,15}'
+                     r'\[repository=' + r'[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}' + r'\]')
+POOL_DRAIN_PROGRESS_PATTERN = (
+    r'POOL_DRAIN_PROGRESS phase=general-runner-(?:preflight|intake|drain)'
+    r' active=(?:[0-9]{1,10}|UNAVAILABLE) unknown=(?:[0-9]{1,10}|UNAVAILABLE)'
+    r' busy=(?:[0-9]{1,2}|UNAVAILABLE) ready=(?:[0-9]{1,2}|UNAVAILABLE) runnerUnknown=[0-9]{1,2}'
+    r' elapsedSeconds=[0-9]{1,5} timeoutSeconds=[0-9]{1,5} pending=(?:none|UNAVAILABLE|'
+    + _PROGRESS_ATTEMPT + r'(?:,' + _PROGRESS_ATTEMPT + r'){0,9})'
+    r' reason=(?:observing|waiting-for-controllers|waiting-for-runners|unresolved-admissions|inventory-unavailable|drained)')
+DRAIN_PROGRESS_PATTERN = r'(?:' + _ADMISSION_DRAIN_PROGRESS_PATTERN + '|' + POOL_DRAIN_PROGRESS_PATTERN + ')'
 
 
 def drain_progress(line):
-    """Forward only the admission CLI's bounded, nonsecret progress grammar.
+    """Forward only bounded, nonsecret admission and pool progress.
 
     stdout remains the single JSON capability result. Arbitrary stderr, task
     descriptions, configuration and backend output stay in their private channel.

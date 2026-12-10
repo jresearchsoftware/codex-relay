@@ -107,9 +107,11 @@ def test_holder_cleanup_failure_cannot_replace_primary_operation_failure(holder,
 
 @pytest.mark.skipif(not shutil.which('ansible-playbook'), reason='Ansible required for private remote adapter fixture')
 @pytest.mark.parametrize('exit_code', [0, 7])
-@pytest.mark.parametrize('connection', ['local', 'ssh'])
-def test_ansible_adapter_reports_remote_progress_before_helper_completion_without_sudo(tmp_path, monkeypatch, capsys, exit_code, connection):
+@pytest.mark.parametrize('connection,pool_request', [('local', False), ('ssh', False), ('local', True)])
+def test_ansible_adapter_reports_remote_progress_before_helper_completion_without_sudo(
+        tmp_path, monkeypatch, capsys, exit_code, connection, pool_request):
     """Use real Ansible transport with only a local unprivileged fixture target."""
+    import hashlib
     import time
     monkeypatch.setenv('LC_ALL', 'C.UTF-8')
     monkeypatch.setenv('LANG', 'C.UTF-8')
@@ -129,22 +131,42 @@ def test_ansible_adapter_reports_remote_progress_before_helper_completion_withou
             "pathlib.Path('/run')", 'pathlib.Path(' + repr(str(tmp_path)) + ')'))
     release = tmp_path / 'release-helper'
     effects = tmp_path / 'helper-launches'
-    private = 'private-remote-evidence {{ preserved-literally }}'
-    code = ('import sys,time,pathlib;effects=pathlib.Path(' + repr(str(effects)) + ');'
+    private_marker = 'private-remote-evidence {{ preserved-literally }}'
+    private = private_marker * (2200 if pool_request else 1)
+    line = ('POOL_DRAIN_PROGRESS phase=general-runner-drain active=1 unknown=0 busy=UNAVAILABLE'
+            ' ready=UNAVAILABLE runnerUnknown=2 elapsedSeconds=0 timeoutSeconds=1800'
+            ' pending=UNAVAILABLE reason=waiting-for-controllers') if pool_request else LINE
+    code = ('import hashlib,sys,time,pathlib;effects=pathlib.Path(' + repr(str(effects)) + ');'
             'effects.write_text(effects.read_text()+"x" if effects.exists() else "x");'
-            'data=sys.stdin.read();assert data==' + repr(private) + ';'
-            'print(' + repr(LINE) + ',file=sys.stderr,flush=True);'
-            'print(' + repr(private) + ',file=sys.stderr,flush=True);'
+            'data=sys.stdin.read();assert hashlib.sha256(data.encode()).hexdigest()=='
+            + repr(hashlib.sha256(private.encode()).hexdigest()) + ';'
+            'print(' + repr(line) + ',file=sys.stderr,flush=True);'
+            'print(' + repr(private_marker) + ',file=sys.stderr,flush=True);'
             'p=pathlib.Path(sys.argv[1]);'
             '\nwhile not p.exists(): time.sleep(.01)\n'
             'print(\'{"drained":true}\',flush=True);sys.exit(' + str(exit_code) + ')')
+    from managed_pool_transport import OWNER_POOL_PROGRESS_INPUT_BYTES
     process = ansible_transport.TargetProcess({'host': 'synthetic-ssh.invalid' if connection == 'ssh' else 'localhost',
         'user': 'fixture', 'connection': connection}, '/synthetic/key',
-        ['/usr/bin/python3', '-c', code, str(release)], local=connection == 'local', progress=True)
+        ['/usr/bin/python3', '-c', code, str(release)], local=connection == 'local', progress=True,
+        **({'progress_input_limit': OWNER_POOL_PROGRESS_INPUT_BYTES} if pool_request else {}))
     results, failures = [], []
     def run():
         try:
-            results.append(process.communicate(input=private, timeout=45))
+            if pool_request:
+                # The pool's owner transport checks its guards every second.
+                deadline = time.monotonic() + 45
+                pending = private
+                while True:
+                    try:
+                        results.append(process.communicate(input=pending, timeout=1))
+                        break
+                    except subprocess.TimeoutExpired:
+                        if time.monotonic() >= deadline:
+                            raise
+                        pending = None
+            else:
+                results.append(process.communicate(input=private, timeout=45))
         except Exception as error:
             failures.append(error)
     reader = threading.Thread(target=run)
@@ -152,12 +174,12 @@ def test_ansible_adapter_reports_remote_progress_before_helper_completion_withou
     seen = ''
     try:
         deadline = time.monotonic() + 30
-        while time.monotonic() < deadline and LINE not in seen and reader.is_alive():
+        while time.monotonic() < deadline and line not in seen and reader.is_alive():
             seen += capsys.readouterr().out
             time.sleep(.02)
-        assert LINE in seen, (seen, failures, results)
+        assert line in seen, (seen, failures, results)
         assert process.process.poll() is None
-        assert private not in seen
+        assert private_marker not in seen
     finally:
         release.touch()
         reader.join(timeout=30)
@@ -167,13 +189,13 @@ def test_ansible_adapter_reports_remote_progress_before_helper_completion_withou
             reader.join(timeout=10)
     assert not failures and not reader.is_alive(), failures
     assert process.returncode == exit_code and results[0][0] == '{"drained":true}\n'
-    assert private in results[0][1]
+    assert private_marker in results[0][1]
     assert effects.read_text() == 'x'
     assert not process.remote_progress.exists()
     if calls is not None:
         recorded = calls.read_text()
         assert 'StrictHostKeyChecking=yes' in recorded and 'IdentitiesOnly=yes' in recorded
-        assert '/synthetic/key' in recorded and private not in recorded
+        assert '/synthetic/key' in recorded and private_marker not in recorded
 
 
 def test_remote_progress_reader_refuses_aliases_without_returning_private_bytes(tmp_path):
@@ -186,6 +208,19 @@ def test_remote_progress_reader_refuses_aliases_without_returning_private_bytes(
     result = subprocess.run([sys.executable, '-I', '-c', code, str(directory)], text=True, capture_output=True)
     assert result.returncode != 0 and result.stdout == ''
     assert result.stderr == 'ANSIBLE_PROGRESS_CHANNEL_UNPROVEN\n'
+
+
+def test_cancelled_transport_does_not_forward_or_restart_a_finished_progress_probe(capsys):
+    process = ansible_transport.TargetProcess(None, None, [])
+    process.progress_receipt = subprocess.CompletedProcess([], 0, LINE + '\n', '')
+    progress_reader = threading.Thread(target=lambda: None)
+    progress_reader.start()
+    progress_reader.join()
+    process.progress_reader = progress_reader
+    process.cancelled = True
+    process.poll_remote_progress()
+    assert process.progress_reader is process.progress_receipt is None
+    assert capsys.readouterr().out == ''
 
 
 @pytest.mark.parametrize('result', [subprocess.CompletedProcess([], 1, '', 'private-transport-detail'),
@@ -420,3 +455,123 @@ def test_deployment_domain_failure_keeps_safe_check_identity_and_protects_detail
     assert 'INVALID_DEPLOYMENT_CONFIG:' + code.split(':', 1)[0] in text
     assert 'private-observation' not in text and '/private/' not in text
     assert code in str(captured[0])
+
+
+@pytest.mark.skipif(os.geteuid() != 0 or not shutil.which('ansible-playbook'),
+                    reason='actual owner script requires root and Ansible')
+@pytest.mark.parametrize('action', ['preflight', 'pause', 'drain'])
+def test_genuine_pool_owner_script_crosses_ssh_progress_channel_once(
+        tmp_path, monkeypatch, capsys, action):
+    """Keep the complete diagnostic-prefixed owner helper in the remote argv.
+
+    Only host/GitHub actions are synthetic. In particular, do not replace the
+    owner script with a short helper: its real source crosses the argv boundary
+    together with the bounded stdin payload on a non-native Ansible connection.
+    """
+    import json
+    import time
+    import managed_pool_transport as pool_transport
+    from test_ansible_transport import synthetic_ssh_channel
+    from test_serial_pool_transport import script_payload, OPERATION
+
+    monkeypatch.setenv('LC_ALL', 'C.UTF-8')
+    monkeypatch.setenv('LANG', 'C.UTF-8')
+    calls = synthetic_ssh_channel(tmp_path, monkeypatch)
+    monkeypatch.setattr(ansible_transport, 'native_local_eligible', lambda *args, **kwargs: False)
+    monkeypatch.setattr(ansible_transport, 'PROGRESS_ROOT', tmp_path)
+    for name in ['DRAIN_PROGRESS_WRAPPER', 'DRAIN_PROGRESS_READ']:
+        monkeypatch.setattr(ansible_transport, name, getattr(ansible_transport, name).replace(
+            "pathlib.Path('/run')", 'pathlib.Path(' + repr(str(tmp_path)) + ')'))
+    release = tmp_path / 'release-owner-helper'
+    launches = tmp_path / 'owner-helper-launches'
+    lock = tmp_path / 'pool.lock'
+    lock.touch(mode=0o600)
+    line = ('POOL_DRAIN_PROGRESS phase=general-runner-drain active=1 unknown=0 busy=UNAVAILABLE'
+            ' ready=UNAVAILABLE runnerUnknown=2 elapsedSeconds=0 timeoutSeconds=1800'
+            ' pending=UNAVAILABLE reason=waiting-for-controllers')
+    private = 'private-owner-progress-fixture'
+    payload = script_payload(action=action)
+    payload['contract']['name'] = 'task-259-disposable-fixture'
+    payload['checkAdmissions'] = action == 'preflight'
+    payload.update(operation=OPERATION, ownerPid=None)
+    # The State adapter proves fresh preflight takes the absent-state branch;
+    # maintenance uses only a tmp-owned lock, never an installed pool directory.
+    payload['sources']['managed_pool'] += '''
+import os, pathlib, sys, time
+_fixture_release = pathlib.Path(%r)
+_fixture_launches = pathlib.Path(%r)
+with _fixture_launches.open('a') as stream: stream.write('launch\\n')
+_fixture_root = pathlib.Path('/var/lib/codex-relay-pools/task-259-disposable-fixture')
+_fixture_open = os.open
+def _open(path, flags, *args, **kwargs):
+    if pathlib.Path(path) == _fixture_root / 'pool.lock':
+        path = %r
+    else:
+        raise AssertionError('unexpected host open')
+    return _fixture_open(path, flags, *args, **kwargs)
+os.open = _open
+def protected_parents(root): assert root == _fixture_root
+class State:
+    def __init__(self, root):
+        assert root == _fixture_root
+        if %r == 'preflight': raise FileNotFoundError()
+class Host:
+    def __init__(self, contract): pass
+def fixture_wait(progress):
+    progress(%r)
+    print(%r, file=sys.stderr, flush=True)
+    deadline = time.monotonic() + 40
+    while not _fixture_release.exists():
+        if time.monotonic() > deadline: raise AssertionError('fixture release timeout')
+        time.sleep(.01)
+def maintenance(contract, state, github, host, *, operation, action, owner_pid, progress):
+    fixture_wait(progress)
+    return {'operation': operation, 'action': action}
+''' % (str(release), str(launches), str(lock), action, line, private)
+    payload['sources']['serial_pool_installation'] += '''
+def preflight(config, github, digest):
+    assert pool.QUALIFIED
+    pool.fixture_wait(lambda line: print(line, file=__import__('sys').stderr, flush=True))
+    return None
+'''
+    pending = json.dumps(payload)
+    monkeypatch.setattr(pool_transport, '_owner_payload', lambda *args, **kwargs: (pending, None))
+    # Preserve the exact helper, including its failure-evidence prefix. Its
+    # source is intentionally larger than the generic progress argv ceiling.
+    assert pool_transport.OWNER_POOL_SCRIPT.startswith('def report_failure(')
+    assert len(pool_transport.OWNER_POOL_SCRIPT) > 4096
+    guard = SimpleNamespace(poll=lambda: None)
+    target = {'host': 'synthetic-ssh.invalid', 'user': 'root'}
+    results, failures = [], []
+    def run():
+        try:
+            if action == 'preflight':
+                results.append(pool_transport.preflight_pool(target, '/synthetic/key', payload['config'],
+                                                            guard, check_admissions=True))
+            else:
+                results.append(pool_transport.maintain_pool(target, '/synthetic/key', payload['config'],
+                                                           OPERATION, action, guard))
+        except Exception as error:
+            failures.append(error)
+    reader = threading.Thread(target=run)
+    reader.start()
+    seen = ''
+    try:
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and line not in seen and reader.is_alive():
+            seen += capsys.readouterr().out
+            time.sleep(.02)
+        assert line in seen, (seen, failures, results)
+        assert reader.is_alive(), 'progress must arrive before the helper receipt'
+        assert private not in seen
+    finally:
+        release.touch()
+        reader.join(timeout=45)
+    assert not reader.is_alive() and not failures, failures
+    assert launches.read_text() == 'launch\n'
+    assert results == (['MANAGED_POOL_PREFLIGHT=PASS'] if action == 'preflight'
+                       else [{'operation': OPERATION, 'action': action}])
+    assert not list(tmp_path.glob('relay-ansible-progress-*'))
+    recorded = calls.read_text()
+    assert 'StrictHostKeyChecking=yes' in recorded and '/synthetic/key' in recorded
+    assert private not in recorded

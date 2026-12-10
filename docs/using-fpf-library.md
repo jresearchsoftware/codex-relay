@@ -45,10 +45,11 @@ Apply the useful method to the actual question. Relay authority, domain evidence
 For example, after a launch acknowledgement is lost, the Coordinator can check the original event, run and Writer records under its existing read authority. An admitted run with no Developer activity and a published result whose acknowledgement was lost require different follow-through. OPS.6 keeps permission, execution and records distinct, and SYSE.38 uses readback at the last verified boundary to distinguish those cases. With CMP.14, the requirement is that repeated observation of an attempt can return its existing result while Writer retains ownership of duplicate suppression. C.39.QR keeps the owner's question about actual conversation delivery open after publication has been confirmed. C.11.DUA supports a small independent-thread re-entry probe first, because it can establish whether a candidate native transport is viable before spending effort on production integration. Installed Desktop delivery remains a separate observation.
 
 In the governed team launch, SYSE.6 helps compare Controller-enforced
-Developer sequencing with Coordinator-owned semantic disposition. CMP.14 helps
-identify the two observations needed for publication. The original attempt must
-have a final Coordinator result, and checkout activity must have settled. A child failure followed by
-successful recovery can satisfy those observations, while an idle root with an
-active child cannot. The Controller verifies attempt identity and settlement,
-and native Codex supplies delivery and continuation. A routine readback of the
+Developer sequencing with Coordinator-owned disposition. CMP.14 helps
+identify the two observations needed for publication. The original attempt needs
+an attributable final Coordinator report and evidence that checkout activity
+has settled. A child failure followed by successful recovery can satisfy those
+observations, while an idle root with an active child cannot. The Controller
+verifies attempt identity and settlement, and native Codex supplies delivery and
+continuation. A routine readback of the
 existing Step label can use the current authorized source directly.

@@ -24,7 +24,7 @@ from lifecycle import (execute, require, progress, report_failure, failure_repor
 from lifecycle_process import run as run_child, retain_failure
 import git_intent
 import repository_source
-from timing import public_ansible_timing
+from timing import public_ansible_timing, public_apply_timing
 
 ROOT = Path(__file__).resolve().parents[1]
 PREDISPATCH_RETENTION_CAPABILITY = 'predispatch-retention-v1'
@@ -155,8 +155,7 @@ def clean_environment():
 def child_progress(line):
     """Forward bounded public progress only; backend text remains causal evidence."""
     from lifecycle import drain_progress
-    if public_ansible_timing(line) or re.fullmatch(
-            r'RELAY_APPLY_TIMING=operation=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12};phase=(?:preparation|intake-pause|runner-drain);wall_ms=[0-9]{1,12}(?:;owner_run=[1-9][0-9]{0,19})?', line) or re.fullmatch(
+    if public_ansible_timing(line) or public_apply_timing(line) or re.fullmatch(
             r'RELAY_POOL_MAINTENANCE=(?:pause|drain|verify|restart|resume|rollback);operation=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12};paused=[0-9]{1,2};stopped=[0-9]{1,2};preserved=[0-9]{1,2};ready=[0-9]{1,2};busy=[0-9]{1,2}', line):
         print(line, flush=True)
         return

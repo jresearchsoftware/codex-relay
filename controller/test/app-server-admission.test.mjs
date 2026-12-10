@@ -70,14 +70,14 @@ test('Writer binds App Server execution to the selected repository and original 
     createAdmission: () => ({
       assertOpen: async () => admissionCalls.push('open'),
       assertSlotComplete: async slot => admissionCalls.push(slot),
-      assertAppServerAttemptsComplete: async task => admissionCalls.push(task),
+      assertAppServerAttemptsSettled: async task => admissionCalls.push(task),
       reserve: async () => ({ version: 1, status: 'active' })
     }) });
   const e = f.envelope;
   assert.deepEqual(admissionCalls, ['open', 'primary', 42]);
   assert.equal(e.repository, selected);
   assert.equal(e.backend, 'app-server');
-  assert.deepEqual(e.appServerTarget, target);
+  assert.deepEqual(e.appServerTarget, { ...target, handoffContract: 'native-report-v1' });
   assert.equal(e.route, 'auto');
   assert.equal(e.readyLabel, 'codex-ready-app-server');
   assert.deepEqual(e.profile, { cliModelId: 'gpt-5.6-luna', effort: 'high', speed: 'fast' });
@@ -85,10 +85,16 @@ test('Writer binds App Server execution to the selected repository and original 
   assert.match(e.thread, /^Task 42 — Step 2 — CR-42-001/);
   assert.equal(e.request.backend, 'app-server');
   assert.equal(e.request.speed, 'fast');
-  assert.equal(e.request.app_server_target_sha256, sha256Body(canonicalAuthorityJson(target)));
+  assert.equal(e.request.app_server_target_sha256, sha256Body(canonicalAuthorityJson(e.appServerTarget)));
   assert.ok(!JSON.stringify(e.request).includes(target.socketPath));
   assert.ok(!JSON.stringify(e.request).includes(target.workspaceRoot));
   assert.equal(validateEnvelope(e), e);
+  assert.throws(() => validateEnvelope({ ...e, appServerTarget: target }), { code: 'APP_SERVER_TARGET_BINDING_CHANGED' });
+  assert.throws(() => validateEnvelope({ ...e, appServerTarget: { ...target, handoffContract: 'unknown' } }),
+    { code: 'APP_SERVER_TARGET_BINDING_CHANGED' });
+  const retainedRequest = { ...e.request, app_server_target_sha256: sha256Body(canonicalAuthorityJson(target)) };
+  const retainedEnvelope = { ...e, request: retainedRequest, appServerTarget: target };
+  assert.equal(validateEnvelope(retainedEnvelope), retainedEnvelope);
   assert.throws(() => validateEnvelope({ ...e, profile: { ...e.profile, speed: 'standard' } }),
     { code: 'EXECUTION_ENVELOPE_INVALID' });
   assert.throws(() => validateAdmissionSnapshot({ ...e.request, speed: 'ultrafast' }), { code: 'AUTHORITY_ADMISSION_INVALID' });
@@ -187,6 +193,80 @@ test('Writer binds App Server execution to the selected repository and original 
     assert.equal(await f.command(cwd, ['rev-parse', 'HEAD']), envelope.startHead);
   });
 
+  await t.test('fresh owner launch after exact App Server settlement needs no prior Outcome', async t => {
+    const { labelRunName } = await import('../src/launch-metadata.mjs');
+    const f = await fixture(t, { route: 'app-server', labelLaunch: true, createAdmission });
+    const { envelope, admissionControl, journal, broker, store, api, issue, events } = f;
+    const { runId, issueNumber: task, step, attemptId, appServerTarget: target } = envelope;
+    await f.command(f.root, ['clone', '--quiet', f.remote, f.cwd]);
+    await f.command(f.cwd, ['switch', '-c', envelope.branch, envelope.startHead]);
+    const preservedHead = await f.commit();
+    const checkpoint = { attemptId, socketPath: target.socketPath, projectRoot: target.projectRoot,
+      handoffContract: target.handoffContract, cwd: join(target.workspaceRoot, attemptId),
+      threadId: '12345678-1234-1234-1234-123456789abc', turnId: '12345678-1234-1234-1234-123456789abd',
+      phase: 'turn-started' };
+    const saved = { version: envelope.version, envelope,
+      execution: { reserved: true, returned: false, appServer: checkpoint } };
+    await journal.put(runId, saved);
+    journal.withExistingControllerLock = async (e, observe) => {
+      assert.deepEqual(e, envelope);
+      return observe();
+    };
+    const request = { ...f.admissionRequest, runId: runId + 1, step: null };
+    issue.labels.push({ name: 'codex-ready-app-server' });
+    events.push({ id: 73, event: 'labeled', actor: { login: config.owner, type: 'User' },
+      label: { name: 'codex-ready-app-server' }, created_at: '2026-09-04T12:04:00Z' });
+    api.getRun = async id => id === request.runId ? { ...f.run, id, created_at: '2026-09-04T12:04:01Z',
+      display_title: labelRunName(request, issue) } : { ...f.run, status: 'completed', conclusion: 'failure' };
+    const original = await store.get(runId);
+    await assert.rejects(broker.invoke(request), { code: 'EXECUTION_SLOT_UNAVAILABLE' });
+    assert.deepEqual(await store.get(runId), original);
+
+    const { assertOriginalWorkflowCompleted, installedAdmissionControl } = await import('../src/admission-cli.mjs');
+    assert.equal(typeof installedAdmissionControl().assertAppServerAttemptsSettled, 'function');
+    await assert.rejects(admissionControl.assertAppServerAttemptsSettled(task), error =>
+      error.code === 'PRIOR_EXECUTION_UNRESOLVED' && error.details.unknown.includes(runId));
+    const settlement = await admissionControl.reconcileAppServer({ runId, task, step, settle: true,
+      checkRun: e => assertOriginalWorkflowCompleted(e, { get: () => api.getRun(runId) }),
+      inspect: async (e, observed) => {
+        assert.deepEqual(e, envelope);
+        assert.deepEqual(observed, checkpoint);
+        return { child: 'started', containment: 'turn_failed', appServer: { ...checkpoint,
+          phase: 'terminal', status: 'failed', containment: 'turn_failed',
+          latestTurnId: checkpoint.turnId, goalStatus: 'paused' } };
+      }
+    });
+    assert.equal(settlement.settled, true);
+    assert.equal(settlement.outcomePresent, false);
+    assert.equal(settlement.publicationPending, false);
+    const settled = await store.get(runId);
+    assert.deepEqual(settled.envelope, original.envelope);
+    assert.equal(settled.outcome, null);
+    await assert.rejects(broker.invoke(f.admissionRequest), { code: 'APP_SERVER_EXECUTION_ALREADY_SETTLED' });
+    for (const effect of [{ publicationIntent: { head: preservedHead } },
+      { prIntent: true }, { commentIntent: { key: 'outcome' } },
+      { commentBodies: { outcome: { sha256: 'a'.repeat(64) } } },
+      { readyConsumption: { status: 'uncertain' } }, { handoffComplete: false }]) {
+      await store.put(runId, { ...settled, ...effect });
+      await assert.rejects(broker.invoke(request), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
+      assert.equal(await store.get(request.runId), null);
+    }
+    await store.put(runId, settled);
+    const admitted = await broker.invoke(request);
+    assert.equal(admitted.envelope.step, step + 1);
+    assert.equal(admitted.envelope.request.lineage.attempt, attemptId);
+    assert.equal(admitted.envelope.startHead, envelope.startHead);
+    assert.deepEqual(issue.labels, [{ name: `step-${step + 1}` }]);
+    await assert.rejects(broker.invoke(request), { code: 'PREDISPATCH_ATTEMPT_FINALIZED' });
+    assert.equal((await store.all()).length, 2);
+    assert.deepEqual(await store.get(runId), settled);
+    assert.deepEqual(await journal.get(runId), saved);
+    assert.equal(await f.command(f.cwd, ['rev-parse', 'HEAD']), preservedHead);
+    assert.equal(await f.remoteHead(), null);
+    assert.equal(f.comments.length, 0);
+    assert.equal(f.pushes(), 0);
+  });
+
   await t.test('normal App Server publication completes after the workflow read token expires', async t => {
     const { createGithubApi } = await import('../src/github-api.mjs');
     const token = 'synthetic-installation-token';
@@ -226,20 +306,20 @@ test('Writer binds App Server execution to the selected repository and original 
     const result = await runAttempt({ ...f, prepare: prepareLocal(f),
       collect: () => broker.invoke({ operation: 'collect-progress', ...attempt }),
       execute: async (_envelope, { saveCheckpoint }) => {
-        const checkpoint = { attemptId: e.attemptId, socketPath: e.appServerTarget.socketPath,
+        const checkpoint = { attemptId: e.attemptId, socketPath: e.appServerTarget.socketPath, handoffContract: e.appServerTarget.handoffContract,
           cwd: join(e.appServerTarget.workspaceRoot, e.attemptId), projectRoot: e.appServerTarget.projectRoot,
           threadId: '12345678-1234-1234-1234-123456789abc', turnId: '12345678-1234-1234-1234-123456789abd', phase: 'turn-started' };
         await saveCheckpoint(checkpoint);
         candidate = await f.commit();
         expired = true;
         await assert.rejects(f.api.getRun(e.runId), { status: 401 });
+        const nativeReport = 'Native goal completed.';
         await saveCheckpoint({ ...checkpoint, phase: 'terminal', status: 'completed', containment: 'turn_completed',
-          latestTurnId: checkpoint.turnId, goalStatus: 'complete' });
-        return { version: e.version, attemptId: e.attemptId, child: 'started', containment: 'turn_completed',
-          result: { status: 'success', summary: 'Native goal completed.', validation: [] } };
+          latestTurnId: checkpoint.turnId, goalStatus: 'complete', nativeReport, nativeReportTurnId: checkpoint.turnId });
+        return { version: e.version, attemptId: e.attemptId, child: 'started', containment: 'turn_completed', nativeReport };
       }
     });
-    assert.equal(result.status, 'IMPLEMENTED_PENDING_FRESH_REVIEW');
+    assert.equal(result.status, 'DELIVERED_PENDING_FRESH_REVIEW');
     assert.equal(result.head, candidate);
     assert.equal(await f.remoteHead(), candidate);
     assert.equal(f.pushes(), 1);
@@ -256,14 +336,15 @@ test('Writer binds App Server execution to the selected repository and original 
     const { envelope, admissionControl, journal, broker } = f;
     const { attemptId, runId, issueNumber } = envelope;
     const attempt = { runId, attemptId };
-    const checkpoint = { attemptId, socketPath: envelope.appServerTarget.socketPath,
+    const checkpoint = { attemptId, socketPath: envelope.appServerTarget.socketPath, handoffContract: envelope.appServerTarget.handoffContract,
       cwd: join(envelope.appServerTarget.workspaceRoot, attemptId), projectRoot: envelope.appServerTarget.projectRoot,
       threadId: '12345678-1234-1234-1234-123456789abc', turnId: '12345678-1234-1234-1234-123456789abd',
       phase: 'turn-started' };
-    const terminal = { ...checkpoint, latestTurnId: '12345678-1234-1234-1234-123456789abe',
-      goalStatus: 'complete', phase: 'terminal', status: 'completed', containment: 'turn_completed' };
+    const latestTurnId = '12345678-1234-1234-1234-123456789abe';
+    const terminal = { ...checkpoint, latestTurnId, nativeReport: 'App Server source complete. Fixture check passed.',
+      nativeReportTurnId: latestTurnId, goalStatus: 'complete', phase: 'terminal', status: 'completed', containment: 'turn_completed' };
     const { executionEnded, terminalObservation } = await import('../src/execution-completion.mjs');
-    const { projectRoot, ...legacyTerminal } = terminal;
+    const { projectRoot, handoffContract, nativeReport, nativeReportTurnId, ...legacyTerminal } = terminal;
     const { socketPath, workspaceRoot } = envelope.appServerTarget;
     const legacyEnvelope = { ...envelope, appServerTarget: { socketPath, workspaceRoot } };
     const observed = { child: 'started', containment: 'turn_completed', appServer: terminal };
@@ -299,13 +380,15 @@ test('Writer binds App Server execution to the selected repository and original 
     assert.equal(f.comments.length, 0);
     assert.equal(f.pushes(), 0);
     await assert.rejects(broker.invoke(collectRequest), { code: 'COLLECTION_NOT_ADMITTED' });
-    await assert.rejects(admissionControl.assertAppServerAttemptsComplete(issueNumber), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
+    await assert.rejects(admissionControl.assertAppServerAttemptsSettled(issueNumber), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
 
     const operationId = '12345678-1234-1234-1234-123456789abc';
     await admissionControl.quiesce({ operationId, target: 'a'.repeat(40) });
-    const active = await admissionControl.drained({ operationId });
-    assert.equal(active.drained, false);
-    assert.deepEqual(active.active, [runId]);
+    await assert.rejects(admissionControl.drained({ operationId }), error => {
+      assert.equal(error.code, 'ADMISSION_DRAIN_UNKNOWN');
+      assert.deepEqual(error.details.inventory.unknown, [runId]);
+      return true;
+    });
     await assert.rejects(admissionControl.complete(attempt), { code: 'ADMISSION_COMPLETION_UNKNOWN' });
 
     const pending = await journal.get(runId);
@@ -323,14 +406,13 @@ test('Writer binds App Server execution to the selected repository and original 
         assert.deepEqual(options.checkpoint, checkpoint);
         reconciliations++;
         await options.saveCheckpoint(terminal);
-        return { version: e.version, attemptId, child: 'started', containment: 'turn_completed',
-          result: { status: 'success', summary: 'App Server source complete.', validation: ['fixture check'] } };
+        return { version: e.version, attemptId, child: 'started', containment: 'turn_completed', nativeReport: terminal.nativeReport };
       }
     });
     assert.equal(prepared, 1);
     assert.equal(starts, 1);
     assert.equal(reconciliations, 1);
-    assert.equal(result.status, 'IMPLEMENTED_PENDING_FRESH_REVIEW');
+    assert.equal(result.status, 'DELIVERED_PENDING_FRESH_REVIEW');
     assert.equal(result.head, sourceHead);
     assert.equal(result.prNumber, 43);
     assert.equal((await f.api.get('/pulls/43')).draft, false);
@@ -347,7 +429,10 @@ test('Writer binds App Server execution to the selected repository and original 
     assert.deepEqual(await admissionControl.complete(attempt), { complete: true });
     const lifecycle = (await f.store.get(runId)).controllerLifecycle;
     assert.equal(lifecycle.containment, 'turn_completed');
-    for (const [key, value] of Object.entries(terminal)) assert.equal(lifecycle.appServer[key], value);
+    for (const [key, value] of Object.entries(terminalObservation(envelope, observed).appServer)) {
+      assert.equal(lifecycle.appServer[key], value);
+    }
+    assert.equal(lifecycle.appServer.nativeReport, undefined);
     assert.equal((await admissionControl.drained({ operationId })).drained, true);
 
     const cli = await fixture(t, { writerCollect: true });
@@ -375,11 +460,13 @@ test('Writer binds App Server execution to the selected repository and original 
     };
     const reportedUsage = { ...usage, input_tokens: 9999 };
     const terminal = {
-      attemptId: e.attemptId, socketPath: e.appServerTarget.socketPath,
+      attemptId: e.attemptId, socketPath: e.appServerTarget.socketPath, handoffContract: e.appServerTarget.handoffContract,
       cwd: join(e.appServerTarget.workspaceRoot, e.attemptId), projectRoot: e.appServerTarget.projectRoot,
       threadId: '12345678-1234-1234-1234-123456789abc', turnId: '12345678-1234-1234-1234-123456789abd',
       latestTurnId: '12345678-1234-1234-1234-123456789abe',
       phase: 'terminal', status, containment: `turn_${status}`, threadNameWarning: warning,
+      ...(behavior === 'failed' ? {} : { nativeReport: 'Fixture completed. Fixture check passed.',
+        nativeReportTurnId: '12345678-1234-1234-1234-123456789abe' }),
       codexUsage: usage,
       codexProfile: { selectedModel: 'selected-fixture-model', selectedEffort: 'high',
         reroutedModels: ['rerouted-fixture-model'], subagentsUsed: false }
@@ -394,13 +481,11 @@ test('Writer binds App Server execution to the selected repository and original 
             executionWarnings: [warning], codexUsage: reportedUsage }
         });
         return { version: e.version, attemptId: e.attemptId, child: 'started', containment: terminal.containment,
-          executionWarnings: [warning], codexUsage: reportedUsage,
-          result: { status: 'success', summary: 'Fixture completed.', validation: ['fixture check'],
-            threadId: '12345678-1234-1234-1234-123456789a99' } };
+          executionWarnings: [warning], codexUsage: reportedUsage, nativeReport: terminal.nativeReport };
       }
     };
     if (behavior === 'failed') await assert.rejects(runAttempt(request), { code: 'APP_SERVER_TURN_FAILED' });
-    else assert.equal((await runAttempt(request)).status, 'IMPLEMENTED_PENDING_FRESH_REVIEW');
+    else assert.equal((await runAttempt(request)).status, 'DELIVERED_PENDING_FRESH_REVIEW');
     const outcomes = f.comments.filter(comment => comment.body.startsWith('## Codex Outcome'));
     assert.equal(outcomes.length, 1);
     const originalBody = outcomes[0].body;
@@ -423,7 +508,7 @@ test('Writer binds App Server execution to the selected repository and original 
     assert.deepEqual((await f.journal.get(e.runId)).execution.executionWarnings, [warning]);
     const replay = { ...request, execute: async () => assert.fail('Warnings must not cause another execution.') };
     if (behavior === 'failed') await assert.rejects(runAttempt(replay), { code: 'APP_SERVER_TURN_FAILED' });
-    else assert.equal((await runAttempt(replay)).status, 'IMPLEMENTED_PENDING_FRESH_REVIEW');
+    else assert.equal((await runAttempt(replay)).status, 'DELIVERED_PENDING_FRESH_REVIEW');
     assert.deepEqual(f.comments.filter(comment => comment.body.startsWith('## Codex Outcome')).map(comment => comment.body), [originalBody]);
   });
 
