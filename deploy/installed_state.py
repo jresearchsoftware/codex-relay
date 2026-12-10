@@ -44,7 +44,7 @@ def recipe_digest(source_root):
 # Includes the Reviewer listener and maintenance control owned below. Opt-in
 # App Server setup has host-composed native requirements and separate units;
 # it uses the ordinary full install/check path, never this CLI-only catalogue.
-RECIPE_SHA256 = '7927fcd153986328b56266e8e83d7a6a58076d3afdc08421a169c2e4e251d86a'
+RECIPE_SHA256 = '14d197b9e939632e27738c09b1c9c54fe7a86b2b42451c6798172451d6bcdb33'
 OWNERS = {
     "roles/relay_codex_runtime/tasks/runtime-namespace.yml": [
         "Reconcile the Codex temporary roots for the runtime identity",
