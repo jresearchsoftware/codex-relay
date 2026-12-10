@@ -97,9 +97,8 @@ def owner_lifecycle_trust_proof(temp, values, env, deploy_umask, source):
             assert progress == ('RELAY_LIFECYCLE_PROGRESS=PREFLIGHT;target=' + values['relay_release_commit'])
             report_prefix = 'RELAY_OWNER_LIFECYCLE_REPORT='
             assert report.startswith(report_prefix), report
-            *diagnosis, blocked = result.stderr.splitlines()
+            evidence, *diagnosis, blocked = result.stderr.splitlines()
             assert json.loads(report.removeprefix(report_prefix)).splitlines() == diagnosis
-            evidence = diagnosis[0]
             prefix = 'RELAY_DEPLOYMENT_FAILURE_EVIDENCE='
             assert evidence.startswith(prefix), evidence
             receipt = json.loads(evidence[len(prefix):])
