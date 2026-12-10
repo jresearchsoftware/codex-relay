@@ -71,6 +71,14 @@ directory. A shared checkout used as `TMPDIR` can lack that capability, in which
 case the test reports a skip. The unprivileged publication, reconciliation and
 unsafe-workspace rejection tests still run.
 
+The deployment suite exercises real Ansible templates and projection boundaries.
+Use private writable Ansible temporary directories and a test temporary directory
+outside the candidate checkout. A restricted runner can use sibling directories
+for an exact candidate checkout and its fixtures under the same allowed root.
+Use the ordinary test umask `022` and a temporary root without inherited setgid
+for the synthetic file-mode tests. Run native systemd verification on Linux with
+`systemd-analyze` and its offline manager scratch under `/tmp`.
+
 ```sh
 npm test
 python3 -m pytest -q deploy/tests deploy/ansible/tests
