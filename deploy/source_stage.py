@@ -44,6 +44,14 @@ def render_consumer(source_root, values):
     return raw
 
 
+def desired_digest_argv(source, stage):
+    code = ('import {readFileSync} from "node:fs";import {pathToFileURL} from "node:url";'
+            'const m=await import(pathToFileURL(process.argv[1]));'
+            'console.log(JSON.stringify(m.consumerDigest(m.validateConsumer(m.parseConsumerJson(readFileSync(process.argv[2],"utf8"))))));')
+    return ['/usr/bin/node', '--input-type=module', '-e', code,
+            str(Path(source) / 'consumer/consumer-config.mjs'), str(Path(stage) / 'consumer.json')]
+
+
 def guard_alive(guard, code):
     require(guard is not None and guard.poll() is None, code)
 
@@ -94,8 +102,12 @@ def prepare(preparation, guard, pool_guard):
     result = preparation.execute(['/usr/bin/python3', '-I', '-c', failure_reporting_source() + Path(__file__).read_text()], payload=payload)
     guard_alive(guard, 'INTENT_STAGE_HOST_LOCK_LOST')
     guard_alive(pool_guard, 'INTENT_STAGE_POOL_LOCK_LOST')
-    require(result == {'status': 'SOURCE_STAGE_READY', 'operationId': preparation.operation,
+    digest = result.get('desiredDigest') if isinstance(result, dict) else None
+    require(isinstance(digest, str) and re.fullmatch('[0-9a-f]{64}', digest),
+            'INTENT_STAGE_NATIVE_RESULT_UNPROVEN')
+    require(result == {'desiredDigest': digest, 'status': 'SOURCE_STAGE_READY', 'operationId': preparation.operation,
                        'sourceIdentity': preparation.identity}, 'INTENT_STAGE_NATIVE_RESULT_UNPROVEN')
+    preparation.desired_digest = digest
     preparation.staged_source_inputs = {
         'archiveSha256': hashlib.sha256(archive).hexdigest(),
         'consumerSha256': hashlib.sha256(consumer).hexdigest(),
@@ -147,7 +159,14 @@ def native(payload):
         if result.returncode:
             raise ValueError('INTENT_STAGE_SOURCE_SYNTAX_INVALID') from subprocess.CalledProcessError(
                 result.returncode, result.args, stderr=result.stderr)
-    return {'status': 'SOURCE_STAGE_READY', 'operationId': payload['operationId'], 'sourceIdentity': identity}
+    checked = subprocess.run(desired_digest_argv(stage / 'release/reviewed-source', stage),
+        stdin=subprocess.DEVNULL, capture_output=True, env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'},
+        timeout=30, check=False)
+    if checked.returncode:
+        raise ValueError('INTENT_STAGE_DESIRED_DIGEST_INVALID') from subprocess.CalledProcessError(
+            checked.returncode, checked.args, stderr=checked.stderr)
+    require(re.fullmatch(rb'"[a-f0-9]{64}"\n', checked.stdout), 'INTENT_STAGE_DESIRED_DIGEST_INVALID')
+    return {'desiredDigest': json.loads(checked.stdout), 'status': 'SOURCE_STAGE_READY', 'operationId': payload['operationId'], 'sourceIdentity': identity}
 
 
 if __name__ == '__main__':

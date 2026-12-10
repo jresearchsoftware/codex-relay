@@ -65,6 +65,6 @@
 - name: Install a privately prepared Rust prefix only at its unchanged missing destination
   ansible.builtin.command:
     argv: ['/usr/bin/python3', '-I', '-c', '{{ lookup("file", role_path + "/files/relay-intent-stage.py") }}', consume-toolchain, '{{ relay_intent_stage_root }}']
-    stdin: '{{ {"operationId": relay_intent_stage_operation, "sourceIdentity": relay_source_identity, "expectedToolchainPrefix": relay_rust_toolchain_root} | to_json }}'
+    stdin: '{{ {"operationId": relay_intent_stage_operation, "sourceIdentity": relay_source_identity, "expectedToolchainPrefix": relay_rust_toolchain_root, "consumedReceiptSha256": relay_intent_consumed_artifacts.stdout | hash("sha256")} | to_json }}'
     stdin_add_newline: false
   changed_when: true

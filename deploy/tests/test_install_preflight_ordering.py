@@ -363,7 +363,8 @@ def test_native_source_batch_replaces_only_first_source_play(invocation, monkeyp
         return True
     monkeypatch.setattr(source_stage, 'prepare', prepare)
     backend.run(args)
-    assert events.index('native-source') < events.index('desired') < events.index('history')
+    assert events.index('native-source') < events.index('history')
+    assert 'desired' not in events
     assert 'source-stage' not in events and 'build-stage' in events
 
 

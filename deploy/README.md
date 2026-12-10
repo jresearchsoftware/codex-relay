@@ -1638,8 +1638,11 @@ The private native source-staging transport accepts up to 48 MiB of decoded
 tar, 24 MiB of gzip and 36 MiB for the complete JSON request. Larger inputs
 take the existing Ansible staging path when detected before submission. The
 extractor validates the same frozen Git tree on either route. For a newly
-materialized private tree, each file is fsynced and the final directory
-topology is synced from leaves to root before reporting readiness.
+materialized private tree, up to four workers write distinct verified archive
+members. Each file is fsynced. All workers finish successfully before the
+extractor writes the source identity, creates aliases and syncs the final
+directory topology from leaves to root. A leaf-write failure leaves the
+private stage incomplete and prevents a ready receipt.
 
 Apply also emits bounded `RELAY_ANSIBLE_TIMING` records through the existing
 private backend log and public progress filter. Each record carries the lifecycle
@@ -1962,8 +1965,10 @@ listeners and routing labels. When Apply plans to withdraw those labels and
 drain listeners, it stages the full path before starting pool maintenance and
 performs both ordinary pool preflights.
 Initial source-only preparation batches the existing frozen archive/tree
-validator, canonical consumer rendering and all six actual Node syntax checks
-into one private target call. The archive travels as bounded gzip data; the
+validator, all six Node syntax checks and the staged consumer validation into
+one private target call. The target uses the frozen consumer parser to return
+the admission digest for the rendered bytes. The Ansible fallback runs the
+same parser after its play. The archive travels as bounded gzip data; the
 target rejects corrupt, truncated, oversized or additional members before the
 unchanged validator receives its exact uncompressed tar bytes.
 Unsupported frontend rendering or payload bounds
@@ -1999,6 +2004,20 @@ The stage uses a private file and checks that copy against the pinned SHA
 before the ordinary archive validator and extraction. A missing, oversized or
 wrong-hash cache candidate uses the checksummed download. An unsafe cache path
 still refuses. Staging preserves the cache and active Runner distribution.
+
+For an unchanged installed Rust prefix, the toolchain step compares the
+protected receipt with the receipt returned by the immediately preceding
+artifact consumption and checks the live prefix. This avoids rereading the
+already consumed release when no Rust bytes will be installed. A staged
+toolchain still requires complete payload verification.
+
+Known additional execution slots can share the copy result for the fixed
+root-owned diagnostic helper in one play. The final slot reconciles it
+again. Slot-specific launcher files retain their own copy and validation.
+For a real consumer change the leased publisher now checks the exact
+protected bytes after the controller rebinds the gate to the validated
+desired digest. A changed field excluded from that digest also fails
+the readback and retains the original recovery obligation.
 
 Each ordinary sealed-stage verification carries the artifact, Runner, Codex
 and destination checks through one private target call. The same source
