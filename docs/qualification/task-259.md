@@ -245,3 +245,90 @@ claim to BLOCKED, which leaves this PR in Draft. The guidance records this
 mapping limit pending the existing work in
 [Relay #307](https://github.com/jresearchsoftware/codex-relay/issues/307) and
 [Shared Governance #157](https://github.com/jresearchsoftware/shared-governance/issues/157).
+
+## Step 6 preparation and qualification boundaries
+
+Native staging now returns the validated admission digest in its source receipt.
+The target still executes the frozen consumer parser against the staged bytes.
+The Ansible fallback retains the separate parser call. A real archive with
+32,870,400 bytes from product `880f24d328756da008af564c7679751d83b27c0b`
+produced the same admission digest on both paths in an isolated Debian target.
+In two paired trials the original source preparation took 25.767 and 19.760 s,
+and the candidate took 27.727 and 26.334 s, with the second pair run in reverse
+order. Other isolated test suites ran concurrently. The native target call
+count fell from two to one. Batching the parser alone showed no wall-time improvement for the
+whole stage. Timed independently on local transport, the three separate parser
+calls took 0.261, 0.107 and 0.104 s, versus 0.108, 0.071 and 0.075 s for the
+parser inside the target process. These are preparation measurements with
+synthetic configuration and identical source, excluding reservation, cutover
+and readback.
+
+The second change overlaps the per-file fsyncs while materializing a new
+private source tree. With both changes enabled, the same paired measurement
+took 24.998 and 15.146 s on the original code and 18.796 and 7.464 s on the
+candidate. Each pair used the same committed archive and consumer bytes.
+The directory topology and source identity were published only after all
+files were durable. Changing the product or the effective configuration
+still requires the later checks specific to that strategy.
+
+With a 256 MiB address-space limit the original extractor failed even on a
+small file because it requested a 2 GiB buffer. Sizing the read from the
+protected file's observed size preserved the limit, length and final identity
+checks. In a separate Debian 12 VM the same 32,870,400-byte archive extracted
+in 1.398 s and reverified in 0.708 s under the limit. The baseline failed
+before materialization. A failure supplies no comparable baseline duration.
+
+### Measured component work
+
+| Operation and scope | Admitted base | Candidate |
+| --- | --- | --- |
+| Ordinary leased Writer publication, default model only | 427, 450 ms | 367, 368 ms |
+| Ordinary leased Writer publication, one repository added | 444, 402 ms | 407, 375 ms |
+| Rust toolchain consumption after consuming an exact 2,175-file staged release with the compiler already installed | 685, 618 ms | 46, 47 ms |
+| Shared diagnostic helper, a local Ansible run over 31 additional slots | 31 copies, 9.700 s | 2 copies, 1.756 s |
+
+The first three measurements used a separate offline Debian VM. The two
+publisher cases ran before/after/after/before with two desired pool members,
+32 fixed routes, an actual Writer lease, Node admission code, unprivileged
+consumer readback and replay. Native digest process launches fell from three
+to two. The toolchain case used a fixture Reviewer binary and verified the
+complete returned receipts and live prefix. The launcher case used separate
+private namespaces. Changing the helper's contents and mode before the last
+slot caused that slot to repair both in a 3.836 s run. No case measured
+dispatch-to-readback or the occupancy of registered GitHub runners.
+
+### Model-only cutover experiment
+
+An isolated prototype used the real publisher and updated the deployment
+snapshot and release manifest for a single product SHA. A process termination
+between the snapshot and manifest writes left the new snapshot, the old
+manifest and the original operation in the applying phase. The component
+publisher can repair its own interrupted consumer/gate transition under the
+original lease. The ordinary recovery entrypoint first needs a coherent
+installed binding and admission status. The prototype did not demonstrate
+recovery from this split through that entrypoint. A narrow switch is absent
+from this candidate. Actual default-model and repository changes still take
+the full reconciliation route, with the bounded reductions above. A separate
+experiment using inode metadata alone to reuse package hashes also missed
+same-size content changes on the test filesystem. Package comparison retains
+its content checks.
+
+The original capacity-two TEST measurement above remains a baseline for full
+reconciliation. The offline VM supplied neither a registered pool nor a native
+same-run reservation. It cannot establish the remaining admission impact,
+loaded App access, complete installed before/after time or irreducible
+end-to-end floor. The original November interval still has the evidence limits
+recorded above.
+
+Reviewer-only repository policy has a different dependency set from the default
+model. It changes both the loaded Reviewer configuration and the qualification
+wrapper. Checking the new policy requires the loaded Reviewer identity, its
+actual rejection of removed targets, and a scoped token and repository read for
+each allowed target. Revoking the App installation's broader grants would affect
+other consumers. A Writer repository change also affects launcher and cleanup
+paths. The publisher's consumer digest alone cannot establish equivalence for
+either policy change.
+
+The official stable Codex release for this cycle was 0.175.0. The previously
+observed native approval-policy incompatibility on that exact release still
+applies, so the qualified pin remains 0.173.0. [Release notes](https://github.com/openai/codex/releases/tag/rust-v0.175.0)

@@ -161,6 +161,18 @@ class IntentArtifactStageTests(unittest.TestCase):
         self.assertFalse((self.parent / 'admission-v1.json').exists())
         self.assertFalse((self.parent / 'operation.json').exists())
 
+    def test_small_archive_extracts_with_bounded_address_space(self):
+        import resource
+
+        def limit_memory():
+            resource.setrlimit(resource.RLIMIT_AS, (256 * 1024**2, 256 * 1024**2))
+
+        result = subprocess.run([sys.executable, '-I', stage.__file__, 'extract', str(self.root), str(self.archive)],
+                                input=json.dumps(self.expected), text=True, capture_output=True,
+                                preexec_fn=limit_memory, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['sourceGitTree'], self.identity['tree'])
+
     def test_exact_git_archive_and_modes_are_proved_before_private_materialization(self):
         previous = os.umask(0o077)
         try:
@@ -196,6 +208,21 @@ class IntentArtifactStageTests(unittest.TestCase):
         self.assertEqual(len(synced), len(directories))
         for directory in directories - {self.root}:
             self.assertLess(synced.index(directory), synced.index(directory.parent))
+        self.assert_old_available()
+
+    def test_leaf_write_failure_stops_before_publishing_source_identity(self):
+        atomic = stage.atomic
+
+        def write(path, *args, **kwargs):
+            if path.name == 'source-proof.txt':
+                raise OSError('fixture leaf write failure')
+            return atomic(path, *args, **kwargs)
+
+        with patch.object(stage, 'atomic', side_effect=write):
+            with self.assertRaisesRegex(OSError, 'fixture leaf write failure'):
+                stage.run('extract', self.root, self.expected, self.archive)
+        self.assertFalse((self.root / 'release/reviewed-source/.relay-source.json').exists())
+        self.assertFalse((self.root / 'receipt.json').exists())
         self.assert_old_available()
 
     def test_fresh_source_durability_failure_refuses_preparation(self):
@@ -518,6 +545,25 @@ class IntentArtifactStageTests(unittest.TestCase):
         self.assertFalse(os.path.isabs(os.readlink(alias)))
         self.assert_old_available()
 
+    def test_consumed_release_with_live_toolchain_rechecks_receipt_and_prefix(self):
+        self.prepare()
+        consumed = stage.run('consume', self.root, self.expected, self.parent / self.revision)
+        prefix = Path(consumed['toolchain']['livePrefix'])
+        expected = {**self.expected, 'expectedToolchainPrefix': str(prefix),
+                    'consumedReceiptSha256': hashlib.sha256(json.dumps(consumed).encode()).hexdigest()}
+        with patch.object(stage, 'tree_digest', side_effect=AssertionError('copied release traversed again')):
+            self.assertEqual(stage.run('consume-toolchain', self.root, expected), consumed)
+            with self.assertRaisesRegex(ValueError, 'INTENT_STAGE_TOOLCHAIN_DESTINATION_CHANGED'):
+                stage.run('consume-toolchain', self.root, {**expected, 'expectedToolchainPrefix': str(prefix.parent)})
+            prefix.chmod(0o777)
+            with self.assertRaisesRegex(ValueError, 'INTENT_STAGE_PARENT_UNSAFE'):
+                stage.run('consume-toolchain', self.root, expected)
+            prefix.chmod(0o755)
+            receipt = self.root / 'receipt.json'
+            receipt.write_text(json.dumps({**consumed, 'changed': True}))
+            with self.assertRaisesRegex(ValueError, 'INTENT_STAGE_RECEIPT_CHANGED'):
+                stage.run('consume-toolchain', self.root, expected)
+
     def test_private_toolchain_copies_only_to_the_frozen_missing_destination(self):
         receipt = self.prepare(private_toolchain=True)
         target = Path(receipt['toolchain']['livePrefix'])
@@ -528,8 +574,16 @@ class IntentArtifactStageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'INTENT_STAGE_TOOLCHAIN_DESTINATION_CHANGED'):
             stage.run('check-destination', self.root, self.expected, self.parent / self.revision)
         target.rmdir()
-        stage.run('consume-toolchain', self.root, expected)
+        consumed = stage.run('consume', self.root, self.expected, self.parent / self.revision)
+        expected['consumedReceiptSha256'] = hashlib.sha256(json.dumps(consumed).encode()).hexdigest()
         staged_cargo = Path(receipt['toolchain']['stagedPrefix']) / 'bin/cargo'
+        original = staged_cargo.read_bytes()
+        staged_cargo.write_bytes(original + b'changed')
+        with self.assertRaisesRegex(ValueError, 'INTENT_STAGE_TOOLCHAIN_CHANGED'):
+            stage.run('consume-toolchain', self.root, expected)
+        self.assertFalse(target.exists())
+        staged_cargo.write_bytes(original)
+        stage.run('consume-toolchain', self.root, expected)
         self.assertEqual((target / 'bin/cargo').read_bytes(), staged_cargo.read_bytes())
         before = (target / 'bin/cargo').stat().st_ino
         with self.assertRaisesRegex(ValueError, 'INTENT_STAGE_TOOLCHAIN_DESTINATION_CHANGED'):

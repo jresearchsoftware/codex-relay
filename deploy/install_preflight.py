@@ -828,11 +828,8 @@ try {
         return receipt
 
     def desired(self):
-        code = ('import {readFileSync} from "node:fs";import {pathToFileURL} from "node:url";'
-                'const m=await import(pathToFileURL(process.argv[1]));'
-                'console.log(JSON.stringify(m.consumerDigest(m.validateConsumer(m.parseConsumerJson(readFileSync(process.argv[2],"utf8"))))));')
-        self.desired_digest = self.execute(['/usr/bin/node', '--input-type=module', '-e', code,
-            self.source + '/consumer/consumer-config.mjs', self.stage + '/consumer.json'])
+        from source_stage import desired_digest_argv
+        self.desired_digest = self.execute(desired_digest_argv(self.source, self.stage))
         require(isinstance(self.desired_digest, str) and re.fullmatch('[0-9a-f]{64}', self.desired_digest), 'DESIRED_DIGEST_INVALID')
 
     def host(self, *, final=False):

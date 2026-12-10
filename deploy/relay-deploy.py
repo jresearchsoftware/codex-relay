@@ -1107,7 +1107,7 @@ def run(args, *, reservation_token=None):
                         def stage_source():
                             if not prepare_source_only(preparation, guard, pool_guard):
                                 preflight_play('relay-intent-stage.yml')
-                            preparation.desired()
+                                preparation.desired()
                         timed_apply('source-preparation', stage_source)
                         args._intent_failure_stage = 'preflight-history'
                         if pool_reinstall_proof is not None and not pool_reinstall_proof['completed']:

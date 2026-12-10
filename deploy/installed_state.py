@@ -44,7 +44,7 @@ def recipe_digest(source_root):
 # Includes the Reviewer listener and maintenance control owned below. Opt-in
 # App Server setup has host-composed native requirements and separate units;
 # it uses the ordinary full install/check path, never this CLI-only catalogue.
-RECIPE_SHA256 = '2439cb30e207b9d4f73b6b903bb5bbe6baaa75957681b1ff3e7155305dfc537a'
+RECIPE_SHA256 = '7927fcd153986328b56266e8e83d7a6a58076d3afdc08421a169c2e4e251d86a'
 OWNERS = {
     "roles/relay_codex_runtime/tasks/runtime-namespace.yml": [
         "Reconcile the Codex temporary roots for the runtime identity",
@@ -111,8 +111,10 @@ OWNERS = {
         "Install the root-only credential-free lifecycle admission helper",
         "Install the narrowly scoped runner sudoers rule for the Writer helper"
     ],
+    "roles/relay_codex_runtime/tasks/launcher-diagnostic.yml": [
+        "Install the fixed Codex diagnostic helper with every launcher reconciliation"
+    ],
     "roles/relay_codex_runtime/tasks/launcher.yml": [
-        "Install the fixed Codex diagnostic helper with every launcher reconciliation",
         "Install the fixed Codex execution module",
         "Install the fixed isolated-slot namespace builder",
         "Install the bounded sandbox cleanup helper for the runtime identity",
@@ -395,6 +397,7 @@ def build_catalogue(source_root, values):
         context = {**primary, **general} if slot is None else {**v, **slot, 'relay_execution_slot_isolation': True,
                                                 'relay_execution_slot_shared_prerequisites': True}
         if slot is not None:
+            selected('roles/relay_codex_runtime/tasks/launcher-diagnostic.yml', context)
             selected('roles/relay_codex_runtime/tasks/launcher.yml', context)
             selected('tasks/execution-slot.yml', context)
         selected('roles/relay_runner/tasks/general-runtime.yml', context)
