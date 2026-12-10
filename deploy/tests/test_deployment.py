@@ -264,6 +264,7 @@ class EntrypointTests(unittest.TestCase):
         cls.base = Path(cls.temporary.name)
         cls.product = cls.base / 'product'
         cls.product.mkdir()
+        shutil.copyfile(ROOT / '.gitignore', cls.product / '.gitignore')
         for name in ['deploy', 'consumer', 'controller', 'runtime', 'contracts', 'reviewer']:
             shutil.copytree(ROOT / name, cls.product / name,
                             ignore=shutil.ignore_patterns('__pycache__', 'target', '.pytest_cache'))
@@ -490,13 +491,7 @@ if a[a.index('-i')+2].endswith('relay-production-bootstrap-disposition.yml'):
         spec = importlib.util.spec_from_file_location('public_' + module_name,
             self.product / 'deploy/ansible/tests' / (module_name + '.py'))
         module = importlib.util.module_from_spec(spec)
-        # Loading fixture code must leave the exact product checkout clean.
-        previous = sys.dont_write_bytecode
-        try:
-            sys.dont_write_bytecode = True
-            spec.loader.exec_module(module)
-        finally:
-            sys.dont_write_bytecode = previous
+        spec.loader.exec_module(module)
         fixture_type = getattr(module, class_name)
         fixture_type.setUpClass()
         fixture = fixture_type()
