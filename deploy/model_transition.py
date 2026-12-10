@@ -155,7 +155,7 @@ def _under_locks(config, revision, receipt, source_root, root, operation, locked
             old_model = decode(secure(backup, {0o600}))['defaultProfile']['cliModelId']
             require(old_model != config['consumer']['defaultProfile']['cliModelId']
                     and apply_model_consumer(config, previous_config(config, old_model), revision,
-                                             original_id, source_root, verify_only=True))
+                                             original_id, source_root, mode='completed'))
             return manifest['gitConfigReceipt']
         previous = decode(snapshot)
         model = previous.get('consumer', {}).get('defaultProfile', {}).get('cliModelId')
@@ -177,7 +177,7 @@ def _under_locks(config, revision, receipt, source_root, root, operation, locked
             return None
         op = str(uuid.uuid4())
         next_manifest = desired_manifest(manifest, receipt, desired, op)
-        if not apply_model_consumer(config, previous, revision, op, source_root, verify_only=True):
+        if not apply_model_consumer(config, previous, revision, op, source_root, mode='preflight'):
             return None
         record = {'schemaVersion': '1', 'phase': 'default-model', 'operationId': op,
                   'state': 'RECOVERY_REQUIRED', 'target_head': revision, 'modelBefore': model,

@@ -184,6 +184,18 @@ def run_script(payload):
         input=json.dumps(payload), text=True, capture_output=True, timeout=10)
 
 
+def assert_native_refusal(result, expected_code):
+    assert result.returncode != 0 and result.stdout == ''
+    evidence_line, code = result.stderr.splitlines()
+    prefix = 'RELAY_DEPLOYMENT_FAILURE_EVIDENCE='
+    assert evidence_line.startswith(prefix)
+    evidence = json.loads(evidence_line[len(prefix):])
+    assert evidence['phase'] == 'managed-pool-owner-transport'
+    assert evidence['status'] in {'stored', 'submitted', 'unavailable'}
+    assert code == 'MANAGED_POOL_' + expected_code
+    assert TOKEN not in result.stderr
+
+
 @pytest.mark.skipif(os.geteuid() != 0, reason='production root guard is intentionally retained')
 @pytest.mark.parametrize('proof', [None, {'phase': 'retired', 'completionRequired': False}])
 def test_native_script_qualifies_f1_and_checks_retained_history_before_pass(proof):
@@ -196,26 +208,16 @@ def test_native_script_qualifies_f1_and_checks_retained_history_before_pass(proo
 @pytest.mark.skipif(os.geteuid() != 0, reason='production root guard is intentionally retained')
 def test_native_script_f1_denial_precedes_original_read_and_private_exception_is_hidden():
     result = run_script(script_payload(bad_group=True, private_error=True))
-    assert result.returncode != 0 and result.stdout == ''
-    assert result.stderr == 'MANAGED_POOL_GROUP_UNTRUSTED_WORKFLOW_REF\n'
+    assert_native_refusal(result, 'GROUP_UNTRUSTED_WORKFLOW_REF')
     result = run_script(script_payload(private_error=True))
-    assert result.returncode != 0 and result.stdout == ''
-    assert result.stderr == 'MANAGED_POOL_PREFLIGHT_UNPROVEN_INSPECT_BEFORE_RETRY\n'
-    assert TOKEN not in result.stderr
+    assert_native_refusal(result, 'PREFLIGHT_UNPROVEN_INSPECT_BEFORE_RETRY')
 
 
 def test_native_script_rejects_oversized_payload_without_echoing_it():
     result = subprocess.run([sys.executable, '-I', '-c', transport.OWNER_POOL_SCRIPT],
         input=TOKEN + 'x' * transport.OWNER_POOL_INPUT_BYTES, text=True, capture_output=True, timeout=10)
-    assert result.returncode != 0 and result.stdout == ''
-    lines = result.stderr.splitlines()
-    assert len(lines) == 2
-    assert lines[-1] == 'MANAGED_POOL_PREFLIGHT_UNPROVEN_INSPECT_BEFORE_RETRY'
-    evidence = [json.loads(line.removeprefix('RELAY_DEPLOYMENT_FAILURE_EVIDENCE='))
-                for line in lines[:-1] if line.startswith('RELAY_DEPLOYMENT_FAILURE_EVIDENCE=')]
-    assert len(evidence) == 1 and evidence[0]['phase'] == 'managed-pool-owner-transport'
-    assert evidence[0]['status'] in ['stored', 'submitted', 'unavailable']
-    assert TOKEN not in result.stdout + result.stderr and 'x' * 100 not in result.stderr
+    assert_native_refusal(result, 'PREFLIGHT_UNPROVEN_INSPECT_BEFORE_RETRY')
+    assert 'x' * 100 not in result.stderr
 
 
 @pytest.mark.skipif(os.geteuid() != 0, reason='execute the actual target root receipt boundary')
@@ -239,23 +241,29 @@ def test_target_reconciliation_keeps_authorization_on_host_and_bounds_the_instal
     # The actual owner script must create/bind its target authorization, invoke
     # that exact helper/revision, and reject unsafe receipts before transport.
     payload['sources']['pool_authorization'] += (
-        'import json,sys,types\n'
-        'def helper(argv, *, input, text, capture_output, check):\n'
+        'import json,subprocess\n'
+        'real_run = subprocess.run\n'
+        'def helper(argv, **kwargs):\n'
+        '    if argv[0] != "/opt/synthetic-relay/relay-managed-pool":\n'
+        '        return real_run(argv, **kwargs)\n'
         f'    assert argv == ["/opt/synthetic-relay/relay-managed-pool", {REVISION!r}]\n'
-        '    authorization=json.loads(input)\n'
+        '    authorization=json.loads(kwargs["input"])\n'
         f'    assert authorization["installationToken"] == {TOKEN!r}\n'
         f'    assert authorization["deploymentConfigSha256"] == {expected_digest!r}\n'
         '    assert set(authorization)=={"appId","installationId","organization","installationToken","deploymentConfigSha256"}\n'
-        f'    return types.SimpleNamespace(returncode={1 if damage == "interrupted" else 0}, stdout={output!r}, stderr={TOKEN!r})\n'
-        'sys.modules["subprocess"]=types.SimpleNamespace(run=helper)\n')
+        f'    return subprocess.CompletedProcess(argv, returncode={1 if damage == "interrupted" else 0}, stdout={output!r}, stderr={TOKEN!r})\n'
+        'subprocess.run=helper\n')
     assert 'authorization' not in payload
     result = run_script(payload)
     if damage is None:
         assert result.returncode == 0 and result.stderr == ''
         assert json.loads(result.stdout.removeprefix('MANAGED_POOL_RESULT=')) == report
     else:
-        assert result.returncode != 0 and result.stdout == ''
-        assert result.stderr.startswith('MANAGED_POOL_')
+        expected = {
+            'malformed': 'PREFLIGHT_UNPROVEN_INSPECT_BEFORE_RETRY',
+            'interrupted': 'RECONCILIATION_UNPROVEN_INSPECT_BEFORE_RETRY',
+        }.get(damage, 'RESULT_UNPROVEN_INSPECT_BEFORE_RETRY')
+        assert_native_refusal(result, expected)
     assert TOKEN not in result.stdout + result.stderr
 
 
@@ -447,14 +455,11 @@ def test_installed_reconciliation_binds_exact_configuration_before_any_github_ca
 @pytest.mark.parametrize('action', ['begin', 'finish'])
 def test_retired_migration_actions_are_rejected_before_authorization(action):
     result = run_script(script_payload(action=action, private_error=True))
-    assert result.returncode != 0 and result.stdout == ''
-    assert result.stderr == 'MANAGED_POOL_ACTION_UNSUPPORTED\n'
-    assert TOKEN not in result.stderr
+    assert_native_refusal(result, 'ACTION_UNSUPPORTED')
 
 
 @pytest.mark.skipif(os.geteuid() != 0, reason='production root boundary')
 @pytest.mark.parametrize('proof', [{'phase': 'stopped'}, {'phase': 'retired', 'completionRequired': True}])
 def test_noncompleted_cutover_cannot_be_reported_as_current_pool_preflight(proof):
     result = run_script(script_payload(proof=proof))
-    assert result.returncode != 0 and result.stdout == ''
-    assert result.stderr == 'MANAGED_POOL_SERIAL_TRANSITION_RETIRED\n'
+    assert_native_refusal(result, 'SERIAL_TRANSITION_RETIRED')

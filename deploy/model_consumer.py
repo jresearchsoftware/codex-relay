@@ -115,21 +115,22 @@ def _publisher():
     return module
 
 
-def apply_model_consumer(config, previous_config, revision, operation_id, source_root, *, verify_only=False):
+def apply_model_consumer(config, previous_config, revision, operation_id, source_root, *, mode='publish'):
     """Return False only for a proven pre-mutation ineligible transition.
 
     The installed reader must support the anchor. Caller configuration cannot
     supply it. Exact replay uses this operation's protected original backup and
     still proves the gate, effective bytes and live kernel lease every time.
     """
-    return _apply(config, previous_config, revision, operation_id, source_root, verify_only=verify_only)
+    return _apply(config, previous_config, revision, operation_id, source_root, mode=mode)
 
 
-def _apply(config, previous_config, revision, operation_id, source_root, *, verify_only=False,
+def _apply(config, previous_config, revision, operation_id, source_root, *, mode='publish',
            root=Path('/'), owner_uid=0, project=None):
     p = _publisher()
     p.require(os.geteuid() == owner_uid == 0, 'CONSUMER_PUBLICATION_ROOT_REQUIRED')
-    p.require(re.fullmatch(r'[a-f0-9]{40}', revision or '') is not None
+    p.require(mode in ('preflight', 'publish', 'completed')
+              and re.fullmatch(r'[a-f0-9]{40}', revision or '') is not None
               and re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', operation_id or '') is not None,
               'CONSUMER_PUBLICATION_BINDING_INVALID')
     namespace = config['environment']['namespace']
@@ -173,7 +174,7 @@ console.log(JSON.stringify({digest:m.consumerDigest(m.loadConsumer(process.argv[
         p.require(isinstance(execution_digest, str) and re.fullmatch('[a-f0-9]{64}', execution_digest),
                   'CONSUMER_PUBLICATION_DIGEST_INVALID')
     except (OSError, ValueError, KeyError, TypeError):
-        if verify_only:
+        if mode == 'preflight':
             return False
         raise
     # Config loads already resolves managed slots and validates every consumer
@@ -231,12 +232,12 @@ console.log(JSON.stringify({digest:m.consumerDigest(m.loadConsumer(process.argv[
                       and holder.poll() is None, 'CONSUMER_PUBLICATION_WRITER_LEASE_UNPROVEN')
         repository = config['consumer'].get('repository', config['consumer'].get('repositories', [None])[0])
         result = p.publish(source, config_root, desired, claims, repository, operation_id, revision,
-            writer_lock_lease=lease, owner_uid=owner_uid, boundary=root, model_only=True,
-            verify_only=verify_only, previous_desired=previous, execute=p._execute)
+            writer_lock_lease=lease, owner_uid=owner_uid, boundary=root,
+            model_operation=mode, previous_desired=previous, execute=p._execute)
         p.require(holder.poll() is None, 'CONSUMER_PUBLICATION_WRITER_LEASE_UNPROVEN')
         return result.get('scope') == 'default-model-only'
     except (OSError, ValueError, KeyError, TypeError):
-        if verify_only:
+        if mode == 'preflight':
             return False
         raise
     finally:

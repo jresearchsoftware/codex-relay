@@ -91,11 +91,12 @@ def owner_lifecycle_trust_proof(temp, values, env, deploy_umask, source):
         result = subprocess.run([str(helper), 'stop:' + values['relay_release_commit']
                                  + ':' + values['relay_release_commit']],
                                 text=True, capture_output=True, timeout=15)
-        assert result.returncode == 1, result
+        assert result.returncode == (1 if accepted else 64), result
         if accepted:
             assert result.stdout == ('RELAY_LIFECYCLE_PROGRESS=PREFLIGHT;target='
                                      + values['relay_release_commit'] + '\n'), result.stdout
-            evidence, blocked = result.stderr.splitlines()
+            evidence, description, blocked = result.stderr.splitlines()
+            assert 'Next action:' in description, description
             prefix = 'RELAY_DEPLOYMENT_FAILURE_EVIDENCE='
             assert evidence.startswith(prefix), evidence
             receipt = json.loads(evidence[len(prefix):])
@@ -107,8 +108,8 @@ def owner_lifecycle_trust_proof(temp, values, env, deploy_umask, source):
                                'inspect-state-and-protected-deployment-log'), blocked
         else:
             assert result.stdout == '', result.stdout
-            assert 'RELAY_OWNER_LIFECYCLE_BLOCKED=' not in result.stderr, result.stderr
-            assert 'AssertionError' in result.stderr, result.stderr
+            assert result.stderr.splitlines()[0] == 'RELAY_OWNER_LIFECYCLE_BLOCKED=INSTALLED_CODE_UNSAFE'
+            assert 'The lifecycle helper did not start.' in result.stderr
 
     def stage_source(tasks, *, retained=False):
         playbook = temp / 'owner-lifecycle-source.yml'

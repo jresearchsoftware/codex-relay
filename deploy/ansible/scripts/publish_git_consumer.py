@@ -252,7 +252,7 @@ def _execute(argv, env, *, timeout=None):
 
 def publish(source, config_root, desired, claim_root, repository, operation, revision, *,
             writer_lock_lease=None, controller_revision=None, owner_uid=0, boundary=Path('/'), execute=_execute,
-            model_only=False, verify_only=False, previous_desired=None):
+            model_operation=None, previous_desired=None):
     """All path arguments originate in the trusted installer, never runner input.
 
     owner_uid/boundary/execute are fixture seams, unavailable on the command line.
@@ -309,15 +309,18 @@ def publish(source, config_root, desired, claim_root, repository, operation, rev
         backup = config_root / ('consumer-before-' + operation + '.json')
         env = {'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C',
                'RELAY_CONSUMER_CONFIG': str(consumer), 'RELAY_REPOSITORY': repository,
-               'RELAY_TRANSITION_TRACE': '1'}
+               'RELAY_TRANSITION_TRACE': '1', 'RELAY_CONSUMER_PUBLICATION_RECEIPT': '1'}
 
-        if model_only:
+        if model_operation is not None:
+            require(model_operation in ('preflight', 'publish', 'completed'), 'CONSUMER_PUBLICATION_BINDING_INVALID')
             require(writer_lock_lease is not None, 'CONSUMER_PUBLICATION_WRITER_LEASE_UNPROVEN')
             require(not (config_root / 'serial-pool-compat-v1.json').exists(),
                     'CONSUMER_PUBLICATION_MODEL_LEGACY_UNSUPPORTED')
             # The original operation backup is immutable. It authenticates an
             # interrupted rename/replay before checking the still-open gate.
-            baseline = backup if backup.exists() else consumer
+            if model_operation == 'preflight':
+                require(not os.path.lexists(backup), 'CONSUMER_PUBLICATION_BACKUP_CHANGED')
+            baseline = backup if model_operation == 'completed' or backup.exists() else consumer
             baseline_bytes = _read(baseline, options)
             require(previous_desired is not None, 'CONSUMER_PUBLICATION_MODEL_PREVIOUS_REQUIRED')
             previous_desired = Path(previous_desired)
@@ -345,7 +348,10 @@ console.log(JSON.stringify({anchor:prepared.defaultProfile.executionDigestModel,
             prepared['defaultProfile']['cliModelId'] = requested['defaultProfile']['cliModelId']
             prepared['defaultProfile']['executionDigestModel'] = anchor
             prepared_bytes = (json.dumps(prepared, ensure_ascii=False, separators=(',', ':')) + '\n').encode()
-            require(old_bytes in (baseline_bytes, prepared_bytes), 'CONSUMER_PUBLICATION_MODEL_CURRENT_CHANGED')
+            if model_operation == 'completed':
+                require(old_bytes == prepared_bytes, 'CONSUMER_PUBLICATION_MODEL_READBACK_CHANGED')
+            else:
+                require(old_bytes in (baseline_bytes, prepared_bytes), 'CONSUMER_PUBLICATION_MODEL_CURRENT_CHANGED')
             require(lease['consumerDigest'] == execution_digest, 'CONSUMER_PUBLICATION_WRITER_LEASE_DIGEST_CHANGED')
             gate_path = claim_root / 'admission-v1.json'
             gate_bytes = _read(gate_path, options, limit=4096)
@@ -368,7 +374,7 @@ console.log(JSON.stringify(gate));"""
             # Recheck the live kernel lease at the actual mutation boundary.
             module['verify'](writer_lock_lease, lock_path, operation=operation,
                 target=controller_revision, consumer_digest=execution_digest, owner_uid=owner_uid, boundary=boundary)
-            if not verify_only:
+            if model_operation == 'publish':
                 if not backup.exists():
                     _atomic(backup, baseline_bytes, 0o600)
                 if old_bytes != prepared_bytes:
@@ -379,7 +385,7 @@ console.log(JSON.stringify(gate));"""
                         'CONSUMER_PUBLICATION_MODEL_READBACK_CHANGED')
                 module['verify'](writer_lock_lease, lock_path, operation=operation,
                     target=controller_revision, consumer_digest=execution_digest, owner_uid=owner_uid, boundary=boundary)
-            return {'status': 'VERIFIED' if verify_only else 'PUBLISHED', 'operationId': operation,
+            return {'status': 'PUBLISHED' if model_operation == 'publish' else 'VERIFIED', 'operationId': operation,
                     'target': revision, 'consumerDigest': execution_digest, 'scope': 'default-model-only'}
 
         def digest(path):

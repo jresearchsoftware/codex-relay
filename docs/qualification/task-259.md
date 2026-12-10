@@ -484,3 +484,49 @@ the installed-state catalogue. The corrected hash passed all 197 focused
 catalogue and related regressions and the catalogue failures disappeared from
 the subsequent full run. The native source checks are recorded in
 [GitHub Actions](https://github.com/jresearchsoftware/codex-relay/actions/runs/48627096341).
+
+## Step 8 remediation evidence
+
+Step 8 reproduced all 18 Step 7 deployment failures at its admitted starting
+revision `e9091bb6071d41b67f157ce3c13cb992334dfd33` in a fresh Debian 12
+container with executable temporary storage. The grouped entries below give
+the pytest node IDs (file prefix plus test name), failure, cause and disposition.
+
+| File and class prefix | Test name or parameterized test | Diagnosis and correction |
+| --- | --- | --- |
+| `deploy/ansible/tests/test_git_consumer_history_recovery.py::GitConsumerHistoryRecoveryTests` | `test_full_history_blocks_ten_unknown_handoffs_but_code_only_apply_preserves_them` | Product diagnostic. The native CLI refused the transition, but its operator prose invalidated the publisher's bounded error envelope. The publisher now explicitly requests a machine receipt, which preserves the native `ADMISSION_NOT_DRAINED` code and the independent diagnostic recorder. Ordinary CLI errors retain their actionable text. |
+| `deploy/ansible/tests/test_owner_lifecycle_installation.py` | `test_real_archive_install_reconcile_and_fixed_root_bootstrap` | Stale test. The negative archive already stops before Python with exit 64 and `INSTALLED_CODE_UNSAFE`. Assert the shell refusal and the accepted source path's current protected receipt, operator message and bounded code. |
+| `deploy/tests/test_deployment.py::EntrypointTests` | `test_public_reviewer_credentials_retries_its_interrupted_publication_without_cleanup`, `test_public_tls_issue_retries_its_interrupted_publication_without_cleanup`, `test_public_writer_credentials_recovers_without_touching_reviewer_or_codex` | Stale tests. The injected backend exits 73. The public report gives the operation in its text and terminates with `RELAY_DEPLOYMENT_BLOCKED=BACKEND_FAILED`. Assert both fields, the backend exit and the existing durable recovery properties. |
+| `deploy/tests/test_predispatch_bridge.py` | `test_leased_node_transport_imports_real_helper_without_reentering_main` | Incomplete fixture. The real helper now imports outcome and failure-report modules. Added their two inert fixture exports so the test reaches the intended Writer lease, Node dispatch and read-only API call. |
+| `deploy/tests/test_serial_pool_transport.py` | `test_native_script_f1_denial_precedes_original_read_and_private_exception_is_hidden`, `test_noncompleted_cutover_cannot_be_reported_as_current_pool_preflight[proof0]`, `[proof1]`, `test_retired_migration_actions_are_rejected_before_authorization[begin]`, `[finish]` | Stale tests expected a single error line. Assert the typed failure-evidence record followed by the case-specific refusal and verify the private token stays out of output. |
+| `deploy/tests/test_serial_pool_transport.py` | `test_target_reconciliation_keeps_authorization_on_host_and_bounds_the_installed_helper_receipt[capacity]`, `[foreign-member]`, `[interrupted]`, `[malformed]`, `[private-field]` | Invalid test adapter. Replacing the complete subprocess module removed the exception types and reporting operations used on failure. Intercept only the selected helper command and verify each bounded refusal. All 49 serial transport tests passed. |
+| `deploy/tests/test_process_adoption.py` | `test_real_sqlite_wal_mapping_is_mutable_state_not_an_executable_dependency` | Filesystem mismatch in the Docker fixture. The real Python mapping used backing device 09:02 while stat of the same inode through overlayfs returned device 0:60. Both kernel mapping tests passed in a fresh container with its own image's /usr copied onto a native filesystem and bind-mounted there. |
+| `deploy/tests/test_source_upgrade_general.py` | `test_real_post_start_kernel_mapping_is_current_general_input_but_not_production_history` | Same overlayfs mismatch. The native mount preserved the production device/inode check, including the distinction between current General inputs and Production startup history. |
+
+The separate Step 6 host-preflight case exposed a valid private-file fallback
+when a journal was unavailable. The test now checks the private receipt, mode
+and causal evidence. It is additional to the 18 failures listed above.
+
+### Retained installed interruption series
+
+The Step 7 installed series used the same two-runner isolated Debian/systemd
+fixture described above, namespace `t230-259-s7`, at product revision
+`853fa6999bacccdac5a19d95166f397b74cdfd47`. The retained original JSON
+(SHA-256 `0b2e9d123f20cf336d368c3929cc2df470494b609e83bbc987244b8d3c33cc06`)
+agrees with the per-case report and captured durable-write markers. The
+[installed observations](task-259-step-7-evidence/installed-faults.json)
+include the four original operation UUIDs, frozen configuration revisions,
+split states, refused changed pairs and recovery/replay timings. The snapshot
+interruption retained `eb81084b-4a6d-4b33-96aa-708b747bdf81` through the
+0.691 s recovery and 0.642 s replay. Across the four interruptions, recovery
+and replay took 0.639–0.691 s. The separate partial-fixture series above
+remains bound to its own measurements. External provider and runner inventory
+were synthetic. Native GitHub runner reservation/occupancy, historical Step 4
+root cause, production latency, complete installed health and the actual
+manual client model/speed remain unverified.
+
+The official 0.176.0 installer succeeded in a disposable ordinary-UID
+environment. The credential-free loopback qualification then failed the
+required native `approval_policy == "never"` assertion. The qualified CLI
+pin remains 0.173.0. The installer reported its known temporary-directory
+PATH-alias warning before the policy check.

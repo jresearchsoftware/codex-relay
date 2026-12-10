@@ -282,7 +282,6 @@ def git_anchor(installed, product_root=None):
 
 def git_result(install, target, receipt, desired, *, execution_digest=None):
     """Verify the pair and effective configuration after the single Apply."""
-    from config import unique_object
     import stat
     release = install / 'releases' / target
     current_link = install / 'current'
@@ -308,17 +307,36 @@ def git_result(install, target, receipt, desired, *, execution_digest=None):
     effective, _ = selected_config(source, raw)
     require(effective == desired,
             'git-effective-config-readback-mismatch')
-    current = json.loads(read_protected(Path('/etc') / install.name / 'consumer.json',
-                                      {0o600, 0o640, 0o644})[0], object_pairs_hook=unique_object)
+    verify_git_consumer(install, source, desired['consumer'], execution_digest=execution_digest)
+
+
+def model_admission_digest(status):
+    digest = status.get('consumerDigest')
+    require(isinstance(digest, str) and re.fullmatch('[a-f0-9]{64}', digest),
+            'git-model-admission-digest-unproven')
+    return digest
+
+
+def verify_git_consumer(install, source, desired, *, execution_digest=None):
+    from config import unique_object
+    # Model-only publication installs root:root 0644. Check its metadata as
+    # well as its effective profile and the gate binding during Resume.
+    path = Path('/etc') / install.name / 'consumer.json'
+    raw, _ = (read_protected(path, {0o644}, group=0) if execution_digest is not None
+              else read_protected(path, {0o600, 0o640, 0o644}))
+    current = json.loads(raw, object_pairs_hook=unique_object)
     program = '''import {pathToFileURL} from 'node:url';
 const {validateConsumer,verifyModelConsumer}=await import(pathToFileURL(process.argv[1]));
 let raw=''; for await(const b of process.stdin){raw+=b; if(Buffer.byteLength(raw)>262144)process.exit(1)}
 const input=JSON.parse(raw); const canonical=x=>JSON.stringify(x,(_k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
-if(input.executionDigest!==null ? (typeof verifyModelConsumer!=='function'||!verifyModelConsumer(input.current,input.desired,input.executionDigest)) : canonical(validateConsumer(input.current))!==canonical(validateConsumer(input.desired)))process.exit(1);
+if(input.executionDigest!==null){
+  if(!Object.hasOwn(input.current.defaultProfile,'executionDigestModel')||typeof verifyModelConsumer!=='function'
+      ||!verifyModelConsumer(input.current,input.desired,input.executionDigest))process.exit(1);
+}else if(canonical(validateConsumer(input.current))!==canonical(validateConsumer(input.desired)))process.exit(1);
 console.log('GIT_CONSUMER_READBACK=PASS');'''
     proof = subprocess.run(['/usr/bin/node', '--input-type=module', '-e', program,
                             str(source / 'consumer/consumer-config.mjs')],
-        input=json.dumps({'current': current, 'desired': desired['consumer'], 'executionDigest': execution_digest}), text=True,
+        input=json.dumps({'current': current, 'desired': desired, 'executionDigest': execution_digest}), text=True,
         env=clean_environment(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=60)
     if proof.returncode:
         raise LifecycleCheckError('git-consumer-readback-mismatch') from subprocess.CalledProcessError(
@@ -601,7 +619,14 @@ def run_git(request, token, *, installed_source=None):
                         '--resolved-revision', installed, '--local-lifecycle',
                         '--lifecycle-operation', state['operationId'], '--lifecycle-lock-fd', str(lock_fd)]
                     public_primitive(argv, env=clean_environment(), pass_fds=(lock_fd,))
-                    git_result(install, installed, previous_pair, desired)
+                    if 'defaultModelTransition' in previous_manifest:
+                        current = gate('status', '--operation', state['operationId'])
+                        require(current['phase'] == 'applying' and current['target'] == installed,
+                                'lifecycle-admission-binding')
+                        git_result(install, installed, previous_pair, desired,
+                                   execution_digest=model_admission_digest(current))
+                    else:
+                        git_result(install, installed, previous_pair, desired)
                     return True
 
                 execute(gate, installed, verify_resume, lambda evidence, head: bool(evidence),
@@ -654,8 +679,7 @@ def run_git(request, token, *, installed_source=None):
         admission = gate('status')
         require(admission['phase'] == 'open', 'git-apply-admission-not-open')
         if model_verified:
-            digest = admission.get('consumerDigest')
-            require(isinstance(digest, str) and re.fullmatch('[a-f0-9]{64}', digest), 'git-model-admission-digest-unproven')
+            digest = model_admission_digest(admission)
             git_result(install, target, verified_receipt, desired, execution_digest=digest)
         else:
             git_result(install, target, verified_receipt, desired)

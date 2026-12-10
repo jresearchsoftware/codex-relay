@@ -195,7 +195,11 @@ that operation after interruption, including when the new snapshot and old
 manifest coexist. The original dispatch receipt remains the attestation.
 A conflicting pair or unexpected file identity stops the transition. A
 subsequent dispatch of a completed pair can verify the scope recorded in the
-manifest. `verification=default-model-and-admission-policy` covers the model
+manifest. Completed replay requires the prepared consumer to remain installed.
+Restoring the original backup under a completed manifest causes refusal. Git
+Stop/Resume uses the installed model anchor to verify the effective consumer
+against the desired policy and the protected admission digest before reopening.
+`verification=default-model-and-admission-policy` covers the model
 policy and its necessary admission and installation bindings. It carries no
 fresh attestation for unrelated services or drift.
 

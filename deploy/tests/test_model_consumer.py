@@ -84,7 +84,7 @@ def test_live_attempts_continue_and_gate_remains_open_across_publication_replay(
     attempt.write_bytes(attempt_bytes)
     gate_path = f['claims'] / 'admission-v1.json'
     gate_before = gate_path.read_bytes()
-    assert f['apply'](verify_only=True)
+    assert f['apply'](mode='preflight')
     assert not (f['config_root'] / ('consumer-before-' + OPERATION + '.json')).exists()
     assert f['apply']()
     current = native_read(f)
@@ -233,6 +233,6 @@ def test_preflight_refuses_relevant_uncertainty_without_changing_consumer(instal
         gate = json.loads(path.read_text()); gate['consumerDigest'] = 'f' * 64
         path.write_text(json.dumps(gate)); path.chmod(0o600)
     before = (f['config_root'] / 'consumer.json').read_bytes()
-    assert f['apply'](desired, verify_only=True) is False
+    assert f['apply'](desired, mode='preflight') is False
     assert (f['config_root'] / 'consumer.json').read_bytes() == before
     assert not (f['config_root'] / ('consumer-before-' + OPERATION + '.json')).exists()

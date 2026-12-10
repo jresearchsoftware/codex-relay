@@ -17,6 +17,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'deploy'))
+from test_model_consumer import installed as installed_model, native_read
 import config as configuration
 import installed_config
 from git_source_locator import expected_locator, resume_receipt
@@ -145,8 +146,8 @@ def test_backend_reads_original_protected_manifest_only_after_installed_verifica
 
     monkeypatch.setattr(installed_config, 'verify', verify)
     monkeypatch.setattr(installed_config, 'read_protected', read)
-    consumer, original = backend.resume_configuration(config, raw, HEAD, '/opt/fixture')
-    assert consumer == 'e' * 40 and original == receipt
+    consumer, original, anchored = backend.resume_configuration(config, raw, HEAD, '/opt/fixture', {})
+    assert consumer == 'e' * 40 and original == receipt and not anchored
     assert events == ['verify', 'protected-manifest']
 
 
@@ -160,10 +161,10 @@ def test_backend_failed_verification_or_changed_installed_values_prevents_manife
 
     monkeypatch.setattr(installed_config, 'verify', blocked)
     with pytest.raises(ValueError, match='installed-source-head'):
-        backend.resume_configuration(config, raw, HEAD, '/opt/fixture')
+        backend.resume_configuration(config, raw, HEAD, '/opt/fixture', {})
     monkeypatch.setattr(installed_config, 'verify', lambda *args, **kwargs: ({}, SNAPSHOT_DIGEST, 'e' * 40))
     with pytest.raises(configuration.InvalidConfig, match='git-resume-installed-config-binding'):
-        backend.resume_configuration(config, raw, HEAD, '/opt/fixture')
+        backend.resume_configuration(config, raw, HEAD, '/opt/fixture', {})
     assert reads == []
 
 
@@ -178,8 +179,97 @@ def test_legacy_resume_keeps_existing_installed_policy_check_without_manifest_re
 
     monkeypatch.setattr(installed_config, 'verify', verify)
     monkeypatch.setattr(installed_config, 'read_protected', lambda *args: pytest.fail('unexpected manifest read'))
-    assert backend.resume_configuration(config, raw, HEAD, '/opt/fixture') == ('e' * 40, None)
+    assert backend.resume_configuration(config, raw, HEAD, '/opt/fixture', {}) == ('e' * 40, None, False)
     assert calls == [{}]
+
+
+def test_model_only_apply_stop_resume_checks_effective_model_and_live_gate(installed_model, pair, monkeypatch, capsys):
+    from contextlib import nullcontext
+    import tempfile
+    from jinja2 import Template
+    import owner_lifecycle as owner
+    from model_transition import desired_manifest, canonical
+
+    f = installed_model
+    source = f['source']
+    install = source.parents[2]
+    config, _, receipt, manifest = pair
+    config['consumer'] = f['desired']['consumer']
+    config['environment']['namespace'] = install.name
+    raw = canonical(config)
+    receipt.update(config_sha256=hashlib.sha256(raw).hexdigest(),
+                   config_repository_id=1, product_repository_id=2)
+    manifest.update(consumerRevision=CONFIG_HEAD, gitTree=BLOB)
+    (source / '.relay-source.json').write_text(json.dumps({'revision': HEAD, 'tree': BLOB}))
+    shutil.copyfile(ROOT / 'deploy/installation-contract.json', source / 'deploy/installation-contract.json')
+    gate = install / 'relay-admission'
+    template = ROOT / 'deploy/ansible/roles/relay_controller/templates/relay-admission.j2'
+    consumer_file = f['config_root'] / 'consumer.json'
+    gate.write_text(Template(template.read_text()).render(relay_install_root=str(install),
+        relay_consumer_config_path=str(consumer_file), relay_github_repository=config['consumer']['repository'],
+        relay_writer_claim_root=str(f['claims'])))
+    gate.chmod(0o750)
+    def status():
+        return json.loads(subprocess.check_output([gate, 'status'], text=True, timeout=30))
+
+    # Substitute Git transport, namespace paths and service checks. Use the
+    # installed publisher, admission CLI, consumer parser and pair readbacks.
+    binding = expected_locator(config, HEAD, receipt, raw)
+    monkeypatch.setattr(owner, 'git_anchor', lambda *_: (install, binding, manifest))
+    monkeypatch.setattr(owner.git_intent, 'resolve_pair', lambda *_: {'config_bytes': raw, 'receipt': receipt})
+    monkeypatch.setattr(owner, 'acquire_source', lambda *_args, **_kw: source)
+    monkeypatch.setattr(owner.repository_source, 'consumer_access',
+                        lambda *_: nullcontext(SimpleNamespace(head=HEAD, token=None)))
+    temporary = tempfile.TemporaryDirectory
+    monkeypatch.setattr(tempfile, 'TemporaryDirectory', lambda **_: temporary(dir=f['root']))
+    monkeypatch.setattr(owner, 'selected_config', lambda *_: (config, {'relay_install_root': str(install)}))
+    monkeypatch.setattr(installed_config, 'loads', lambda content, _: json.loads(content))
+    read = installed_config.read_protected
+    monkeypatch.setattr(owner, 'read_protected',
+                        lambda path, *a, **kw: read(consumer_file if path == Path('/etc') / install.name / 'consumer.json'
+                                                   else path, *a, **kw))
+    parents = installed_config.protected_parents
+    monkeypatch.setattr(owner, 'protected_parents', lambda path: parents(f['root'] / 'entry' if
+                        path.parent.name == 'production-apply' else path))
+    acquire = owner.acquire
+    monkeypatch.setattr(owner, 'acquire', lambda path: acquire(f['root'] / Path(path).name))
+    postchecks = []
+    def primitive(argv, **kwargs):
+        if argv[argv.index('--phase') + 1] == 'install':
+            assert f['apply']()
+            manifest.update(desired_manifest(manifest, receipt, raw, '12345678-1234-1234-1234-123456789abc'))
+            for name, data, mode in [('artifact-manifest.json', canonical(manifest), 0o640),
+                                     ('deployment-config.json', raw, 0o600)]:
+                (source.parent / name).write_bytes(data)
+                (source.parent / name).chmod(mode)
+            return SimpleNamespace(stdout_proofs={f'RELAY_INSTALL_MODEL_VERIFIED={HEAD};config={CONFIG_HEAD}'})
+        state = status()
+        assert state['phase'] == 'applying'
+        _, _, anchored = backend.resume_configuration(config, raw, HEAD, install, state)
+        assert anchored
+        postchecks.append(state)
+    monkeypatch.setattr(owner, 'public_primitive', primitive)
+
+    def invoke(action):
+        owner.run_git(f'git:{action}:{HEAD}:{CONFIG_HEAD}:31', 'synthetic')
+    invoke('apply')
+    invoke('stop')
+    assert status()['phase'] == 'drained'
+    invoke('resume')
+    assert len(postchecks) == 1 and status()['phase'] == 'open'
+    assert f'RELAY_OWNER_LIFECYCLE_RESULT=OPEN;requested={HEAD}' in capsys.readouterr().out
+    loaded = native_read(f)
+    assert loaded['profile']['cliModelId'] == config['consumer']['defaultProfile']['cliModelId']
+    assert loaded['digest'] == f['initial']['consumerDigest'] == status()['consumerDigest']
+    with pytest.raises(ValueError, match='git-consumer-readback-mismatch'):
+        backend.resume_configuration(config, raw, HEAD, install, {'consumerDigest': '0' * 64})
+    invoke('stop')
+    current = json.loads(consumer_file.read_bytes())
+    current['defaultProfile']['cliModelId'] = f['old']['consumer']['defaultProfile']['cliModelId']
+    consumer_file.write_text(json.dumps(current))
+    with pytest.raises(ValueError, match='git-consumer-readback-mismatch'):
+        invoke('resume')
+    assert status()['phase'] == 'recovery-required'
 
 
 @pytest.fixture

@@ -66,11 +66,13 @@ def host(monkeypatch):
             if fixture.stop == path.name:
                 raise InterruptedError
 
-        def policy(desired, previous, rev, op, source_root, *, verify_only=False):
+        def policy(desired, previous, rev, op, source_root, *, mode='publish'):
             assert rev == revision and previous == old and desired == config
             backup = root / 'etc/relay-test' / ('consumer-before-' + op + '.json')
-            if verify_only:
-                return fixture.active == 'old' or backup.exists()
+            if mode == 'preflight':
+                return fixture.active == 'old' and not backup.exists()
+            if mode == 'completed':
+                return fixture.active == 'new' and backup.exists()
             backup.parent.mkdir(parents=True, exist_ok=True)
             backup.write_bytes(transition.canonical(old['consumer']))
             backup.chmod(0o600)
