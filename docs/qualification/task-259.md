@@ -521,12 +521,60 @@ interruption retained `eb81084b-4a6d-4b33-96aa-708b747bdf81` through the
 0.691 s recovery and 0.642 s replay. Across the four interruptions, recovery
 and replay took 0.639–0.691 s. The separate partial-fixture series above
 remains bound to its own measurements. External provider and runner inventory
-were synthetic. Native GitHub runner reservation/occupancy, historical Step 4
-root cause, production latency, complete installed health and the actual
-manual client model/speed remain unverified.
+were synthetic. Native GitHub runner reservation/occupancy, the retention impact of Step 4's
+synthetic diagnostic records and journal submission, production latency,
+complete installed health and actual manual client model/speed remain unverified.
 
 The official 0.176.0 installer succeeded in a disposable ordinary-UID
 environment. The credential-free loopback qualification then failed the
 required native `approval_policy == "never"` assertion. The qualified CLI
 pin remains 0.173.0. The installer reported its known temporary-directory
 PATH-alias warning before the policy check.
+
+### Step 8 candidate validation
+
+At `0a9b3242893fa126dd0e714e10f026e02c13e2ad`, the full deployment suite
+ran in four independent Debian 12 containers. The 3,797 distinct test IDs
+included all 18 original failures. All 18 passed. In total 3,663 passed,
+134 skipped and none failed. Each shard reported the same upstream passlib
+warning about Python's deprecated `crypt` module. The frozen product and
+the isolated systemd qualification both use this implementation revision.
+
+Commit `6b5e1c71bc5ca5a51701498418e8d6e6514d7b5d` added a native Ansible
+check-mode regression. Both affected suites passed (62 tests), including the
+real leased publisher, gate, effective-model readback and Ansible consumer
+task. With Node 22.23.5 and a synthetic ED25519 host key, supplemental runs
+exercised 113 previously skipped cases. All 85 recovery cases passed.
+Of 28 host-key transport cases, 27 passed in the group. The descendant EOF
+test observed its parent process still running after a fixed 50 ms delay
+under parallel load. That exact test passed when run alone after the other
+groups finished. These supplemental results are separate from the totals
+above.
+
+Node (1,544 passed, six skipped), Rust formatting and 204 locked Rust tests,
+the three-consumer qualifier, actionlint on the rendered owner workflow, the
+candidate scanner and whitespace checks passed. The [native checks at the
+regression-test revision](https://github.com/jresearchsoftware/codex-relay/actions/runs/48657389847)
+also exercised the qualified CLI pin.
+
+### Installed Git Apply, Stop and Resume
+
+A fresh Debian 12 systemd installation at `0a9b3242893fa126dd0e714e10f026e02c13e2ad`
+ran the installed owner commands against loopback HTTPS Git and a synthetic
+GitHub provider. The ready installation had two physical General runners and
+32 logical execution slots. Apply changed the effective model from
+`gpt-6.1-terra` to `gpt-6.2-sol`. Stop drained operation
+`c8d4b797-587a-4028-a131-7ff3f3df2c87`. Resume ran the full Ansible
+post-check (1,009 ok, zero changed, unreachable or failed, 517 skipped) and
+returned OPEN. The service user's loaded model and digest matched the
+protected admission state throughout. The final gate had zero active and
+zero unknown attempts. The [installed lifecycle observations](task-259-step-8-owner-lifecycle.json)
+identify the frozen pair, synthetic dispatches, operation UUIDs and log hashes.
+
+During setup, the bootstrap refused an unsafe Rust prefix in the fixture image.
+Its permissions and offline tooling were corrected inside the isolated container.
+The first owner Resume reached a separate offline prerequisite failure and
+entered recovery-required. Restoring the same prerequisite inputs used for
+installation allowed the original operation to pass its full post-check and
+reopen. The successful sequence above then used a fresh Git change and three
+new ordinary owner dispatches.
