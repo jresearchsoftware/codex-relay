@@ -14,13 +14,20 @@
           + (relay_github_repositories | map('regex_replace', '^', relay_dispatch_work_root ~ '/repositories/') | list)) | unique(case_sensitive=true) | list }}
   when: relay_github_repositories | default([]) | length > 0
 
-- name: Install the fixed Codex diagnostic helper with every launcher reconciliation
-  ansible.builtin.copy:
-    src: relay-codex-diagnostic.mjs
-    dest: '{{ relay_codex_diagnostic_path }}'
-    owner: root
-    group: root
-    mode: '0644'
+# Every launcher imports the same protected, release-independent helper.
+# Keep the normal copy on the final slot, including repair of intervening drift.
+- name: Reconcile the shared diagnostic dependency for the current launcher
+  ansible.builtin.include_tasks: launcher-diagnostic.yml
+  when: >-
+    not (relay_execution_slot_shared_prerequisites | default(false) | bool)
+    or ansible_check_mode | bool
+    or relay_codex_diagnostic_install.dest | default('') != relay_codex_diagnostic_path
+    or relay_codex_diagnostic_install.owner | default('') != 'root'
+    or relay_codex_diagnostic_install.group | default('') != 'root'
+    or relay_codex_diagnostic_install.mode | default('') != '0644'
+    or relay_codex_diagnostic_install.state | default('') != 'file'
+    or relay_execution_slot | default('primary') not in
+       ((relay_additional_execution_slots | default([]))[:-1] | map(attribute='relay_execution_slot') | list)
 
 - name: Install the fixed Codex execution module
   ansible.builtin.template:

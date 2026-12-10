@@ -2,6 +2,7 @@
 
 No operation changes the active release pointer, consumer, units or admission.
 """
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -54,7 +55,7 @@ def read_regular(path, *, owner_uid=0, limit=MAX_BYTES):
     before = protected(path, owner_uid=owner_uid)
     require(before.st_size <= limit, 'INTENT_STAGE_BYTES_EXCEEDED')
     with open(path, 'rb') as stream:
-        raw = stream.read(limit + 1)
+        raw = stream.read(before.st_size + 1)
         after = os.fstat(stream.fileno())
     require(len(raw) == before.st_size and stamp(before) == stamp(after) == stamp(Path(path).stat()),
             'INTENT_STAGE_INPUT_CHANGED')
@@ -179,10 +180,19 @@ def extract(root, archive_path, expected, links, *, staged_sha=None):
                 'compatibilityLinks': links, 'sourceFiles': len(entries), 'sourceBytes': total}
     require(staged_sha is None, 'INTENT_STAGE_EXISTING_SOURCE_CHANGED')
     source.mkdir(parents=True, mode=0o755)
-    for name, mode, raw in entries:
-        target = source / name
-        target.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
-        atomic(target, raw, 0o755 if mode == '100755' else 0o644, sync_parent=False)
+    # All archive paths are distinct verified leaves of the Git tree. Overlap
+    # their durable writes only inside this newly created operation directory.
+    def write_files(batch):
+        for name, mode, raw in batch:
+            target = source / name
+            target.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
+            atomic(target, raw, 0o755 if mode == '100755' else 0o644, sync_parent=False)
+
+    workers = min(4, len(entries))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        batches = [pool.submit(write_files, entries[offset::workers]) for offset in range(workers)]
+        for batch in batches:
+            batch.result()
     atomic(source / '.relay-source.json', (json.dumps(expected, sort_keys=True) + '\n').encode(),
            0o644, sync_parent=False)
     for link in links:
@@ -268,11 +278,16 @@ def verify_entrypoints(release):
         require((release / 'bin').stat().st_mode & stat.S_IXOTH, 'INTENT_STAGE_ENTRYPOINT_UNREADABLE')
 
 
-def verify(root, expected):
+def read_receipt(root, expected):
     receipt = json.loads(read_regular(root / 'receipt.json', limit=2 * 1024 * 1024))
     require(stat.S_IMODE((root / 'receipt.json').stat().st_mode) == 0o600
             and receipt['version'] == 1 and receipt['operationId'] == expected['operationId']
             and receipt['sourceIdentity'] == identity(expected['sourceIdentity']), 'INTENT_STAGE_RECEIPT_CHANGED')
+    return receipt
+
+
+def verify(root, expected):
+    receipt = read_receipt(root, expected)
     require(receipt['releaseTreeSha256'] == tree_digest(root / 'release', allowed_links(receipt['sourceAcquisition'])),
             'INTENT_STAGE_PAYLOAD_CHANGED')
     verify_entrypoints(root / 'release')
@@ -448,6 +463,19 @@ def run(action, root, data, argument=None):
                 'INTENT_STAGE_REVIEWER_CHANGED')
         atomic(root / 'receipt.json', (json.dumps(receipt, sort_keys=True) + '\n').encode(), 0o600)
         return verify(root, data)
+    if action == 'consume-toolchain' and 'consumedReceiptSha256' in data:
+        # The preceding consume verified the complete sealed release and copied
+        # it under this same operation. With no staged Rust prefix there are
+        # no further staged payload bytes to read or install in this action.
+        consumed = read_receipt(root, data)
+        require(hash_bytes(json.dumps(consumed).encode()) == data['consumedReceiptSha256'],
+                'INTENT_STAGE_RECEIPT_CHANGED')
+        toolchain = consumed['toolchain']
+        if toolchain['stagedPrefix'] == '':
+            require(toolchain['livePrefix'] == data['expectedToolchainPrefix'],
+                    'INTENT_STAGE_TOOLCHAIN_DESTINATION_CHANGED')
+            protected(Path(toolchain['livePrefix']), directory=True)
+            return consumed
     receipt = verify(root, data)
     if action == 'verify':
         return receipt

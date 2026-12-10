@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import selectors
 import shutil
 import stat
 import subprocess
@@ -13,7 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
-from contextlib import redirect_stdout
+from contextlib import ExitStack, redirect_stdout
 from unittest.mock import patch
 
 
@@ -264,18 +265,22 @@ class PublishConsumerTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == 'linux' and os.geteuid() == 0, 'root Linux identity transition required')
     def test_private_umask_actual_node_transition_publishes_a_runtime_readable_consumer(self):
-        self._native_profile_transition('effort', 'medium')
+        self._native_configuration_transition('effort', 'medium')
 
     @unittest.skipUnless(sys.platform == 'linux' and os.geteuid() == 0, 'root Linux identity transition required')
     def test_default_model_only_actual_node_transition(self):
-        self._native_profile_transition('cliModelId', 'gpt-6.1-terra')
+        self._native_configuration_transition('cliModelId', 'gpt-6.1-terra')
 
     @unittest.skipUnless(sys.platform == 'linux' and os.geteuid() == 0, 'root Linux identity transition required')
     def test_default_model_only_interrupted_publication_recovers_same_operation(self):
-        self._native_profile_transition('cliModelId', 'gpt-6.1-terra', interrupt=True)
+        self._native_configuration_transition('cliModelId', 'gpt-6.1-terra', interrupt=True)
 
-    def _native_profile_transition(self, field, value, *, interrupt=False):
-        with tempfile.TemporaryDirectory(prefix='relay-consumer-native-', dir='/run') as temporary:
+    @unittest.skipUnless(sys.platform == 'linux' and os.geteuid() == 0, 'root Linux identity transition required')
+    def test_writer_allowlist_actual_node_transition(self):
+        self._native_configuration_transition('repositories', ['example-org/sample-project', 'example-org/second'])
+
+    def _native_configuration_transition(self, field, value, *, interrupt=False):
+        with tempfile.TemporaryDirectory(prefix='relay-consumer-native-', dir='/run') as temporary, ExitStack() as stack:
             root = Path(temporary)
             root.chmod(0o755)
             source, config, claims = root / 'source', root / 'config', root / 'claims'
@@ -303,13 +308,17 @@ class PublishConsumerTests(unittest.TestCase):
                 paths['diagnosticsConfig'] = str(root / 'diagnostics-config' / (name + '.json'))
                 paths['diagnosticsStore'] = str(root / 'diagnostics-store' / name)
             old['defaultProfile']['effort'] = 'xhigh'
+            if field == 'repositories':
+                old['repositories'] = [old.pop('repository')]
             consumer.write_text(json.dumps(old))
             consumer.chmod(0o644)
             new = json.loads(json.dumps(old))
-            new['defaultProfile'][field] = value
-            self.assertNotEqual(old['defaultProfile'][field], value)
+            def section(config):
+                return config if field == 'repositories' else config['defaultProfile']
+            section(new)[field] = value
+            self.assertNotEqual(section(old)[field], value)
             unchanged = json.loads(json.dumps(new))
-            unchanged['defaultProfile'][field] = old['defaultProfile'][field]
+            section(unchanged)[field] = section(old)[field]
             self.assertEqual(unchanged, old)
             desired = config / ('.consumer-' + OP + '.desired.json')
             desired.write_text(json.dumps(new))
@@ -346,7 +355,26 @@ class PublishConsumerTests(unittest.TestCase):
             self.assertTrue(admission('drain-check', '--operation', OP)['drained'])
             admission('phase', '--operation', OP, '--phase', 'applying')
 
+            lease = None
+            if field in ('cliModelId', 'repositories'):
+                lease = root / 'writer-lease.json'
+                (source / 'deploy').mkdir()
+                helper = source / 'deploy/writer_lock_lease.py'
+                shutil.copyfile(ROOT / 'deploy/writer_lock_lease.py', helper)
+                holder = stack.enter_context(subprocess.Popen([sys.executable, '-I', str(helper), '--hold',
+                    str(lock), str(lease), OP, REVISION, initialized['consumerDigest']],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+                stack.callback(holder.stdin.close)
+                with selectors.DefaultSelector() as streams:
+                    streams.register(holder.stdout, selectors.EVENT_READ)
+                    self.assertTrue(streams.select(5))
+                    self.assertEqual(holder.stdout.readline(), b'WRITER_LOCK_READY\n')
+
+            digest_calls = 0
             def actual_locked_execute(argv, environment):
+                nonlocal digest_calls
+                if argv[1:2] == ['--input-type=module']:
+                    digest_calls += 1
                 with lock.open('rb') as stream:
                     with self.assertRaises(BlockingIOError):
                         fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -367,10 +395,10 @@ def interrupted(path,raw,mode):
     atomic(path,raw,mode)
     if Path(path)==consumer:os.kill(os.getpid(),signal.SIGTERM)
 m._atomic=interrupted
-m.publish(*sys.argv[2:])
+m.publish(*sys.argv[2:9],writer_lock_lease=sys.argv[9])
 '''
                 stopped = subprocess.run([sys.executable, '-c', program, str(Path(publication.__file__)),
-                    str(source), str(config), str(desired), str(claims), repository, OP, REVISION],
+                    str(source), str(config), str(desired), str(claims), repository, OP, REVISION, str(lease)],
                     capture_output=True, text=True, timeout=30)
                 self.assertEqual(stopped.returncode, -15, stopped.stderr)
                 self.assertEqual(consumer.read_bytes(), desired.read_bytes())
@@ -388,12 +416,17 @@ m.publish(*sys.argv[2:])
                 self.assertNotEqual(denied.returncode, 0)
                 self.assertIn('CONSUMER_CONFIG_CHANGED', denied.stderr)
             previous = os.umask(0o077)
+            publish_started = time.monotonic()
             try:
                 result = publication.publish(source, config, desired, claims, repository, OP, REVISION,
-                    execute=actual_locked_execute)
+                    writer_lock_lease=lease, execute=actual_locked_execute)
             finally:
                 os.umask(previous)
             self.assertEqual(result['status'], 'PUBLISHED')
+            publish_ms = round((time.monotonic() - publish_started) * 1000)
+            publish_digest_calls = digest_calls
+            if not interrupt:
+                self.assertLessEqual(publish_digest_calls, 2)
             observed = admission('status', '--operation', OP)
             self.assertEqual(observed['consumerDigest'], result['consumerDigest'])
             self.assertNotEqual(observed['consumerDigest'], initialized['consumerDigest'])
@@ -409,7 +442,7 @@ m.publish(*sys.argv[2:])
                 'const c=m.loadConsumer(process.argv[2]);let denied=false;'
                 'try{readFileSync(process.argv[3])}catch(e){if(e.code==="EACCES")denied=true;else throw e}'
                 'if(!denied)throw Error("private backup readable by runtime UID");'
-                'console.log(JSON.stringify({value:c.defaultProfile[process.argv[4]],digest:m.consumerDigest(c)}));')
+                'console.log(JSON.stringify({value:process.argv[4]==="repositories"?c.repositories:c.defaultProfile[process.argv[4]],digest:m.consumerDigest(c)}));')
             runtime = subprocess.run(['/usr/bin/node', '--input-type=module', '-e', program,
                 str(source / 'consumer/consumer-config.mjs'), str(consumer), str(backup), field],
                 capture_output=True, text=True, env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'},
@@ -419,16 +452,56 @@ m.publish(*sys.argv[2:])
             self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
             self.assertEqual(stat.S_IMODE(consumer.stat().st_mode), 0o644)
             replay = publication.publish(source, config, desired, claims, repository, OP, REVISION,
-                execute=actual_locked_execute)
+                writer_lock_lease=lease, execute=actual_locked_execute)
             self.assertEqual(replay['status'], 'UNCHANGED')
             self.assertEqual(backup.read_bytes(), json.dumps(old).encode())
             self.assertEqual(admission('status', '--operation', OP), observed)
             if os.environ.get('RELAY_TEST_COMPONENT_TIMING') == '1':
                 print('RELAY_TEST_COMPONENT_TIMING=' + json.dumps({
-                    'component': 'consumer-default-profile', 'field': field,
+                    'component': 'consumer-policy' if field == 'repositories' else 'consumer-default-profile', 'field': field,
+                    'publishMs': publish_ms, 'publishDigestCalls': publish_digest_calls,
                     'interrupted': interrupt, 'elapsedMs': round((time.monotonic() - started) * 1000),
                     'scope': 'isolated native file/Node transition, recovery and replay; no installed Apply',
                 }, sort_keys=True))
+
+    def test_post_transition_readback_rejects_drift_outside_admission_digest(self):
+        def raw(model, capacity):
+            return json.dumps({'defaultProfile': {'cliModelId': model},
+                               'generalRunnerPool': {'desiredCapacity': capacity}}).encode()
+        def digest(data):
+            # consumerDigest excludes desired capacity.
+            config = json.loads(data)
+            config['generalRunnerPool'] = {}
+            return hash_bytes(json.dumps(config).encode())
+        self.old = raw('old', 2)
+        self.new = raw('new', 2)
+        self.consumer.write_bytes(self.old)
+        self.desired.write_bytes(self.new)
+        def execute(argv, env):
+            result = self.execute(argv, env)
+            if '--input-type=module' in argv:
+                return {'digest': digest(Path(argv[-1]).read_bytes())}
+            if 'consumer-transition' in argv:
+                self.consumer.write_bytes(raw('new', 3))
+                return {**result, 'consumerDigest': digest(self.new)}
+            return result
+        with self.assertRaisesRegex(publication.ConsumerPublicationError,
+                                    'CONSUMER_PUBLICATION_TRANSITION_REQUIRES_RECOVERY'):
+            self.publish(execute=execute)
+        self.assertEqual(self.backup.read_bytes(), self.old)
+        self.assertEqual(digest(self.consumer.read_bytes()), digest(self.desired.read_bytes()))
+        self.assertNotEqual(self.consumer.read_bytes(), self.desired.read_bytes())
+
+    def test_missing_post_transition_file_requires_original_operation_recovery(self):
+        def execute(argv, env):
+            result = self.execute(argv, env)
+            if 'consumer-transition' in argv:
+                self.consumer.unlink()
+            return result
+        with self.assertRaisesRegex(publication.ConsumerPublicationError,
+                                    'CONSUMER_PUBLICATION_TRANSITION_REQUIRES_RECOVERY'):
+            self.publish(execute=execute)
+        self.assertEqual(self.backup.read_bytes(), self.old)
 
     def test_failed_precheck_preserves_actual_config_and_does_not_create_backup(self):
         self.fail_check = True

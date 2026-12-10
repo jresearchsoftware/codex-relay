@@ -407,13 +407,16 @@ def publish(source, config_root, desired, claim_root, repository, operation, rev
         try:
             result = execute(['/usr/bin/node', str(cli), 'consumer-transition', '--operation', operation,
                               '--previous-digest', previous_digest, '--revision', revision], env)
+            # The native validator already bound desired_bytes to desired_digest.
+            # Read back the protected file, including fields excluded from that
+            # digest, while the same Writer lock still covers the transition.
             require(result.get('operationId') == operation and result.get('target') == revision
                     and result.get('phase') in ('drained', 'applying')
                     and result.get('consumerDigest') == desired_digest
-                    and digest(consumer) == desired_digest, 'CONSUMER_PUBLICATION_TRANSITION_UNPROVEN')
-        except ConsumerPublicationError as error:
+                    and _read(consumer, options) == desired_bytes, 'CONSUMER_PUBLICATION_TRANSITION_UNPROVEN')
+        except (ConsumerPublicationError, OSError) as error:
             raise ConsumerPublicationError('CONSUMER_PUBLICATION_TRANSITION_REQUIRES_RECOVERY',
-                                           error.controller_diagnostic) from None
+                                           getattr(error, 'controller_diagnostic', None)) from None
         return {'status': 'PUBLISHED', 'operationId': operation, 'target': revision, 'consumerDigest': result['consumerDigest'],
                 **({'controllerTiming': result['_transitionTiming']} if '_transitionTiming' in result else {})}
     finally:

@@ -1,0 +1,9 @@
+---
+- name: Install the fixed Codex diagnostic helper with every launcher reconciliation
+  ansible.builtin.copy:
+    src: relay-codex-diagnostic.mjs
+    dest: '{{ relay_codex_diagnostic_path }}'
+    owner: root
+    group: root
+    mode: '0644'
+  register: relay_codex_diagnostic_install

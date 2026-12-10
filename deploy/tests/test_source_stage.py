@@ -45,6 +45,11 @@ def source_fixture():
             path = repository / 'controller/src' / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('export const valid = true;\n')
+        for relative in ['consumer/consumer-config.mjs', 'contracts/src/execution-defaults.mjs',
+                         'reviewer/src/executable-cr-v2.json']:
+            path = repository / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes((ROOT / relative).read_bytes())
         environment = {'PATH': '/usr/bin:/bin', 'HOME': '/nonexistent', 'GIT_CONFIG_NOSYSTEM': '1',
                        'GIT_CONFIG_GLOBAL': '/dev/null'}
         def git(*args):
@@ -83,7 +88,7 @@ def payload(fixture):
             'installRoot': preparation.values['relay_install_root'], 'releaseRoot': preparation.values['relay_release_root'],
             'reinstall': False, 'compatibilityLinks': [], 'helperSource': HELPER.read_text(),
             'archiveGzipBase64': base64.b64encode(gzip.compress(fixture.archive.read_bytes(), mtime=0)).decode(),
-            'consumerBase64': base64.b64encode(b'{"private":"fixture"}\n').decode()}
+            'consumerBase64': base64.b64encode(stage.render_consumer(ROOT, preparation.values)).decode()}
 
 
 @pytest.mark.parametrize('links', [[], [{'alias': 'compatibility.mjs', 'target': 'controller/src/entrypoint.mjs'}]])
@@ -101,17 +106,27 @@ def test_real_frozen_helper_and_all_six_node_checks_under_restrictive_umask(sour
         result = stage.native(request)
     finally:
         os.umask(previous)
-    assert result == {'status': 'SOURCE_STAGE_READY', 'operationId': OP,
+    consumer = fixture.operation / 'consumer.json'
+    assert checked == [*stage.ENTRYPOINTS, 'consumer.json']
+    expected = run(stage.desired_digest_argv(fixture.repository, fixture.operation),
+                   check=True, stdout=subprocess.PIPE).stdout
+    assert result == {'desiredDigest': json.loads(expected), 'status': 'SOURCE_STAGE_READY', 'operationId': OP,
                       'sourceIdentity': fixture.preparation.identity}
-    assert checked == list(stage.ENTRYPOINTS)
     assert (fixture.operation / 'source.tar').stat().st_mode & 0o777 == 0o600
     assert (fixture.operation / 'consumer.json').stat().st_mode & 0o777 == 0o600
-    assert (fixture.operation / 'consumer.json').read_bytes() == b'{"private":"fixture"}\n'
+    assert consumer.read_bytes() == base64.b64decode(request['consumerBase64'])
     source = fixture.operation / 'release/reviewed-source'
     for name in stage.ENTRYPOINTS:
         assert (source / 'controller/src' / name).read_bytes() == (fixture.repository / 'controller/src' / name).read_bytes()
     assert (source / 'compatibility.mjs').is_symlink() is bool(links)
     assert not (Path(fixture.preparation.values['relay_install_root']) / 'current').exists()
+
+
+def test_invalid_staged_consumer_cannot_return_a_digest(source_fixture):
+    request = payload(source_fixture)
+    request['consumerBase64'] = base64.b64encode(b'{}').decode()
+    with pytest.raises(ValueError, match='INTENT_STAGE_DESIRED_DIGEST_INVALID'):
+        stage.native(request)
 
 
 @pytest.mark.parametrize('name', stage.ENTRYPOINTS)
@@ -237,6 +252,20 @@ def test_frontend_stages_valid_archive_larger_than_compressed_limit(source_fixtu
         bounds.setattr(stage, 'MAX_COMPRESSED_ARCHIVE', submissions[0] - 1)
         assert stage.prepare(fixture.preparation, guard, guard) is False
     assert len(submissions) == 1
+
+
+@pytest.mark.parametrize('bad_digest', [None, 'not-a-digest'])
+def test_unproved_native_digest_stops_before_consumer_preflight(source_fixture, bad_digest):
+    fixture = source_fixture
+    guard = SimpleNamespace(poll=lambda: None)
+    result = {'status': 'SOURCE_STAGE_READY', 'operationId': OP,
+              'sourceIdentity': fixture.preparation.identity}
+    if bad_digest is not None:
+        result['desiredDigest'] = bad_digest
+    fixture.preparation.execute = lambda *args, **kwargs: result
+    with pytest.raises(ValueError, match='NATIVE_RESULT_UNPROVEN'):
+        stage.prepare(fixture.preparation, guard, guard)
+    assert not hasattr(fixture.preparation, 'desired_digest')
 
 
 def test_submitted_failure_or_lost_guard_is_never_retried_as_another_play(source_fixture):
