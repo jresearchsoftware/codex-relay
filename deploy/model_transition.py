@@ -167,7 +167,14 @@ def _under_locks(config, revision, receipt, source_root, root, operation, locked
                        'config_repository', 'config_repository_id', 'config_path', 'source_policy'))
                 or old_pair['config_sha'] == receipt['config_sha']):
             return None
-        verify_installed_model_route(config, revision, source_root, release, root=root)
+        try:
+            verify_installed_model_route(config, revision, source_root, release, root=root)
+        except ModuleNotFoundError as error:
+            # Some owner interpreters use a separately installed Ansible. Its
+            # renderer is optional until the component operation is reserved.
+            if error.name not in ('yaml', 'jinja2'):
+                raise
+            return None
         op = str(uuid.uuid4())
         next_manifest = desired_manifest(manifest, receipt, desired, op)
         if not apply_model_consumer(config, previous, revision, op, source_root, verify_only=True):

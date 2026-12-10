@@ -175,7 +175,9 @@ requires the established full path or refusal.
 This path currently requires root on the configured local Linux target and
 validated Git desired-state authority. It is selected under the existing host
 lock before broad inventory, consumer integration, pool locks or service work.
-Other transports and broader changes retain the full route. On the current
+The component route uses the ordinary installation admission gate. An installation
+with retained SERIAL-to-pool compatibility state keeps its owning full transition
+and historical gate bindings. Other transports and broader changes retain the full route. On the current
 same-run deployment projection, a primary `component_apply` job executes this
 ordinary Apply first. Only an authenticated pre-mutation full-path result lets
 the lifecycle and reservation jobs start. Its scoped success skips those jobs;

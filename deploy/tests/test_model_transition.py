@@ -179,3 +179,21 @@ def test_completed_acknowledgement_needs_the_original_backup(host):
     with pytest.raises(FileNotFoundError):
         host.run()
     assert host.events.count('relay-test-production-operation.json') == 1
+
+
+def test_missing_optional_renderer_falls_back_only_before_reservation(host, monkeypatch):
+    def missing(*args, **kwargs):
+        raise ModuleNotFoundError(name='jinja2')
+
+    component = sys.modules['model_consumer']
+    with monkeypatch.context() as patch:
+        patch.setattr(component, 'verify_installed_model_route', missing)
+        assert host.run() is None and not host.events
+    host.stop = 'writer'
+    with pytest.raises(InterruptedError):
+        host.run()
+    original = host.operation.read_bytes()
+    monkeypatch.setattr(component, 'verify_installed_model_route', missing)
+    with pytest.raises(ModuleNotFoundError):
+        host.run()
+    assert host.operation.read_bytes() == original
