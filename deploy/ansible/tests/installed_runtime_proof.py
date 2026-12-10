@@ -93,9 +93,13 @@ def owner_lifecycle_trust_proof(temp, values, env, deploy_umask, source):
                                 text=True, capture_output=True, timeout=15)
         if accepted:
             assert result.returncode == 1, result
-            assert result.stdout == ('RELAY_LIFECYCLE_PROGRESS=PREFLIGHT;target='
-                                     + values['relay_release_commit'] + '\n'), result.stdout
-            evidence, blocked = result.stderr.splitlines()
+            progress, report = result.stdout.splitlines()
+            assert progress == ('RELAY_LIFECYCLE_PROGRESS=PREFLIGHT;target=' + values['relay_release_commit'])
+            report_prefix = 'RELAY_OWNER_LIFECYCLE_REPORT='
+            assert report.startswith(report_prefix), report
+            *diagnosis, blocked = result.stderr.splitlines()
+            assert json.loads(report.removeprefix(report_prefix)).splitlines() == diagnosis
+            evidence = diagnosis[0]
             prefix = 'RELAY_DEPLOYMENT_FAILURE_EVIDENCE='
             assert evidence.startswith(prefix), evidence
             receipt = json.loads(evidence[len(prefix):])
