@@ -490,7 +490,13 @@ if a[a.index('-i')+2].endswith('relay-production-bootstrap-disposition.yml'):
         spec = importlib.util.spec_from_file_location('public_' + module_name,
             self.product / 'deploy/ansible/tests' / (module_name + '.py'))
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        # Loading fixture code must leave the exact product checkout clean.
+        previous = sys.dont_write_bytecode
+        try:
+            sys.dont_write_bytecode = True
+            spec.loader.exec_module(module)
+        finally:
+            sys.dont_write_bytecode = previous
         fixture_type = getattr(module, class_name)
         fixture_type.setUpClass()
         fixture = fixture_type()
