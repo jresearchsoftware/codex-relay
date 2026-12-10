@@ -21,7 +21,11 @@
     owner: root
     group: root
     mode: '0644'
-  when: not relay_git_consumer_transition | bool
+  # A Git Resume verifies the installed-only model anchor, effective consumer,
+  # protected mode and admission digest before and after the full post-check.
+  when:
+    - not relay_git_consumer_transition | bool
+    - not (ansible_check_mode | bool and relay_git_model_resume_verified | default(false) | bool)
 
 - name: Stage literal Git desired consumer bytes for locked publication
   ansible.builtin.template:

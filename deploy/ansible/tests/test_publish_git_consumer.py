@@ -192,8 +192,9 @@ class PublishConsumerTests(unittest.TestCase):
         self.calls.append(argv)
         self.assertEqual(env['RELAY_CONSUMER_CONFIG'], str(self.consumer))
         self.assertEqual(set(env), {'PATH', 'LANG', 'LC_ALL', 'RELAY_CONSUMER_CONFIG', 'RELAY_REPOSITORY',
-                                   'RELAY_TRANSITION_TRACE'})
+                                   'RELAY_TRANSITION_TRACE', 'RELAY_CONSUMER_PUBLICATION_RECEIPT'})
         self.assertEqual(env['RELAY_TRANSITION_TRACE'], '1')
+        self.assertEqual(env['RELAY_CONSUMER_PUBLICATION_RECEIPT'], '1')
         # Every controller/validator operation observes one continuous lock.
         with (self.claims / 'publication-v2.lock').open('rb') as locked:
             with self.assertRaises(BlockingIOError):

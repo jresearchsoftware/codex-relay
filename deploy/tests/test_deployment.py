@@ -574,7 +574,9 @@ if a[a.index('-i')+2].endswith('relay-production-bootstrap-disposition.yml'):
         command = ('--phase', phase, '--authorize-' + phase)
         failed = self.invoke(*command)
         self.assertNotEqual(failed.returncode, 0)
-        self.assertIn('BACKEND_FAILED;phase=' + phase, failed.stderr)
+        self.assertIn('RELAY_DEPLOYMENT_BLOCKED=BACKEND_FAILED', failed.stderr.splitlines())
+        self.assertIn(f'Relay deployment {phase} failed.', failed.stderr)
+        self.assertIn('Ansible exited with code 73', failed.stderr)
         self.assertTrue(interrupted.exists(), 'must reach actual durable publication')
         self.assertEqual(destination.stat().st_nlink, 1)
         identity = destination.stat().st_ino

@@ -133,6 +133,9 @@ def validate(c, product_root):
             require(text(target.get(key), r'SHA256:[A-Za-z0-9+/]{43}'), 'target.' + key)
     # The runtime remains the authority for its existing schema; do not create
     # a second subtly different validator in the deployment implementation.
+    require(not isinstance(c['consumer'].get('defaultProfile'), dict)
+            or 'executionDigestModel' not in c['consumer']['defaultProfile'],
+            'consumer.defaultProfile.installer-owned-anchor')
     validation = subprocess.run(['node', '--input-type=module', '-e',
         'import {validateConsumer} from "./consumer/consumer-config.mjs";'
         'let s="";for await(const b of process.stdin)s+=b;'

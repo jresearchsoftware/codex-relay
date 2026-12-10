@@ -54,6 +54,8 @@ class GitOwnerLifecycleTests(unittest.TestCase):
         self.gate = Gate()
         self.primitive = []
         self.reservation_attempt = None
+        self.component_dispatch = False
+        self.component_result = None
         self.parser_inputs = []
         self.readbacks = []
         self.locks = []
@@ -76,7 +78,7 @@ class GitOwnerLifecycleTests(unittest.TestCase):
 
         def backend(argv, **kwargs):
             if argv[0].endswith('relay-admission'):
-                return SimpleNamespace(stdout=json.dumps(self.gate(*argv[1:])), returncode=0)
+                return SimpleNamespace(stdout=json.dumps({**self.gate(*argv[1:]), 'consumerDigest': 'f' * 64}), returncode=0)
             self.primitive.append((argv, kwargs))
             config_path = Path(argv[argv.index('--config') + 1])
             self.assertEqual(config_path.read_bytes(), self.raw)
@@ -90,13 +92,15 @@ class GitOwnerLifecycleTests(unittest.TestCase):
                 path = Path(argv[argv.index('--git-config-receipt') + 1])
                 self.assertEqual(json.loads(path.read_bytes()), self.receipt)
                 self.assertEqual(self.locks, [])
-            return SimpleNamespace(stdout='', returncode=0)
+            return SimpleNamespace(stdout='', returncode=0,
+                stdout_proofs=frozenset([self.component_result]) if self.component_result else frozenset())
 
         for name, value in [('git_anchor', lambda revision: (self.install, dict(self.binding), self.previous_manifest)),
             ('protected_parents', lambda path: None), ('selected_config', parse),
             ('acquire_source', lambda directory, repository, revision, **kwargs: self.source),
             ('public_main', lambda repository: self.receipt['product_sha']), ('acquire', lock),
-            ('git_result', lambda *args: self.readbacks.append(args))]:
+            ('git_result', lambda *args, **kwargs: self.readbacks.append(args)),
+            ('component_apply_dispatch', lambda *_args: self.component_dispatch)]:
             mocked = patch.object(owner, name, value); mocked.start(); self.addCleanup(mocked.stop)
         mocked = patch.object(owner.repository_source, 'consumer_access', consumer_access)
         mocked.start(); self.addCleanup(mocked.stop)
@@ -149,10 +153,49 @@ class GitOwnerLifecycleTests(unittest.TestCase):
             verify.reset_mock(side_effect=True)
             render.reset_mock()
             self.invoke()
-            render.assert_called_once_with(self.source, HEAD, self.raw)
+            render.assert_called_once_with(self.source, HEAD, self.raw, component_aware=True)
             verify.assert_called_once_with(self.receipt, TOKEN, 'b' * 40)
         self.assertEqual(len(self.primitive), 1)
         self.assertEqual(self.gate.calls, [('status',)])
+
+    def test_new_helper_retains_exact_legacy_projection_full_route(self):
+        self.desired['environment']['localApply']['poolReservation'] = 'same-run-v1'
+        self.raw = json.dumps(self.desired).encode()
+        self.receipt['config_sha256'] = hashlib.sha256(self.raw).hexdigest()
+        self.reservation_attempt = 2
+        with patch.object(owner, 'reservation_workflow_blob', side_effect=['b' * 40, 'a' * 40]) as render, \
+             patch.object(owner.git_intent, 'verify_workflow_blob', side_effect=[
+                 GitIntentError('GIT_INTENT_WORKFLOW_PROJECTION_MISMATCH'), None]) as verify, \
+             patch.object(owner, 'component_apply_dispatch', side_effect=AssertionError('legacy has no first job')):
+            self.invoke()
+        self.assertEqual(render.call_count, 2)
+        self.assertEqual(verify.call_args_list[1].args, (self.receipt, TOKEN, 'a' * 40))
+        self.assertIn('--native-reservation-attempt', self.primitive[0][0])
+        self.assertNotIn('--defer-full-reconcile', self.primitive[0][0])
+
+    def test_first_native_job_applies_component_without_consumer_credentials_or_reservation(self):
+        self.desired['environment']['localApply']['poolReservation'] = 'same-run-v1'
+        self.desired['consumer']['repository'] = 'example/private-consumer'
+        self.raw = json.dumps(self.desired).encode()
+        self.receipt['config_sha256'] = hashlib.sha256(self.raw).hexdigest()
+        self.reservation_attempt, self.component_dispatch = 2, True
+        for result, deferred in [('MODEL_VERIFIED', False), ('FULL_REQUIRED', True)]:
+            self.component_result = f'RELAY_INSTALL_{result}={HEAD};config={CONFIG_SHA}'
+            self.primitive.clear(); self.readbacks.clear(); self.gate.calls.clear()
+            with patch.object(owner, 'reservation_workflow_blob', return_value='b' * 40), \
+                 patch.object(owner.git_intent, 'verify_workflow_blob'), \
+                 patch.object(owner.repository_source, 'consumer_access', side_effect=AssertionError('unrelated credential')):
+                output = self.invoke()
+            argv, options = self.primitive[0]
+            self.assertIn('--defer-full-reconcile', argv)
+            self.assertNotIn('--native-reservation-attempt', argv)
+            self.assertNotIn('input', options)
+            self.assertEqual(len(self.readbacks), 0 if deferred else 1)
+            if deferred:
+                self.assertIn('RELAY_OWNER_LIFECYCLE_FULL_REQUIRED=', output)
+                self.assertEqual(self.gate.calls, [])
+            else:
+                self.assertIn('installation-health=not-revalidated', output)
 
     def test_recover_passes_exact_reviewed_intent_to_public_installer_without_gate_mutation(self):
         declaration = {'operationId': OPERATION, 'retainedTarget': OLD,
@@ -213,7 +256,7 @@ class GitOwnerLifecycleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '^git-apply-admission-not-open$'):
             self.invoke()
         self.assertEqual(len(self.primitive), 1)
-        self.assertEqual(len(self.readbacks), 1)
+        self.assertEqual(len(self.readbacks), 0)
         self.assertEqual(self.gate.calls, [('status',)])
         self.assertEqual(self.gate.phase, 'recovery-required')
 
@@ -484,3 +527,21 @@ class SelectedTargetConfigTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_component_dispatch_requires_exact_same_attempt_job_order():
+    import pytest
+    receipt = {'config_repository': 'example/private', 'workflow_run_id': 31, 'config_sha': CONFIG_SHA}
+    component = {'id': 1, 'run_id': 31, 'head_sha': CONFIG_SHA, 'run_attempt': 2,
+                 'name': 'component_apply', 'status': 'in_progress', 'conclusion': None}
+    lifecycle = {**component, 'id': 2, 'name': 'lifecycle'}
+    # Use the actual function outside the scheduler fixture's patched binding.
+    for first_stage in [True, False]:
+        rows = [component] if first_stage else [{**component, 'status': 'completed', 'conclusion': 'success'}, lifecycle]
+        with patch.object(owner.git_intent, 'github_api', return_value={'total_count': len(rows), 'jobs': rows}):
+            assert owner.component_apply_dispatch(receipt, 2, TOKEN) is first_stage
+    for rows in [[component, lifecycle], [{**component, 'run_attempt': 1}],
+                 [{**component, 'head_sha': OLD}], [{**component, 'status': 'completed', 'conclusion': 'failure'}, lifecycle], []]:
+        with patch.object(owner.git_intent, 'github_api', return_value={'total_count': len(rows), 'jobs': rows}):
+            with pytest.raises(ValueError, match='git-component-job'):
+                owner.component_apply_dispatch(receipt, 2, TOKEN)

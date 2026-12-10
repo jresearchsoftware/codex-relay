@@ -407,6 +407,11 @@ def invocation(tmp_path, monkeypatch):
         authorize_bootstrap=False, authorize_reinstall=False)
     monkeypatch.setattr(install, 'qualify_target', lambda *_: None)
     monkeypatch.setattr(install, 'loads', lambda text, _: json.loads(text))
+    import deployment_lock
+    import model_transition
+    from contextlib import nullcontext
+    monkeypatch.setattr(deployment_lock, 'acquire', lambda *_: nullcontext(77))
+    monkeypatch.setattr(model_transition, 'try_transition', lambda *_: None)
     import install_recovery
     monkeypatch.setattr(install_recovery, 'remote_probe', lambda *_args: None)
     import provenance
@@ -968,3 +973,66 @@ def test_selected_resource_proof_in_upgrade_preflight_allows_profile_delta_and_r
     with pytest.raises(ValueError, match='RESOURCE_MIGRATION_UNSUPPORTED'):
         namespace['verify_desired'](str(value.paths['install']), str(value.paths['config']), TARGET,
             PREVIOUS, owner_uid=os.getuid(), boundary=value.root, expected_config=desired)
+
+
+def test_model_component_runs_before_inventory_integration_and_pool_lock(invocation, monkeypatch, capsys):
+    import model_transition
+    args, config, receipt, _ = invocation
+    calls = []
+    def transition(current, revision, selected_receipt, source, guard):
+        assert current == config and revision == TARGET and selected_receipt == receipt
+        assert source == ROOT and guard == 77
+        calls.append('component')
+        return receipt
+    monkeypatch.setattr(model_transition, 'try_transition', transition)
+    monkeypatch.setattr(inventory, 'remote_inventory', lambda *_a, **_kw: pytest.fail('broad inventory'))
+    monkeypatch.setattr(workflow_projection, 'integration', lambda *_a: pytest.fail('integration generation'))
+    install.run(args, lambda *_: pytest.fail('full backend'), ROOT, {'revision': TARGET})
+    output = capsys.readouterr().out
+    result = json.loads(next(line.split('=', 1)[1] for line in output.splitlines()
+                             if line.startswith('RELAY_INSTALL_RESULT=')))
+    assert calls == ['component'] and args._test_guards == []
+    assert result['status'] == 'PASS' and result['strategy'] == 'default-model'
+    assert result['verification'] == 'default-model-and-admission-policy'
+    assert result['installationHealth'] == 'not-revalidated'
+
+
+def test_model_component_failure_never_falls_through_to_full_path(invocation, monkeypatch, capsys):
+    import model_transition
+    args, _, _, _ = invocation
+    def interrupted(*_):
+        raise ValueError('MODEL_TRANSITION_INTERRUPTED_ORIGINAL_OPERATION')
+    monkeypatch.setattr(model_transition, 'try_transition', interrupted)
+    monkeypatch.setattr(inventory, 'remote_inventory', lambda *_a, **_kw: pytest.fail('fallback after possible mutation'))
+    with pytest.raises(RuntimeError, match='MODEL_TRANSITION_INTERRUPTED_ORIGINAL_OPERATION'):
+        install.run(args, lambda *_: pytest.fail('full backend'), ROOT, {'revision': TARGET})
+    failure = json.loads(next(line.split('=', 1)[1] for line in capsys.readouterr().out.splitlines()
+                              if line.startswith('RELAY_INSTALL_FAILURE=')))
+    assert failure['hostMutation'] == 'unknown'
+    assert failure['recovery'] == 'retained-state-requires-diagnosis'
+
+
+def test_native_component_dispatch_defers_full_work_before_pool_reservation(invocation, monkeypatch, capsys):
+    args, config, receipt, _ = invocation
+    config['environment']['localApply']['poolReservation'] = 'same-run-v1'
+    args.config.write_text(json.dumps(config))
+    receipt['config_sha256'] = hashlib.sha256(args.config.read_bytes()).hexdigest()
+    args.defer_full_reconcile = True
+    monkeypatch.setattr(inventory, 'remote_inventory', lambda *_a, **_kw: pytest.fail('broad inventory'))
+    install.run(args, lambda *_: pytest.fail('full backend'), ROOT, {'revision': TARGET})
+    assert 'RELAY_INSTALL_FULL_REQUIRED=' + TARGET + ';config=' + receipt['config_sha'] in capsys.readouterr().out
+    assert args._test_guards == []
+
+
+def test_reserved_full_route_does_not_repeat_model_selection(invocation, monkeypatch):
+    import model_transition
+    args, _, receipt, _ = invocation
+    args.native_reservation_attempt = 2
+    report = observed(TARGET, CONTRACT)
+    report['configuration']['status'] = 'equivalent'
+    report['installed']['gitConfigReceipt'] = receipt
+    monkeypatch.setattr(inventory, 'remote_inventory', lambda *_a, **_kw: copy.deepcopy(report))
+    monkeypatch.setattr(model_transition, 'try_transition', lambda *_: pytest.fail('selection after reservation'))
+    calls = []
+    install.run(args, lambda inner: calls.append(inner.phase), ROOT, {'revision': TARGET})
+    assert calls == ['post-check']

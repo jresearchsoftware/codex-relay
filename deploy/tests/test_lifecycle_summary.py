@@ -143,3 +143,28 @@ def test_input_transport_failure_cannot_be_replaced_by_successful_close(tmp_path
     assert 'helper-input-failed;code=EPIPE' in result.stderr and 'private-token' not in result.stderr
     assert '| Verified installed product | unknown |' in summary.read_text()
     assert '| Lifecycle outcome | OPEN |' not in summary.read_text()
+
+
+@pytest.mark.parametrize('action,exit_code,scoped,terminal', [
+    ('stop', 0, False, True), ('resume', 0, False, True),
+    ('apply', 0, False, False), ('apply', 1, False, True),
+    ('apply', 0, True, True), ('apply', 1, True, True), ('apply', 0, True, False)])
+def test_scope_requires_explicit_verified_receipt(tmp_path, action, exit_code, scoped, terminal):
+    observer = (ROOT / 'deploy/workflows/lifecycle-observer.js.in').read_text()
+    lines = []
+    if scoped:
+        lines.append('RELAY_OWNER_LIFECYCLE_VERIFICATION=default-model-and-admission-policy;installation-health=not-revalidated')
+    if terminal:
+        lines.append(f'RELAY_OWNER_LIFECYCLE_RESULT=OPEN;requested={REQUESTED};config={CONFIG};installed={INSTALLED};installed_config={RETAINED_CONFIG}')
+    summary = tmp_path / 'scope-summary'
+    code = ('import {appendFile} from "node:fs/promises";\n' + observer
+        + '\nreport.observe(Buffer.from(' + json.dumps('\n'.join(lines) + '\n') + '));'
+        + '\nreport.finish(' + str(exit_code) + ');await report.write();')
+    result = subprocess.run([NODE, '--input-type=module', '-e', code], capture_output=True, text=True,
+        env={**os.environ, 'GITHUB_SHA': CONFIG, 'RELAY_LIFECYCLE_ACTION': action, 'GITHUB_STEP_SUMMARY': str(summary)})
+    assert result.returncode == 0, result.stderr
+    actual = summary.read_text()
+    if scoped and terminal and exit_code == 0:
+        assert 'full installation health not revalidated' in actual
+    else:
+        assert '| Verification scope | unavailable |' in actual

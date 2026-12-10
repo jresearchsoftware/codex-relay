@@ -601,12 +601,12 @@ def test_actual_owning_pool_installation_plan_blocks_unowned_registration_and_bi
     assert snapshot(f['root']) == before
 
 
-def test_cli_failure_keeps_one_bounded_json_and_safe_diagnostic_receipt_without_raw_input_or_traceback():
+def test_cli_failure_keeps_one_bounded_json_and_safe_diagnostic_receipt_without_raw_input_or_traceback(tmp_path):
     for raw, code in [(b'{"values":{"private":"synthetic-private-canary"},"sourceRoot":"/private/candidate"}',
                        'HOST_PREFLIGHT_UNAVAILABLE'),
                       (b'{' + b'x' * (host.MAX_INPUT + 1), 'HOST_INPUT_TOO_LARGE')]:
         result = subprocess.run(['/usr/bin/python3', '-I', str(DEPLOY / 'host_preflight.py'), '--input'],
-            input=raw, capture_output=True, check=False, timeout=30)
+            input=raw, capture_output=True, check=False, timeout=30, env={**os.environ, "TMPDIR": str(tmp_path)})
         assert result.returncode == 1
         assert len(result.stdout.splitlines()) == 1 and len(result.stdout) < 1024
         public = json.loads(result.stdout)
@@ -623,9 +623,19 @@ def test_cli_failure_keeps_one_bounded_json_and_safe_diagnostic_receipt_without_
             assert evidence == {'phase': 'host-preflight', 'status': 'submitted',
                 'destination': 'existing-host-journal', 'identifier': 'codex-relay-deployment',
                 'readback': 'not-performed'}
+        elif evidence['status'] == 'stored':
+            required = {'phase', 'status', 'destination', 'reference'}
+            assert set(evidence) - {'recorderFailure'} == required
+            assert evidence['destination'] == 'existing-private-deployment-log'
+            assert re.fullmatch(r'protected-log/relay-[0-9a-f]{12}-causal-[A-Za-z0-9_-]{6,32}\.log',
+                                evidence['reference'])
+            retained = tmp_path / Path(evidence['reference']).name
+            assert retained.stat().st_mode & 0o777 == 0o600
+            assert retained.read_bytes().startswith(b'RELAY_DEPLOYMENT_CAUSAL_EVIDENCE=')
         else:
             assert set(evidence) == {'phase', 'status', 'reason', 'recorderFailure'}
-            assert evidence['status'] == 'unavailable' and evidence['reason'] == 'HOST_JOURNAL_UNAVAILABLE'
+            assert evidence['status'] == 'unavailable' and evidence['reason'] == 'PRIVATE_LOG_FALLBACK_UNAVAILABLE'
+        if 'recorderFailure' in evidence:
             recorder = evidence['recorderFailure']
             assert set(recorder) <= {'type', 'errno', 'exit', 'messageAvailability'}
             assert re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,79}', recorder['type'])
