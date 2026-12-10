@@ -345,7 +345,10 @@ if (isMain()) main().then(value => process.stdout.write(JSON.stringify(value) + 
   try { diagnosticStore = await recordHostFailure({ error, operation: 'admission-lifecycle', phase: 'finalization' }); }
   catch { /* Keep the original ordinary error when the recorder is unavailable. */ }
   const failure = admissionCliFailure(error, process.argv[2], diagnosticStore);
-  process.stderr.write(failure.text + '\n');
+  // The trusted consumer publisher opts into the bounded machine stream.
+  const publisherTransition = process.env.RELAY_TRANSITION_TRACE === '1'
+    && ['consumer-transition-check', 'consumer-transition'].includes(process.argv[2]);
+  if (!publisherTransition) process.stderr.write(failure.text + '\n');
   process.stderr.write(JSON.stringify(failure.receipt) + '\n');
   process.exitCode = 1;
 });
