@@ -365,7 +365,7 @@ _DEPLOYMENT_PROOFS = {
     'backend-recap': 'The backend did not supply its required zero-failure recap.',
     'installed-identity-proof': 'The required exact installed product and configuration receipt is missing.',
     'final-runtime-proof': 'The backend did not supply the required runtime validation for the selected product.',
-    'upgrade-same-operation-activation-proof': 'The upgrade did not prove activation of the selected product in this operation.',
+    'upgrade-same-operation-activation-proof': 'The deployment did not prove activation of the selected product in this operation.',
     'lifecycle-same-operation-activation-proof': 'The deployment did not prove activation of the selected product in this operation.',
     'previous-revision-proof': 'The installed receipt lacks its required previous-revision identity.',
     'post-check-drift': 'The read-only post-check observed configuration drift (a nonzero changed count).'

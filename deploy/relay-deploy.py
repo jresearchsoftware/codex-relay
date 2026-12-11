@@ -1631,7 +1631,7 @@ def run(args, *, reservation_token=None):
                         offset = os.fstat(log.fileno()).st_size
                         observe_deployment_phase('post-check')
                         checked_status = run_backend([*argv, '--check'], BACKEND, env, log, guard, pool_guard)
-                        observe_failure_state(proof_backend=('post-check', checked_status))
+                        observe_failure_state(proof_backend=('post-check', checked_status), log=log_ref)
                         require(checked_status == 0,
                                 f'{args.phase}-post-check-failed;log={log_ref};next=diagnose-operation-before-retry')
                         checked_evidence = read_backend_evidence(log, log_name, offset)

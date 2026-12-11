@@ -514,7 +514,7 @@ finally:
         'installed-identity-proof': 'exact installed product and configuration receipt is missing',
         'previous-revision-proof': 'lacks its required previous-revision identity',
         'final-runtime-proof': 'did not supply the required runtime validation',
-        'upgrade-same-operation-activation-proof': 'did not prove activation of the selected product',
+        'upgrade-same-operation-activation-proof': 'The deployment did not prove activation of the selected product',
     }
     for report in (cli_stderr, result.stderr, summary):
         assert f'verification failed in the deployment {phase} phase' in report

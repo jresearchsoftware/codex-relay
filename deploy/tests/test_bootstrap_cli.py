@@ -315,6 +315,7 @@ if '--check' in a and Path({str(cls.post_failure)!r}).exists():
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn('bootstrap-post-check-drift', failed.stderr)
         self.assertIn('RELAY_DEPLOYMENT_POST_CHECK=post-check-drift;backend_exit=0', failed.stderr)
+        self.assertIn('Protected evidence reference protected-log/', failed.stderr)
         self.assertIn('The invocation may have changed the target.', failed.stderr)
         self.assertNotIn('RELAY_BOOTSTRAP_RESULT=PASS', failed.stdout)
         self.assertNotIn('RELAY_DEPLOYMENT_RESULT=PASS', failed.stdout)
