@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -29,7 +29,10 @@ export async function serialPoolFixture(t, { retained = true, sourceLinks = {}, 
   const write = async (pathname, value, mode = 0o600) => {
     await mkdir(dirname(pathname), { recursive: true, mode: 0o755 });
     const bytes = typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value) + '\n';
-    await writeFile(pathname, bytes, { mode }); return hash(bytes);
+    await writeFile(pathname, bytes, { mode });
+    // Installed receipt and consumer readers require these exact modes.
+    await chmod(pathname, mode);
+    return hash(bytes);
   };
   const release = `/opt/${namespace}/${retained ? 'serial-compat-v1' : 'releases'}/${revision}`;
   const sourcePath = release + '/reviewed-source'; const sourceRoot = at(sourcePath);

@@ -149,10 +149,12 @@ class ReviewerMaintenanceTests(unittest.TestCase):
             self.assertEqual(module.MARKER.read_bytes(), original)
 
     def test_real_local_socket_requires_the_exact_systemd_process(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory() as temporary, contextlib.chdir(temporary):
             directory = Path(temporary)
             (directory / 'reviewer-proof').mkdir()
             module = self.load(directory)
+            # Keep the real Unix socket test independent of the checkout path length.
+            module.CONTROL = 'reviewer-proof/maintenance.sock'
             with socket.socket(socket.AF_UNIX) as server:
                 server.bind(module.CONTROL)
                 server.listen(1)

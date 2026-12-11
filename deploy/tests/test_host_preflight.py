@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -425,7 +426,7 @@ def test_reviewer_recovery_oneshot_settles_before_fingerprinting(target, monkeyp
         waits.append(seconds)
         f['services'][unit].update(ActiveState='inactive', MainPID='0', SubState='dead')
 
-    monkeypatch.setattr(host.time, 'sleep', settle)
+    monkeypatch.setattr(host, 'time', SimpleNamespace(sleep=settle))
     assert f['inspect']()['observedSha256'] == baseline
     assert waits == [0.25]
 
@@ -436,7 +437,7 @@ def test_unsettled_reviewer_recovery_still_fails_closed(target, monkeypatch, ser
     unit = f['values']['relay_reviewer_recovery_service_name']
     f['services'][unit] = {'LoadState': 'loaded', 'Type': service_type, 'ActiveState': 'activating'}
     waits = []
-    monkeypatch.setattr(host.time, 'sleep', waits.append)
+    monkeypatch.setattr(host, 'time', SimpleNamespace(sleep=waits.append))
     with pytest.raises(host.HostPreflightError, match='HOST_SERVICE_STATE_AMBIGUOUS') as error:
         f['inspect']()
     assert error.value.resource == 'recovery'
@@ -637,7 +638,7 @@ def test_cli_failure_keeps_one_bounded_json_and_safe_diagnostic_receipt_without_
             assert evidence['status'] == 'unavailable' and evidence['reason'] == 'PRIVATE_LOG_FALLBACK_UNAVAILABLE'
         if 'recorderFailure' in evidence:
             recorder = evidence['recorderFailure']
-            assert set(recorder) <= {'type', 'errno', 'exit', 'messageAvailability'}
+            assert set(recorder) <= {'type', 'errno', 'exit', 'messageAvailability', 'previous'}
             assert re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,79}', recorder['type'])
             if 'errno' in recorder:
                 assert re.fullmatch(r'E[A-Z0-9_]{1,39}', recorder['errno'])

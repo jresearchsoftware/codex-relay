@@ -19,13 +19,20 @@ SOURCE = Path(__file__).parents[2]
 
 @pytest.fixture(scope='module')
 def catalogue():
-    values = config.compile_inputs(json.loads((SOURCE / 'deploy/example.json').read_text()))
+    return state.build_catalogue(SOURCE, catalogue_inputs())
+
+
+def catalogue_inputs(speed=None):
+    desired = json.loads((SOURCE / 'deploy/example.json').read_text())
+    if speed is not None:
+        desired['consumer']['defaultProfile']['speed'] = speed
+    values = config.compile_inputs(desired)
     values.update(relay_deployment_profile='production', relay_release_commit='a' * 40,
                   relay_release_sha256='b' * 64, relay_release_path='/opt/relay-test/releases/' + 'a' * 40,
                   relay_controller_source_tree_sha256='c' * 64,
                   relay_codex_launcher_source_tree_sha256='d' * 64, relay_consumer_revision='e' * 40)
     values['relay_github_repositories'] = values['relay_writer_repositories']
-    return state.build_catalogue(SOURCE, values)
+    return values
 
 
 def test_actual_owned_templates_expand_all_fixed_routes(catalogue):
@@ -57,21 +64,14 @@ def test_catalogued_bytes_match_real_ansible_template_action(tmp_path, catalogue
     import subprocess
     import yaml
     raw = yaml.safe_load((SOURCE / 'deploy/ansible/group_vars/all.yml').read_text())
-    desired = json.loads((SOURCE / 'deploy/example.json').read_text())
-    if speed is not None:
-        desired['consumer']['defaultProfile']['speed'] = speed
-    values = config.compile_inputs(desired)
-    values.update(relay_deployment_profile='production', relay_release_commit='a' * 40,
-                  relay_release_sha256='b' * 64, relay_release_path='/opt/relay-test/releases/' + 'a' * 40,
-                  relay_controller_source_tree_sha256='c' * 64,
-                  relay_codex_launcher_source_tree_sha256='d' * 64, relay_consumer_revision='e' * 40)
-    values['relay_github_repositories'] = values['relay_writer_repositories']
+    values = catalogue_inputs(speed)
     if speed is not None:
         catalogue = state.build_catalogue(SOURCE, values)
     launcher_destination = tmp_path / 'launcher.mjs'
     destination = tmp_path / 'rendered.env'
     json_destination = tmp_path / 'rendered.json'
     consumer_destination = tmp_path / 'consumer.json'
+    owner_destination = tmp_path / 'owner-lifecycle'
     play = [{'hosts': 'localhost', 'gather_facts': False,
              'vars': {**raw, **values, 'relay_execution_slot': 'primary'},
              'tasks': [{'ansible.builtin.template': {
@@ -85,7 +85,10 @@ def test_catalogued_bytes_match_real_ansible_template_action(tmp_path, catalogue
                            'dest': str(consumer_destination), 'mode': '0600'}},
                        {'ansible.builtin.template': {
                            'src': str(SOURCE / 'deploy/ansible/roles/relay_codex_runtime/templates/relay-codex-launcher.mjs.j2'),
-                           'dest': str(launcher_destination), 'mode': '0600'}}]}]
+                           'dest': str(launcher_destination), 'mode': '0600'}},
+                       {'ansible.builtin.template': {
+                           'src': str(SOURCE / 'deploy/ansible/roles/relay_runner/templates/relay-owner-lifecycle.j2'),
+                           'dest': str(owner_destination), 'mode': '0600'}}]}]
     playbook = tmp_path / 'canonical-render.yml'; playbook.write_text(yaml.safe_dump(play))
     result = subprocess.run(['ansible-playbook', '-i', 'localhost,', '-c', 'local', str(playbook)],
                             capture_output=True, timeout=30)
@@ -105,6 +108,10 @@ def test_catalogued_bytes_match_real_ansible_template_action(tmp_path, catalogue
     launcher_path = state.render('{{ relay_codex_launcher_path }}.mjs', {**raw, **values})
     expected_launcher = next(row for row in catalogue['entries'] if row['path'] == launcher_path)
     assert launcher_destination.read_bytes() == base64.b64decode(expected_launcher['contentBase64'])
+    expected_owner = next(row for row in catalogue['entries'] if row['path'].endswith('-owner-lifecycle')
+                          and row['path'].startswith('/usr/local/sbin/'))
+    assert (expected_owner['owner'], expected_owner['group'], expected_owner['mode']) == ('root', 'root', 0o750)
+    assert owner_destination.read_bytes() == base64.b64decode(expected_owner['contentBase64'])
     syntax = subprocess.run(['node', '--check', str(launcher_destination)], capture_output=True, timeout=10)
     assert syntax.returncode == 0, syntax.stderr.decode()
 

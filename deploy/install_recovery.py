@@ -66,7 +66,7 @@ def original_record_digest(raw):
     return result.stdout.decode()
 
 
-def predispatch_bridge_binding(paths, config, gate, status, revision, root, owner_uid):
+def predispatch_bridge_binding(paths, config, gate, status, revision, root, owner_uid, owner_gid):
     """Read-only classification of the existing staged operation snapshot.
 
     No target Python is imported. A later same-lease recovery rechecks native
@@ -76,11 +76,11 @@ def predispatch_bridge_binding(paths, config, gate, status, revision, root, owne
     snapshot_path = stage / 'old-installation.json'
     if not retained.present(snapshot_path):
         return None
-    read = lambda path: retained._recovery_bytes(path, root, owner_uid, owner_uid, private=True)
+    read = lambda path: retained._recovery_bytes(path, root, owner_uid, owner_gid, private=True)
     # This is a normal install_preflight snapshot, not a bounded legacy
     # retirement receipt. It may contain far more than 64 KiB even with no
     # predispatch bridge. Keep all other evidence at its existing default bound.
-    snapshot = retained._recovery_json(retained._recovery_bytes(snapshot_path, root, owner_uid, owner_uid,
+    snapshot = retained._recovery_json(retained._recovery_bytes(snapshot_path, root, owner_uid, owner_gid,
         private=True, limit=retained.INSTALL_SNAPSHOT_LIMIT), limit=retained.INSTALL_SNAPSHOT_LIMIT)
     binding = snapshot.get('predispatchBridge')
     if binding is None:
@@ -161,7 +161,7 @@ def _source_tree(source, root, owner_uid):
                 retained.protected(path, root, owner_uid, directory=stat.S_ISDIR(info.st_mode))
 
 
-def inspect(config, revision, expected_installed, *, root=Path('/'), owner_uid=0,
+def inspect(config, revision, expected_installed, *, root=Path('/'), owner_uid=0, owner_gid=0,
             runner=subprocess.run, resource_probe=None):
     """Return the original UUID only for a qualified same-target recovery.
 
@@ -180,13 +180,13 @@ def inspect(config, revision, expected_installed, *, root=Path('/'), owner_uid=0
     link = os.readlink(current)
     require(link in ['/' + str(expected.relative_to(root)), 'releases/' + expected_installed],
             'CURRENT_CHANGED')
-    retained._recovery_identity(expected, expected_installed, root, owner_uid, owner_uid)
+    retained._recovery_identity(expected, expected_installed, root, owner_uid, owner_gid)
     _source_tree(expected / 'reviewed-source', root, owner_uid)
     for path in [paths['journal'], paths['journal'].with_name(paths['journal'].name + '.next')]:
         require(not retained.present(path), 'REINSTALL_REQUIRES_DIAGNOSIS')
     operation = None
     if retained.present(paths['operation']):
-        raw = retained._recovery_bytes(paths['operation'], root, owner_uid, owner_uid, private=True)
+        raw = retained._recovery_bytes(paths['operation'], root, owner_uid, owner_gid, private=True)
         operation = retained._recovery_json(raw)
         require(operation == {'schemaVersion': '1', 'state': 'RECOVERY_REQUIRED',
                               'phase': 'apply', 'target_head': revision}, 'BACKEND_TARGET_CHANGED')
@@ -198,7 +198,7 @@ def inspect(config, revision, expected_installed, *, root=Path('/'), owner_uid=0
     gate_name = ('admission-pool-v1.json'
                  if retained.present(paths['config'] / 'serial-pool-compat-v1.json') else 'admission-v1.json')
     gate = retained._recovery_json(retained._recovery_bytes(
-        claim / gate_name, root, owner_uid, owner_uid, private=True))
+        claim / gate_name, root, owner_uid, owner_gid, private=True))
     require(gate.keys() == {'version', 'consumerDigest', 'phase', 'operationId', 'target',
                             'previousActive', 'verifiedRevision'}
             and type(gate['version']) is int and gate['version'] == 1
@@ -236,7 +236,7 @@ def inspect(config, revision, expected_installed, *, root=Path('/'), owner_uid=0
             and status.get('target') == revision
             and status.get('verifiedRevision') is None
             and all(status.get(key) == value for key, value in gate.items()), 'REQUIRES_DIAGNOSIS')
-    bridge = predispatch_bridge_binding(paths, config, gate, status, revision, root, owner_uid)
+    bridge = predispatch_bridge_binding(paths, config, gate, status, revision, root, owner_uid, owner_gid)
     if bridge is not None:
         binding, finalized = bridge
         require(expected_installed in [revision, binding['previousRevision']], 'PREDISPATCH_BRIDGE_CURRENT_CHANGED')

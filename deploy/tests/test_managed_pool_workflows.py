@@ -278,8 +278,9 @@ def test_all_six_general_members_execute_apply_stop_resume_transport(installed_r
 def test_private_git_actions_include_explicit_recover_through_each_existing_member(installed_runtime):
     execute, _ = installed_runtime
     value = private_git_configuration()
-    workflow = yaml.safe_load(workflow_projection.render_deployment(value, HEAD, ROOT)[workflow_projection.PRODUCTION])
-    assert workflow[True]['workflow_dispatch']['inputs']['action']['options'] == ['apply', 'stop', 'resume', 'recover']
+    workflow = yaml.safe_load(workflow_projection.render_deployment(
+        value, HEAD, ROOT, component_aware=True)[workflow_projection.PRODUCTION])
+    assert workflow[True]['workflow_dispatch']['inputs']['action']['options'] == ['apply', 'stop', 'resume', 'recover', 'diagnose']
     selected = step(workflow)
     selector = workflow['jobs']['lifecycle']['runs-on']
     selectors = json.loads(selector.split("fromJSON('", 1)[1].split("')", 1)[0])

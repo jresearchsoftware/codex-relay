@@ -23,8 +23,10 @@ from config import load, loads, compile_inputs, require, selector, deployment_re
 from git_source_locator import expected_locator, resume_receipt
 from lifecycle import (progress, report_failure, public_log_reference, start_failure_observation,
                        stop_failure_observation, print_terminal_failure, observe_failure_state,
-                       observe_admission_call, observe_admission_result, observe_backend_start,
-                       observe_target_mutation, admission_failure_receipt, LifecycleCheckError)
+                       observe_admission_call, observe_admission_result, observe_backend_start, observe_deployment_phase,
+                       observe_target_mutation, admission_failure_receipt, LifecycleCheckError,
+                       deployment_diagnosis, log_post_check, backend_proof_phase, backend_proof_receipt,
+                       DRAIN_FAILURE, drain_observation, pool_drain_receipt, require as require_lifecycle_proof)
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / 'deploy/ansible'
@@ -426,6 +428,7 @@ def arguments():
 
 
 def run(args, *, reservation_token=None):
+    observe_deployment_phase(args.phase)
     if not hasattr(args, '_apply_preparation_started'):
         args._apply_preparation_started = time.monotonic()
     os.umask(0o077)
@@ -623,7 +626,9 @@ def run(args, *, reservation_token=None):
             require(not any([args.stale_apply_shape, args.stale_completed_phase, args.stale_state_hash]), 'stale-flags')
     else:
         require(not any([args.stale_phase, args.stale_head, args.stale_completed_phase, args.stale_state_hash, args.stale_apply_shape]), 'stale-flags')
-    if args.phase == 'diagnose':
+    task_diagnostic = any(value not in (None, '') for value in (args.issue_number, args.issue_body_sha256,
+        args.pull_request, args.review_id, args.reviewed_head, args.change_request_id, args.branch, args.base_branch_sha))
+    if args.phase == 'diagnose' and task_diagnostic:
         if args.issue_number:
             require(args.issue_number > 0 and not any([args.pull_request, args.review_id, args.reviewed_head,
                 args.change_request_id, args.branch, args.base_branch_sha]), 'diagnostic-target')
@@ -700,6 +705,24 @@ def run(args, *, reservation_token=None):
     observe_failure_state(boundary='host-preflight')
     install_flow = args.phase in ['bootstrap', 'reinstall']
     pool_reinstall_proof = None
+    if args.phase == 'diagnose' and not task_diagnostic:
+        from inventory import remote_inventory
+        try:
+            observed = remote_inventory(target, key, config)
+        except RuntimeError as error:
+            if not str(error).startswith('RELAY_INVENTORY_UNAVAILABLE;'):
+                raise
+            observed = {}
+        try:
+            gate_result = run_target(target, key, [values['relay_install_root'] + '/relay-admission', 'status'], timeout=45)
+            gate = json.loads(gate_result.stdout) if gate_result.returncode == 0 else None
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+            gate = None
+        installed = observed.get('installed', {}).get('revision')
+        configuration = observed.get('configuration', {}).get('status', 'unknown')
+        print(deployment_diagnosis(installed, configuration, gate, blockers=bool(observed.get('blockers'))),
+              flush=True)
+        return
     if args.phase == 'inventory' or install_flow:
         from inventory import remote_inventory
         observed = remote_inventory(target, key, config, **({'git_desired': True} if intent_install else {}))
@@ -889,6 +912,10 @@ def run(args, *, reservation_token=None):
     lock_name = hashlib.sha256((target['host'] + values['relay_install_root']).encode()).hexdigest()[:24]
     lock_path = (Path(values['relay_state_root']) if args.local_reconcile else Path(tempfile.gettempdir())) / ('relay-deploy-' + lock_name + '.lock')
     with os.fdopen(log_fd, 'w') as log, tempfile.TemporaryDirectory(prefix='relay-deploy-') as temporary:
+        dispatch = getattr(args, '_diagnostic_git_intent', None)
+        nonce = uuid.uuid4().hex if args.phase == 'post-check' and dispatch else None
+        if nonce:
+            log.write('RELAY_DEPLOYMENT_PROOF_LOG=' + nonce + '\n')
         log.write('protected_log=' + log_name + '\n')
         log.flush()
         work = Path(temporary)
@@ -979,6 +1006,7 @@ def run(args, *, reservation_token=None):
                     gate_reopened = False
                     preparation = None
                     qualified_local = args.local_reconcile or args.local_lifecycle
+                    pool_drain_observed = None
 
                     def pool_maintenance(action):
                         if reserved_pool:
@@ -1281,7 +1309,17 @@ def run(args, *, reservation_token=None):
                                 if intent_install:
                                     args._intent_mutation_started = True
                         args._intent_failure_stage = 'general-runner-drain'
-                        drained = timed_apply('runner-drain', pool_maintenance, 'drain')
+                        drain_started = time.monotonic()
+                        try:
+                            drained = timed_apply('runner-drain', pool_maintenance, 'drain')
+                        except PoolError as error:
+                            if str(error) == DRAIN_FAILURE:
+                                repository = deployment_repository(config)
+                                pool_drain_observed = drain_observation(getattr(error, 'observation', None), repository)
+                                pool_drain_observed.setdefault('elapsedSeconds', int(time.monotonic() - drain_started))
+                                observe_failure_state(boundary='pool-paused', pool_drain=pool_drain_observed,
+                                                      repository=repository)
+                            raise
                         if preparation is not None:
                             preparation.stopped_pool_members = frozenset(drained['stopped'])
                         pool_drain_completed = True
@@ -1524,6 +1562,10 @@ def run(args, *, reservation_token=None):
                     if args.phase in ['apply', 'upgrade', 'bootstrap', 'reinstall'] and not completed_pool_reinstall:
                         observe_target_mutation()
                         progress('APPLY', revision)
+                    # Several preparation plays can write to this same log.
+                    # Only this invocation can prove the selected backend phase.
+                    log.flush()
+                    backend_offset = os.fstat(log.fileno()).st_size
                     if fast_source:
                         args._intent_mutation_started = True
                         source_proof = preparation.promote_source_reuse(config, guard, pool_guard)
@@ -1534,14 +1576,32 @@ def run(args, *, reservation_token=None):
                             SimpleNamespace(poll=cutover_poll))
                     else:
                         returncode = None if completed_pool_reinstall else run_backend(argv, BACKEND, env, log, guard, pool_guard)
+                    if not fast_source and not completed_pool_reinstall:
+                        observe_failure_state(proof_backend=(args.phase, returncode))
                     if preparation is not None:
                         preparation.release_writer()
                         args._intent_failure_stage = 'activation-verification'
                         # Subsequent native postchecks use the ordinary fixed
                         # installed helper after the publication mutex releases.
                         clear_preparation_inventory()
+                    evidence = read_backend_evidence(log, log_name, backend_offset) if returncode == 0 else ''
+                    installed_previous = None
                     if returncode == 0 and args.phase in ['apply', 'upgrade', 'bootstrap', 'reinstall']:
                         progress('ACTIVATE/VERIFY', revision)
+                    if (lifecycle_required or install_flow) and not completed_pool_reinstall and not fast_source:
+                        # Verify this invocation before subsequent pool work can
+                        # change the target or obscure a failed backend proof.
+                        require(returncode == 0,
+                                f'{args.phase}-apply-failed;log={log_ref};next=diagnose-operation-before-retry')
+                        require_lifecycle_proof('failed=0' in evidence, 'backend-recap')
+                        require_lifecycle_proof(f'PRODUCTION_APPLY_VALIDATED={revision}' in evidence, 'final-runtime-proof')
+                        installed_previous = verify_installed_identity(evidence, revision, consumer_revision)
+                        if lifecycle_required:
+                            require_lifecycle_proof(f'RELAY_UPGRADE_ACTIVATION_VALIDATED={revision}' in evidence,
+                                                    'upgrade-same-operation-activation-proof')
+                            observe_failure_state(boundary='activation', installed=revision, activation='verified')
+                        else:
+                            observe_failure_state(boundary='installed', installed=revision)
                     # Expert bootstrap/reinstall materializes an inactive
                     # installation. Pool registration/start belongs to Apply
                     # after the owner's separate Reviewer activation.
@@ -1557,23 +1617,6 @@ def run(args, *, reservation_token=None):
                         log.write(proof + '\n')
                         log.flush()
                         print(proof, flush=True)
-                    if (lifecycle_required or install_flow) and not completed_pool_reinstall and not fast_source:
-                        log.flush()
-                        apply_evidence = Path(log_name).read_text()
-                        require(returncode == 0 and 'failed=0' in apply_evidence,
-                                f'{args.phase}-apply-failed;log={log_ref};next=diagnose-operation-before-retry')
-                        require(f'PRODUCTION_APPLY_VALIDATED={revision}' in apply_evidence,
-                                args.phase + '-final-runtime-proof')
-                        require(f'RELAY_INSTALLED_REVISION={revision};consumer={consumer_revision};' in apply_evidence,
-                                args.phase + '-installed-identity-proof')
-                        if lifecycle_required:
-                            require(f'RELAY_UPGRADE_ACTIVATION_VALIDATED={revision}' in apply_evidence,
-                                    'upgrade-same-operation-activation-proof')
-                            observe_failure_state(boundary='activation', installed=revision, activation='verified')
-                        else:
-                            observe_failure_state(boundary='installed', installed=revision)
-                        # Bootstrap/reinstall keep their independent qualification
-                        # check; ordinary upgrades already establish final proof.
                     if install_flow:
                         # Keep the existing host apply mutex held across the
                         # independent read-only check. No new recovery ledger:
@@ -1584,22 +1627,25 @@ def run(args, *, reservation_token=None):
                             values['relay_intent_expected_installed_revision'] = revision
                         inventory['all']['children']['relay']['hosts'][target['host']].update(values)
                         (work / 'inventory.json').write_text(json.dumps(inventory))
-                        offset = len(Path(log_name).read_text())
-                        returncode = run_backend([*argv, '--check'], BACKEND, env, log, guard, pool_guard)
                         log.flush()
-                        checked = Path(log_name).read_text()[offset:]
-                        require(returncode == 0 and 'failed=0' in checked,
+                        offset = os.fstat(log.fileno()).st_size
+                        observe_deployment_phase('post-check')
+                        checked_status = run_backend([*argv, '--check'], BACKEND, env, log, guard, pool_guard)
+                        observe_failure_state(proof_backend=('post-check', checked_status), log=log_ref)
+                        require(checked_status == 0,
                                 f'{args.phase}-post-check-failed;log={log_ref};next=diagnose-operation-before-retry')
-                        require(not re.search(r'changed=[1-9][0-9]*', checked), args.phase + '-post-check-drift')
-                        require(f'RELAY_INSTALLED_REVISION={revision};consumer={consumer_revision};' in checked,
-                                args.phase + '-post-check-installed-identity-proof')
+                        checked_evidence = read_backend_evidence(log, log_name, offset)
+                        checked_previous = verify_post_check(checked_evidence, revision, consumer_revision)
+                        if completed_pool_reinstall:
+                            # The retained completed operation skipped the
+                            # mutating backend. This is its only new proof.
+                            installed_previous = checked_previous
                         if args.phase == 'reinstall' and not pool_reinstall:
                             remote_action(target, key, config, revision, observed, action='complete', guard=guard)
                     if args.local_lifecycle and args.phase in ['apply', 'upgrade'] and not fast_source:
-                        log.flush()
-                        require(returncode == 0
-                                and f'RELAY_UPGRADE_ACTIVATION_VALIDATED={revision}' in Path(log_name).read_text(),
-                                'lifecycle-same-operation-activation-proof')
+                        require(returncode == 0, 'lifecycle-same-operation-activation-proof')
+                        require_lifecycle_proof(f'RELAY_UPGRADE_ACTIVATION_VALIDATED={revision}' in evidence,
+                                                'lifecycle-same-operation-activation-proof')
                     if lifecycle_operation:
                         require(guard is not None and guard.poll() is None, 'lifecycle-host-lock-lost')
                         if bounded_binding is not None:
@@ -1671,12 +1717,15 @@ def run(args, *, reservation_token=None):
                         # Reconcile the exact paused labels while the original
                         # reservation is still live and the bound gates are open.
                         try:
-                            pool_maintenance('resume' if gate_reopened else 'rollback')
+                            restored = pool_maintenance('resume' if gate_reopened else 'rollback')
                             pool_restored = True
                             if lifecycle_operation is None:
                                 args._intent_old_availability_restored = True
                                 observe_failure_state(boundary='original-open', admission='open',
                                                       installed=args.intent_expected_installed_revision)
+                                if pool_drain_observed is not None:
+                                    pool_drain_observed['restoredRunners'] = len(restored['ready'])
+                                    observe_failure_state(boundary='pool-restored', installed=None)
                         except Exception as recovery_error:
                             report_failure(recovery_error, 'pool-resume-open', private_log=log_name)
                     if not reserved_pool and pool_drain_completed and lifecycle_operation is None:
@@ -1717,11 +1766,17 @@ def run(args, *, reservation_token=None):
                     if guard is not None and owns_guard:
                         release_guard(guard)
             log.flush()
-            evidence = Path(log_name).read_text()
             if returncode:
                 raise RuntimeError(f'BACKEND_FAILED;phase={args.phase};log={log_ref};next=diagnose-operation-before-retry')
-            if not fast_source:
-                require('failed=0' in evidence, 'backend-recap')
+            if args.phase == 'post-check':
+                try:
+                    post_check_previous = verify_post_check(evidence, revision, consumer_revision)
+                except LifecycleCheckError as error:
+                    if nonce:
+                        log_post_check(log, nonce, str(error), dispatch, revision, args._diagnostic_readonly_verify)
+                    raise
+            elif not fast_source and installed_previous is None:
+                require_lifecycle_proof('failed=0' in evidence, 'backend-recap')
             if args.phase == 'tls-check':
                 require(f'TLS_BOOTSTRAP_CHECK=PASS;head={revision}' in evidence, 'tls-check-proof')
             if args.phase in ['tls-prepare', 'tls-dry-run', 'tls-issue']:
@@ -1731,8 +1786,6 @@ def run(args, *, reservation_token=None):
                 if args.phase == role + '-credentials':
                     require(f'{role.upper()}_CREDENTIAL_STAGE=PASS;head={revision}' in evidence,
                             role + '-credential-proof')
-            if args.phase == 'post-check':
-                require(not re.search(r'changed=[1-9][0-9]*', evidence), 'post-check-drift')
             if args.phase == 'check':
                 if ('PRODUCTION_RECOVERY_CLASSIFICATION=' in evidence
                         or 'PRODUCTION_RECONCILIATION_STATE=RECOVERY_REQUIRED' in evidence):
@@ -1741,8 +1794,8 @@ def run(args, *, reservation_token=None):
                     require(f'PRODUCTION_CHECK_VALIDATED={revision};state=stable-no-op;recovery=none' in evidence, 'final-check-proof')
             if args.stale_apply_shape:
                 require(f'PRODUCTION_BOOTSTRAP_DISPOSITION_PASS={revision}' in evidence, 'bootstrap-disposition-proof')
-            if args.phase == 'apply':
-                require(f'PRODUCTION_APPLY_VALIDATED={revision}' in evidence, 'final-runtime-proof')
+            if args.phase == 'apply' and not lifecycle_required:
+                require_lifecycle_proof(f'PRODUCTION_APPLY_VALIDATED={revision}' in evidence, 'final-runtime-proof')
             if args.phase in ['apply', 'upgrade', 'post-check', 'bootstrap', 'reinstall']:
                 if fast_source:
                     require(source_proof['status'] == 'SOURCE_UPGRADE_READY'
@@ -1751,11 +1804,11 @@ def run(args, *, reservation_token=None):
                             and source_proof['previousRevision'] == args.intent_expected_installed_revision,
                             'source-upgrade-final-proof')
                     previous_revision = source_proof['previousRevision']
+                elif args.phase == 'post-check':
+                    previous_revision = post_check_previous
                 else:
-                    require(f'RELAY_INSTALLED_REVISION={revision};consumer={consumer_revision};' in evidence, 'installed-identity-proof')
-                    previous = re.search(r'RELAY_INSTALLED_REVISION=[0-9a-f]{40};consumer=[0-9a-f]{40};previous=([a-z0-9]+)', evidence)
-                    require(previous is not None, 'previous-revision-proof')
-                    previous_revision = previous[1]
+                    previous_revision = (installed_previous if installed_previous is not None
+                                         else verify_installed_identity(evidence, revision, consumer_revision))
                 observe_failure_state(installed=revision, **({'boundary': 'installed'} if not lifecycle_operation else {}))
                 print(f'installed_revision={revision}\nprevious_revision={previous_revision}\nRELAY_INSTALL_RESULT=PASS')
             if args.phase == 'upgrade':
@@ -1776,6 +1829,34 @@ def run(args, *, reservation_token=None):
             print(f'RELAY_DEPLOYMENT_RESULT=PASS;phase={args.phase};elapsed_seconds={int(time.monotonic()-started)};log={log_ref}')
         finally:
             os.close(lock)
+
+
+def read_backend_evidence(log, path, offset):
+    log.flush()
+    with open(path, 'rb') as evidence:
+        evidence.seek(offset)
+        return evidence.read().decode()
+
+
+def verify_installed_identity(evidence, revision, consumer_revision):
+    identity = f'RELAY_INSTALLED_REVISION={revision};consumer={consumer_revision};'
+    require_lifecycle_proof(identity in evidence, 'installed-identity-proof')
+    previous = re.search(re.escape(identity) + r'previous=([a-z0-9]+)', evidence)
+    require_lifecycle_proof(previous is not None, 'previous-revision-proof')
+    return previous[1]
+
+
+def verify_post_check(evidence, revision, consumer_revision):
+    recaps = re.findall(r'(?m)^\S+[ \t]+:[ \t]+ok=[0-9]+[ \t]+changed=([0-9]+)[ \t]+unreachable=0[ \t]+failed=0(?:[ \t]|$)',
+                       evidence)
+    checks = [
+        ('backend-recap', recaps),
+        ('post-check-drift', all(changed == '0' for changed in recaps)),
+    ]
+    for name, passed in checks:
+        if not passed:
+            raise LifecycleCheckError(name)
+    return verify_installed_identity(evidence, revision, consumer_revision)
 
 
 def main():
@@ -1817,7 +1898,19 @@ def main():
             elif type(error).__name__ == 'PoolError':
                 known = re.fullmatch(r'MANAGED_POOL_[A-Z_]{1,100}', code)
             message = code if known else type(error).__name__
-        print('RELAY_DEPLOYMENT_BLOCKED=' + message, file=sys.stderr)
+        cause = error.__cause__ if candidate.startswith('RELAY_INSTALL_FAILED;') else error
+        receipt = backend_proof_receipt(str(cause)) if isinstance(cause, LifecycleCheckError) else None
+        if receipt and args.phase in ['bootstrap', 'reinstall'] and backend_proof_phase(str(cause)) == 'post-check':
+            # Keep the expert CLI's terminal code for its independent check.
+            # The operator explanation and receipt name the backend that ran.
+            suffix = {'backend-recap': 'post-check-failed;protected-details;next=diagnose-operation-before-retry',
+                      'post-check-drift': 'post-check-drift',
+                      'installed-identity-proof': 'post-check-installed-identity-proof'}.get(str(cause))
+            if suffix:
+                message = 'INVALID_DEPLOYMENT_CONFIG:' + args.phase + '-' + suffix
+        if receipt:
+            print(receipt, file=sys.stderr)
+        print('RELAY_DEPLOYMENT_BLOCKED=' + (DRAIN_FAILURE if pool_drain_receipt() else message), file=sys.stderr)
         return 1
     finally:
         stop_failure_observation(observation)

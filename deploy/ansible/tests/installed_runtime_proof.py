@@ -91,12 +91,14 @@ def owner_lifecycle_trust_proof(temp, values, env, deploy_umask, source):
         result = subprocess.run([str(helper), 'stop:' + values['relay_release_commit']
                                  + ':' + values['relay_release_commit']],
                                 text=True, capture_output=True, timeout=15)
-        assert result.returncode == (1 if accepted else 64), result
         if accepted:
-            assert result.stdout == ('RELAY_LIFECYCLE_PROGRESS=PREFLIGHT;target='
-                                     + values['relay_release_commit'] + '\n'), result.stdout
-            evidence, description, blocked = result.stderr.splitlines()
-            assert 'Next action:' in description, description
+            assert result.returncode == 1, result
+            progress, report = result.stdout.splitlines()
+            assert progress == ('RELAY_LIFECYCLE_PROGRESS=PREFLIGHT;target=' + values['relay_release_commit'])
+            report_prefix = 'RELAY_OWNER_LIFECYCLE_REPORT='
+            assert report.startswith(report_prefix), report
+            evidence, *diagnosis, blocked = result.stderr.splitlines()
+            assert json.loads(report.removeprefix(report_prefix)).splitlines() == diagnosis
             prefix = 'RELAY_DEPLOYMENT_FAILURE_EVIDENCE='
             assert evidence.startswith(prefix), evidence
             receipt = json.loads(evidence[len(prefix):])
@@ -107,9 +109,10 @@ def owner_lifecycle_trust_proof(temp, values, env, deploy_umask, source):
             assert blocked == ('RELAY_OWNER_LIFECYCLE_BLOCKED=input-or-io;'
                                'inspect-state-and-protected-deployment-log'), blocked
         else:
+            assert result.returncode == 64, result
             assert result.stdout == '', result.stdout
-            assert result.stderr.splitlines()[0] == 'RELAY_OWNER_LIFECYCLE_BLOCKED=INSTALLED_CODE_UNSAFE'
-            assert 'The lifecycle helper did not start.' in result.stderr
+            assert result.stderr.splitlines()[0] == 'RELAY_OWNER_LIFECYCLE_BLOCKED=INSTALLED_CODE_UNSAFE', result.stderr
+            assert 'The lifecycle helper did not start.' in result.stderr, result.stderr
 
     def stage_source(tasks, *, retained=False):
         playbook = temp / 'owner-lifecycle-source.yml'

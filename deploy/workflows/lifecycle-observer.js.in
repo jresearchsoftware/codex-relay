@@ -4,7 +4,7 @@ const exactRevision = value => /^[0-9a-f]{40}$/.test(value ?? '') ? value : 'unk
 const report = {
   requested: 'unknown', config: exactRevision(process.env.GITHUB_SHA),
   installed: 'unknown', installedConfig: 'unknown', outcome: 'unknown', terminal: null,
-  pending: '', oversized: false, transportFailure: false, fullRequired: false,
+  message: null, pending: '', oversized: false, transportFailure: false, fullRequired: false,
   verification: 'unavailable',
   transportFailed(error, phase) {
     this.transportFailure = true;
@@ -24,6 +24,12 @@ const report = {
       const end = this.pending.indexOf('\n');
       const line = this.pending.slice(0, end); this.pending = this.pending.slice(end + 1);
       if (!this.oversized && line.length <= 8192) {
+        if (line.startsWith('RELAY_OWNER_LIFECYCLE_REPORT=')) {
+          try {
+            const message = JSON.parse(line.slice('RELAY_OWNER_LIFECYCLE_REPORT='.length));
+            if (typeof message === 'string' && /^[^\x00-\x1f\x7f]{1,4096}$/.test(message)) this.message = message;
+          } catch { /* Missing or malformed operator report. */ }
+        }
         if (line.startsWith('RELAY_GIT_PAIR=')) {
           try {
             const pair = JSON.parse(line.slice('RELAY_GIT_PAIR='.length));
@@ -46,18 +52,32 @@ const report = {
     if (this.transportFailure) code = 1;
     if (code !== 0 || !this.terminal) this.verification = 'unavailable';
     this.outcome = code === 0 ? 'unknown (helper verification receipt unavailable)' : 'failed; installed result unknown';
-    if (code === 0 && this.fullRequired) this.outcome = 'full Apply required; no component mutation';
-    if (code === 0 && this.terminal) {
+    if (process.env.RELAY_LIFECYCLE_ACTION === 'diagnose') {
+      if (code === 0 && this.message?.startsWith('Read-only deployment diagnosis.')) {
+        this.outcome = 'read-only diagnosis completed';
+        console.log(this.message);
+      } else {
+        this.outcome = 'failed; diagnostic report unavailable';
+        code = 1;
+      }
+    } else if (code === 0 && this.fullRequired) {
+      this.outcome = 'full Apply required; no component mutation';
+    } else if (code === 0 && this.terminal) {
       this.outcome = this.terminal[1]; this.requested = this.terminal[2];
       this.installed = this.terminal[4]; this.installedConfig = this.terminal[5];
     }
+    return code;
   },
   async write() {
     const summary = process.env.GITHUB_STEP_SUMMARY;
     if (!summary) return;
-    const action = ['apply', 'stop', 'resume', 'recover'].includes(process.env.RELAY_LIFECYCLE_ACTION) ? process.env.RELAY_LIFECYCLE_ACTION : 'unknown';
-    const content = `Owner Relay lifecycle: ${action}\n\n| Evidence | Revision or result |\n| --- | --- |\n| Requested product | ${this.requested} |\n| Requested configuration/workflow | ${this.config} |\n| Verified installed product | ${this.installed} |\n| Verified installed configuration | ${this.installedConfig} |\n| Lifecycle outcome | ${this.outcome} |\n| Verification scope | ${this.fullRequired ? 'selection only; full Apply pending' : this.verification} |\n`;
-    try { await appendFile(summary, content, 'utf8'); }
+    const action = ['apply', 'stop', 'resume', 'recover', 'diagnose'].includes(process.env.RELAY_LIFECYCLE_ACTION) ? process.env.RELAY_LIFECYCLE_ACTION : 'unknown';
+    const content = action === 'diagnose' ? `Owner Relay lifecycle: ${this.outcome}\n` :
+      `Owner Relay lifecycle: ${action}\n\n| Evidence | Revision or result |\n| --- | --- |\n| Requested product | ${this.requested} |\n| Requested configuration/workflow | ${this.config} |\n| Verified installed product | ${this.installed} |\n| Verified installed configuration | ${this.installedConfig} |\n| Lifecycle outcome | ${this.outcome} |\n| Verification scope | ${this.fullRequired ? 'selection only; full Apply pending' : this.verification} |\n`;
+    const message = this.message ?? (this.outcome.startsWith('failed') ?
+      'The failed predicate and target effects could not be established. Check the original workflow step for a startup or transport error before repeating the operation.' : '');
+    const escaped = message.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    try { await appendFile(summary, content + (message ? `\n<pre>${escaped}</pre>\n` : ''), 'utf8'); }
     catch { console.error('RELAY_LIFECYCLE_WARNING=job-summary-unavailable'); }
   },
 };

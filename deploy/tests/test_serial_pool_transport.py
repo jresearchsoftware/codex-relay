@@ -184,15 +184,15 @@ def run_script(payload):
         input=json.dumps(payload), text=True, capture_output=True, timeout=10)
 
 
-def assert_native_refusal(result, expected_code):
-    assert result.returncode != 0 and result.stdout == ''
-    evidence_line, code = result.stderr.splitlines()
+def assert_native_pool_failure(result, code):
+    assert result.returncode == 1 and result.stdout == ''
+    evidence, observed = result.stderr.splitlines()
     prefix = 'RELAY_DEPLOYMENT_FAILURE_EVIDENCE='
-    assert evidence_line.startswith(prefix)
-    evidence = json.loads(evidence_line[len(prefix):])
-    assert evidence['phase'] == 'managed-pool-owner-transport'
-    assert evidence['status'] in {'stored', 'submitted', 'unavailable'}
-    assert code == 'MANAGED_POOL_' + expected_code
+    assert evidence.startswith(prefix)
+    receipt = json.loads(evidence.removeprefix(prefix))
+    assert receipt['phase'] == 'managed-pool-owner-transport'
+    assert receipt['status'] in ['stored', 'submitted', 'unavailable']
+    assert observed == 'MANAGED_POOL_' + code
     assert TOKEN not in result.stderr
 
 
@@ -207,16 +207,16 @@ def test_native_script_qualifies_f1_and_checks_retained_history_before_pass(proo
 
 @pytest.mark.skipif(os.geteuid() != 0, reason='production root guard is intentionally retained')
 def test_native_script_f1_denial_precedes_original_read_and_private_exception_is_hidden():
-    result = run_script(script_payload(bad_group=True, private_error=True))
-    assert_native_refusal(result, 'GROUP_UNTRUSTED_WORKFLOW_REF')
-    result = run_script(script_payload(private_error=True))
-    assert_native_refusal(result, 'PREFLIGHT_UNPROVEN_INSPECT_BEFORE_RETRY')
+    assert_native_pool_failure(run_script(script_payload(bad_group=True, private_error=True)),
+                               'GROUP_UNTRUSTED_WORKFLOW_REF')
+    assert_native_pool_failure(run_script(script_payload(private_error=True)),
+                               'PREFLIGHT_UNPROVEN_INSPECT_BEFORE_RETRY')
 
 
 def test_native_script_rejects_oversized_payload_without_echoing_it():
     result = subprocess.run([sys.executable, '-I', '-c', transport.OWNER_POOL_SCRIPT],
         input=TOKEN + 'x' * transport.OWNER_POOL_INPUT_BYTES, text=True, capture_output=True, timeout=10)
-    assert_native_refusal(result, 'PREFLIGHT_UNPROVEN_INSPECT_BEFORE_RETRY')
+    assert_native_pool_failure(result, 'PREFLIGHT_UNPROVEN_INSPECT_BEFORE_RETRY')
     assert 'x' * 100 not in result.stderr
 
 
@@ -259,11 +259,9 @@ def test_target_reconciliation_keeps_authorization_on_host_and_bounds_the_instal
         assert result.returncode == 0 and result.stderr == ''
         assert json.loads(result.stdout.removeprefix('MANAGED_POOL_RESULT=')) == report
     else:
-        expected = {
-            'malformed': 'PREFLIGHT_UNPROVEN_INSPECT_BEFORE_RETRY',
-            'interrupted': 'RECONCILIATION_UNPROVEN_INSPECT_BEFORE_RETRY',
-        }.get(damage, 'RESULT_UNPROVEN_INSPECT_BEFORE_RETRY')
-        assert_native_refusal(result, expected)
+        expected = {'malformed': 'PREFLIGHT_UNPROVEN_INSPECT_BEFORE_RETRY',
+                    'interrupted': 'RECONCILIATION_UNPROVEN_INSPECT_BEFORE_RETRY'}
+        assert_native_pool_failure(result, expected.get(damage, 'RESULT_UNPROVEN_INSPECT_BEFORE_RETRY'))
     assert TOKEN not in result.stdout + result.stderr
 
 
@@ -454,12 +452,10 @@ def test_installed_reconciliation_binds_exact_configuration_before_any_github_ca
 @pytest.mark.skipif(os.geteuid() != 0, reason='production root boundary')
 @pytest.mark.parametrize('action', ['begin', 'finish'])
 def test_retired_migration_actions_are_rejected_before_authorization(action):
-    result = run_script(script_payload(action=action, private_error=True))
-    assert_native_refusal(result, 'ACTION_UNSUPPORTED')
+    assert_native_pool_failure(run_script(script_payload(action=action, private_error=True)), 'ACTION_UNSUPPORTED')
 
 
 @pytest.mark.skipif(os.geteuid() != 0, reason='production root boundary')
 @pytest.mark.parametrize('proof', [{'phase': 'stopped'}, {'phase': 'retired', 'completionRequired': True}])
 def test_noncompleted_cutover_cannot_be_reported_as_current_pool_preflight(proof):
-    result = run_script(script_payload(proof=proof))
-    assert_native_refusal(result, 'SERIAL_TRANSITION_RETIRED')
+    assert_native_pool_failure(run_script(script_payload(proof=proof)), 'SERIAL_TRANSITION_RETIRED')

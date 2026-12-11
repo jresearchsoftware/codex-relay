@@ -74,7 +74,9 @@ def test_declared_numeric_acl_and_non_granting_entry_are_supported():
 @pytest.mark.skipif(sys.platform != 'linux', reason='native Linux POSIX ACL xattrs')
 def test_native_default_acl_is_detected_without_reading_directory_contents(tmp_path):
     tmp_path.chmod(0o700)
-    entries = [(1, 7, 0xffffffff), (2, 7, 65534), (4, 0, 0xffffffff),
+    # The kernel requires a mapped ACL principal in a user namespace.
+    principal = os.getuid()
+    entries = [(1, 7, 0xffffffff), (2, 7, principal), (4, 0, 0xffffffff),
                (16, 7, 0xffffffff), (32, 0, 0xffffffff)]
     binary = struct.pack('<I', 2) + b''.join(struct.pack('<HHI', *entry) for entry in entries)
     try:
@@ -84,9 +86,10 @@ def test_native_default_acl_is_detected_without_reading_directory_contents(tmp_p
             pytest.skip('fixture filesystem has no ACL support')
         raise
     raw = topology.native_acl(tmp_path)
-    assert 'default:user:65534:rwx' in raw
+    assert f'default:user:{principal}:rwx' in raw
+    topology.acl_safe(raw, {principal}, {os.getgid()})
     with pytest.raises(ValueError, match='FOREIGN_ACL'):
-        topology.acl_safe(raw, {os.getuid()}, {os.getgid()})
+        topology.acl_safe(raw, set(), {os.getgid()})
 
 
 def test_native_acl_absence_retains_the_ordinary_metadata_boundary(tmp_path):

@@ -977,6 +977,7 @@ def test_selected_resource_proof_in_upgrade_preflight_allows_profile_delta_and_r
 
 def test_model_component_runs_before_inventory_integration_and_pool_lock(invocation, monkeypatch, capsys):
     import model_transition
+    monkeypatch.setattr(install.os, 'geteuid', lambda: 0)
     args, config, receipt, _ = invocation
     calls = []
     def transition(current, revision, selected_receipt, source, guard):
@@ -999,6 +1000,7 @@ def test_model_component_runs_before_inventory_integration_and_pool_lock(invocat
 
 def test_model_component_failure_never_falls_through_to_full_path(invocation, monkeypatch, capsys):
     import model_transition
+    monkeypatch.setattr(install.os, 'geteuid', lambda: 0)
     args, _, _, _ = invocation
     def interrupted(*_):
         raise ValueError('MODEL_TRANSITION_INTERRUPTED_ORIGINAL_OPERATION')
@@ -1013,6 +1015,7 @@ def test_model_component_failure_never_falls_through_to_full_path(invocation, mo
 
 
 def test_native_component_dispatch_defers_full_work_before_pool_reservation(invocation, monkeypatch, capsys):
+    monkeypatch.setattr(install.os, 'geteuid', lambda: 0)
     args, config, receipt, _ = invocation
     config['environment']['localApply']['poolReservation'] = 'same-run-v1'
     args.config.write_text(json.dumps(config))

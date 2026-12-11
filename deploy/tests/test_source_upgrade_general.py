@@ -35,7 +35,17 @@ def component(tmp_path, monkeypatch):
     runner = {'label': 'member-runner-01', 'root': str(root), 'user': 'synthetic-general', 'service': 'general.service'}
     process = {'pid': '111', 'uid': os.getuid(), 'start': '123', 'command': 'unchanged',
                'environment': 'unchanged', 'executable': 'unchanged', 'maps': {'native': 'unchanged'}}
-    monkeypatch.setattr(general.pwd, 'getpwnam', lambda name: SimpleNamespace(pw_uid=65534))
+    runner_uid = os.geteuid() or 65534
+    monkeypatch.setattr(general.pwd, 'getpwnam', lambda name: SimpleNamespace(pw_uid=runner_uid))
+    checked_file = general._file
+
+    def fixture_file(path, uid, **options):
+        if Path(path) in {unit, environment}:
+            assert uid == 0
+            uid = os.geteuid()
+        return checked_file(path, uid, **options)
+
+    monkeypatch.setattr(general, '_file', fixture_file)
     monkeypatch.setattr(adoption, 'service', lambda name: copy.deepcopy(state))
     def typed_property(argv, **kwargs):
         value = {'type': 'o', 'data': ['/org/freedesktop/systemd1/unit/general_2eservice']} if 'call' in argv else {
@@ -53,7 +63,7 @@ def test_post_start_general_root_and_files_are_valid_current_component(component
     # Actual current ctime is later than this retained startup. Production must
     # still refuse adopting it as a previously consumed immutable startup tree.
     with pytest.raises(ValueError):
-        adoption.distribution_directory(root, time.time() - 10, 65534)
+        adoption.distribution_directory(root, time.time() - 10, os.geteuid() or 65534)
     proof = general.capture_general(runner, SOURCE)
     assert proof['root']['identity'] == adoption.identity(root.stat())
     assert proof['files'][str(root / 'run-helper.sh')]['sha256']
@@ -271,6 +281,8 @@ def test_verified_file_reads_are_never_reused_across_capture_calls(component, mo
 
 
 def test_real_post_start_kernel_mapping_is_current_general_input_but_not_production_history():
+    if Path(sys.executable).resolve().stat().st_uid not in {0, os.geteuid()}:
+        pytest.skip('real process mapping needs interpreter/runtime ownership mapped as root or runner')
     # A fresh process prevents unrelated deleted mappings leaked by other tests.
     code = '''
 import json,mmap,os,sys,tempfile,time

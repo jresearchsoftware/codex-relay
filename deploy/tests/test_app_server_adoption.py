@@ -1,6 +1,7 @@
 """Loaded native state, preserved intent and drained same-operation recovery."""
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -15,7 +16,7 @@ SPEC.loader.exec_module(adoption)
 
 
 @pytest.fixture
-def selected(tmp_path):
+def selected(tmp_path, monkeypatch):
     units = tmp_path / 'systemd'
     units.mkdir()
     payload = {'unitRoot': str(units), 'unit': 'fixture-app-server.service',
@@ -38,6 +39,24 @@ def selected(tmp_path):
     Path(payload['operationLock']).write_bytes(b'')
     Path(payload['operationRecord']).write_text(json.dumps({'state': 'RECOVERY_REQUIRED', 'phase': 'apply',
                                                            'target_head': payload['target']}))
+    if os.geteuid() != 0:
+        # These tests model the protected installation and use real file/lock
+        # operations. Supply root ownership only for this fixture's descriptors.
+        def fixture_fstat(fd):
+            info = os.fstat(fd)
+            path = Path(os.readlink(f'/proc/self/fd/{fd}'))
+            if not path.is_relative_to(tmp_path):
+                return info
+            metadata = {name: getattr(info, name) for name in dir(info) if name.startswith('st_')}
+            return SimpleNamespace(**{**metadata, 'st_uid': 0})
+
+        class FixtureOS:
+            fstat = staticmethod(fixture_fstat)
+
+            def __getattr__(self, name):
+                return getattr(os, name)
+
+        monkeypatch.setattr(adoption, 'os', FixtureOS())
     return payload
 
 

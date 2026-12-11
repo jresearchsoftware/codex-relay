@@ -178,6 +178,8 @@ def test_rendered_timer_has_independent_start_anchor_and_valid_fixed_unit(tmp_pa
     assert settings['Timer']['OnBootSec'] == interval
     assert settings['Timer']['OnUnitActiveSec'] == interval
     assert settings['Timer']['Unit'] == service_name
+    if not Path('/tmp').is_dir():
+        pytest.skip('native systemd analyzer requires /tmp for offline manager scratch')
     service = tmp_path / service_name
     service.write_text('[Unit]\nDescription=Non-executed timer configuration fixture\n'
                        '[Service]\nType=oneshot\nExecStart=/bin/true\n')

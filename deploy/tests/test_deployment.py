@@ -264,6 +264,7 @@ class EntrypointTests(unittest.TestCase):
         cls.base = Path(cls.temporary.name)
         cls.product = cls.base / 'product'
         cls.product.mkdir()
+        shutil.copyfile(ROOT / '.gitignore', cls.product / '.gitignore')
         for name in ['deploy', 'consumer', 'controller', 'runtime', 'contracts', 'reviewer']:
             shutil.copytree(ROOT / name, cls.product / name,
                             ignore=shutil.ignore_patterns('__pycache__', 'target', '.pytest_cache'))
@@ -574,7 +575,7 @@ if a[a.index('-i')+2].endswith('relay-production-bootstrap-disposition.yml'):
         command = ('--phase', phase, '--authorize-' + phase)
         failed = self.invoke(*command)
         self.assertNotEqual(failed.returncode, 0)
-        self.assertIn('RELAY_DEPLOYMENT_BLOCKED=BACKEND_FAILED', failed.stderr.splitlines())
+        self.assertEqual(failed.stderr.splitlines()[-1], 'RELAY_DEPLOYMENT_BLOCKED=BACKEND_FAILED')
         self.assertIn(f'Relay deployment {phase} failed.', failed.stderr)
         self.assertIn('Ansible exited with code 73', failed.stderr)
         self.assertTrue(interrupted.exists(), 'must reach actual durable publication')
@@ -659,17 +660,69 @@ if a[a.index('-i')+2].endswith('relay-production-bootstrap-disposition.yml'):
         finally:
             dirty.unlink()
 
-    def test_post_check_rejects_config_drift_even_with_valid_identity_receipt(self):
+    def test_post_check_reports_the_first_failed_predicate_after_a_zero_backend_exit(self):
         backend = self.bin / 'ansible-playbook'
         original = backend.read_text()
-        try:
-            backend.write_text(original.replace('changed=0', 'changed=1'))
-            result = self.invoke('--phase', 'post-check', '--requested-revision', self.revision)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn('post-check-drift', result.stderr)
-            self.assertNotIn('RELAY_INSTALL_RESULT=PASS', result.stdout)
-        finally:
-            backend.write_text(original)
+        args = ('--phase', 'post-check', '--requested-revision', self.revision)
+        passed = self.invoke(*args)
+        self.assertEqual(passed.returncode, 0, passed.stderr)
+        self.assertIn('RELAY_INSTALL_RESULT=PASS', passed.stdout)
+        for before, after, code in [
+            ('failed=0', 'recap-omitted', 'backend-recap'),
+            ('changed=0', 'changed=1', 'post-check-drift'),
+            ('RELAY_INSTALLED_REVISION=', 'wrong-proof=', 'installed-identity-proof'),
+            ('previous=none', 'previous=', 'previous-revision-proof'),
+        ]:
+            with self.subTest(code=code):
+                try:
+                    backend.write_text(original.replace(before, after))
+                    result = self.invoke(*args)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f'RELAY_DEPLOYMENT_POST_CHECK={code};backend_exit=0', result.stderr)
+                    self.assertIn('Ansible exited with code 0 before the deployment post-check failed', result.stderr)
+                    self.assertNotIn('RELAY_INSTALL_RESULT=PASS', result.stdout)
+                    self.assertTrue(json.loads(self.capture.read_text())['_test_check_mode'])
+                finally:
+                    backend.write_text(original)
+
+    def test_apply_reports_shared_proof_failures_in_the_mutating_phase(self):
+        backend = self.bin / 'ansible-playbook'
+        original = backend.read_text()
+        for before, after, code in [
+            ('failed=0', 'recap-omitted', 'backend-recap'),
+            ('RELAY_INSTALLED_REVISION=', 'wrong-proof=', 'installed-identity-proof'),
+            ('previous=none', 'previous=', 'previous-revision-proof'),
+        ]:
+            with self.subTest(code=code):
+                try:
+                    backend.write_text(original.replace(before, after))
+                    result = self.invoke('--phase', 'apply')
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f'RELAY_DEPLOYMENT_INSTALL_PROOF=apply;check={code};backend_exit=0', result.stderr)
+                    self.assertIn(f'RELAY_DEPLOYMENT_BLOCKED={code}', result.stderr)
+                    self.assertIn('verification failed in the deployment apply phase', result.stderr)
+                    self.assertNotIn('RELAY_DEPLOYMENT_POST_CHECK=', result.stderr)
+                    self.assertNotIn('deployment post-check failed', result.stderr)
+                    self.assertIn('The invocation may have changed the target.', result.stderr)
+                    self.assertIn('The installed product is unverified.', result.stderr)
+                    self.assertIn('Runtime activation is unverified.', result.stderr)
+                    self.assertIn('Admission state is unverified.', result.stderr)
+                    self.assertIn('Next action: Run the supported read-only deployment diagnostic', result.stderr)
+                    self.assertFalse(json.loads(self.capture.read_text())['_test_check_mode'])
+                finally:
+                    backend.write_text(original)
+
+    def test_deployment_diagnose_without_task_uses_only_target_reads(self):
+        original = self.config.read_bytes()
+        result = self.invoke('--phase', 'diagnose')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Read-only deployment diagnosis', result.stdout)
+        self.assertIn('installed product unknown', result.stdout)
+        self.assertIn('Admission phase: recovery-required', result.stdout)
+        self.assertIn('documented recovery assessment', result.stdout)
+        self.assertNotIn('RELAY_INSTALLED_REVISION', result.stdout)
+        self.assertFalse(self.capture.exists())
+        self.assertEqual(original, self.config.read_bytes())
 
     def test_lifecycle_flags_are_separate_from_version_selection(self):
         for args in [('--phase','activate'), ('--phase','general-runner-enable'), ('--phase','apply','--authorize-runner-enable'),

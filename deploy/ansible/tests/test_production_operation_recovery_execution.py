@@ -170,6 +170,9 @@ class ProductionOperationFixture:
                 "FIXTURE_STATE": str(self.state_file),
                 "FIXTURE_LOG": str(self.log_file),
                 "PATH": os.pathsep.join((str(self.bin_root), self.environment.get("PATH", ""))),
+                # The start guards use flock -c. Give that command a shell
+                # that can run its no-op when the operation lock is free.
+                "SHELL": "/bin/sh",
             }
         )
         self.state_file.write_text(

@@ -26,8 +26,19 @@ digest = lambda raw: hashlib.sha256(json.dumps(json.loads(raw), sort_keys=True).
 
 
 @pytest.fixture
-def context(installation):
+def context(installation, monkeypatch):
     value = installation
+    protect = drift._protected
+
+    def protected_for_fixture(path, **options):
+        # The synthetic executor below models these fixed host tools. Keep all
+        # filesystem authority checks on the fixture installation itself real.
+        if path in {Path('/usr/bin/unshare'), Path('/usr/bin/mount')}:
+            assert options == {'owner_uid': 0, 'boundary': Path('/')}
+            return SimpleNamespace(st_mode=0o755)
+        return protect(path, **options)
+
+    monkeypatch.setattr(drift, '_protected', protected_for_fixture)
     value.config['consumer']['paths']['claimRoot'] = str(value.paths['state'] / 'writer-claims')
     claims = Path(value.config['consumer']['paths']['claimRoot'])
     claims.mkdir()

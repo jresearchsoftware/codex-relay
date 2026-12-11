@@ -139,20 +139,34 @@ class GitHub:
     def __init__(self, token, organization):
         self.token, self.organization = token, organization
 
-    def request(self, method, path, body=None):
+    def request(self, method, path, body=None, *, timeout=30, authenticated=True):
+        headers = {'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
+                   'User-Agent': 'codex-relay-managed-pool', 'Content-Type': 'application/json'}
+        if authenticated:
+            headers['Authorization'] = 'Bearer ' + self.token
         request = urllib.request.Request('https://api.github.com' + path,
-            data=None if body is None else json.dumps(body).encode(), method=method,
-            headers={'Authorization': 'Bearer ' + self.token, 'Accept': 'application/vnd.github+json',
-                     'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'codex-relay-managed-pool',
-                     'Content-Type': 'application/json'})
+            data=None if body is None else json.dumps(body).encode(), method=method, headers=headers)
         try:
             # Neither response diagnostics nor authorization values reach logs.
-            with urllib.request.urlopen(request, timeout=30) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 raw = response.read(8 * 1024 * 1024 + 1)
                 require(len(raw) <= 8 * 1024 * 1024, 'API_RESPONSE_SIZE')
                 return json.loads(raw) if raw else None
         except (urllib.error.URLError, ValueError) as error:
             raise PoolError('MANAGED_POOL_API_UNPROVEN_INSPECT_BEFORE_RETRY') from None
+
+    def workflow_status(self, repository, run_id):
+        # This token grants only organization runner administration. A public
+        # Actions read needs no token. Private run status may be unavailable.
+        # Admission binds the initial native attempt, even if the run has since
+        # been rerun with the same ID.
+        value = self.request('GET', f'/repos/{repository}/actions/runs/{run_id}/attempts/1',
+                             timeout=5, authenticated=False)
+        if (isinstance(value, dict) and value.get('id') == run_id and value.get('run_attempt') == 1
+                and isinstance(value.get('repository'), dict)
+                and value['repository'].get('full_name') == repository):
+            return {'workflowStatus': value.get('status'), 'workflowConclusion': value.get('conclusion')}
+        return {}
 
     def pages(self, path, field):
         values = []
@@ -357,10 +371,11 @@ class Host:
     def attempts_idle(self, consumers):
         return not self.admission_activity(consumers)['active']
 
-    def admission_activity(self, consumers, *, unresolved=None):
+    def admission_activity(self, consumers, *, unresolved=None, diagnostic_repository=None):
         endpoint_count = len({consumer['admission'] for consumer in consumers.values()})
         active = set()
         pending = set()
+        blocker = None
         for observed, status in enumerate(self.admission_statuses(consumers), 1):
             require(isinstance(status, dict), 'MAINTENANCE_ADMISSION_STATUS_UNPROVEN')
             active_runs, unknown = status.get('active'), status.get('unknown')
@@ -381,6 +396,11 @@ class Host:
                             and all(type(value) is int and 0 < value < 10**16 for value in (task, step, run))
                             and run in runs):
                         pending.add(f'Task-{task}/Step-{step}/run-{run}[repository={repository}]')
+                        if (blocker is None and repository == diagnostic_repository and run in active_runs
+                                and all(value <= 9007199254740991 for value in (task, step, run))):
+                            blocker = {key: location[key] for key in
+                                       ('repository', 'task', 'step', 'runId', 'inventoryState',
+                                        'controllerLifecycle', 'outcome') if key in location}
             if unknown and unresolved is not None:
                 # Stop at the first unresolved endpoint. Pool-wide counts
                 # are unavailable if any bound endpoint was not observed.
@@ -390,7 +410,10 @@ class Host:
                             'pending': sorted(pending)[:10]})
             require(not unknown, 'MAINTENANCE_ADMISSION_UNRESOLVED',
                     observation={'unknownRuns': unknown[:20]})
-        return {'active': len(active), 'unknown': 0, 'pending': sorted(pending)[:10]}
+        activity = {'active': len(active), 'unknown': 0, 'pending': sorted(pending)[:10]}
+        if blocker is not None:
+            activity['blocker'] = blocker
+        return activity
 
     def admission_open(self, consumers):
         return all(status.get('phase') == 'open' for status in self.admission_statuses(consumers))
@@ -525,10 +548,11 @@ def pool_drain_reporter(phase, emit, now, timeout, runner_count):
     return report
 
 
-def observe_admission_activity(host, consumers, report, *, runners=None):
+def observe_admission_activity(host, consumers, report, *, runners=None, diagnostic_repository=None):
     try:
         return host.admission_activity(consumers,
-            unresolved=lambda activity: report('unresolved-admissions', activity, runners))
+            unresolved=lambda activity: report('unresolved-admissions', activity, runners),
+            diagnostic_repository=diagnostic_repository)
     except Exception as error:
         if str(error) != 'MANAGED_POOL_MAINTENANCE_ADMISSION_UNRESOLVED':
             report('inventory-unavailable', runners=runners)
@@ -701,17 +725,36 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
     if action == 'drain':
         require(intent['phase'] in ['paused', 'draining', 'drained'], 'MAINTENANCE_PAUSE_REQUIRED')
         save('draining')
-        deadline = now() + timeout
+        started = now()
+        deadline = started + timeout
         drain_progress = pool_drain_reporter('drain', progress, now, timeout, len(records))
+
+        def check_admission_deadline(admissions, runners=None):
+            elapsed = now() - started
+            if elapsed < timeout:
+                return
+            observation = {key: admissions[key] for key in ('active', 'unknown')}
+            observation['elapsedSeconds'] = int(max(0, elapsed))
+            if runners is not None and not runners['unknown']:
+                observation['busyRunners'] = runners['busy']
+            if blocker := admissions.get('blocker'):
+                observation['blocker'] = blocker
+                try:
+                    blocker.update(github.workflow_status(blocker['repository'], blocker['runId']))
+                except (AttributeError, OSError, PoolError):
+                    pass  # The bound admission inventory still identifies the blocker.
+            require(False, 'MAINTENANCE_ADMISSION_DRAIN_TIMEOUT', observation=observation)
+
         drain_progress('observing')
         while True:
             report.update(stopped=[], preserved=[], busy=[])
-            admissions = observe_admission_activity(host, consumers, drain_progress)
+            admissions = observe_admission_activity(host, consumers, drain_progress,
+                                                    diagnostic_repository=contract['repository'])
             if admissions['active']:
                 # The admission inventory is decisive. No runner was inspected
                 # in this iteration and no runner can be stopped on this path.
                 drain_progress('waiting-for-controllers', admissions)
-                require(now() < deadline, 'MAINTENANCE_ADMISSION_DRAIN_TIMEOUT')
+                check_admission_deadline(admissions)
                 wait(min(0.5, max(0, deadline - now())))
                 continue
             verify_reservation()
@@ -757,15 +800,17 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
                 runners['unknown'] += int(runner_unknown)
                 state_store.write(state)
             if not report['busy']:
-                admissions = observe_admission_activity(host, consumers, drain_progress, runners=runners)
+                admissions = observe_admission_activity(host, consumers, drain_progress, runners=runners,
+                                                        diagnostic_repository=contract['repository'])
                 if not admissions['active']:
                     save('drained')
                     drain_progress('drained', admissions, runners)
                     return report
                 drain_progress('waiting-for-controllers', admissions, runners)
+                check_admission_deadline(admissions, runners)
             else:
                 drain_progress('waiting-for-runners', admissions, runners)
-            require(now() < deadline, 'MAINTENANCE_DRAIN_TIMEOUT', observation=report)
+                require(now() < deadline, 'MAINTENANCE_DRAIN_TIMEOUT', observation=report)
             wait(min(0.5, max(0, deadline - now())))
 
     if action == 'restart':
