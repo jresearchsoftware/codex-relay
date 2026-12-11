@@ -678,18 +678,17 @@ def run_git(request, token, *, installed_source=None):
                     'git-component-result-unproven')
         model_verified = f'RELAY_INSTALL_MODEL_VERIFIED={target};config={receipt["config_sha"]}' in actual_proofs
         progress('VERIFY_INSTALLED', target)
+        admission = gate('status')
+        if admission['phase'] in ['quiesced', 'drained', 'applying', 'verified', 'recovery-required']:
+            observe_failure_state(admission='closed', operation_id=admission.get('operationId'))
+        require(admission['phase'] == 'open', 'git-apply-admission-not-open')
+        observe_failure_state(admission='open')
         if model_verified:
-            admission = gate('status')
-            require(admission['phase'] == 'open', 'git-apply-admission-not-open')
             git_result(install, target, verified_receipt, desired,
                        execution_digest=model_admission_digest(admission))
         else:
             git_result(install, target, verified_receipt, desired)
             observe_failure_state(boundary='installed', installed=target)
-            admission = gate('status')
-            if admission['phase'] in ['quiesced', 'drained', 'applying', 'verified', 'recovery-required']:
-                observe_failure_state(admission='closed', operation_id=admission.get('operationId'))
-            require(admission['phase'] == 'open', 'git-apply-admission-not-open')
         if verified_receipt != receipt:
             print('RELAY_GIT_RECOVERY_CONTROLLER=' + receipt['product_sha']
                   + ';dispatch-config=' + config_sha, flush=True)

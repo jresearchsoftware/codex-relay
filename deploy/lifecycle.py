@@ -513,8 +513,10 @@ def admission_failure_receipt(stderr):
 
 
 _INSTALL_PROOF_PHASES = frozenset({'apply', 'upgrade', 'bootstrap', 'reinstall'})
-_INSTALL_PROOF_PREDICATES = frozenset({'backend-recap', 'installed-identity-proof', 'previous-revision-proof'})
-_POST_CHECK_PREDICATES = _INSTALL_PROOF_PREDICATES | {'post-check-drift'}
+_COMMON_PROOF_PREDICATES = frozenset({'backend-recap', 'installed-identity-proof', 'previous-revision-proof'})
+_INSTALL_PROOF_PREDICATES = _COMMON_PROOF_PREDICATES | {
+    'final-runtime-proof', 'upgrade-same-operation-activation-proof', 'lifecycle-same-operation-activation-proof'}
+_POST_CHECK_PREDICATES = _COMMON_PROOF_PREDICATES | {'post-check-drift'}
 _SHA = r'[0-9a-f]{40}'
 _UUID = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 _RUN = r'[1-9][0-9]{0,19}'
@@ -593,6 +595,15 @@ def child_backend_proof(stderr):
         return install[1], install[2]
 
 
+def backend_proof_effects(check):
+    if backend_proof_phase(check) is None:
+        return {}
+    state = _operation.get() or {}
+    return {'proofEffects': {
+        'admission': state.get('admission'), 'operation': state.get('operation_id'),
+        'installed': state.get('installed'), 'activation': state.get('activation')}}
+
+
 def pool_drain_receipt():
     state = _operation.get() or {}
     if 'pool_drain' in state:
@@ -618,6 +629,17 @@ def child_install_failure(stdout, product, repository=None):
         return {}
     log = row.get('log')
     result = {'log': log} if isinstance(log, str) and re.fullmatch('protected-log/' + _LOG_NAME, log) else {}
+    effects = row.get('proofEffects')
+    if isinstance(effects, dict):
+        if effects.get('admission') in ('open', 'closed'):
+            result['admission'] = effects['admission']
+        operation = effects.get('operation')
+        if isinstance(operation, str) and re.fullmatch(_UUID, operation):
+            result['operation_id'] = operation
+        if effects.get('installed') == product:
+            result['installed'] = product
+            if effects.get('activation') == 'verified':
+                result['activation'] = 'verified'
     if row.get('stage') == 'general-runner-drain' and row.get('cause') == DRAIN_FAILURE:
         operation = row.get('operation')
         drain = {}
@@ -946,6 +968,7 @@ def deployment_failure(error, evidence=None):
             action += ' In Owner Relay lifecycle select diagnose' + (
                 f' with diagnostic_log set to {reference.removeprefix("protected-log/")}.' if reference and reference == state.get('log')
                 and proof_phase not in _INSTALL_PROOF_PHASES
+                and re.fullmatch(r'protected-log/relay-[0-9a-f]{12}-post-check-[A-Za-z0-9_-]{6,32}\.log', reference)
                 else ' to inspect the installed target.')
         elif state.get('operation') != 'owner':
             action += ' Use relay-deploy.py --config with the same configuration and --phase diagnose.'

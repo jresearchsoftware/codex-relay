@@ -1562,9 +1562,10 @@ def run(args, *, reservation_token=None):
                     if args.phase in ['apply', 'upgrade', 'bootstrap', 'reinstall'] and not completed_pool_reinstall:
                         observe_target_mutation()
                         progress('APPLY', revision)
-                    if args.phase == 'post-check':
-                        log.flush()
-                        post_check_offset = os.fstat(log.fileno()).st_size
+                    # Several preparation plays can write to this same log.
+                    # Only this invocation can prove the selected backend phase.
+                    log.flush()
+                    backend_offset = os.fstat(log.fileno()).st_size
                     if fast_source:
                         args._intent_mutation_started = True
                         source_proof = preparation.promote_source_reuse(config, guard, pool_guard)
@@ -1576,7 +1577,6 @@ def run(args, *, reservation_token=None):
                     else:
                         returncode = None if completed_pool_reinstall else run_backend(argv, BACKEND, env, log, guard, pool_guard)
                     if not fast_source and not completed_pool_reinstall:
-                        # Only this invocation supplies the phase's final proof.
                         observe_failure_state(proof_backend=(args.phase, returncode))
                     if preparation is not None:
                         preparation.release_writer()
@@ -1584,6 +1584,8 @@ def run(args, *, reservation_token=None):
                         # Subsequent native postchecks use the ordinary fixed
                         # installed helper after the publication mutex releases.
                         clear_preparation_inventory()
+                    evidence = read_backend_evidence(log, log_name, backend_offset) if returncode == 0 else ''
+                    installed_previous = None
                     if returncode == 0 and args.phase in ['apply', 'upgrade', 'bootstrap', 'reinstall']:
                         progress('ACTIVATE/VERIFY', revision)
                     # Expert bootstrap/reinstall materializes an inactive
@@ -1602,17 +1604,14 @@ def run(args, *, reservation_token=None):
                         log.flush()
                         print(proof, flush=True)
                     if (lifecycle_required or install_flow) and not completed_pool_reinstall and not fast_source:
-                        log.flush()
-                        apply_evidence = Path(log_name).read_text()
-                        require(returncode == 0 and 'failed=0' in apply_evidence,
+                        require(returncode == 0,
                                 f'{args.phase}-apply-failed;log={log_ref};next=diagnose-operation-before-retry')
-                        require(f'PRODUCTION_APPLY_VALIDATED={revision}' in apply_evidence,
-                                args.phase + '-final-runtime-proof')
-                        require(f'RELAY_INSTALLED_REVISION={revision};consumer={consumer_revision};' in apply_evidence,
-                                args.phase + '-installed-identity-proof')
+                        require_lifecycle_proof('failed=0' in evidence, 'backend-recap')
+                        require_lifecycle_proof(f'PRODUCTION_APPLY_VALIDATED={revision}' in evidence, 'final-runtime-proof')
+                        installed_previous = verify_installed_identity(evidence, revision, consumer_revision)
                         if lifecycle_required:
-                            require(f'RELAY_UPGRADE_ACTIVATION_VALIDATED={revision}' in apply_evidence,
-                                    'upgrade-same-operation-activation-proof')
+                            require_lifecycle_proof(f'RELAY_UPGRADE_ACTIVATION_VALIDATED={revision}' in evidence,
+                                                    'upgrade-same-operation-activation-proof')
                             observe_failure_state(boundary='activation', installed=revision, activation='verified')
                         else:
                             observe_failure_state(boundary='installed', installed=revision)
@@ -1628,22 +1627,25 @@ def run(args, *, reservation_token=None):
                             values['relay_intent_expected_installed_revision'] = revision
                         inventory['all']['children']['relay']['hosts'][target['host']].update(values)
                         (work / 'inventory.json').write_text(json.dumps(inventory))
-                        offset = len(Path(log_name).read_text())
-                        returncode = run_backend([*argv, '--check'], BACKEND, env, log, guard, pool_guard)
                         log.flush()
-                        checked = Path(log_name).read_text()[offset:]
-                        require(returncode == 0 and 'failed=0' in checked,
-                                f'{args.phase}-post-check-failed;log={log_ref};next=diagnose-operation-before-retry')
-                        require(not re.search(r'changed=[1-9][0-9]*', checked), args.phase + '-post-check-drift')
-                        require(f'RELAY_INSTALLED_REVISION={revision};consumer={consumer_revision};' in checked,
-                                args.phase + '-post-check-installed-identity-proof')
+                        offset = os.fstat(log.fileno()).st_size
+                        observe_deployment_phase('post-check')
+                        checked_status = run_backend([*argv, '--check'], BACKEND, env, log, guard, pool_guard)
+                        observe_failure_state(proof_backend=('post-check', checked_status))
+                        if checked_status != 0:
+                            raise RuntimeError(f'BACKEND_FAILED;phase=post-check;log={log_ref};next=diagnose-operation-before-retry')
+                        checked_evidence = read_backend_evidence(log, log_name, offset)
+                        checked_previous = verify_post_check(checked_evidence, revision, consumer_revision)
+                        if completed_pool_reinstall:
+                            # The retained completed operation skipped the
+                            # mutating backend. This is its only new proof.
+                            installed_previous = checked_previous
                         if args.phase == 'reinstall' and not pool_reinstall:
                             remote_action(target, key, config, revision, observed, action='complete', guard=guard)
                     if args.local_lifecycle and args.phase in ['apply', 'upgrade'] and not fast_source:
-                        log.flush()
-                        require(returncode == 0
-                                and f'RELAY_UPGRADE_ACTIVATION_VALIDATED={revision}' in Path(log_name).read_text(),
-                                'lifecycle-same-operation-activation-proof')
+                        require(returncode == 0, 'lifecycle-same-operation-activation-proof')
+                        require_lifecycle_proof(f'RELAY_UPGRADE_ACTIVATION_VALIDATED={revision}' in evidence,
+                                                'lifecycle-same-operation-activation-proof')
                     if lifecycle_operation:
                         require(guard is not None and guard.poll() is None, 'lifecycle-host-lock-lost')
                         if bounded_binding is not None:
@@ -1766,10 +1768,6 @@ def run(args, *, reservation_token=None):
             log.flush()
             if returncode:
                 raise RuntimeError(f'BACKEND_FAILED;phase={args.phase};log={log_ref};next=diagnose-operation-before-retry')
-            with open(log_name, 'rb') as evidence_stream:
-                if args.phase == 'post-check':
-                    evidence_stream.seek(post_check_offset)
-                evidence = evidence_stream.read().decode()
             if args.phase == 'post-check':
                 try:
                     post_check_previous = verify_post_check(evidence, revision, consumer_revision)
@@ -1777,7 +1775,7 @@ def run(args, *, reservation_token=None):
                     if nonce:
                         log_post_check(log, nonce, str(error), dispatch, revision, args._diagnostic_readonly_verify)
                     raise
-            elif not fast_source:
+            elif not fast_source and installed_previous is None:
                 require_lifecycle_proof('failed=0' in evidence, 'backend-recap')
             if args.phase == 'tls-check':
                 require(f'TLS_BOOTSTRAP_CHECK=PASS;head={revision}' in evidence, 'tls-check-proof')
@@ -1796,8 +1794,8 @@ def run(args, *, reservation_token=None):
                     require(f'PRODUCTION_CHECK_VALIDATED={revision};state=stable-no-op;recovery=none' in evidence, 'final-check-proof')
             if args.stale_apply_shape:
                 require(f'PRODUCTION_BOOTSTRAP_DISPOSITION_PASS={revision}' in evidence, 'bootstrap-disposition-proof')
-            if args.phase == 'apply':
-                require(f'PRODUCTION_APPLY_VALIDATED={revision}' in evidence, 'final-runtime-proof')
+            if args.phase == 'apply' and not lifecycle_required:
+                require_lifecycle_proof(f'PRODUCTION_APPLY_VALIDATED={revision}' in evidence, 'final-runtime-proof')
             if args.phase in ['apply', 'upgrade', 'post-check', 'bootstrap', 'reinstall']:
                 if fast_source:
                     require(source_proof['status'] == 'SOURCE_UPGRADE_READY'
@@ -1809,11 +1807,8 @@ def run(args, *, reservation_token=None):
                 elif args.phase == 'post-check':
                     previous_revision = post_check_previous
                 else:
-                    require_lifecycle_proof(f'RELAY_INSTALLED_REVISION={revision};consumer={consumer_revision};' in evidence,
-                                            'installed-identity-proof')
-                    previous = re.search(r'RELAY_INSTALLED_REVISION=[0-9a-f]{40};consumer=[0-9a-f]{40};previous=([a-z0-9]+)', evidence)
-                    require_lifecycle_proof(previous is not None, 'previous-revision-proof')
-                    previous_revision = previous[1]
+                    previous_revision = (installed_previous if installed_previous is not None
+                                         else verify_installed_identity(evidence, revision, consumer_revision))
                 observe_failure_state(installed=revision, **({'boundary': 'installed'} if not lifecycle_operation else {}))
                 print(f'installed_revision={revision}\nprevious_revision={previous_revision}\nRELAY_INSTALL_RESULT=PASS')
             if args.phase == 'upgrade':
@@ -1836,22 +1831,32 @@ def run(args, *, reservation_token=None):
             os.close(lock)
 
 
+def read_backend_evidence(log, path, offset):
+    log.flush()
+    with open(path, 'rb') as evidence:
+        evidence.seek(offset)
+        return evidence.read().decode()
+
+
+def verify_installed_identity(evidence, revision, consumer_revision):
+    identity = f'RELAY_INSTALLED_REVISION={revision};consumer={consumer_revision};'
+    require_lifecycle_proof(identity in evidence, 'installed-identity-proof')
+    previous = re.search(re.escape(identity) + r'previous=([a-z0-9]+)', evidence)
+    require_lifecycle_proof(previous is not None, 'previous-revision-proof')
+    return previous[1]
+
+
 def verify_post_check(evidence, revision, consumer_revision):
     recaps = re.findall(r'(?m)^\S+[ \t]+:[ \t]+ok=[0-9]+[ \t]+changed=([0-9]+)[ \t]+unreachable=0[ \t]+failed=0(?:[ \t]|$)',
                        evidence)
     checks = [
         ('backend-recap', recaps),
         ('post-check-drift', all(changed == '0' for changed in recaps)),
-        ('installed-identity-proof', f'RELAY_INSTALLED_REVISION={revision};consumer={consumer_revision};' in evidence),
     ]
     for name, passed in checks:
         if not passed:
             raise LifecycleCheckError(name)
-    previous = re.search(
-        rf'RELAY_INSTALLED_REVISION={revision};consumer={consumer_revision};previous=([a-z0-9]+)', evidence)
-    if previous is None:
-        raise LifecycleCheckError('previous-revision-proof')
-    return previous[1]
+    return verify_installed_identity(evidence, revision, consumer_revision)
 
 
 def main():

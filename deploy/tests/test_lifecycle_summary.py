@@ -162,7 +162,7 @@ def test_failed_apply_summary_keeps_the_safe_terminal_explanation(workflow_fixtu
 
 @pytest.mark.skipif(not NODE, reason='Node required for projected workflow fixtures')
 @pytest.mark.parametrize('workflow_fixture', ['git'], indirect=True)
-@pytest.mark.parametrize('case', ['drain', 'unknown', 'mutating-proof', 'post-check', 'success'])
+@pytest.mark.parametrize('case', ['drain', 'unknown', 'post-check', 'success'])
 def test_projected_apply_renders_actual_owner_and_deployment_results(workflow_fixture, tmp_path, case):
     run, _ = workflow_fixture
     primitive = tmp_path / 'deployment-fixture.py'
@@ -178,20 +178,6 @@ from test_intent_install import invocation, install, inventory, observed, CONTRA
 
 case = {case!r}
 work = Path({str(tmp_path)!r})
-if case == 'mutating-proof':
-    from test_deployment import EntrypointTests
-    EntrypointTests.setUpClass()
-    try:
-        fixture = EntrypointTests()
-        backend = fixture.bin / 'ansible-playbook'
-        backend.write_text(backend.read_text().replace('RELAY_INSTALLED_REVISION=', 'synthetic-private-log='))
-        result = fixture.invoke('--phase', 'apply')
-        sys.stdout.write(result.stdout)
-        sys.stderr.write(result.stderr)
-        sys.exit(result.returncode)
-    finally:
-        EntrypointTests.tearDownClass()
-
 with pytest.MonkeyPatch.context() as patch:
     args, _, receipt, _ = invocation.__wrapped__(work, patch)
     args.phase = 'install'
@@ -281,16 +267,6 @@ sys.exit(owner_lifecycle.main(['fixture']))
         assert 'Ansible exited with code 0 before the deployment post-check failed.' in summary
         assert 'exact installed product and configuration receipt is missing' in summary
         assert 'did not enter a target installation or activation mutation' in summary
-    elif case == 'mutating-proof':
-        assert 'RELAY_OWNER_LIFECYCLE_BLOCKED=installed-identity-proof;' in result.stderr
-        for expected in ['verification failed in the deployment apply phase',
-                         'exact installed product and configuration receipt is missing',
-                         'The invocation may have changed the target.',
-                         'The installed product is unverified.', 'Runtime activation is unverified.',
-                         'Admission state is unverified.', 'In Owner Relay lifecycle select diagnose to inspect the installed target.']:
-            assert expected in result.stderr and expected in summary
-        assert 'deployment post-check failed' not in public
-        assert 'diagnostic_log set to' not in public
     else:
         assert 'public deployment helper did not provide a verified failed predicate' in summary
         assert 'may have changed the target' in summary
@@ -358,3 +334,200 @@ def test_scope_requires_explicit_verified_receipt(tmp_path, action, exit_code, s
         assert 'full installation health not revalidated' in actual
     else:
         assert '| Verification scope | unavailable |' in actual
+
+
+@pytest.mark.skipif(not NODE, reason='Node required for projected workflow fixtures')
+@pytest.mark.parametrize('workflow_fixture', ['git'], indirect=True)
+@pytest.mark.parametrize('phase,check', [
+    ('apply', 'backend-recap'),
+    ('upgrade', 'installed-identity-proof'),
+    ('apply', 'previous-revision-proof'),
+    ('upgrade', 'final-runtime-proof'),
+    ('apply', 'upgrade-same-operation-activation-proof'),
+])
+def test_git_owner_apply_passes_phase_scoped_install_failure_to_actions(workflow_fixture, tmp_path, phase, check):
+    run, _ = workflow_fixture
+    (tmp_path / 'backend-fixture.json').write_text(json.dumps({'phase': phase, 'missing': check}))
+    backend = tmp_path / 'ansible-playbook'
+    backend.write_text(r'''#!/usr/bin/python3
+import json
+from pathlib import Path
+import sys
+root = Path(__file__).parent
+fixture = json.loads((root / 'backend-fixture.json').read_text())
+phase, missing = fixture['phase'], fixture['missing']
+data = json.loads(Path(sys.argv[sys.argv.index('-i') + 1]).read_text())
+values, = data['all']['children']['relay']['hosts'].values()
+product = values['relay_requested_revision']
+config = values['relay_consumer_revision']
+play = Path(sys.argv[sys.argv.index('-i') + 2]).name
+with (root / 'backend-calls').open('a') as calls:
+    calls.write(play + '\n')
+proofs = {
+    'backend-recap': 'localhost : ok=1 changed=0 unreachable=0 failed=0',
+    'installed-identity-proof': f'RELAY_INSTALLED_REVISION={product};consumer={config};previous=none',
+    'final-runtime-proof': 'PRODUCTION_APPLY_VALIDATED=' + product,
+    'upgrade-same-operation-activation-proof': 'RELAY_UPGRADE_ACTIVATION_VALIDATED=' + product,
+}
+if play == 'site.yml':
+    assert values['relay_upgrade_requested'] == (phase == 'upgrade')
+    assert '--check' not in sys.argv
+    if missing == 'previous-revision-proof':
+        proofs['installed-identity-proof'] = proofs['installed-identity-proof'].split('previous=')[0]
+    else:
+        del proofs[missing]
+if play == 'site.yml' or missing == 'previous-revision-proof':
+    print(*proofs.values(), sep='\n')
+else:
+    print(proofs['backend-recap'])
+print('synthetic-private-diagnostic')
+''')
+    backend.chmod(0o700)
+    primitive = tmp_path / 'fixture-install.py'
+    primitive.write_text(f'''
+import importlib.util
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
+sys.path[:0] = {repr([str(ROOT / 'deploy'), str(ROOT / 'deploy/tests'), *sys.path])}
+import pytest
+import ansible_transport, consumer_drift, install_preflight, source_stage, installed_config, managed_pool_transport
+from test_intent_install import invocation, install, inventory, observed, CONTRACT, Guard, TARGET, PREVIOUS
+
+root = Path({str(tmp_path)!r})
+tempfile.tempdir = str(root)
+assert sys.argv[sys.argv.index('--phase') + 1] == 'install'
+spec = importlib.util.spec_from_file_location('fixture_cli', {str(ROOT / 'deploy/relay-deploy.py')!r})
+cli = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(cli)
+phase, missing = {phase!r}, {check!r}
+previous = TARGET if phase == 'apply' else PREVIOUS
+
+class Preparation:
+    holder = None
+    initial = None
+    retained_proof = None
+    captured = False
+    reinstall = False
+    stage = '/isolated-fixture'
+    source = '/isolated-fixture/release/reviewed-source'
+    operation = '01234567-abcd-4123-8123-0123456789ab'
+    def __init__(self, *_a, **_kw): pass
+    def create(self): pass
+    def desired(self): pass
+    def consumer(self): pass
+    def host(self): pass
+    def verify_stage(self): pass
+    def drain_staged(self): pass
+    def lock_writer(self): pass
+    def release_writer(self): pass
+    def final(self, *, fresh): pass
+    def admission_prefix(self): return []
+    def execute(self, argv):
+        assert argv[0] == 'drain-check', argv
+        return {{'drained': True}}
+
+
+with pytest.MonkeyPatch.context() as patch:
+    invocation.__wrapped__(root, patch)
+    patch.setenv('PATH', str(root) + ':/usr/bin:/bin')
+    patch.setattr(os, 'geteuid', lambda: 0)  # Simulate the protected receipt reader inside this fixture only.
+    patch.setattr(installed_config, 'read_protected', lambda path, *_a, **_kw: (path.read_bytes(), None))
+    patch.setattr(ansible_transport, 'qualify_target', lambda *_a: None)
+    patch.setattr(cli, 'source_identity', lambda *_a: {{'revision': TARGET}})
+    patch.setattr(cli, 'clean_git', lambda *_a: TARGET)
+    patch.setattr(cli, 'git', lambda *_a: None)
+    patch.setattr(cli, 'apply_guard', lambda *_a: Guard())
+    patch.setattr(cli, 'report_failure', lambda *_a, **_kw: {{'status': 'unavailable'}})
+    patch.setattr(install, 'prepare_target', lambda *_a: False)
+    patch.setattr(install_preflight, 'PreparedInstall', Preparation)
+    patch.setattr(source_stage, 'prepare', lambda *_a: False)
+    patch.setattr(consumer_drift, 'prepare', lambda *_a: {{'status': 'unchanged'}})
+    patch.setattr(managed_pool_transport, 'preflight_pool', lambda *_a, **_kw: 'fixture-pool-policy')
+    patch.setattr(managed_pool_transport, 'maintain_pool', lambda *_a, **_kw:
+                  dict.fromkeys(['paused', 'stopped', 'preserved', 'ready', 'busy'], []))
+    patch.setattr(inventory, 'remote_inventory', lambda *_a, **_kw: observed(previous, CONTRACT))
+    def host(_target, _key, argv, **_kw):
+        if argv[0] == '/usr/bin/systemctl':
+            return SimpleNamespace(returncode=0, stdout='inactive')
+        assert argv[0].endswith('/relay-admission'), argv
+        with (root / 'gate-calls').open('a') as calls:
+            calls.write(json.dumps(argv[1:]) + '\\n')
+        return SimpleNamespace(returncode=0, stdout='{{"phase":"quiesced"}}')
+    patch.setattr(cli, 'run_target', host)
+    sys.argv[sys.argv.index('--log-root') + 1] = str(root / 'logs')
+    sys.exit(cli.main())
+''')
+    helper = f'''
+import hashlib
+import io
+import tempfile
+tempfile.tempdir = {str(tmp_path)!r}
+sys.path[:0] = {repr([str(ROOT / 'deploy'), str(ROOT / 'deploy/tests'), *sys.path])}
+import owner_lifecycle as owner
+from test_git_owner_lifecycle import GitOwnerLifecycleTests
+from test_intent_install import TARGET
+from lifecycle_process import run as run_child
+
+fixture = GitOwnerLifecycleTests()
+fixture.setUp()
+try:
+    fixture.desired = json.loads(Path({str(ROOT / 'deploy/example.json')!r}).read_text())
+    fixture.install = fixture.root / fixture.desired['environment']['namespace']
+    fixture.values['relay_install_root'] = str(fixture.install)
+    fixture.binding['repository'] = 'example-org/private-config'
+    fixture.receipt['config_repository'] = fixture.binding['repository']
+    fixture.desired['environment']['localApply'] = {{
+        'source': 'git', 'repository': fixture.binding['repository'], 'configPath': fixture.binding['configPath']}}
+    fixture.binding['owner'] = fixture.desired['consumer']['owner']
+    fixture.binding['productRepository'] = fixture.desired['source']['repository'].split('github.com/')[1].removesuffix('.git')
+    fixture.raw = json.dumps(fixture.desired).encode()
+    fixture.receipt.update(product_sha=TARGET, product_repository=fixture.binding['productRepository'],
+        config_sha256=hashlib.sha256(fixture.raw).hexdigest(), workflow_run_id=123)
+    def child(argv, **kwargs):
+        assert argv[1] == str(fixture.source / 'deploy/relay-deploy.py'), argv
+        try:
+            return run_child([sys.executable, {str(primitive)!r}, *argv[2:]], **kwargs)
+        except owner.subprocess.CalledProcessError as error:
+            Path({str(tmp_path / 'cli-stderr')!r}).write_text(error.stderr)
+            Path({str(tmp_path / 'cli-stdout')!r}).write_text(error.output)
+            raise
+    owner.run_child = child
+    owner.report_failure = lambda *_a, **_kw: {{'status': 'unavailable'}}
+    sys.exit(owner.main(sys.argv[-1:], token_stream=io.BytesIO(b'synthetic_workflow_token')))
+finally:
+    fixture.doCleanups()
+'''
+    result, summary = run([], helper_body=helper)
+    cli_stderr = (tmp_path / 'cli-stderr').read_text() if (tmp_path / 'cli-stderr').exists() else ''
+    cli_stdout = (tmp_path / 'cli-stdout').read_text() if (tmp_path / 'cli-stdout').exists() else ''
+    assert result.returncode == 1, (result.stderr, cli_stderr, cli_stdout)
+    calls = (tmp_path / 'backend-calls').read_text().splitlines() if (tmp_path / 'backend-calls').exists() else []
+    assert 'relay-intent-stage.yml' in calls and calls.count('site.yml') == 1, (calls, result.stderr, cli_stderr, cli_stdout)
+    assert f'RELAY_DEPLOYMENT_INSTALL_PROOF={phase};check={check};backend_exit=0' in cli_stderr
+    assert f'RELAY_OWNER_LIFECYCLE_BLOCKED={check};' in result.stderr
+    explanations = {
+        'backend-recap': 'did not supply its required zero-failure recap',
+        'installed-identity-proof': 'exact installed product and configuration receipt is missing',
+        'previous-revision-proof': 'lacks its required previous-revision identity',
+        'final-runtime-proof': 'did not supply the required runtime validation',
+        'upgrade-same-operation-activation-proof': 'did not prove activation of the selected product',
+    }
+    for report in (cli_stderr, result.stderr, summary):
+        assert f'verification failed in the deployment {phase} phase' in report
+        assert explanations[check] in report
+        assert 'The invocation may have changed the target.' in report
+        assert 'The last acknowledged gate state was closed.' in report
+        assert 'The installed product is unverified.' in report
+        assert 'Runtime activation is unverified.' in report
+        assert 'read-only deployment diagnostic' in report
+        assert 'deployment post-check failed' not in report
+        assert 'synthetic-private' not in report
+    assert 'In Owner Relay lifecycle select diagnose to inspect the installed target.' in summary
+    assert 'diagnostic_log set to' not in summary
+    gate = [json.loads(row) for row in (tmp_path / 'gate-calls').read_text().splitlines()]
+    assert not any(row[0] == 'resume' for row in gate)
+    assert any('recovery-required' in row for row in gate)

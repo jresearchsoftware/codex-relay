@@ -547,7 +547,7 @@ def complete_fresh(target, key, config, revision, receipt, guard, pool_guard):
 
 
 def run(args, primitive, root, identity, *, guard_factory=None):
-    from lifecycle import observe_failure_state, pool_drain_receipt
+    from lifecycle import backend_proof_effects, observe_failure_state, pool_drain_receipt
     observe_failure_state(requested=identity['revision'])
     require(os.sys.platform == 'linux', 'LINUX_CONTROLLER_REQUIRED')
     require(args.resolved_revision == identity['revision'], 'EXACT_PRODUCT_TARGET_REQUIRED')
@@ -884,5 +884,6 @@ def run(args, primitive, root, identity, *, guard_factory=None):
         if old_restored:
             failure['oldAvailability'] = 'verified-restored-original-open-gate'
         failure.update(pool_drain_receipt())
+        failure.update(backend_proof_effects(code))
         print('RELAY_INSTALL_FAILURE=' + json.dumps(failure, sort_keys=True), flush=True)
         raise RuntimeError('RELAY_INSTALL_FAILED;stage=' + stage + ';cause=' + code) from error
