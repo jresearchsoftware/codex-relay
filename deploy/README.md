@@ -1742,10 +1742,10 @@ explanation and next action.
 If Ansible exits with code 0 during an installation phase and its recap,
 installed identity, runtime, or activation proof fails, the report names the
 executed phase and the rejected proof. The installer checks evidence from that
-backend invocation before marking admission verified. Earlier preparation
-output cannot satisfy its checks. The report includes the last acknowledged
-admission state when available. The target may have changed. Use Diagnose to
-inspect the target before repeating Apply.
+backend invocation before reconciling the runner pool or marking admission
+verified. Earlier preparation output cannot satisfy its checks. The report
+includes the last acknowledged admission state when available. The target may
+have changed. Use Diagnose to inspect the target before repeating Apply.
 
 A timeout during the admission drain before Apply names the
 `general-runner-drain` stage and

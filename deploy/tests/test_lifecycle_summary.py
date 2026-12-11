@@ -338,14 +338,17 @@ def test_scope_requires_explicit_verified_receipt(tmp_path, action, exit_code, s
 
 @pytest.mark.skipif(not NODE, reason='Node required for projected workflow fixtures')
 @pytest.mark.parametrize('workflow_fixture', ['git'], indirect=True)
-@pytest.mark.parametrize('phase,check', [
-    ('apply', 'backend-recap'),
-    ('upgrade', 'installed-identity-proof'),
-    ('apply', 'previous-revision-proof'),
-    ('upgrade', 'final-runtime-proof'),
-    ('apply', 'upgrade-same-operation-activation-proof'),
+@pytest.mark.parametrize('phase,check,pool_fails', [
+    ('apply', 'backend-recap', False),
+    ('apply', 'backend-recap', True),
+    ('upgrade', 'installed-identity-proof', False),
+    ('apply', 'previous-revision-proof', False),
+    ('upgrade', 'final-runtime-proof', False),
+    ('apply', 'upgrade-same-operation-activation-proof', False),
+    ('post-check', 'installed-identity-proof', False),
+    ('apply', None, False),
 ])
-def test_git_owner_apply_passes_phase_scoped_install_failure_to_actions(workflow_fixture, tmp_path, phase, check):
+def test_git_owner_apply_passes_phase_scoped_install_result_to_actions(workflow_fixture, tmp_path, phase, check, pool_fails):
     run, _ = workflow_fixture
     (tmp_path / 'backend-fixture.json').write_text(json.dumps({'phase': phase, 'missing': check}))
     backend = tmp_path / 'ansible-playbook'
@@ -371,10 +374,10 @@ proofs = {
 }
 if play == 'site.yml':
     assert values['relay_upgrade_requested'] == (phase == 'upgrade')
-    assert '--check' not in sys.argv
+    assert ('--check' in sys.argv) == (phase == 'post-check')
     if missing == 'previous-revision-proof':
         proofs['installed-identity-proof'] = proofs['installed-identity-proof'].split('previous=')[0]
-    else:
+    elif missing:
         del proofs[missing]
 if play == 'site.yml' or missing == 'previous-revision-proof':
     print(*proofs.values(), sep='\n')
@@ -404,7 +407,7 @@ spec = importlib.util.spec_from_file_location('fixture_cli', {str(ROOT / 'deploy
 cli = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cli)
 phase, missing = {phase!r}, {check!r}
-previous = TARGET if phase == 'apply' else PREVIOUS
+previous = PREVIOUS if phase == 'upgrade' else TARGET
 
 class Preparation:
     holder = None
@@ -449,7 +452,20 @@ with pytest.MonkeyPatch.context() as patch:
     patch.setattr(managed_pool_transport, 'preflight_pool', lambda *_a, **_kw: 'fixture-pool-policy')
     patch.setattr(managed_pool_transport, 'maintain_pool', lambda *_a, **_kw:
                   dict.fromkeys(['paused', 'stopped', 'preserved', 'ready', 'busy'], []))
-    patch.setattr(inventory, 'remote_inventory', lambda *_a, **_kw: observed(previous, CONTRACT))
+    def reconcile_pool(*_a, **_kw):
+        (root / 'pool-reconciled').touch()
+        if {pool_fails!r}:
+            raise OSError('synthetic-private pool error')
+        return 'MANAGED_POOL_RESULT={{"capacity":1}}'
+    patch.setattr(managed_pool_transport, 'reconcile_pool', reconcile_pool)
+    desired_receipt = json.loads(Path(sys.argv[sys.argv.index('--git-config-receipt') + 1]).read_text())
+    def target_inventory(*_a, **_kw):
+        state = observed(previous, CONTRACT)
+        if phase == 'post-check' or (missing is None and (root / 'pool-reconciled').exists()):
+            state['configuration']['status'] = 'equivalent'
+            state['installed'].update(gitConfigReceipt=desired_receipt, consumerRevision=desired_receipt['config_sha'])
+        return state
+    patch.setattr(inventory, 'remote_inventory', target_inventory)
     def host(_target, _key, argv, **_kw):
         if argv[0] == '/usr/bin/systemctl':
             return SimpleNamespace(returncode=0, stdout='inactive')
@@ -488,6 +504,8 @@ try:
     fixture.receipt.update(product_sha=TARGET, product_repository=fixture.binding['productRepository'],
         config_sha256=hashlib.sha256(fixture.raw).hexdigest(), workflow_run_id=123)
     def child(argv, **kwargs):
+        if argv[0].endswith('/relay-admission'):
+            return owner.subprocess.run(argv)
         assert argv[1] == str(fixture.source / 'deploy/relay-deploy.py'), argv
         try:
             return run_child([sys.executable, {str(primitive)!r}, *argv[2:]], **kwargs)
@@ -504,10 +522,33 @@ finally:
     result, summary = run([], helper_body=helper)
     cli_stderr = (tmp_path / 'cli-stderr').read_text() if (tmp_path / 'cli-stderr').exists() else ''
     cli_stdout = (tmp_path / 'cli-stdout').read_text() if (tmp_path / 'cli-stdout').exists() else ''
-    assert result.returncode == 1, (result.stderr, cli_stderr, cli_stdout)
     calls = (tmp_path / 'backend-calls').read_text().splitlines() if (tmp_path / 'backend-calls').exists() else []
+    gate_path = tmp_path / 'gate-calls'
+    pool_reconciled = (tmp_path / 'pool-reconciled').exists()
+    if check is None:
+        assert result.returncode == 0, (result.stderr, cli_stderr, cli_stdout)
+        assert '| Lifecycle outcome | OPEN |' in summary
+        assert pool_reconciled and calls.count('site.yml') == 1
+        assert any(json.loads(row)[0] == 'resume' for row in gate_path.read_text().splitlines())
+        return
+    assert result.returncode == 1, (result.stderr, cli_stderr, cli_stdout)
+    assert 'synthetic-private' not in cli_stdout + cli_stderr + result.stdout + result.stderr + summary
+    if phase == 'post-check':
+        assert calls == ['site.yml'] and not pool_reconciled and not gate_path.exists()
+        assert f'RELAY_DEPLOYMENT_POST_CHECK={check};backend_exit=0' in cli_stderr
+        for report in (cli_stderr, result.stderr, summary):
+            assert 'Ansible exited with code 0 before the deployment post-check failed.' in report
+            assert 'did not enter a target installation or activation mutation' in report
+        return
     assert 'relay-intent-stage.yml' in calls and calls.count('site.yml') == 1, (calls, result.stderr, cli_stderr, cli_stdout)
     assert f'RELAY_DEPLOYMENT_INSTALL_PROOF={phase};check={check};backend_exit=0' in cli_stderr
+    assert not pool_reconciled
+    failure, = (json.loads(line.split('=', 1)[1]) for line in cli_stdout.splitlines()
+                if line.startswith('RELAY_INSTALL_FAILURE='))
+    assert failure['cause'] == check
+    assert failure['hostMutation'] == 'unknown'
+    assert failure['automaticRetrySafe'] is False
+    assert failure['recovery'] == 'retained-state-requires-diagnosis'
     assert f'RELAY_OWNER_LIFECYCLE_BLOCKED={check};' in result.stderr
     explanations = {
         'backend-recap': 'did not supply its required zero-failure recap',
@@ -528,6 +569,6 @@ finally:
         assert 'synthetic-private' not in report
     assert 'In Owner Relay lifecycle select diagnose to inspect the installed target.' in summary
     assert 'diagnostic_log set to' not in summary
-    gate = [json.loads(row) for row in (tmp_path / 'gate-calls').read_text().splitlines()]
+    gate = [json.loads(row) for row in gate_path.read_text().splitlines()]
     assert not any(row[0] == 'resume' for row in gate)
     assert any('recovery-required' in row for row in gate)

@@ -1588,6 +1588,20 @@ def run(args, *, reservation_token=None):
                     installed_previous = None
                     if returncode == 0 and args.phase in ['apply', 'upgrade', 'bootstrap', 'reinstall']:
                         progress('ACTIVATE/VERIFY', revision)
+                    if (lifecycle_required or install_flow) and not completed_pool_reinstall and not fast_source:
+                        # Verify this invocation before subsequent pool work can
+                        # change the target or obscure a failed backend proof.
+                        require(returncode == 0,
+                                f'{args.phase}-apply-failed;log={log_ref};next=diagnose-operation-before-retry')
+                        require_lifecycle_proof('failed=0' in evidence, 'backend-recap')
+                        require_lifecycle_proof(f'PRODUCTION_APPLY_VALIDATED={revision}' in evidence, 'final-runtime-proof')
+                        installed_previous = verify_installed_identity(evidence, revision, consumer_revision)
+                        if lifecycle_required:
+                            require_lifecycle_proof(f'RELAY_UPGRADE_ACTIVATION_VALIDATED={revision}' in evidence,
+                                                    'upgrade-same-operation-activation-proof')
+                            observe_failure_state(boundary='activation', installed=revision, activation='verified')
+                        else:
+                            observe_failure_state(boundary='installed', installed=revision)
                     # Expert bootstrap/reinstall materializes an inactive
                     # installation. Pool registration/start belongs to Apply
                     # after the owner's separate Reviewer activation.
@@ -1603,20 +1617,6 @@ def run(args, *, reservation_token=None):
                         log.write(proof + '\n')
                         log.flush()
                         print(proof, flush=True)
-                    if (lifecycle_required or install_flow) and not completed_pool_reinstall and not fast_source:
-                        require(returncode == 0,
-                                f'{args.phase}-apply-failed;log={log_ref};next=diagnose-operation-before-retry')
-                        require_lifecycle_proof('failed=0' in evidence, 'backend-recap')
-                        require_lifecycle_proof(f'PRODUCTION_APPLY_VALIDATED={revision}' in evidence, 'final-runtime-proof')
-                        installed_previous = verify_installed_identity(evidence, revision, consumer_revision)
-                        if lifecycle_required:
-                            require_lifecycle_proof(f'RELAY_UPGRADE_ACTIVATION_VALIDATED={revision}' in evidence,
-                                                    'upgrade-same-operation-activation-proof')
-                            observe_failure_state(boundary='activation', installed=revision, activation='verified')
-                        else:
-                            observe_failure_state(boundary='installed', installed=revision)
-                        # Bootstrap/reinstall keep their independent qualification
-                        # check; ordinary upgrades already establish final proof.
                     if install_flow:
                         # Keep the existing host apply mutex held across the
                         # independent read-only check. No new recovery ledger:
