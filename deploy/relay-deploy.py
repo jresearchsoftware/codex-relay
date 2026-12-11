@@ -25,8 +25,8 @@ from lifecycle import (progress, report_failure, public_log_reference, start_fai
                        stop_failure_observation, print_terminal_failure, observe_failure_state,
                        observe_admission_call, observe_admission_result, observe_backend_start, observe_deployment_phase,
                        observe_target_mutation, admission_failure_receipt, LifecycleCheckError,
-                       deployment_diagnosis, log_post_check, backend_proof_receipt, DRAIN_FAILURE, drain_observation,
-                       pool_drain_receipt, require as require_lifecycle_proof)
+                       deployment_diagnosis, log_post_check, backend_proof_phase, backend_proof_receipt,
+                       DRAIN_FAILURE, drain_observation, pool_drain_receipt, require as require_lifecycle_proof)
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / 'deploy/ansible'
@@ -1632,8 +1632,8 @@ def run(args, *, reservation_token=None):
                         observe_deployment_phase('post-check')
                         checked_status = run_backend([*argv, '--check'], BACKEND, env, log, guard, pool_guard)
                         observe_failure_state(proof_backend=('post-check', checked_status))
-                        if checked_status != 0:
-                            raise RuntimeError(f'BACKEND_FAILED;phase=post-check;log={log_ref};next=diagnose-operation-before-retry')
+                        require(checked_status == 0,
+                                f'{args.phase}-post-check-failed;log={log_ref};next=diagnose-operation-before-retry')
                         checked_evidence = read_backend_evidence(log, log_name, offset)
                         checked_previous = verify_post_check(checked_evidence, revision, consumer_revision)
                         if completed_pool_reinstall:
@@ -1900,6 +1900,14 @@ def main():
             message = code if known else type(error).__name__
         cause = error.__cause__ if candidate.startswith('RELAY_INSTALL_FAILED;') else error
         receipt = backend_proof_receipt(str(cause)) if isinstance(cause, LifecycleCheckError) else None
+        if receipt and args.phase in ['bootstrap', 'reinstall'] and backend_proof_phase(str(cause)) == 'post-check':
+            # Keep the expert CLI's terminal code for its independent check.
+            # The operator explanation and receipt name the backend that ran.
+            suffix = {'backend-recap': 'post-check-failed;protected-details;next=diagnose-operation-before-retry',
+                      'post-check-drift': 'post-check-drift',
+                      'installed-identity-proof': 'post-check-installed-identity-proof'}.get(str(cause))
+            if suffix:
+                message = 'INVALID_DEPLOYMENT_CONFIG:' + args.phase + '-' + suffix
         if receipt:
             print(receipt, file=sys.stderr)
         print('RELAY_DEPLOYMENT_BLOCKED=' + (DRAIN_FAILURE if pool_drain_receipt() else message), file=sys.stderr)
