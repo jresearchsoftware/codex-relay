@@ -1,0 +1,114 @@
+[
+  {
+    "case": "intent",
+    "revision": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+    "config": "8a4bd5ac33c49b033442fcbafb3b03b9244fca43",
+    "fromModel": "gpt-6.1-terra",
+    "toModel": "gpt-6.1-sol",
+    "interruptedExit": -9,
+    "splitState": {
+      "snapshotModel": "gpt-6.1-terra",
+      "manifestConfig": "8ebc7b7011dbde3b7cbfa9dc26c616ba303f808e"
+    },
+    "originalOperationId": "1461cf01-2207-4ed4-ba24-daf741ae467d",
+    "changedPairRefusedWithoutRecordChange": true,
+    "recoveryAndReplay": [
+      {
+        "exit": 0,
+        "seconds": 0.6791231706738472,
+        "sameOperationId": "1461cf01-2207-4ed4-ba24-daf741ae467d"
+      },
+      {
+        "exit": 0,
+        "seconds": 0.6887611523270607,
+        "sameOperationId": "1461cf01-2207-4ed4-ba24-daf741ae467d"
+      }
+    ],
+    "gateBytesAndMetadataUnchanged": true,
+    "coreProcessIdentitiesUnchanged": true
+  },
+  {
+    "case": "consumer",
+    "revision": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+    "config": "26ea712fb4a1e98322bbd477e473a6305495389d",
+    "fromModel": "gpt-6.1-sol",
+    "toModel": "gpt-6.1-terra",
+    "interruptedExit": -9,
+    "splitState": {
+      "snapshotModel": "gpt-6.1-sol",
+      "manifestConfig": "8a4bd5ac33c49b033442fcbafb3b03b9244fca43"
+    },
+    "originalOperationId": "c7aa3f7b-36ac-4bb5-941c-19b240310045",
+    "changedPairRefusedWithoutRecordChange": true,
+    "recoveryAndReplay": [
+      {
+        "exit": 0,
+        "seconds": 0.639291875064373,
+        "sameOperationId": "c7aa3f7b-36ac-4bb5-941c-19b240310045"
+      },
+      {
+        "exit": 0,
+        "seconds": 0.6669289395213127,
+        "sameOperationId": "c7aa3f7b-36ac-4bb5-941c-19b240310045"
+      }
+    ],
+    "gateBytesAndMetadataUnchanged": true,
+    "coreProcessIdentitiesUnchanged": true
+  },
+  {
+    "case": "snapshot",
+    "revision": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+    "config": "f607ed69b0b8f9fd7db75739434e8d7fd98555ef",
+    "fromModel": "gpt-6.1-terra",
+    "toModel": "gpt-6.1-sol",
+    "interruptedExit": -9,
+    "splitState": {
+      "snapshotModel": "gpt-6.1-sol",
+      "manifestConfig": "26ea712fb4a1e98322bbd477e473a6305495389d"
+    },
+    "originalOperationId": "eb81084b-4a6d-4b33-96aa-708b747bdf81",
+    "changedPairRefusedWithoutRecordChange": true,
+    "recoveryAndReplay": [
+      {
+        "exit": 0,
+        "seconds": 0.6910270377993584,
+        "sameOperationId": "eb81084b-4a6d-4b33-96aa-708b747bdf81"
+      },
+      {
+        "exit": 0,
+        "seconds": 0.6417877227067947,
+        "sameOperationId": "eb81084b-4a6d-4b33-96aa-708b747bdf81"
+      }
+    ],
+    "gateBytesAndMetadataUnchanged": true,
+    "coreProcessIdentitiesUnchanged": true
+  },
+  {
+    "case": "manifest",
+    "revision": "853fa6999bacccdac5a19d95166f397b74cdfd47",
+    "config": "f708ad968ce3151ff9256bb665b86a43ddd512bf",
+    "fromModel": "gpt-6.1-sol",
+    "toModel": "gpt-6.1-terra",
+    "interruptedExit": -9,
+    "splitState": {
+      "snapshotModel": "gpt-6.1-terra",
+      "manifestConfig": "f708ad968ce3151ff9256bb665b86a43ddd512bf"
+    },
+    "originalOperationId": "57a3516c-729f-40d9-ac8f-7d6e44155a52",
+    "changedPairRefusedWithoutRecordChange": true,
+    "recoveryAndReplay": [
+      {
+        "exit": 0,
+        "seconds": 0.6557679250836372,
+        "sameOperationId": "57a3516c-729f-40d9-ac8f-7d6e44155a52"
+      },
+      {
+        "exit": 0,
+        "seconds": 0.6631753146648407,
+        "sameOperationId": "57a3516c-729f-40d9-ac8f-7d6e44155a52"
+      }
+    ],
+    "gateBytesAndMetadataUnchanged": true,
+    "coreProcessIdentitiesUnchanged": true
+  }
+]

@@ -332,3 +332,249 @@ either policy change.
 The official stable Codex release for this cycle was 0.175.0. The previously
 observed native approval-policy incompatibility on that exact release still
 applies, so the qualified pin remains 0.173.0. [Release notes](https://github.com/openai/codex/releases/tag/rust-v0.175.0)
+
+## Step 7 default-model Apply and original-operation recovery
+
+The isolated Debian 12 qualification used a new offline Docker target with
+real systemd, a private cgroup namespace and a private network namespace
+containing only `lo`. No shared TEST installation or PROD resource was used.
+The ordinary public `relay-deploy.py --phase install` subprocess received a
+protected frozen Git-pair receipt and selected `strategy: default-model`.
+The fixture supplied synthetic installed metadata and synthetic GitHub
+identities. The actual consumer parser, root-protected source files, Writer
+publication mutex and lease, durable writes and deployment entrypoint ran.
+This establishes the component transition through the public entrypoint; it
+is not native Actions reservation, external App, full installation or service
+qualification.
+
+The clean published source commit
+`6cf183c41277ea3a3a78cb8f169b19a205652dbd`, tree
+`0b6a67f4717ae305a3e65caf5515f97309327d59`, included the bounded installed
+Writer source proof. The fixture copied the complete source graph and rendered
+the actual fixed Writer template at its configured path as root:root `0750`.
+The ordinary Apply took 1.728 seconds; repeating the identical command took
+0.918 seconds. Other baseline compilation and validation shared the host, so
+these observations supply no isolated speed ratio or PROD savings claim.
+The admission gate and synthetic frozen active-attempt bytes remained
+unchanged, a separate fixture process continued, and no synthetic GitHub
+request was made. The result explicitly reported
+`verification: default-model-and-admission-policy` and
+`installationHealth: not-revalidated`.
+
+A separate one-time fixture observer wrapped the existing calls without changing
+product code. That public process took 1.854 seconds: 1.707 seconds inside the
+entrypoint and 0.148 seconds of interpreter/observer setup. The non-overlapping
+observations were target identity 0.115 s, host-lock acquisition 0.0003 s,
+installed Writer/source/wrapper proof 0.352 s, Writer preflight and readback
+0.438 s, durable original intent 0.007 s, Writer publication and readback
+0.486 s, snapshot 0.008 s and manifest 0.006 s. The remaining entrypoint work
+was 0.294 s. Six Node calls took 0.725 s within those Writer categories; the
+consumer's durable write took 0.005 s within publication. The observer counted
+zero QUIESCE, DRAIN, Ansible backend, pool preflight, pool maintenance,
+reservation maintenance and pool reconcile calls. These counts describe the
+observed local route, not native runner occupancy. Host contention and this
+partial fixture prevent a universal latency-floor claim.
+
+A fault wrapper terminated the actual public CLI process with SIGKILL after
+each completed, fsynced atomic write: original operation intent, consumer,
+deployment snapshot and release manifest. Each original operation recovered
+through the ordinary public CLI and then replayed again successfully. A changed
+Git configuration pair was refused without changing the retained operation.
+The snapshot fault reproduced Step 6's new-snapshot/old-manifest split; recovery
+retained the original operation UUID and finished both publications. Separate
+public-CLI negative cases refused a drifted Writer wrapper and changed installed
+consumer-parser bytes without creating an operation or changing consumer bytes.
+A mixed model/credential-policy delta selected full reconciliation and refused
+its missing full recovery evidence in this deliberately partial fixture. These
+are process-interruption tests, not power-loss or native workflow proofs.
+[Transaction regression](../../deploy/tests/test_model_transition.py) ·
+[Actual Writer and parser regression](../../deploy/tests/test_model_consumer.py)
+
+The earlier 598-second native capacity-two full reconciliation remains historical
+context. It is separate from the installed local comparison below. Native
+admission/reservation impact remains unmeasured here. Repository-policy and
+changed-product qualification remain deferred under the Step 7 Decision.
+
+### Installed comparison at capacity two
+
+The same isolated host then completed an ordinary full installation of the
+admitted base, including actual Reviewer activation, Production Runner and two
+General Runner services. The synthetic Runner was corrected to block in bash
+`read` on a private FIFO without a `sleep` child. The synthetic HTTPS provider
+derived online/offline from actual service state. This corrected a fixture
+shape that the unmodified idle-process guard properly refused. Initial setup
+also required explicit activation and owning pool reconciliation after deferred
+fresh pool setup left no pool lock. Those setup refusals and a manually stopped
+setup attempt are excluded from the measurements. The clean measured baseline
+and candidate transitions used automatic owning drain where selected, without
+manual service intervention. External registration, App access and Runner
+business execution remain synthetic.
+
+| Observed public model-change Apply | Admitted base | Candidate |
+| --- | ---: | ---: |
+| Product, unchanged within each operation | `e655e5d8063b0bc2404c2550a8b46fc21cb3648c` | `853fa6999bacccdac5a19d95166f397b74cdfd47` |
+| Requested effective delta | `gpt-6.1-sol` to `gpt-6.1-terra` | `gpt-6.1-sol` to `gpt-6.1-terra` |
+| Strategy | `reconcile` | `default-model` |
+| Whole public subprocess | 337.685 s | 1.116 s |
+| Pool intake pause / automatic drain | 1.744 / 1.293 s | Not invoked |
+| Local admission gate | Closed through reconciliation | Open, unchanged bytes/inode/timestamps |
+| Reviewer, Production and two pool process identities | Replaced | Preserved |
+
+The baseline preparation interval was 37.584 seconds. Its gate's recorded
+`applying`-file timestamp to `open` timestamp spanned 278.065 seconds, a lower
+bound on the closed interval. The read-only observer began after QUIESCE and
+does not establish the earlier boundary or genuine queued Task delay. Candidate
+configuration commit `8ebc7b7011dbde3b7cbfa9dc26c616ba303f808e` selected the
+bounded scoped result; the full gate hash, inode, modification and change
+timestamps remained identical. The actual Reviewer, Production, both pool
+services and external ingress retained their PID/start identities. An independent
+periodic recovery oneshot completed normally; it caused no core process change.
+
+An initial reverse-direction candidate transition took 1.066 seconds. Installing
+the candidate product itself took 342.480 seconds through `upgrade`; that setup
+is excluded from the model-only comparison. Replaying the matching-direction
+frozen Git pair through the same public command passed in 0.685 seconds,
+retained original operation `ad5c0235-915f-4b18-b8b0-25172487434c`, created no
+new backup and left no active operation record. The real runtime UID loaded the
+requested `gpt-6.1-terra` through the actual consumer parser. The actual admission
+helper reported an open gate with zero active and unknown attempts, and its
+digest matched that runtime readback.
+
+These are individual local observations with the same configured capacity and
+corrected external fixture, not a universal latency target or PROD savings
+claim. Full native dispatch-to-readback wait, registered-runner occupancy and
+native admission-delay qualification remain outstanding. The earlier component
+timing and SIGKILL series use their separately identified frozen source.
+[Structured observations](task-259-step-7-evidence/summary.json)
+
+### Previously unresolved deployment tests
+
+Step 6 left 18 test IDs without a passing rerun. Step 7 reran all 18 on the
+admitted base and the candidate in two identically prepared Debian test
+containers. The legacy issued-TLS readiness case passed on both. The same
+17 IDs failed on both. Ten were serial-pool transport diagnostic or native
+fixture expectations. Three were credential or TLS failure-report expectations.
+The other four covered the consumer-history diagnostic, the archived owner
+bootstrap, the host-preflight diagnostic and a predispatch fixture module
+import. In the consumer-history case the caller still refused the transition,
+but its diagnostic lacked the expected `ADMISSION_NOT_DRAINED` code. These
+are observed paired failures and remain open test debt.
+
+### Step 7 candidate validation
+
+The full Linux deployment suite on `853fa6999bacccdac5a19d95166f397b74cdfd47`
+finished with 3,643 passed, 134 skipped and 18 failed. The complete base run
+on `e655e5d8063b0bc2404c2550a8b46fc21cb3648c` recorded 3,496 passed, 106
+skipped and 133 failed. The containers differed in executable temporary
+mounts and available host facilities, so the aggregate difference does not
+measure an improvement. All 18 candidate failure IDs also failed on the base.
+Rerunning those exact IDs on each revision in the same disposable systemd
+container with executable temporary storage and local hostname resolution
+reproduced all 18 on each. Sixteen overlap the Step 6 cases above. The other
+two exercise real process mappings for SQLite and post-start general software.
+Both revisions refused at the mapped file's device/inode check. The full
+candidate run also emitted a Python dependency deprecation warning for
+`crypt`. The deployment suite remains red.
+
+The full Node suite recorded 1,544 passed and six skipped. Rust formatting
+and all 204 locked Rust tests passed. Three-consumer qualification, tracked
+candidate checks, whitespace checks and actionlint on the rendered owner
+workflow passed. Earlier full runs exposed a stale publication-recipe hash in
+the installed-state catalogue. The corrected hash passed all 197 focused
+catalogue and related regressions and the catalogue failures disappeared from
+the subsequent full run. The native source checks are recorded in
+[GitHub Actions](https://github.com/jresearchsoftware/codex-relay/actions/runs/48627096341).
+
+## Step 8 remediation evidence
+
+Step 8 reproduced all 18 Step 7 deployment failures at its admitted starting
+revision `e9091bb6071d41b67f157ce3c13cb992334dfd33` in a fresh Debian 12
+container with executable temporary storage. The grouped entries below give
+the pytest node IDs (file prefix plus test name), failure, cause and disposition.
+
+| File and class prefix | Test name or parameterized test | Diagnosis and correction |
+| --- | --- | --- |
+| `deploy/ansible/tests/test_git_consumer_history_recovery.py::GitConsumerHistoryRecoveryTests` | `test_full_history_blocks_ten_unknown_handoffs_but_code_only_apply_preserves_them` | Product diagnostic. The native CLI refused the transition, but its operator prose invalidated the publisher's bounded error envelope. The publisher now explicitly requests a machine receipt, which preserves the native `ADMISSION_NOT_DRAINED` code and the independent diagnostic recorder. Ordinary CLI errors retain their actionable text. |
+| `deploy/ansible/tests/test_owner_lifecycle_installation.py` | `test_real_archive_install_reconcile_and_fixed_root_bootstrap` | Stale test. The negative archive already stops before Python with exit 64 and `INSTALLED_CODE_UNSAFE`. Assert the shell refusal and the accepted source path's current protected receipt, operator message and bounded code. |
+| `deploy/tests/test_deployment.py::EntrypointTests` | `test_public_reviewer_credentials_retries_its_interrupted_publication_without_cleanup`, `test_public_tls_issue_retries_its_interrupted_publication_without_cleanup`, `test_public_writer_credentials_recovers_without_touching_reviewer_or_codex` | Stale tests. The injected backend exits 73. The public report gives the operation in its text and terminates with `RELAY_DEPLOYMENT_BLOCKED=BACKEND_FAILED`. Assert both fields, the backend exit and the existing durable recovery properties. |
+| `deploy/tests/test_predispatch_bridge.py` | `test_leased_node_transport_imports_real_helper_without_reentering_main` | Incomplete fixture. The real helper now imports outcome and failure-report modules. Added their two inert fixture exports so the test reaches the intended Writer lease, Node dispatch and read-only API call. |
+| `deploy/tests/test_serial_pool_transport.py` | `test_native_script_f1_denial_precedes_original_read_and_private_exception_is_hidden`, `test_noncompleted_cutover_cannot_be_reported_as_current_pool_preflight[proof0]`, `[proof1]`, `test_retired_migration_actions_are_rejected_before_authorization[begin]`, `[finish]` | Stale tests expected a single error line. Assert the typed failure-evidence record followed by the case-specific refusal and verify the private token stays out of output. |
+| `deploy/tests/test_serial_pool_transport.py` | `test_target_reconciliation_keeps_authorization_on_host_and_bounds_the_installed_helper_receipt[capacity]`, `[foreign-member]`, `[interrupted]`, `[malformed]`, `[private-field]` | Invalid test adapter. Replacing the complete subprocess module removed the exception types and reporting operations used on failure. Intercept only the selected helper command and verify each bounded refusal. All 49 serial transport tests passed. |
+| `deploy/tests/test_process_adoption.py` | `test_real_sqlite_wal_mapping_is_mutable_state_not_an_executable_dependency` | Filesystem mismatch in the Docker fixture. The real Python mapping used backing device 09:02 while stat of the same inode through overlayfs returned device 0:60. Both kernel mapping tests passed in a fresh container with its own image's /usr copied onto a native filesystem and bind-mounted there. |
+| `deploy/tests/test_source_upgrade_general.py` | `test_real_post_start_kernel_mapping_is_current_general_input_but_not_production_history` | Same overlayfs mismatch. The native mount preserved the production device/inode check, including the distinction between current General inputs and Production startup history. |
+
+The separate Step 6 host-preflight case exposed a valid private-file fallback
+when a journal was unavailable. The test now checks the private receipt, mode
+and causal evidence. It is additional to the 18 failures listed above.
+
+### Retained installed interruption series
+
+The Step 7 installed series used the same two-runner isolated Debian/systemd
+fixture described above, namespace `t230-259-s7`, at product revision
+`853fa6999bacccdac5a19d95166f397b74cdfd47`. The retained original JSON
+(SHA-256 `0b2e9d123f20cf336d368c3929cc2df470494b609e83bbc987244b8d3c33cc06`)
+agrees with the per-case report and captured durable-write markers. The
+[installed observations](task-259-step-7-evidence/installed-faults.json)
+include the four original operation UUIDs, frozen configuration revisions,
+split states, refused changed pairs and recovery/replay timings. The snapshot
+interruption retained `eb81084b-4a6d-4b33-96aa-708b747bdf81` through the
+0.691 s recovery and 0.642 s replay. Across the four interruptions, recovery
+and replay took 0.639–0.691 s. The separate partial-fixture series above
+remains bound to its own measurements. External provider and runner inventory
+were synthetic. Native GitHub runner reservation/occupancy, the retention impact of Step 4's
+synthetic diagnostic records and journal submission, production latency,
+complete installed health and actual manual client model/speed remain unverified.
+
+The official 0.176.0 installer succeeded in a disposable ordinary-UID
+environment. The credential-free loopback qualification then failed the
+required native `approval_policy == "never"` assertion. The qualified CLI
+pin remains 0.173.0. The installer reported its known temporary-directory
+PATH-alias warning before the policy check.
+
+### Step 8 candidate validation
+
+At `0a9b3242893fa126dd0e714e10f026e02c13e2ad`, the full deployment suite
+ran in four independent Debian 12 containers. The 3,797 distinct test IDs
+included all 18 original failures. All 18 passed. In total 3,663 passed,
+134 skipped and none failed. Each shard reported the same upstream passlib
+warning about Python's deprecated `crypt` module. The frozen product and
+the isolated systemd qualification both use this implementation revision.
+
+Commit `6b5e1c71bc5ca5a51701498418e8d6e6514d7b5d` added a native Ansible
+check-mode regression. Both affected suites passed (62 tests), including the
+real leased publisher, gate, effective-model readback and Ansible consumer
+task. With Node 22.23.5 and a synthetic ED25519 host key, supplemental runs
+exercised 113 previously skipped cases. All 85 recovery cases passed.
+Of 28 host-key transport cases, 27 passed in the group. The descendant EOF
+test observed its parent process still running after a fixed 50 ms delay
+under parallel load. That exact test passed when run alone after the other
+groups finished. These supplemental results are separate from the totals
+above.
+
+Node (1,544 passed, six skipped), Rust formatting and 204 locked Rust tests,
+the three-consumer qualifier, actionlint on the rendered owner workflow, the
+candidate scanner and whitespace checks passed. The [native checks at the
+regression-test revision](https://github.com/jresearchsoftware/codex-relay/actions/runs/48657389847)
+also exercised the qualified CLI pin.
+
+### Installed Git Apply, Stop and Resume
+
+A fresh Debian 12 systemd installation at `0a9b3242893fa126dd0e714e10f026e02c13e2ad`
+ran the installed owner commands against loopback HTTPS Git and a synthetic
+GitHub provider. The ready installation had two physical General runners and
+32 logical execution slots. Apply changed the effective model from
+`gpt-6.1-terra` to `gpt-6.2-sol`. Stop drained operation
+`c8d4b797-587a-4028-a131-7ff3f3df2c87`. Resume ran the full Ansible
+post-check (1,009 ok, zero changed, unreachable or failed, 517 skipped) and
+returned OPEN. The service user's loaded model and digest matched the
+protected admission state throughout. The final gate had zero active and
+zero unknown attempts. The [installed lifecycle observations](task-259-step-8-owner-lifecycle.json)
+identify the frozen pair, synthetic dispatches, operation UUIDs and log hashes.
+
+During setup, the bootstrap refused an unsafe Rust prefix in the fixture image.
+Its permissions and offline tooling were corrected inside the isolated container.
+The first owner Resume reached a separate offline prerequisite failure and
+entered recovery-required. Restoring the same prerequisite inputs used for
+installation allowed the original operation to pass its full post-check and
+reopen. The successful sequence above then used a fresh Git change and three
+new ordinary owner dispatches.

@@ -574,9 +574,13 @@ or protected replacement. In private Git mode the workflow dispatch SHA belongs
 to reviewed configuration main; the public product revision is frozen
 independently. Installed snapshots attest the result rather than selecting
 desired configuration. The existing host/pool and Writer publication locks bind
-the operation and any consumer-digest transition to its exact UUID. The
-coordinator withdraws native routing eligibility and drains the managed General
-pool before quiescing admission for ordinary managed-pool Apply. Where the
+the operation and any consumer-digest transition to its exact UUID. A bounded
+same-product default-model transition uses the Writer admission mutex to publish
+a complete policy while preserving admitted execution digests and an open gate;
+its scoped result does not attest full installation health. Current same-run
+workflows select that ordinary Apply before scheduling native reservations.
+The full coordinator withdraws native routing eligibility and drains the managed
+General pool before quiescing admission. Where the
 owner invocation itself is running on that pool, its proven transport stays
 alive. On resume, verified runtime readiness and an open gate precede
 restoration of scheduling labels. Relay reconnects an originally active,

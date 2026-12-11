@@ -206,7 +206,7 @@ def test_one_frozen_pair_projects_all_five_consumers_and_deployment(fixture, tmp
     digests.add(value['configSha256'])
     revisions.add(value['productRevision'])
     assert len(digests) == len(revisions) == 1
-    rendered = workflows.render_deployment(fixture.config, fixture.product_revision, fixture.product_root)
+    rendered = workflows.render_deployment(fixture.config, fixture.product_revision, fixture.product_root, component_aware=True)
     assert (output / workflows.PRODUCTION).read_bytes() == rendered[workflows.PRODUCTION]
     before = snapshot(output)
     repeated = result(fixture.invoke('workflow-deployment-project', '--projection-output', output))

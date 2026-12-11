@@ -118,7 +118,7 @@ def root_owned(path):
                 and not metadata.st_mode & 0o022, 'protected-local-input')
 
 
-def resume_configuration(config, config_raw, revision, install_root):
+def resume_configuration(config, config_raw, revision, install_root, gate_state):
     """Verify installed provenance before retaining its original Git evidence."""
     from installed_config import verify, read_protected
     source = Path(install_root) / 'releases' / revision / 'reviewed-source'
@@ -126,12 +126,24 @@ def resume_configuration(config, config_raw, revision, install_root):
     installed, digest, consumer_revision = verify(
         source, revision, **({'require_local_apply': False} if git_mode else {}))
     receipt = None
+    anchored = False
     if git_mode:
         require(installed == config, 'git-resume-installed-config-binding')
         manifest = json.loads(read_protected(source.parent / 'artifact-manifest.json', {0o640, 0o600})[0],
                               object_pairs_hook=unique_object)
         receipt = resume_receipt(config, revision, manifest, digest, config_raw)
-    return consumer_revision, receipt
+        if 'defaultModelTransition' in manifest:
+            from intent_install import pair_digest
+            from owner_lifecycle import model_admission_digest, verify_git_consumer
+            marker = manifest['defaultModelTransition']
+            require(isinstance(marker, dict) and marker.keys() == {'pairSha256', 'operationId'}
+                    and marker['pairSha256'] == pair_digest(receipt)
+                    and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', str(marker['operationId'])),
+                    'git-resume-model-transition-binding')
+            verify_git_consumer(Path(install_root), source, config['consumer'],
+                                execution_digest=model_admission_digest(gate_state))
+            anchored = True
+    return consumer_revision, receipt, anchored
 
 
 def readonly_consumer_revision(report, config, revision, receipt, guard, pool_guard):
@@ -390,6 +402,7 @@ def arguments():
     p.add_argument('--expected-installed-head', help=argparse.SUPPRESS)
     p.add_argument('--git-config-receipt', type=Path, help=argparse.SUPPRESS)
     p.add_argument('--native-reservation-attempt', type=int, help=argparse.SUPPRESS)
+    p.add_argument('--defer-full-reconcile', action='store_true', help=argparse.SUPPRESS)
     p.add_argument('--workflow-consumer-revision', help=argparse.SUPPRESS)
     p.add_argument('--authorize-apply-recovery', action='store_true',
                    help='Owner-authorized matching installed-config apply recovery after diagnosis')
@@ -450,6 +463,7 @@ def run(args, *, reservation_token=None):
             run_install_phase = run
         return install(args, run_install_phase, ROOT, source_identity(ROOT), guard_factory=apply_guard)
     require(not getattr(args, 'continue_install_recovery', False), 'install-continuation-interface-only')
+    require(not getattr(args, 'defer_full_reconcile', False), 'component-dispatch-install-only')
     require(getattr(args, 'retained_runner_maintenance', None) is None or getattr(args, 'intent_install', False),
             'runner-maintenance-install-only')
     intent_install = getattr(args, 'intent_install', False)
@@ -664,8 +678,9 @@ def run(args, *, reservation_token=None):
     if args.local_lifecycle and args.phase == 'post-check':
         # A later graceful resume verifies installed configuration and keeps
         # the installed manifest's original provenance.
-        consumer_revision, original_receipt = resume_configuration(
-            config, config_path.read_bytes(), revision, values['relay_install_root'])
+        consumer_revision, original_receipt, anchored = resume_configuration(
+            config, config_path.read_bytes(), revision, values['relay_install_root'], gate_state)
+        values['relay_git_model_resume_verified'] = anchored
         if original_receipt is not None:
             args.git_intent = original_receipt
     values['relay_deployment_source'] = expected_locator(

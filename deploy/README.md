@@ -1334,11 +1334,26 @@ projected workflow checks the installed capability before invoking sudo. The
 protected helper compares the exact workflow blob at the dispatch commit with
 the selected product's projection before any installation action.
 
-On that opt-in path, the Apply job acquires the primary runner and one short-lived
-reservation job from the same GitHub run acquires each remaining desired slot.
-An already running ordinary job finishes before its slot can be acquired.
-The protected helper proves the exact jobs and local processes, withdraws
-routing labels and waits for all bound consumers to drain. It restores the
+The current projection first runs ordinary Apply on the primary runner with
+`default-model-apply-v1` installed support. Protected selection and publication
+can complete a default-model-only transition there without scheduling reservation
+jobs. A verified pre-mutation full-path result schedules the ordinary lifecycle
+job and one short-lived reservation job from the same GitHub run for each
+remaining desired slot. An already running ordinary job finishes before its slot
+can be acquired. A component failure preserves its original operation and does
+not schedule full reconciliation as a fallback.
+
+For rollout, install the component-capable release using the intact legacy
+full-route projection first. Then regenerate and review the current deployment
+projection through `workflow-deployment-project` or installation integration.
+The selected product retains exact legacy workflow bytes for that installation
+transition; arbitrary or modified historical bytes are refused. The current
+projection checks the installed capability before sudo, so publishing it before
+the compatible runtime is installed fails without starting Apply. Deployment
+projection publication belongs to the receiving repository's normal authority.
+No additional workflow input, sudo command or permission is introduced.
+On the full route, the protected helper proves the exact jobs and local
+processes, withdraws routing labels and waits for all bound consumers to drain. It restores the
 labels after admission reopens. When the jobs finish, GitHub can assign the
 original queued runs to the still-connected listeners. The mode requires the
 entire desired pool online and an unchanged registration and service plan.
@@ -1484,6 +1499,22 @@ interrupted operation completed. Source selection remains governed by the
 canonical owner authority and is not granted by this recovery flag.
 
 ## Lifecycle, upgrade and rollback
+
+For a Git-managed installation, ordinary Apply can change only the default Codex
+model under the existing host, backend operation and Writer locks. The accepted
+product must be unchanged. The protected previous snapshot and the validated
+desired configuration must agree in every other effective field. A successful
+`strategy=default-model` verifies the installed Git pair, the effective Writer
+policy and its open admission binding. This is scoped verification. Full
+installation health, loaded Reviewer state and external App access retain
+their previous evidence.
+
+The component-aware same-run deployment workflow attempts this transition on
+the primary runner first. On success it skips the reservation matrix and the
+full lifecycle job. If the protected selector returns full reconciliation
+required before publication, the ordinary lifecycle and reservations proceed.
+The exact reviewed projection and compatible installed runtime determine which
+workflow behavior is available. See the [Git installation contract](../docs/git-managed-installation.md#default-model-changes).
 
 An unchanged product with a documentation-only configuration Git commit can use
 the [provenance-only path](../docs/git-managed-installation.md#configuration-provenance-without-reinstalling-unchanged-inputs).

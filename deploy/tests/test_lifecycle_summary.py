@@ -27,8 +27,8 @@ def workflow_fixture(request, tmp_path):
     config = self_config()
     if request.param == 'git':
         config['environment']['localApply'] = {'source': 'git', 'repository': 'example/private', 'configPath': 'prod.json'}
-        rendered = render_deployment(config, REQUESTED, ROOT)
-        assert rendered == render_deployment(config, INSTALLED, ROOT)
+        rendered = render_deployment(config, REQUESTED, ROOT, component_aware=True)
+        assert rendered == render_deployment(config, INSTALLED, ROOT, component_aware=True)
     else:
         rendered = render(config, REQUESTED, ROOT)
         assert rendered == render(config, INSTALLED, ROOT)
@@ -333,3 +333,28 @@ def test_git_diagnose_projects_the_read_only_report_to_actions(workflow_fixture,
     assert WORKFLOW_TOKEN not in result.stdout + result.stderr + summary
     result, summary = run([], action='diagnose', log='../unexpected')
     assert result.returncode == 1 and 'RELAY_DIAGNOSTIC_LOG_INVALID' in result.stderr
+
+
+@pytest.mark.parametrize('action,exit_code,scoped,terminal', [
+    ('stop', 0, False, True), ('resume', 0, False, True),
+    ('apply', 0, False, False), ('apply', 1, False, True),
+    ('apply', 0, True, True), ('apply', 1, True, True), ('apply', 0, True, False)])
+def test_scope_requires_explicit_verified_receipt(tmp_path, action, exit_code, scoped, terminal):
+    observer = (ROOT / 'deploy/workflows/lifecycle-observer.js.in').read_text()
+    lines = []
+    if scoped:
+        lines.append('RELAY_OWNER_LIFECYCLE_VERIFICATION=default-model-and-admission-policy;installation-health=not-revalidated')
+    if terminal:
+        lines.append(f'RELAY_OWNER_LIFECYCLE_RESULT=OPEN;requested={REQUESTED};config={CONFIG};installed={INSTALLED};installed_config={RETAINED_CONFIG}')
+    summary = tmp_path / 'scope-summary'
+    code = ('import {appendFile} from "node:fs/promises";\n' + observer
+        + '\nreport.observe(Buffer.from(' + json.dumps('\n'.join(lines) + '\n') + '));'
+        + '\nreport.finish(' + str(exit_code) + ');await report.write();')
+    result = subprocess.run([NODE, '--input-type=module', '-e', code], capture_output=True, text=True,
+        env={**os.environ, 'GITHUB_SHA': CONFIG, 'RELAY_LIFECYCLE_ACTION': action, 'GITHUB_STEP_SUMMARY': str(summary)})
+    assert result.returncode == 0, result.stderr
+    actual = summary.read_text()
+    if scoped and terminal and exit_code == 0:
+        assert 'full installation health not revalidated' in actual
+    else:
+        assert '| Verification scope | unavailable |' in actual

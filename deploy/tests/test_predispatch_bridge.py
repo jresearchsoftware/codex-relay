@@ -262,6 +262,8 @@ export function createGithubApi({token,runToken}){log('api');
 export async function token(){log('token');return 'synthetic-writer-token';}''',
         'controller/src/execution-contract.mjs': '''export const REPOSITORY='example/repository',VERSION=2;
 export const fail=code=>{throw Object.assign(Error(code),{code});};''',
+        'controller/src/outcome.mjs': 'export const safeOutcomePublicationReceipt=()=>undefined;',
+        'controller/src/failure-report.mjs': 'export const failureFacts=()=>({});',
         'controller/src/diagnostics.mjs': '''export const failureDiagnosticFromDetails=()=>undefined;
 export const safeDiagnosticStoreReference=()=>undefined,safeFallbackReference=()=>undefined;''',
         'controller/src/outcome.mjs': 'export const safeOutcomePublicationReceipt=()=>{throw Error("NO_OUTCOME");};',

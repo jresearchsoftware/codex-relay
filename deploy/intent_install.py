@@ -27,7 +27,7 @@ REVISION = re.compile(r'[0-9a-f]{40}')
 DIGEST = re.compile(r'[0-9a-f]{64}')
 REPOSITORY = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
 CAPABILITIES = {'lifecycle-v1', 'git-desired-v1', 'integration-artifact-v1',
-                'predispatch-retention-v1', 'managed-pool-reservation-v1'}
+                'predispatch-retention-v1', 'managed-pool-reservation-v1', 'default-model-apply-v1'}
 INSTALL_CAPABILITIES = {'lifecycle-v1', 'git-desired-v1', 'integration-artifact-v1'}
 # Task 25's accepted and live-qualified admission/lifecycle rollout. One lineage
 # boundary classifies all pre-metadata revisions; this is not a transition table.
@@ -599,8 +599,51 @@ def run(args, primitive, root, identity, *, guard_factory=None):
         if getattr(args, 'connection', None) is not None:
             target['connection'] = args.connection
         key = Path(target.get('identityFile', '/unused-local-identity')).expanduser()
-        stage = 'target-inventory'
+        stage = 'target-identity'
         qualify_identity(target, key)
+        # The bounded component path owns its relevant installed proof. Broad
+        # inventory, integration generation and physical-pool locking belong to
+        # the full path and cannot precede this component-aware selection.
+        defer_full = getattr(args, 'defer_full_reconcile', False)
+        component_route = (target.get('connection', 'ssh') == 'local' and os.geteuid() == 0
+                           and config['environment']['localApply'].get('source') == 'git'
+                           and not bounded_requested
+                           and getattr(args, 'native_reservation_attempt', None) is None)
+        require(not defer_full or (component_route
+                and config['environment']['localApply'].get('poolReservation') == 'same-run-v1'
+                and type(receipt.get('workflow_run_id')) is int and receipt['workflow_run_id'] > 0
+                and receipt.get('action') == 'apply'), 'COMPONENT_DISPATCH_UNPROVEN')
+        if component_route:
+            from deployment_lock import acquire
+            from model_transition import try_transition
+            stage = 'default-model-transition'
+            with acquire('/var/lib/' + config['environment']['namespace'] + '-deployment.lock') as guard:
+                require(args.config.read_bytes() == config_raw, 'CONFIG_BYTES_CHANGED')
+                # Any exception from the component owner is terminal here. It
+                # may have written the original operation's recoverable intent;
+                # a full-path fallback could conceal that retained operation.
+                mutation = True
+                attested = try_transition(config, identity['revision'], receipt, root, guard)
+                if attested is not None:
+                    selected = {'strategy': 'default-model', 'phase': 'apply', 'installed': identity['revision']}
+                    print('RELAY_INSTALL_PLAN=' + json.dumps({**selected, 'target': identity['revision'],
+                        'config': receipt['config_sha'], 'verification': 'default-model-and-admission-policy'},
+                        sort_keys=True), flush=True)
+                    print('RELAY_INSTALL_MODEL_VERIFIED=' + identity['revision'] + ';config=' + receipt['config_sha'], flush=True)
+                    print('RELAY_INSTALL_RESULT=' + json.dumps({'status': 'PASS', 'strategy': 'default-model',
+                        'product': identity['revision'], 'config': receipt['config_sha'],
+                        'dispatch_run_id': receipt.get('workflow_run_id'),
+                        'attested_run_id': attested.get('workflow_run_id'),
+                        'verification': 'default-model-and-admission-policy',
+                        'installationHealth': 'not-revalidated', 'readiness': 'preserved-existing'},
+                        sort_keys=True), flush=True)
+                    return
+                mutation = False
+            if defer_full:
+                print('RELAY_INSTALL_FULL_REQUIRED=' + identity['revision'] + ';config=' + receipt['config_sha'],
+                      flush=True)
+                return
+        stage = 'target-inventory'
         from inventory import remote_inventory
         report = remote_inventory(target, key, config, git_desired=True)
         proven = report.get('installed', {})

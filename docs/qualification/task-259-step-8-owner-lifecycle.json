@@ -1,0 +1,214 @@
+{
+  "product": "0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+  "desiredConfig": "26ee4b2e3775d3e16049a2b5afc3cd0357ec82c1",
+  "actions": {
+    "apply": {
+      "exit": 0,
+      "before": {
+        "runtimeUser": "t230-step8-svc",
+        "consumer": {
+          "model": "gpt-6.1-terra",
+          "executionDigestModel": "gpt-6.1-sol",
+          "digest": "25fabfbef1ae9faab2331c133bdda235f5012dcb52fffd480bda6ce8b4944839"
+        },
+        "admission": {
+          "phase": "open",
+          "consumerDigest": "25fabfbef1ae9faab2331c133bdda235f5012dcb52fffd480bda6ce8b4944839",
+          "operationId": null,
+          "target": null,
+          "active": 0,
+          "unknown": 0
+        }
+      },
+      "after": {
+        "runtimeUser": "t230-step8-svc",
+        "consumer": {
+          "model": "gpt-6.2-sol",
+          "executionDigestModel": "gpt-6.1-sol",
+          "digest": "25fabfbef1ae9faab2331c133bdda235f5012dcb52fffd480bda6ce8b4944839"
+        },
+        "admission": {
+          "phase": "open",
+          "consumerDigest": "25fabfbef1ae9faab2331c133bdda235f5012dcb52fffd480bda6ce8b4944839",
+          "operationId": null,
+          "target": null,
+          "active": 0,
+          "unknown": 0
+        }
+      },
+      "markers": [
+        "RELAY_LIFECYCLE_PROGRESS=PREFLIGHT;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_LIFECYCLE_PROGRESS=STAGING;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_LIFECYCLE_PROGRESS=VERIFY_INSTALLED;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_OWNER_LIFECYCLE_RESULT=OPEN;requested=0a9b3242893fa126dd0e714e10f026e02c13e2ad;config=26ee4b2e3775d3e16049a2b5afc3cd0357ec82c1;installed=0a9b3242893fa126dd0e714e10f026e02c13e2ad;installed_config=26ee4b2e3775d3e16049a2b5afc3cd0357ec82c1"
+      ]
+    },
+    "stop": {
+      "exit": 0,
+      "before": {
+        "runtimeUser": "t230-step8-svc",
+        "consumer": {
+          "model": "gpt-6.2-sol",
+          "executionDigestModel": "gpt-6.1-sol",
+          "digest": "25fabfbef1ae9faab2331c133bdda235f5012dcb52fffd480bda6ce8b4944839"
+        },
+        "admission": {
+          "phase": "open",
+          "consumerDigest": "25fabfbef1ae9faab2331c133bdda235f5012dcb52fffd480bda6ce8b4944839",
+          "operationId": null,
+          "target": null,
+          "active": 0,
+          "unknown": 0
+        }
+      },
+      "after": {
+        "runtimeUser": "t230-step8-svc",
+        "consumer": {
+          "model": "gpt-6.2-sol",
+          "executionDigestModel": "gpt-6.1-sol",
+          "digest": "25fabfbef1ae9faab2331c133bdda235f5012dcb52fffd480bda6ce8b4944839"
+        },
+        "admission": {
+          "phase": "drained",
+          "consumerDigest": "25fabfbef1ae9faab2331c133bdda235f5012dcb52fffd480bda6ce8b4944839",
+          "operationId": "c8d4b797-587a-4028-a131-7ff3f3df2c87",
+          "target": "0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+          "active": 0,
+          "unknown": 0
+        }
+      },
+      "markers": [
+        "RELAY_LIFECYCLE_PROGRESS=PREFLIGHT;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_LIFECYCLE_PROGRESS=STAGING;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_LIFECYCLE_PROGRESS=LOCK;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_LIFECYCLE_PROGRESS=QUIESCE;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_LIFECYCLE_PROGRESS=DRAIN;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_LIFECYCLE_PROGRESS=QUIESCED;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_OWNER_LIFECYCLE_RESULT=QUIESCED;requested=0a9b3242893fa126dd0e714e10f026e02c13e2ad;config=26ee4b2e3775d3e16049a2b5afc3cd0357ec82c1;installed=0a9b3242893fa126dd0e714e10f026e02c13e2ad;installed_config=unknown"
+      ]
+    },
+    "resume": {
+      "exit": 0,
+      "before": {
+        "runtimeUser": "t230-step8-svc",
+        "consumer": {
+          "model": "gpt-6.2-sol",
+          "executionDigestModel": "gpt-6.1-sol",
+          "digest": "25fabfbef1ae9faab2331c133bdda235f5012dcb52fffd480bda6ce8b4944839"
+        },
+        "admission": {
+          "phase": "drained",
+          "consumerDigest": "25fabfbef1ae9faab2331c133bdda235f5012dcb52fffd480bda6ce8b4944839",
+          "operationId": "c8d4b797-587a-4028-a131-7ff3f3df2c87",
+          "target": "0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+          "active": 0,
+          "unknown": 0
+        }
+      },
+      "after": {
+        "runtimeUser": "t230-step8-svc",
+        "consumer": {
+          "model": "gpt-6.2-sol",
+          "executionDigestModel": "gpt-6.1-sol",
+          "digest": "25fabfbef1ae9faab2331c133bdda235f5012dcb52fffd480bda6ce8b4944839"
+        },
+        "admission": {
+          "phase": "open",
+          "consumerDigest": "25fabfbef1ae9faab2331c133bdda235f5012dcb52fffd480bda6ce8b4944839",
+          "operationId": null,
+          "target": null,
+          "active": 0,
+          "unknown": 0
+        }
+      },
+      "markers": [
+        "RELAY_LIFECYCLE_PROGRESS=PREFLIGHT;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_LIFECYCLE_PROGRESS=STAGING;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_LIFECYCLE_PROGRESS=LOCK;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_LIFECYCLE_PROGRESS=DRAIN;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_LIFECYCLE_PROGRESS=APPLY;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_LIFECYCLE_PROGRESS=ACTIVATE/VERIFY;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_LIFECYCLE_PROGRESS=RESUME;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_LIFECYCLE_PROGRESS=OPEN;target=0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+        "RELAY_OWNER_LIFECYCLE_RESULT=OPEN;requested=0a9b3242893fa126dd0e714e10f026e02c13e2ad;config=26ee4b2e3775d3e16049a2b5afc3cd0357ec82c1;installed=0a9b3242893fa126dd0e714e10f026e02c13e2ad;installed_config=26ee4b2e3775d3e16049a2b5afc3cd0357ec82c1"
+      ]
+    }
+  },
+  "fixture": {
+    "namespace": "t230-step8",
+    "run": "run-48654189192",
+    "image": "relay259-48616286039-prerequisites:local",
+    "systemdPID1": "systemd",
+    "interfaces": [
+      "lo"
+    ],
+    "installationStage": "ready",
+    "provider": "synthetic GitHub API and local bare Git served by git-http-backend over loopback HTTPS",
+    "externalDistributions": "synthetic Actions Runner and Codex",
+    "physicalGeneralRunners": 2,
+    "executionSlots": 32,
+    "externalInputs": "Same fixture Ansible extra-vars used for install and post-check: preprovisioned base packages, actual Rust prefix and offline Cargo home, synthetic Runner archive and its expected hash.",
+    "limitations": "No native Actions occupancy or reservation, real external authorization or production timings."
+  },
+  "freshSequenceDispatchIds": {
+    "apply": 990084,
+    "stop": 990085,
+    "resume": 990086
+  },
+  "originalAttempt": {
+    "config": "f94d22d79039fa5a82b5b612518141343f3b16d7",
+    "operationId": "b90e17af-32b0-4998-a13d-c4e58ce000ce",
+    "applyExit": 0,
+    "stopExit": 0,
+    "resumeExit": 1,
+    "onRefusal": {
+      "phase": "recovery-required",
+      "consumerDigest": "25fabfbef1ae9faab2331c133bdda235f5012dcb52fffd480bda6ce8b4944839",
+      "operationId": "b90e17af-32b0-4998-a13d-c4e58ce000ce",
+      "target": "0a9b3242893fa126dd0e714e10f026e02c13e2ad",
+      "active": 0,
+      "unknown": 0
+    },
+    "cause": "Initial owner clean PATH lacked bootstrap fixture Ansible prerequisite inputs. The apt task reported missing python3-apt in check mode.",
+    "recovery": "Reapplied the same external fixture inputs inside the isolated container. The original operation ran the real full post-check, installed policy readback, verification and gate resume under its deployment lock. No gate state file was rewritten.",
+    "failurePlay": {
+      "sha256": "4eb70891c17b776518f806bf3c0582643aff3bd08ab3449f5f1c065b973119e2",
+      "bytes": 40327,
+      "playRecap": [
+        "localhost                  : ok=51   changed=0    unreachable=0    failed=1    skipped=21   rescued=0    ignored=0"
+      ],
+      "observedTasks": 76
+    },
+    "recoveryPlay": {
+      "sha256": "74faa8d7198a72690c7bc605d871e3f4c666bfb21c66c87bcb979df5f39c9c5b",
+      "bytes": 949587,
+      "playRecap": [
+        "localhost                  : ok=1009 changed=0    unreachable=0    failed=0    skipped=517  rescued=0    ignored=0"
+      ],
+      "observedTasks": 1564
+    },
+    "verifiedMarker": "ORIGINAL_RESUME_RECOVERY_VERIFIED b90e17af-32b0-4998-a13d-c4e58ce000ce 25fabfbef1ae9faab2331c133bdda235f5012dcb52fffd480bda6ce8b4944839"
+  },
+  "nativeResumePostCheck": {
+    "sha256": "281a9ad56210523bd8c2aa8f0367c46c5872107abfddb506c302141e25db302e",
+    "bytes": 962459,
+    "playRecap": [
+      "localhost                  : ok=1009 changed=0    unreachable=0    failed=0    skipped=517  rescued=0    ignored=0"
+    ],
+    "observedTasks": 1564
+  },
+  "ownerOutput": {
+    "apply": {
+      "sha256": "cfcadc82c4ece990be7a6412475cb97e615a89e149ad4cc5bb02c8be76e5dc37",
+      "bytes": 3294
+    },
+    "stop": {
+      "sha256": "a851697743a1c6ddee86495185ba45ff9ef278da97f24ca3224b62128098bc2d",
+      "bytes": 3293
+    },
+    "resume": {
+      "sha256": "99322a4de6f5206bd82216cfabc5453f086a7c66b8b255fe428e878b9b1f610f",
+      "bytes": 348743
+    }
+  }
+}

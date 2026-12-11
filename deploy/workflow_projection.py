@@ -89,7 +89,7 @@ def _path(root, relative):
     return path
 
 
-def render(config, revision, source_root, repository=None, *, deployment=False):
+def render(config, revision, source_root, repository=None, *, deployment=False, component_aware=True):
     """Return deterministic current pool bytes from validated owner inputs."""
     require(isinstance(config.get('consumer', {}).get('generalRunnerPool'), dict),
             'generalRunnerPool.required')
@@ -122,6 +122,8 @@ def render(config, revision, source_root, repository=None, *, deployment=False):
         'GENERAL_RUNS_ON_YAML': json.dumps(general_runs_on),
         'OWNER_RECOVERY_GUARD': '',
         'OWNER_RESERVATION_RUNTIME_CHECK': '',
+        'LIFECYCLE_COMPONENT_NEEDS': '', 'LIFECYCLE_COMPONENT_CONDITION': '',
+        'LIFECYCLE_STEPS_ANCHOR': '', 'COMPONENT_APPLY_JOB': '',
         'RECOVERY_RUNS_ON_YAML': json.dumps(general_runs_on),
         'RECOVERY_SLOT_INPUT': '',
         'RECOVERY_SLOT_ENV': '',
@@ -162,7 +164,8 @@ def render(config, revision, source_root, repository=None, *, deployment=False):
             from intent_install import contract as installation_contract
             installation = installation_contract(json.loads(_read(source_root / 'deploy/installation-contract.json'),
                                                              object_pairs_hook=unique_object))
-            require(POOL_RESERVATION_CAPABILITY in installation['capabilities'],
+            require(POOL_RESERVATION_CAPABILITY in installation['capabilities']
+                    and (not component_aware or 'default-model-apply-v1' in installation['capabilities']),
                     'deployment-pool-reservation-capability')
             selectors['apply'] = recovery_runs_on
             selector = "inputs.action == 'apply' && 'apply' || " + selector
@@ -178,13 +181,31 @@ def render(config, revision, source_root, repository=None, *, deployment=False):
                 "            const contract = JSON.parse(await readFile(`${release}/reviewed-source/deploy/installation-contract.json`, 'utf8'));\n"
                 "            if (process.env.RELAY_EXECUTION_SLOT !== 'primary' || contract.schemaVersion !== 1 ||\n"
                 "                !Array.isArray(contract.capabilities) ||\n"
-                "                !contract.capabilities.includes('" + POOL_RESERVATION_CAPABILITY + "')) {\n"
-                "              throw new Error('RELAY_POOL_RESERVATION_RUNTIME_UNQUALIFIED');\n"
+                + ("                !contract.capabilities.includes('" + POOL_RESERVATION_CAPABILITY + "') ||\n"
+                 "                (process.env.GITHUB_JOB === 'component_apply' && !contract.capabilities.includes('default-model-apply-v1'))) {\n"
+                 if component_aware else "                !contract.capabilities.includes('" + POOL_RESERVATION_CAPABILITY + "')) {\n")
+                + "              throw new Error('RELAY_POOL_RESERVATION_RUNTIME_UNQUALIFIED');\n"
                 "            }\n"
                 "          }\n")
         selectors = json.dumps(selectors, separators=(',', ':'))
         values['GENERAL_RUNS_ON_YAML'] = json.dumps("${{ fromJSON('" + selectors
             + "')[" + selector + "] }}")
+        if pool_reservation and component_aware:
+            values['LIFECYCLE_COMPONENT_NEEDS'] = '    needs: component_apply\n'
+            values['LIFECYCLE_COMPONENT_CONDITION'] = ("!cancelled() && "
+                "(inputs.action != 'apply' || (needs.component_apply.result == 'success' && needs.component_apply.outputs.full_required == 'true')) && ")
+            values['LIFECYCLE_STEPS_ANCHOR'] = '&owner_lifecycle_steps'
+            values['COMPONENT_APPLY_JOB'] = ("\n  component_apply:\n"
+                "    if: >-\n"
+                "      ${{ github.repository == '" + repository + "' && inputs.action == 'apply' &&\n"
+                "          github.event_name == 'workflow_dispatch' &&\n"
+                "          github.actor == '" + consumer['owner'] + "' && github.triggering_actor == '" + consumer['owner'] + "' &&\n"
+                "          github.ref == 'refs/heads/main' }}\n"
+                "    runs-on: " + values['GENERAL_RUNS_ON_YAML'] + "\n"
+                "    timeout-minutes: 120\n"
+                "    outputs:\n"
+                "      full_required: ${{ steps.apply.outputs.full_required }}\n"
+                "    steps: *owner_lifecycle_steps\n")
         values['OWNER_RECOVERY_GUARD'] = ('if [[ "$RELAY_LIFECYCLE_ACTION" == recover ]]; then\n'
             + '            test "$RELAY_EXECUTION_SLOT" = primary || { echo RELAY_RECOVERY_PRIMARY_TRANSPORT_REQUIRED >&2; exit 1; }\n'
             + '          fi')
@@ -195,7 +216,8 @@ def render(config, revision, source_root, repository=None, *, deployment=False):
     result = {}
     for path, template in sorted(templates.items()):
         require(WORKFLOW.fullmatch(path), 'workflow-path')
-        text = _read(source_root / 'deploy/workflows' / (template + '.yml.in')).decode('utf-8')
+        suffix = '.yml.legacy.in' if template == 'deployment' and not component_aware else '.yml.in'
+        text = _read(source_root / 'deploy/workflows' / (template + suffix)).decode('utf-8')
         if template == 'deployment':
             text, boundary, holder_job = text.partition('@@POOL_RESERVATION_JOBS@@\n')
             require(not pool_reservation or boundary, 'deployment-pool-reservation-template')
@@ -203,7 +225,8 @@ def render(config, revision, source_root, repository=None, *, deployment=False):
                 text += holder_job
         tokens = set(re.findall(r'@@([A-Z_]+)@@', text))
         if 'LIFECYCLE_OBSERVER' in tokens:
-            values['LIFECYCLE_OBSERVER'] = _read(source_root / 'deploy/workflows/lifecycle-observer.js.in').decode('utf-8').rstrip().replace('\n', '\n          ')
+            observer = 'lifecycle-observer.js.legacy.in' if template == 'deployment' and not component_aware else 'lifecycle-observer.js.in'
+            values['LIFECYCLE_OBSERVER'] = _read(source_root / 'deploy/workflows' / observer).decode('utf-8').rstrip().replace('\n', '\n          ')
         require(tokens <= values.keys(), 'workflow-template-token')
         for token in tokens:
             text = text.replace('@@' + token + '@@', values[token])
@@ -212,8 +235,11 @@ def render(config, revision, source_root, repository=None, *, deployment=False):
     return result
 
 
-def render_deployment(config, revision, source_root):
-    return render(config, revision, source_root, deployment=True)
+def render_deployment(config, revision, source_root, *, component_aware=False):
+    # Installed older owner helpers invoke this exact three-argument ABI while
+    # staging an upgrade. Retain its full-route bytes so rollout does not need
+    # a new workflow before the new protected helper can safely run it.
+    return render(config, revision, source_root, deployment=True, component_aware=component_aware)
 
 
 def project_deployment(config, revision, source_root, output_root):
@@ -224,7 +250,7 @@ def project_deployment(config, revision, source_root, output_root):
     unowned deployment workflow. The caller compares it with the receiving Git
     tree and owns any reviewable update there.
     """
-    rendered = render_deployment(config, revision, source_root)
+    rendered = render_deployment(config, revision, source_root, component_aware=True)
     destination = Path(output_root).absolute()
     require(not destination.resolve().is_relative_to(Path(source_root).resolve()),
             'projection-output-outside-checkouts')
@@ -290,7 +316,7 @@ def integration(config, revision, source_root, consumer_root, output_root):
     if config['environment']['localApply'].get('source') == 'git':
         deployment_directory = destination.parent / (destination.name + '-deployment')
         deployment_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        for path, content in render_deployment(config, revision, source_root).items():
+        for path, content in render_deployment(config, revision, source_root, component_aware=True).items():
             target = _path(deployment_directory, path)
             target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             if target.exists() or target.is_symlink():

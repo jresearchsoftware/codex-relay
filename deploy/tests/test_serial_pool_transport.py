@@ -241,20 +241,18 @@ def test_target_reconciliation_keeps_authorization_on_host_and_bounds_the_instal
     # The actual owner script must create/bind its target authorization, invoke
     # that exact helper/revision, and reject unsafe receipts before transport.
     payload['sources']['pool_authorization'] += (
-        'import json,subprocess,types\n'
-        'def helper(argv, *, input, text, capture_output, check):\n'
+        'import json,subprocess\n'
+        'real_run = subprocess.run\n'
+        'def helper(argv, **kwargs):\n'
+        '    if argv[0] != "/opt/synthetic-relay/relay-managed-pool":\n'
+        '        return real_run(argv, **kwargs)\n'
         f'    assert argv == ["/opt/synthetic-relay/relay-managed-pool", {REVISION!r}]\n'
-        '    authorization=json.loads(input)\n'
+        '    authorization=json.loads(kwargs["input"])\n'
         f'    assert authorization["installationToken"] == {TOKEN!r}\n'
         f'    assert authorization["deploymentConfigSha256"] == {expected_digest!r}\n'
         '    assert set(authorization)=={"appId","installationId","organization","installationToken","deploymentConfigSha256"}\n'
-        f'    return types.SimpleNamespace(returncode={1 if damage == "interrupted" else 0}, stdout={output!r}, stderr={TOKEN!r})\n'
-        'original_run = subprocess.run\n'
-        'def run(argv, *args, **kwargs):\n'
-        '    if argv[:1] == ["/opt/synthetic-relay/relay-managed-pool"]:\n'
-        '        return helper(argv, *args, **kwargs)\n'
-        '    return original_run(argv, *args, **kwargs)\n'
-        'subprocess.run = run\n')
+        f'    return subprocess.CompletedProcess(argv, returncode={1 if damage == "interrupted" else 0}, stdout={output!r}, stderr={TOKEN!r})\n'
+        'subprocess.run=helper\n')
     assert 'authorization' not in payload
     result = run_script(payload)
     if damage is None:

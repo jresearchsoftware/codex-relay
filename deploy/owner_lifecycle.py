@@ -281,9 +281,8 @@ def git_anchor(installed, product_root=None):
     return install, binding, manifest
 
 
-def git_result(install, target, receipt, desired):
+def git_result(install, target, receipt, desired, *, execution_digest=None):
     """Verify the pair and effective configuration after the single Apply."""
-    from config import unique_object
     import stat
     release = install / 'releases' / target
     current_link = install / 'current'
@@ -309,17 +308,36 @@ def git_result(install, target, receipt, desired):
     effective, _ = selected_config(source, raw)
     require(effective == desired,
             'git-effective-config-readback-mismatch')
-    current = json.loads(read_protected(Path('/etc') / install.name / 'consumer.json',
-                                      {0o600, 0o640, 0o644})[0], object_pairs_hook=unique_object)
+    verify_git_consumer(install, source, desired['consumer'], execution_digest=execution_digest)
+
+
+def model_admission_digest(status):
+    digest = status.get('consumerDigest')
+    require(isinstance(digest, str) and re.fullmatch('[a-f0-9]{64}', digest),
+            'git-model-admission-digest-unproven')
+    return digest
+
+
+def verify_git_consumer(install, source, desired, *, execution_digest=None):
+    from config import unique_object
+    # Model-only publication installs root:root 0644. Check its metadata as
+    # well as its effective profile and the gate binding during Resume.
+    path = Path('/etc') / install.name / 'consumer.json'
+    raw, _ = (read_protected(path, {0o644}, group=0) if execution_digest is not None
+              else read_protected(path, {0o600, 0o640, 0o644}))
+    current = json.loads(raw, object_pairs_hook=unique_object)
     program = '''import {pathToFileURL} from 'node:url';
-const {validateConsumer}=await import(pathToFileURL(process.argv[1]));
+const {validateConsumer,verifyModelConsumer}=await import(pathToFileURL(process.argv[1]));
 let raw=''; for await(const b of process.stdin){raw+=b; if(Buffer.byteLength(raw)>262144)process.exit(1)}
 const input=JSON.parse(raw); const canonical=x=>JSON.stringify(x,(_k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
-if(canonical(validateConsumer(input.current))!==canonical(validateConsumer(input.desired)))process.exit(1);
+if(input.executionDigest!==null){
+  if(!Object.hasOwn(input.current.defaultProfile,'executionDigestModel')||typeof verifyModelConsumer!=='function'
+      ||!verifyModelConsumer(input.current,input.desired,input.executionDigest))process.exit(1);
+}else if(canonical(validateConsumer(input.current))!==canonical(validateConsumer(input.desired)))process.exit(1);
 console.log('GIT_CONSUMER_READBACK=PASS');'''
     proof = subprocess.run(['/usr/bin/node', '--input-type=module', '-e', program,
                             str(source / 'consumer/consumer-config.mjs')],
-        input=json.dumps({'current': current, 'desired': desired['consumer']}), text=True,
+        input=json.dumps({'current': current, 'desired': desired, 'executionDigest': execution_digest}), text=True,
         env=clean_environment(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=60)
     if proof.returncode:
         raise LifecycleCheckError('git-consumer-readback-mismatch') from subprocess.CalledProcessError(
@@ -360,7 +378,7 @@ print(json.dumps({'config': c, 'values': compile_inputs(c)}))
     return parsed['config'], parsed['values']
 
 
-def reservation_workflow_blob(source, target, raw):
+def reservation_workflow_blob(source, target, raw, *, component_aware=False):
     """Render using the staged product, outside the installed module namespace."""
     program = """import hashlib, sys
 from pathlib import Path
@@ -370,10 +388,11 @@ sys.path.insert(0, str(source / 'deploy'))
 from config import loads
 from workflow_projection import PRODUCTION, render_deployment
 config = loads(sys.stdin.buffer.read(65537).decode('utf-8'), source)
-workflow = render_deployment(config, sys.argv[2], source)[PRODUCTION]
+options = {'component_aware': True} if sys.argv[3] == 'component' else {}
+workflow = render_deployment(config, sys.argv[2], source, **options)[PRODUCTION]
 print(hashlib.sha1(b'blob ' + str(len(workflow)).encode('ascii') + bytes(1) + workflow).hexdigest())
 """
-    result = run_child(['/usr/bin/python3', '-I', '-c', program, str(source), target],
+    result = run_child(['/usr/bin/python3', '-I', '-c', program, str(source), target, 'component' if component_aware else 'legacy'],
         input=raw, env=clean_environment(), timeout=180, phase='owner-preflight',
         dependency='deployment-workflow-projection')
     require(re.fullmatch(r'[0-9a-f]{40}\n', result.stdout) is not None,
@@ -419,6 +438,40 @@ def git_target_capability(source):
         raise LifecycleCheckError('git-target-installation-contract-invalid') from None
     require('git-desired-v1' in capabilities, 'git-target-installation-contract-unsupported')
     return frozenset(capabilities)
+
+
+def component_apply_dispatch(receipt, attempt, token):
+    """Classify the two jobs of the exact reviewed component-aware projection.
+
+    This is a bounded routing hint under an already authenticated Apply. The
+    installer independently revalidates component eligibility under its host
+    lock; the full route still proves its native reservations before mutation.
+    """
+    result = git_intent.github_api('/repos/' + receipt['config_repository']
+        + '/actions/runs/' + str(receipt['workflow_run_id']) + '/attempts/' + str(attempt)
+        + '/jobs?per_page=100', token)
+    rows = result.get('jobs') if isinstance(result, dict) else None
+    require(isinstance(rows, list) and len(rows) <= 64
+            and type(result.get('total_count')) is int and result['total_count'] == len(rows)
+            and all(isinstance(row, dict) and type(row.get('id')) is int and row['id'] > 0
+                    and row.get('run_id') == receipt['workflow_run_id']
+                    and row.get('head_sha') == receipt['config_sha']
+                    and ('run_attempt' not in row or type(row['run_attempt']) is int and row['run_attempt'] == attempt)
+                    and isinstance(row.get('name'), str) for row in rows)
+            and len({row['id'] for row in rows}) == len(rows), 'git-component-jobs-unproven')
+    component = [row for row in rows if row['name'] == 'component_apply']
+    lifecycle = [row for row in rows if row['name'] == 'lifecycle']
+    require(len(component) == 1 and len(lifecycle) <= 1, 'git-component-jobs-unproven')
+    first = component[0]
+    if first.get('status') == 'in_progress' and first.get('conclusion') is None:
+        require(not any(row.get('status') == 'in_progress' and (row['name'] == 'lifecycle'
+                or row['name'].startswith('Reserve General runner ')) for row in rows),
+                'git-component-job-order-unproven')
+        return True
+    require(first.get('status') == 'completed' and first.get('conclusion') == 'success'
+            and len(lifecycle) == 1 and lifecycle[0].get('status') == 'in_progress'
+            and lifecycle[0].get('conclusion') is None, 'git-component-job-order-unproven')
+    return False
 
 
 def retained_recovery_binding(install, declaration, dispatch_receipt, *, filesystem_root=Path('/')):
@@ -482,16 +535,37 @@ def run_git(request, token, *, installed_source=None):
             'source': 'git', 'repository': binding['repository'], 'configPath': binding['configPath']},
             'git-config-source-mismatch')
         reservation_input = None
+        component_dispatch = False
         if action == 'apply' and reservation_mode is not None:
             require(reservation_mode == 'same-run-v1'
                     and 'managed-pool-reservation-v1' in capabilities,
                     'git-target-runner-reservation-unavailable')
-            git_intent.verify_workflow_blob(receipt, token,
-                reservation_workflow_blob(source, target, frozen['config_bytes']))
+            component_projection = False
+            if 'default-model-apply-v1' in capabilities:
+                try:
+                    git_intent.verify_workflow_blob(receipt, token,
+                        reservation_workflow_blob(source, target, frozen['config_bytes'], component_aware=True))
+                    component_projection = True
+                except git_intent.GitIntentError as error:
+                    if str(error) != 'GIT_INTENT_WORKFLOW_PROJECTION_MISMATCH':
+                        raise
+                    # Accept only the exact retained full-route bytes. An old
+                    # projection never supplies a component-first nomination.
+                    git_intent.verify_workflow_blob(receipt, token,
+                        reservation_workflow_blob(source, target, frozen['config_bytes']))
+            else:
+                git_intent.verify_workflow_blob(receipt, token,
+                    reservation_workflow_blob(source, target, frozen['config_bytes']))
             attempt = frozen.get('workflow_run_attempt')
             require(type(attempt) is int and 0 < attempt <= 9007199254740991,
                     'git-runner-reservation-attempt-unproven')
-            reservation_input = token.encode('ascii') + b'\n'
+            # The new projection first attempts the actual bounded Apply;
+            # native holders are scheduled only if that attempt reports that
+            # the full route is necessary before any component mutation.
+            if component_projection:
+                component_dispatch = component_apply_dispatch(receipt, attempt, token)
+            if not component_dispatch:
+                reservation_input = token.encode('ascii') + b'\n'
         token = None
         config_path = work / 'git-config.json'
         config_path.write_bytes(frozen['config_bytes'])
@@ -501,10 +575,15 @@ def run_git(request, token, *, installed_source=None):
         receipt_path.chmod(0o600)
         repository = deployment_repository(desired)
         observe_failure_state(repository=repository)
-        with repository_source.consumer_access(desired, repository) as access:
-            consumer_head = access.head
-            consumer = source if repository == binding['productRepository'] and consumer_head == target else acquire_source(
-                work / 'consumer', repository, consumer_head, read_token=access.token)
+        if component_dispatch:
+            # Component selection/publication consumes no consumer integration
+            # checkout, credential, or moving repository head.
+            consumer = source
+        else:
+            with repository_source.consumer_access(desired, repository) as access:
+                consumer_head = access.head
+                consumer = source if repository == binding['productRepository'] and consumer_head == target else acquire_source(
+                    work / 'consumer', repository, consumer_head, read_token=access.token)
         gate_path = str(install / 'relay-admission')
 
         def gate(*arguments):
@@ -542,7 +621,14 @@ def run_git(request, token, *, installed_source=None):
                         '--resolved-revision', installed, '--local-lifecycle',
                         '--lifecycle-operation', state['operationId'], '--lifecycle-lock-fd', str(lock_fd)]
                     public_primitive(argv, env=clean_environment(), pass_fds=(lock_fd,))
-                    git_result(install, installed, previous_pair, desired)
+                    if 'defaultModelTransition' in previous_manifest:
+                        current = gate('status', '--operation', state['operationId'])
+                        require(current['phase'] == 'applying' and current['target'] == installed,
+                                'lifecycle-admission-binding')
+                        git_result(install, installed, previous_pair, desired,
+                                   execution_digest=model_admission_digest(current))
+                    else:
+                        git_result(install, installed, previous_pair, desired)
                     return True
 
                 execute(gate, installed, verify_resume, lambda evidence, head: bool(evidence),
@@ -554,6 +640,8 @@ def run_git(request, token, *, installed_source=None):
             '--config', str(config_path), '--consumer-root', str(consumer), '--connection', 'local',
             '--phase', 'install', '--resolved-revision', target, '--git-config-receipt', str(receipt_path),
             '--log-root', '/var/log/' + install.name + '/owner-lifecycle']
+        if component_dispatch:
+            argv += ['--defer-full-reconcile']
         verified_receipt = receipt
         if maintenance is not None:
             raw, declaration = maintenance
@@ -573,21 +661,40 @@ def run_git(request, token, *, installed_source=None):
         if action == 'apply':
             elapsed_ms = int((time.monotonic() - owner_started) * 1000)
             print(f'RELAY_APPLY_TIMING=owner_run={run_id};phase=owner-preparation;wall_ms={elapsed_ms}', flush=True)
+        proofs = frozenset([f'RELAY_INSTALL_FULL_REQUIRED={target};config={receipt["config_sha"]}',
+                            f'RELAY_INSTALL_MODEL_VERIFIED={target};config={receipt["config_sha"]}'])
         if reservation_input is not None:
             argv += ['--native-reservation-attempt', str(attempt)]
-            public_primitive(argv, env=clean_environment(), input=reservation_input)
+            applied = public_primitive(argv, env=clean_environment(), input=reservation_input, stdout_proofs=proofs)
         else:
-            public_primitive(argv, env=clean_environment())
+            applied = public_primitive(argv, env=clean_environment(), stdout_proofs=proofs)
+        actual_proofs = getattr(applied, 'stdout_proofs', frozenset())
+        if component_dispatch and f'RELAY_INSTALL_FULL_REQUIRED={target};config={receipt["config_sha"]}' in actual_proofs:
+            require(len(actual_proofs) == 1, 'git-component-result-conflicting')
+            print(f'RELAY_OWNER_LIFECYCLE_FULL_REQUIRED={target};config={receipt["config_sha"]}', flush=True)
+            return
+        if component_dispatch:
+            require(f'RELAY_INSTALL_MODEL_VERIFIED={target};config={receipt["config_sha"]}' in actual_proofs,
+                    'git-component-result-unproven')
+        model_verified = f'RELAY_INSTALL_MODEL_VERIFIED={target};config={receipt["config_sha"]}' in actual_proofs
         progress('VERIFY_INSTALLED', target)
-        git_result(install, target, verified_receipt, desired)
-        observe_failure_state(boundary='installed', installed=target)
-        state = gate('status')
-        if state['phase'] in ['quiesced', 'drained', 'applying', 'verified', 'recovery-required']:
-            observe_failure_state(admission='closed', operation_id=state.get('operationId'))
-        require(state['phase'] == 'open', 'git-apply-admission-not-open')
+        if model_verified:
+            admission = gate('status')
+            require(admission['phase'] == 'open', 'git-apply-admission-not-open')
+            git_result(install, target, verified_receipt, desired,
+                       execution_digest=model_admission_digest(admission))
+        else:
+            git_result(install, target, verified_receipt, desired)
+            observe_failure_state(boundary='installed', installed=target)
+            admission = gate('status')
+            if admission['phase'] in ['quiesced', 'drained', 'applying', 'verified', 'recovery-required']:
+                observe_failure_state(admission='closed', operation_id=admission.get('operationId'))
+            require(admission['phase'] == 'open', 'git-apply-admission-not-open')
         if verified_receipt != receipt:
             print('RELAY_GIT_RECOVERY_CONTROLLER=' + receipt['product_sha']
                   + ';dispatch-config=' + config_sha, flush=True)
+        if model_verified:
+            print('RELAY_OWNER_LIFECYCLE_VERIFICATION=default-model-and-admission-policy;installation-health=not-revalidated', flush=True)
         print('RELAY_GIT_APPLY_VERIFIED=' + target + ';config=' + verified_receipt['config_sha'], flush=True)
         print(f'RELAY_OWNER_LIFECYCLE_RESULT=OPEN;requested={receipt["product_sha"]};config={config_sha};installed={target};installed_config={verified_receipt["config_sha"]}', flush=True)
 

@@ -470,3 +470,71 @@ def test_normalized_v4_transports_reject_stale_installed_v3_contract(installed_r
                     else 'RELAY_REPOSITORY_INTEGRATION_OUTDATED')
         assert expected in result.stderr
         assert not calls(result)
+
+
+@pytest.mark.parametrize('capacity', [1, 4, 32])
+def test_component_projection_defers_reservations_until_full_apply_is_needed(capacity):
+    value = private_git_configuration(capacity, reservation=True)
+    rendered = workflow_projection.render_deployment(value, HEAD, ROOT, component_aware=True)
+    jobs = yaml.safe_load(rendered[workflow_projection.PRODUCTION])['jobs']
+    assert set(jobs) == ({'component_apply', 'lifecycle', 'reserve'} if capacity > 1 else {'component_apply', 'lifecycle'})
+    first, lifecycle = jobs['component_apply'], jobs['lifecycle']
+    assert first['steps'] == lifecycle['steps']
+    assert first['outputs'] == {'full_required': '${{ steps.apply.outputs.full_required }}'}
+    assert lifecycle['needs'] == 'component_apply'
+    assert "needs.component_apply.outputs.full_required == 'true'" in lifecycle['if']
+    assert "needs.component_apply.result == 'success'" in lifecycle['if']
+    assert "default-model-apply-v1" in first['steps'][0]['run']
+    assert "RELAY_COMPONENT_APPLY_RESULT_UNPROVEN" in first['steps'][0]['run']
+    if capacity > 1:
+        assert jobs['reserve']['needs'] == 'component_apply'
+        assert "needs.component_apply.outputs.full_required == 'true'" in jobs['reserve']['if']
+        assert "needs.component_apply.result == 'success'" in jobs['reserve']['if']
+
+
+def test_component_projection_refuses_old_installed_helper_before_sudo(installed_runtime):
+    execute, workflow_contract = installed_runtime
+    value = private_git_configuration(2, reservation=True)
+    workflow = yaml.safe_load(workflow_projection.render_deployment(value, HEAD, ROOT, component_aware=True)[workflow_projection.PRODUCTION])
+    installation = workflow_contract.parent.parent / 'installation-contract.json'
+    installation.write_text(json.dumps({'schemaVersion': 1, 'capabilities': ['git-desired-v1', 'managed-pool-reservation-v1']}))
+    primary = value['consumer']['executionSlots'][0]
+    result = execute(workflow['jobs']['component_apply']['steps'][0], primary['runnerName'], primary['runnerUser'],
+                     GITHUB_JOB='component_apply', GITHUB_RUN_ID='31')
+    assert result.returncode != 0 and calls(result) == []
+    assert 'RELAY_POOL_RESERVATION_RUNTIME_UNQUALIFIED' in result.stderr
+
+
+@pytest.mark.parametrize('full_required', [False, True])
+def test_first_job_exports_only_verified_component_or_premutation_full_result(installed_runtime, tmp_path, full_required):
+    execute, workflow_contract = installed_runtime
+    value = private_git_configuration(2, reservation=True)
+    workflow = yaml.safe_load(workflow_projection.render_deployment(value, HEAD, ROOT, component_aware=True)[workflow_projection.PRODUCTION])
+    selected = workflow['jobs']['component_apply']['steps'][0]
+    installation = workflow_contract.parent.parent / 'installation-contract.json'
+    installation.write_text(json.dumps({'schemaVersion': 1, 'capabilities': [
+        'git-desired-v1', 'managed-pool-reservation-v1', 'default-model-apply-v1']}))
+    helper = tmp_path / 'bounded-helper'
+    line = (f'RELAY_OWNER_LIFECYCLE_FULL_REQUIRED={HEAD};config={CONSUMER_HEAD}' if full_required else
+            f'RELAY_OWNER_LIFECYCLE_RESULT=OPEN;requested={HEAD};config={CONSUMER_HEAD};installed={HEAD};installed_config={CONSUMER_HEAD}')
+    scope = 'RELAY_OWNER_LIFECYCLE_VERIFICATION=default-model-and-admission-policy;installation-health=not-revalidated'
+    helper.write_text('#!' + sys.executable + '\nimport sys\nsys.stdin.read()\nprint(' + repr(line) + ')\nprint(' + repr(scope) + ')\n')
+    helper.chmod(0o755)
+    selected['run'] = selected['run'].replace('/usr/bin/sudo', str(helper))
+    output, summary = tmp_path / 'outputs', tmp_path / 'summary'
+    primary = value['consumer']['executionSlots'][0]
+    result = execute(selected, primary['runnerName'], primary['runnerUser'], GITHUB_JOB='component_apply',
+                     GITHUB_RUN_ID='31', GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary))
+    assert result.returncode == 0, result.stderr
+    assert output.read_text() == 'full_required=' + str(full_required).lower() + '\n'
+    assert ('full Apply pending' if full_required else 'full installation health not revalidated') in summary.read_text()
+
+
+def test_legacy_deployment_wire_templates_remain_accepted_main_bytes():
+    import hashlib
+    # e655e5d8063b0bc2404c2550a8b46fc21cb3648c: retained only for an
+    # old installed helper's staged-product three-argument renderer ABI.
+    expected = {'deployment.yml.legacy.in': 'faad01b3fc655479355345440a965242cb05ba7efddadfcf862b2c571a60ebc1',
+                'lifecycle-observer.js.legacy.in': 'e945845ae2b3525b2c8ca7048ea75c3549e04ee9a6d17a4dc0c16fcd094d8808'}
+    for name, digest in expected.items():
+        assert hashlib.sha256((ROOT / 'deploy/workflows' / name).read_bytes()).hexdigest() == digest

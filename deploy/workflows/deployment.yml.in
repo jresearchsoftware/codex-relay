@@ -27,15 +27,16 @@ concurrency:
 
 jobs:
   lifecycle:
-    if: >-
-      ${{ github.repository == '@@REPOSITORY@@' &&
+@@LIFECYCLE_COMPONENT_NEEDS@@    if: >-
+      ${{ @@LIFECYCLE_COMPONENT_CONDITION@@github.repository == '@@REPOSITORY@@' &&
           github.event_name == 'workflow_dispatch' &&
           github.actor == '@@OWNER@@' && github.triggering_actor == '@@OWNER@@' &&
           github.ref == 'refs/heads/main' }}
     runs-on: @@GENERAL_RUNS_ON_YAML@@
     timeout-minutes: 120
-    steps:
-      - name: Run the selected operation through the protected owner helper
+    steps: @@LIFECYCLE_STEPS_ANCHOR@@
+      - id: apply
+        name: Run the selected operation through the protected owner helper
         shell: bash --noprofile --norc -euo pipefail {0}
         env:
           RELAY_LIFECYCLE_ACTION: ${{ inputs.action }}
@@ -80,16 +81,24 @@ jobs:
             child.on('error', error => { report.transportFailed(error, 'helper-spawn'); process.exitCode = 1; report.finish(1); resolve(); });
             child.on('close', code => { process.exitCode = report.finish(code ?? 1); resolve(); });
           });
+          if (process.env.GITHUB_JOB === 'component_apply' && !process.exitCode) {
+            if (report.fullRequired ? report.terminal !== null : report.terminal?.[1] !== 'OPEN') throw new Error('RELAY_COMPONENT_APPLY_RESULT_UNPROVEN');
+            await appendFile(process.env.GITHUB_OUTPUT, `full_required=${report.fullRequired ? 'true' : 'false'}\n`, 'utf8');
+          }
           } catch (error) { report.finish(1); throw error; }
           finally { await report.write(); }
           NODE
+@@COMPONENT_APPLY_JOB@@
 @@POOL_RESERVATION_JOBS@@
 
   reserve:
+    needs: component_apply
     name: Reserve General runner ${{ matrix.slot }}
     if: >-
       ${{ github.repository == '@@REPOSITORY@@' &&
           github.event_name == 'workflow_dispatch' && inputs.action == 'apply' &&
+          needs.component_apply.result == 'success' &&
+          needs.component_apply.outputs.full_required == 'true' &&
           github.actor == '@@OWNER@@' && github.triggering_actor == '@@OWNER@@' &&
           github.ref == 'refs/heads/main' }}
     strategy:
