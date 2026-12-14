@@ -59,12 +59,23 @@ export async function prepareCheckout(e, { root, remote = REMOTE, token = proces
   try { await mkdir(cwd, { mode: 0o2770 }); }
   catch (cause) { if (cause.code === 'EEXIST') throw Object.assign(new Error('CHECKOUT_ALREADY_EXISTS', { cause }), { code: 'CHECKOUT_ALREADY_EXISTS' }); throw cause; }
   await git(cwd, ['init']);
-  await establishCanonicalCheckout(cwd, { branch: e.branch, startHead: e.startHead, freshIssue: e.target === 'issue' && !e.continuation,
+  const freshIssue = e.target === 'issue' && !e.continuation;
+  await establishCanonicalCheckout(cwd, { branch: e.branch, startHead: e.startHead, freshIssue,
     allowBaseAdvance: e.request?.kind === 'admission' }, { remote, token });
+  if (e.backend === 'app-server') {
+    // Keep the ordinary remote and its verified tracking ref in the checkout.
+    // The setup token is scoped to the trusted fetch process above.
+    const fetchedBranch = freshIssue ? CONSUMER.baseBranch : e.branch;
+    const trackingRef = `refs/remotes/origin/${fetchedBranch}`;
+    await git(cwd, ['remote', 'add', '--', 'origin', remote]);
+    await git(cwd, ['update-ref', trackingRef, 'FETCH_HEAD']);
+    if (!freshIssue) await git(cwd, ['branch', '--set-upstream-to', `origin/${e.branch}`, e.branch]);
+  }
   if (e.target === 'pull_request') {
     await git(cwd, ['fetch', '--no-tags', remote, `refs/heads/${CONSUMER.baseBranch}:refs/remotes/main`], { token });
     const currentBase = (await git(cwd, ['rev-parse', 'refs/remotes/main'])).trim();
     if (currentBase !== e.targetBase && (await git(cwd, ['merge-base', e.targetBase, currentBase], { allowFailure: true }))?.trim() !== e.targetBase) fail('STARTING_STATE_MISMATCH');
+    if (e.backend === 'app-server') await git(cwd, ['update-ref', `refs/remotes/origin/${CONSUMER.baseBranch}`, currentBase]);
     const bases = await git(cwd, ['merge-base', '--all', e.startHead, e.targetBase], { allowFailure: true });
     if (!bases || bases.trim().split(/\s+/).length !== 1) fail('INTEGRATION_BASE_INVALID');
   }

@@ -107,6 +107,13 @@ ordinary publication. The workflow read token can expire after 24 hours.
 See [Actions limits](https://docs.github.com/en/actions/reference/limits) and
 [job timeout and token lifetime](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes).
 
+A fresh governed checkout has an ordinary HTTPS `origin` for the assigned
+repository. On an existing task branch, the checked-out branch tracks its
+verified remote branch. A fresh task retains its admitted commit when the base
+advances and records the newer base as a remote-tracking ref. During setup the
+controller supplies the read token to the fetch process. The remote URL and
+checkout configuration contain no credential.
+
 Relay uses Bubblewrap for the named restricted profile because native legacy
 Landlock cannot enforce its socket isolation. The adapter declines interactive
 approval requests. The thread request opts out of optional Daybreak program propagation.
