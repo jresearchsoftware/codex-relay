@@ -6,6 +6,7 @@ separate installed_runtime_proof.py exercises real launcher/users/sudo with a
 deterministic child; this probe exercises the official release itself.
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import argparse
 import json
 import os
 import shutil
@@ -53,7 +54,7 @@ def nested_objects(value):
             yield from nested_objects(child)
 
 
-def qualify_execution(binary, root, version):
+def qualify_execution(binary, root, version, requirements):
     """Exercise the production argv, changing only the provider to a local fake.
 
     The fake supplies responses, never executes model-selected tools and never
@@ -257,7 +258,7 @@ console.log(JSON.stringify(createExecutionDiagnostic({mode: 'normal', stdout: re
         # One explicit credential-free provider for both transports. A thread
         # start must not consult the host's default provider or dispatch a turn.
         requests.clear()
-        qualify_app_server(binary, root, server.server_port)
+        qualify_app_server(binary, root, server.server_port, requirements)
         assert not requests
     finally:
         server.shutdown()
@@ -265,17 +266,15 @@ console.log(JSON.stringify(createExecutionDiagnostic({mode: 'normal', stdout: re
         thread.join(timeout=5)
 
 
-def qualify_app_server(binary, root, provider_port):
+def qualify_app_server(binary, root, provider_port, requirements):
     """Check native trust and effective managed policy in two isolated Codex homes."""
     for existing in (False, True):
         fixture = root / ('upgrade' if existing else 'fresh')
         fixture.mkdir()
-        # A short host path leaves room for the native socket's hashed name.
-        with tempfile.TemporaryDirectory(prefix="ra-", dir="/tmp") as daemon_tmp:
-            qualify_app_server_home(binary, fixture, provider_port, Path(daemon_tmp), existing)
+        qualify_app_server_home(binary, fixture, provider_port, requirements, existing)
 
 
-def qualify_app_server_home(binary, root, provider_port, daemon_tmp, existing):
+def qualify_app_server_home(binary, root, provider_port, requirements, existing):
     env = isolated_environment(root / "app-server")
     home = Path(env["CODEX_HOME"])
     binary = binary.resolve(strict=True)
@@ -289,12 +288,9 @@ def qualify_app_server_home(binary, root, provider_port, daemon_tmp, existing):
     else:
         assert not config.exists()
 
-    # Present synthetic site requirements at the native Linux path only in
-    # this daemon's namespace. Retain the hosted runner's ordinary account.
+    # The writable fixture path is an alias of the read-only, real native
+    # requirements location in this private mount namespace.
     work = root / "app-server-work"
-    etc = root / "codex-etc"
-    etc.mkdir()
-    requirements = etc / "requirements.toml"
     requirements.write_text(f"""
 default_permissions = "relay-developer"
 allowed_approval_policies = ["never"]
@@ -329,23 +325,13 @@ enabled = true
     (work / ".codex").mkdir()
     (work / ".codex/config.toml").write_text('default_permissions = ":read-only"\n')
     socket_alias = root / "rpc.sock"
-    public = ("/etc/passwd", "/etc/group", "/etc/nsswitch.conf", "/etc/hosts",
-              "/etc/resolv.conf", "/etc/ld.so.cache", "/etc/ssl/certs")
-    # Keep uid-map writes and /dev/null available to Codex's nested sandbox.
-    mounts = ["bwrap", "--die-with-parent", "--ro-bind", "/", "/", "--bind", "/proc", "/proc",
-              "--dev-bind", "/dev", "/dev",
-              "--bind", str(daemon_tmp), "/tmp", "--bind", str(root), str(root),
-              "--ro-bind", str(release), str(release),
-              '--tmpfs', '/etc', '--ro-bind', str(etc), '/etc/codex']
-    for path in public:
-        mounts.extend(["--ro-bind-try", path, path])
-    command = [*mounts, "--", str(binary), "app-server", "--listen", f"unix://{socket_alias}",
+    command = [str(binary), "app-server", "--listen", f"unix://{socket_alias}",
                "--config", "default_permissions=relay-developer",
                "--config", 'model_provider="qualification"',
                "--config", 'model_providers.qualification={name="qualification",'
                f'base_url="http://127.0.0.1:{provider_port}/v1",wire_api="responses",'
                'requires_openai_auth=false,supports_websockets=false}']
-    run_app_server_probe(command, env, root, work, socket_alias, daemon_tmp, profile_mode="default")
+    run_app_server_probe(command, env, root, work, socket_alias, profile_mode="default")
     persisted = config.read_bytes()
     projects = tomllib.loads(persisted.decode())["projects"]
     expected_projects = {str(work): {"trust_level": "trusted"}}
@@ -355,15 +341,15 @@ enabled = true
     assert config.stat().st_uid == os.getuid()
     assert stat.S_IMODE(config.stat().st_mode) == 0o600
 
-    run_app_server_probe(command, env, root, work, socket_alias, daemon_tmp, profile_mode="explicit")
+    run_app_server_probe(command, env, root, work, socket_alias, profile_mode="explicit")
     assert config.read_bytes() == persisted
     if existing:
         requirements.write_text(requirements.read_text().replace(
             'default_permissions = "relay-developer"', 'default_permissions = ":read-only"'))
-        run_app_server_probe(command, env, root, work, socket_alias, daemon_tmp, profile_mode="managed-mismatch")
+        run_app_server_probe(command, env, root, work, socket_alias, profile_mode="managed-mismatch")
 
 
-def run_app_server_probe(command, env, root, work, socket_alias, daemon_tmp, *, profile_mode):
+def run_app_server_probe(command, env, root, work, socket_alias, *, profile_mode):
     socket_alias.unlink(missing_ok=True)
     server_log = root / "app-server.stderr"
     with server_log.open("wb") as log:
@@ -375,7 +361,8 @@ def run_app_server_probe(command, env, root, work, socket_alias, daemon_tmp, *, 
             if server.poll() is not None or time.monotonic() >= deadline:
                 raise RuntimeError("The qualification App Server did not open its Unix control socket")
             time.sleep(0.05)
-        physical_socket = daemon_tmp / socket_alias.readlink().relative_to("/tmp")
+        physical_socket = socket_alias.readlink()
+        assert physical_socket.parent == Path(f"/tmp/codex-daemon-{os.getuid()}")
         # Reuse the production WebSocket/initialize implementation. Exercise a
         # thread with the adapter's named profile, workspace and history mode.
         subprocess.run([shutil.which("node"), "--input-type=module", "-e", r"""
@@ -410,6 +397,7 @@ try {
     assert.equal(readable.exitCode, 0, readable.stderr);
     assert.equal(readable.stdout, 'public fixture\n');
     const denied = await client.request('command/exec', { cwd, command: ['/usr/bin/cat', 'denied.txt'] });
+    assert.notEqual(denied.exitCode, 0);
     assert.equal(denied.stdout, '');
     const { thread } = await client.request('thread/read', { threadId: started.thread.id, includeTurns: false });
     assert.equal(thread.cwd, cwd);
@@ -441,7 +429,12 @@ try {
             server.wait()
 
 
-def qualify():
+def qualify(managed_etc):
+    assert os.geteuid() != 0, "The native qualification must run under an ordinary UID"
+    assert managed_etc.samefile("/etc"), "The synthetic etc must be mounted at /etc"
+    assert os.statvfs("/etc").f_flag & os.ST_RDONLY, "The synthetic /etc must be mounted read-only"
+    requirements = managed_etc / "codex/requirements.toml"
+    assert not requirements.exists(), "Use a fresh managed policy fixture"
     variables = yaml.safe_load((REPO / "deploy/ansible/group_vars/all.yml").read_text())
     version = variables["relay_codex_cli_version"]
     assert version == "0.173.0"
@@ -499,11 +492,14 @@ def qualify():
         # A poisonous installed-user config must not enter the task's new home.
         # No existing user configuration or credentials are read or modified.
         (home / "config.toml").write_text("invalid = [\n")
-        qualify_execution(binary, root, version)
+        qualify_execution(binary, root, version, requirements)
         assert (home / "config.toml").read_text() == "invalid = [\n"
         assert not (home / "sessions").exists()
         print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; sandbox-policy; subagents=prompt-permission; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-restart-and-policy-mismatch; model-call=none")
 
 
 if __name__ == "__main__":
-    qualify()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--managed-etc", type=Path, required=True,
+                        help="writable path to the etc fixture mounted by qualify_codex_cli.sh")
+    qualify(parser.parse_args().managed_etc)

@@ -334,7 +334,9 @@ installed configuration or service and makes no model/GitHub call. This qualifie
 that installed launch mechanism, not an adopted default, live model behavior or
 an end-to-end admitted Relay execution. See [Task 96 evidence](../qualification/task-96-step-1.md).
 
-`deploy/ansible/tests/qualify_codex_cli.py` downloads the exact official release
+Run `bash deploy/ansible/tests/qualify_codex_cli.sh` as an ordinary user on a
+disposable Linux runner with Bubblewrap and passwordless sudo. The qualifier
+downloads the exact official release
 into temporary storage. It checks installer/version truth and parser flags,
 then runs the real CLI against a credential-free loopback Responses fixture.
 The probe verifies success, provider failure, schema transmission and local

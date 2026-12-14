@@ -2506,7 +2506,7 @@ Run product/runtime tests and the deployment suites from the repository root:
 
 ```sh
 python3 -m pytest -q deploy/tests deploy/ansible/tests
-python3 deploy/ansible/tests/qualify_codex_cli.py
+bash deploy/ansible/tests/qualify_codex_cli.sh
 node --import ./consumer/test-support/consumer-env.mjs --test deploy/ansible/tests/codex-launcher-*.test.mjs \
   deploy/ansible/tests/diagnostics-*.test.mjs deploy/ansible/tests/diagnostic-snapshot.test.mjs
 sudo python3 deploy/ansible/tests/installed_runtime_proof.py
@@ -2551,7 +2551,11 @@ qualified and adopted the mode.
 The credential-free
 release qualifier downloads that exact official release into a temporary home
 and exercises the real binary against a deterministic loopback Responses
-service. It verifies JSONL events, native thread IDs and usage counters,
+service. Run it as an ordinary user on a disposable Linux runner with Bubblewrap
+and passwordless sudo. The wrapper uses sudo to mount private fixture directories
+at `/etc` and `/tmp` and then drops to the invoking UID and GID. Codex launches its
+own filesystem sandbox in the runner's user namespace. The probe verifies JSONL
+events, native thread IDs and usage counters,
 stdin task bytes, strict schema delivery and Relay semantic-result extraction,
 non-zero provider failure, isolated homes, and effective workspace/network
 policy. No model call, login or production installation occurs.
