@@ -115,7 +115,9 @@ consumer deployment. The Ubuntu compatibility runner uses its distribution's Bub
 and packaged AppArmor profile for the native App Server filesystem sandbox.
 The `Codex CLI compatibility` job in the same exact-head
 workflow runs the credential-free probe of the exact official Codex release and
-targeted workflow, launcher and diagnostic tests under an ordinary UID. It uses
+targeted workflow, launcher and diagnostic tests under an ordinary UID. The probe
+mounts synthetic site policy and temporary storage in a private mount namespace.
+Codex starts as the ordinary runner user and creates its native sandbox there. It uses
 hosted disposable infrastructure and mock transport; it does not access a
 consumer installation or call a model. The full deployment suite and
 [disposable installed-runtime proof](deploy/README.md#qualification) retain

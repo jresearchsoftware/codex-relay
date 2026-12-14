@@ -148,14 +148,8 @@
     group: root
     mode: '0644'
 
-- name: Select the managed native permissions profile in the separate Codex home
-  ansible.builtin.template:
-    src: relay-app-server-config.toml.j2
-    dest: '{{ relay_app_server_codex_home }}/config.toml'
-    owner: root
-    group: '{{ relay_app_server_group }}'
-    mode: '0640'
-  when: not ansible_check_mode | bool or relay_app_server_identity_materialized | bool
+# Native Codex owns config.toml (including project trust). Leave the file
+# untouched on upgrades and let Codex create it on first write.
 
 - name: Compose service-local native requirements while retaining host policy
   ansible.builtin.command:

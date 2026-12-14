@@ -130,7 +130,7 @@ jobs:
           fi
 
       - name: Qualify exact official Codex release without model calls
-        run: python3 deploy/ansible/tests/qualify_codex_cli.py
+        run: bash deploy/ansible/tests/qualify_codex_cli.sh
 
       - name: Test CLI and launcher contracts
         run: |

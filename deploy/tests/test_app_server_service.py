@@ -109,9 +109,9 @@ def test_account_and_group_guards_reject_aliases_without_resetting_foreign_accou
 
 def test_native_profile_grants_normal_development_without_private_home_or_host_etc():
     value = inputs(namespace='example-relay')
-    defaults = tomllib.loads(render('relay-app-server-config.toml.j2', variables(value)))
-    assert defaults == {'default_permissions': 'relay-developer'}
     profile = tomllib.loads(render('relay-app-server-requirements.toml.j2', variables(value)))
+    assert profile['default_permissions'] == 'relay-developer'
+    assert profile['allowed_permission_profiles'] == {'relay-developer': True}
     permissions = profile['permissions']['relay-developer']
     assert permissions['filesystem'] == {
         ':minimal': 'read',
@@ -151,12 +151,21 @@ def test_native_profile_grants_normal_development_without_private_home_or_host_e
     assert 'User=' + config.app_server_identity(value['environment']['namespace']) in service
     assert 'Environment=HOME=/var/lib/example-relay/app-server/home' in service
     assert 'Environment=CODEX_HOME=/var/lib/example-relay/app-server/codex-home' in service
+    assert 'app-server --listen unix:// --remote-control --config default_permissions=relay-developer\n' in service
     assert 'TemporaryFileSystem=/etc:ro' in service
     assert '/etc/ssl/certs' in service and '/etc/resolv.conf' in service
     assert 'BindReadOnlyPaths=/etc/example-relay/app-server/alternatives:/etc/alternatives' in service
     assert '/usr/bin/cc:/etc/alternatives/cc' not in service
     assert 'BindReadOnlyPaths=/etc\n' not in service
     assert 'PrivateNetwork' not in service
+
+
+def test_install_manages_the_codex_home_directory_without_writing_native_config():
+    tasks = yaml.safe_load((ROOT / 'deploy/ansible/roles/relay_codex_runtime/tasks/app-server.yml').read_text())
+    home_tasks = [task for task in tasks if 'ansible.builtin.stat' not in task
+                  and '{{ relay_app_server_codex_home }}' in yaml.safe_dump(task)]
+    assert [task['name'] for task in home_tasks] == [
+        'Reconcile private App Server state and the bounded shared checkout namespaces']
 
 
 def test_checkout_traversal_keeps_legacy_cli_uid_out_without_runner_group_changes():

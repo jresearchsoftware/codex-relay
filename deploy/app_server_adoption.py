@@ -79,7 +79,6 @@ def fingerprint(payload):
     identity = {key: payload[key] for key in ['user', 'home', 'codexHome', 'nativeSocket']}
     inputs = {'binary': str(binary), 'runtime': (runtime.st_dev, runtime.st_ino, runtime.st_size, runtime.st_mtime_ns),
               'unit': launch_unit(payload, 'unit'),
-              'config': digest(protected(Path(payload['codexHome']) / 'config.toml')),
               'requirements': digest(protected(payload['requirements'])),
               'managedConfig': optional('/etc/codex/managed_config.toml'),
               'alternatives': selections, 'identity': identity}
@@ -138,7 +137,8 @@ def process(payload, state, inputs, proxy=False):
         expected_command = ['/lib/systemd/systemd-socket-proxyd', payload['nativeSocket']]
     else:
         expected_binary = Path(payload['binary']).resolve(strict=True)
-        expected_command = [payload['binary'], 'app-server', '--listen', 'unix://', '--remote-control']
+        expected_command = [payload['binary'], 'app-server', '--listen', 'unix://', '--remote-control',
+                            '--config', 'default_permissions=relay-developer']
         require(env.get('HOME') == payload['home'] and env.get('CODEX_HOME') == payload['codexHome'])
     loaded = root / 'exe'
     expected_info, loaded_info = expected_binary.stat(), loaded.stat()
@@ -190,12 +190,13 @@ try {
   if (connection.codexHome !== p.codexHome) throw new Error('APP_SERVER_HOME_MISMATCH');
   const requirements = await verifyManagedTarget(connection);
   const config = await connection.request('config/read', { includeLayers: false });
-  if (config?.config?.default_permissions !== 'relay-developer') throw new Error('APP_SERVER_CONFIG_UNPROVEN');
+  const defaultPermissions = config?.config?.default_permissions;
+  if (defaultPermissions !== 'relay-developer') throw new Error('APP_SERVER_CONFIG_UNPROVEN');
   const canonical = value => Array.isArray(value) ? value.map(canonical) :
     value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
   const hash = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
   process.stdout.write(JSON.stringify({ codexHome: connection.codexHome,
-    requirements: hash(requirements), config: hash(config.config) }));
+    requirements: hash(requirements), defaultPermissions }));
 } finally { connection.close(); }
 '''
 

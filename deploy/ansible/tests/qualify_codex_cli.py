@@ -6,7 +6,9 @@ separate installed_runtime_proof.py exercises real launcher/users/sudo with a
 deterministic child; this probe exercises the official release itself.
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import argparse
 import json
+import os
 import shutil
 import stat
 from pathlib import Path
@@ -14,6 +16,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import tomllib
 import uuid
 
 import yaml
@@ -51,7 +54,7 @@ def nested_objects(value):
             yield from nested_objects(child)
 
 
-def qualify_execution(binary, root, version):
+def qualify_execution(binary, root, version, requirements):
     """Exercise the production argv, changing only the provider to a local fake.
 
     The fake supplies responses, never executes model-selected tools and never
@@ -255,7 +258,7 @@ console.log(JSON.stringify(createExecutionDiagnostic({mode: 'normal', stdout: re
         # One explicit credential-free provider for both transports. A thread
         # start must not consult the host's default provider or dispatch a turn.
         requests.clear()
-        qualify_app_server(binary, root, server.server_port)
+        qualify_app_server(binary, root, server.server_port, requirements)
         assert not requests
     finally:
         server.shutdown()
@@ -263,27 +266,46 @@ console.log(JSON.stringify(createExecutionDiagnostic({mode: 'normal', stdout: re
         thread.join(timeout=5)
 
 
-def qualify_app_server(binary, root, provider_port):
-    """Check the selected release's Unix transport and thread API without a turn."""
+def qualify_app_server(binary, root, provider_port, requirements):
+    """Check native trust and effective managed policy in two isolated Codex homes."""
+    for existing in (False, True):
+        fixture = root / ('upgrade' if existing else 'fresh')
+        fixture.mkdir()
+        qualify_app_server_home(binary, fixture, provider_port, requirements, existing)
+
+
+def qualify_app_server_home(binary, root, provider_port, requirements, existing):
     env = isolated_environment(root / "app-server")
     home = Path(env["CODEX_HOME"])
-    templates = REPO / "deploy/ansible/roles/relay_codex_runtime/templates"
-    # This ordinary-UID fixture exercises native profile selection. The
-    # installed service's root-owned requirements and systemd lifecycle are
-    # qualified separately in disposable TEST.
-    defaults = (templates / "relay-app-server-config.toml.j2").read_text()
-    (home / "config.toml").write_text(defaults + f"""
-model_provider = "qualification"
+    binary = binary.resolve(strict=True)
+    release = binary.parent.parent
+    config = home / "config.toml"
+    previous_checkout = root / "already-trusted"
+    if existing:
+        config.write_text('default_permissions = "relay-developer"\n'
+                          f'[projects.{json.dumps(str(previous_checkout))}]\ntrust_level = "trusted"\n')
+        config.chmod(0o640)
+    else:
+        assert not config.exists()
 
-[model_providers.qualification]
-name = "qualification"
-base_url = "http://127.0.0.1:{provider_port}/v1"
-wire_api = "responses"
-requires_openai_auth = false
-supports_websockets = false
+    # The writable fixture path is an alias of the read-only, real native
+    # requirements location in this private mount namespace.
+    work = root / "app-server-work"
+    requirements.write_text(f"""
+default_permissions = "relay-developer"
+allowed_approval_policies = ["never"]
+
+[allowed_permission_profiles]
+relay-developer = true
+":read-only" = true
+
+[permissions.filesystem]
+deny_read = [{json.dumps(str(work / 'denied.txt'))}]
 
 [permissions.relay-developer.filesystem]
 ":minimal" = "read"
+{json.dumps(str(home / 'tmp/arg0-linux'))} = "read"
+{json.dumps(str(release))} = "read"
 
 [permissions.relay-developer.filesystem.":workspace_roots"]
 "." = "write"
@@ -295,54 +317,101 @@ supports_websockets = false
 [permissions.relay-developer.network]
 enabled = true
 """)
-    work = root / "app-server-work"
     subprocess.run(["git", "init", "--quiet", str(work)], check=True, env=env)
-    socket_alias = root / "app-server.sock"
+    (work / "readable.txt").write_text("public fixture\n")
+    (work / "denied.txt").write_text("protected fixture\n")
+    # A trusted project's alternative is allowed by the administrator, but
+    # the service's launch selection must take precedence over this default.
+    (work / ".codex").mkdir()
+    (work / ".codex/config.toml").write_text('default_permissions = ":read-only"\n')
+    socket_alias = root / "rpc.sock"
+    command = [str(binary), "app-server", "--listen", f"unix://{socket_alias}",
+               "--config", "default_permissions=relay-developer",
+               "--config", 'model_provider="qualification"',
+               "--config", 'model_providers.qualification={name="qualification",'
+               f'base_url="http://127.0.0.1:{provider_port}/v1",wire_api="responses",'
+               'requires_openai_auth=false,supports_websockets=false}']
+    run_app_server_probe(command, env, root, work, socket_alias, profile_mode="default")
+    persisted = config.read_bytes()
+    projects = tomllib.loads(persisted.decode())["projects"]
+    expected_projects = {str(work): {"trust_level": "trusted"}}
+    if existing:
+        expected_projects[str(previous_checkout)] = {"trust_level": "trusted"}
+    assert projects == expected_projects
+    assert config.stat().st_uid == os.getuid()
+    assert stat.S_IMODE(config.stat().st_mode) == 0o600
+
+    run_app_server_probe(command, env, root, work, socket_alias, profile_mode="explicit")
+    assert config.read_bytes() == persisted
+    if existing:
+        requirements.write_text(requirements.read_text().replace(
+            'default_permissions = "relay-developer"', 'default_permissions = ":read-only"'))
+        run_app_server_probe(command, env, root, work, socket_alias, profile_mode="managed-mismatch")
+
+
+def run_app_server_probe(command, env, root, work, socket_alias, *, profile_mode):
+    socket_alias.unlink(missing_ok=True)
     server_log = root / "app-server.stderr"
     with server_log.open("wb") as log:
-        server = subprocess.Popen([str(binary), "app-server", "--listen", f"unix://{socket_alias}"],
-                                  env=env, cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=log)
+        server = subprocess.Popen(command, env=env, cwd=work, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.DEVNULL, stderr=log, umask=0o077)
     try:
         deadline = time.monotonic() + 15
-        while not socket_alias.is_socket():
+        while not socket_alias.is_symlink():
             if server.poll() is not None or time.monotonic() >= deadline:
                 raise RuntimeError("The qualification App Server did not open its Unix control socket")
             time.sleep(0.05)
+        physical_socket = socket_alias.readlink()
+        assert physical_socket.parent == Path(f"/tmp/codex-daemon-{os.getuid()}")
         # Reuse the production WebSocket/initialize implementation. Exercise a
         # thread with the adapter's named profile, workspace and history mode.
-        subprocess.run([shutil.which("node"), "--input-type=module", "-e", """
+        subprocess.run([shutil.which("node"), "--input-type=module", "-e", r"""
 import assert from 'node:assert/strict';
-const [module, socket, home, cwd] = process.argv.slice(1);
-const { connectAppServer } = await import(module);
+const [module, socket, home, cwd, profileMode] = process.argv.slice(1);
+const { connectAppServer, verifyManagedTarget } = await import(module);
 const client = await connectAppServer(socket, { onNotification() {}, ownsRequest() { return false; } });
 try {
   assert.equal(client.codexHome, home);
-  assert.ok(Object.hasOwn(await client.request('configRequirements/read', {}), 'requirements'));
-  const { config } = await client.request('config/read', { includeLayers: false });
-  assert.equal(config.default_permissions, 'relay-developer');
-  const started = await client.request('thread/start', {
-    cwd, model: 'gpt-6-astra', allowProviderModelFallback: false, permissions: 'relay-developer',
-    approvalPolicy: 'never', ephemeral: false, historyMode: 'paginated',
-    config: {model_reasoning_effort: 'xhigh', allow_login_shell: false, 'features.shell_snapshot': false},
-    daybreakEnabled: false, daybreakProgramPropagationEnrolled: false,
-    runtimeWorkspaceRoots: [cwd], environments: [{ environmentId: 'local', cwd, runtimeWorkspaceRoots: [cwd] }]
-  });
-  assert.equal(started.activePermissionProfile.id, 'relay-developer');
-  assert.equal(started.model, 'gpt-6-astra');
-  assert.equal(started.reasoningEffort, 'xhigh');
-  assert.equal(started.sandbox.type, 'workspaceWrite');
-  const { thread } = await client.request('thread/read', { threadId: started.thread.id, includeTurns: false });
-  assert.equal(thread.cwd, cwd);
-  assert.equal(thread.historyMode, 'paginated');
-  try {
-    const page = await client.request('thread/turns/list', { threadId: thread.id, limit: 2, itemsView: 'notLoaded' });
-    assert.deepEqual(page.data, []);
-  } catch (error) {
-    assert.equal(error.code, 'APP_SERVER_THREAD_UNMATERIALIZED');
+  if (profileMode === 'managed-mismatch') {
+    await assert.rejects(verifyManagedTarget(client), { code: 'APP_SERVER_TARGET_UNQUALIFIED' });
+  } else {
+    const requirements = await verifyManagedTarget(client);
+    assert.equal(requirements.allowedPermissionProfiles[':read-only'], true);
+    assert.deepEqual(requirements.allowedApprovalPolicies, ['never']);
+    const { config } = await client.request('config/read', { cwd, includeLayers: false });
+    assert.equal(config.default_permissions, 'relay-developer');
+    const started = await client.request('thread/start', {
+      cwd, model: 'gpt-6-astra', allowProviderModelFallback: false,
+      ...(profileMode === 'explicit' ? { permissions: 'relay-developer' } : {}),
+      approvalPolicy: 'never', ephemeral: false, historyMode: 'paginated',
+      config: {model_reasoning_effort: 'xhigh', allow_login_shell: false, 'features.shell_snapshot': false},
+      daybreakEnabled: false, daybreakProgramPropagationEnrolled: false,
+      runtimeWorkspaceRoots: [cwd], environments: [{ environmentId: 'local', cwd, runtimeWorkspaceRoots: [cwd] }]
+    });
+    assert.equal(started.activePermissionProfile.id, 'relay-developer');
+    assert.equal(started.model, 'gpt-6-astra');
+    assert.equal(started.approvalPolicy, 'never');
+    assert.equal(started.reasoningEffort, 'xhigh');
+    assert.equal(started.sandbox.type, 'workspaceWrite');
+    const readable = await client.request('command/exec', { cwd, command: ['/usr/bin/cat', 'readable.txt'] });
+    assert.equal(readable.exitCode, 0, readable.stderr);
+    assert.equal(readable.stdout, 'public fixture\n');
+    const denied = await client.request('command/exec', { cwd, command: ['/usr/bin/cat', 'denied.txt'] });
+    assert.notEqual(denied.exitCode, 0);
+    assert.equal(denied.stdout, '');
+    const { thread } = await client.request('thread/read', { threadId: started.thread.id, includeTurns: false });
+    assert.equal(thread.cwd, cwd);
+    assert.equal(thread.historyMode, 'paginated');
+    try {
+      const page = await client.request('thread/turns/list', { threadId: thread.id, limit: 2, itemsView: 'notLoaded' });
+      assert.deepEqual(page.data, []);
+    } catch (error) {
+      assert.equal(error.code, 'APP_SERVER_THREAD_UNMATERIALIZED');
+    }
   }
 } finally { client.close(); }
 """, (REPO / "controller/src/app-server-connection.mjs").as_uri(),
-                        str(socket_alias.resolve(strict=True)), str(home), str(work)],
+                        str(physical_socket), env["CODEX_HOME"], str(work), profile_mode],
                        env=env, cwd=work, check=True, timeout=40)
     except (RuntimeError, subprocess.SubprocessError) as error:
         # Only this credential-free synthetic daemon writes this temporary log.
@@ -360,7 +429,12 @@ try {
             server.wait()
 
 
-def qualify():
+def qualify(managed_etc):
+    assert os.geteuid() != 0, "The native qualification must run under an ordinary UID"
+    assert managed_etc.samefile("/etc"), "The synthetic etc must be mounted at /etc"
+    assert os.statvfs("/etc").f_flag & os.ST_RDONLY, "The synthetic /etc must be mounted read-only"
+    requirements = managed_etc / "codex/requirements.toml"
+    assert not requirements.exists(), "Use a fresh managed policy fixture"
     variables = yaml.safe_load((REPO / "deploy/ansible/group_vars/all.yml").read_text())
     version = variables["relay_codex_cli_version"]
     assert version == "0.173.0"
@@ -418,11 +492,14 @@ def qualify():
         # A poisonous installed-user config must not enter the task's new home.
         # No existing user configuration or credentials are read or modified.
         (home / "config.toml").write_text("invalid = [\n")
-        qualify_execution(binary, root, version)
+        qualify_execution(binary, root, version, requirements)
         assert (home / "config.toml").read_text() == "invalid = [\n"
         assert not (home / "sessions").exists()
-        print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; sandbox-policy; subagents=prompt-permission; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-profile-and-thread; model-call=none")
+        print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; sandbox-policy; subagents=prompt-permission; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-restart-and-policy-mismatch; model-call=none")
 
 
 if __name__ == "__main__":
-    qualify()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--managed-etc", type=Path, required=True,
+                        help="writable path to the etc fixture mounted by qualify_codex_cli.sh")
+    qualify(parser.parse_args().managed_etc)
