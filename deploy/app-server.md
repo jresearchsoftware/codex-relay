@@ -131,11 +131,14 @@ GitHub also accepts `Contents: write` for merges. Reserve protected branch
 updates and merges for the designated actors in GitHub, with the Developer
 excluded from those grants and bypasses. Verify the denial with that identity in
 TEST after the PR's review and check requirements are satisfied. Apply branch and
-tag protections where those refs carry protected authority. A repository-scoped
-App credential does not scope writes to one task branch or PR. Any required
-enforcement of finer isolation must be established separately from the token's
-repository scope. [Merge a pull request](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request),
-[Available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets).
+tag protections where those refs carry protected authority. Release creation and
+updates also use `Contents: write`, so assess those effects separately from tag
+protection wherever release authority is protected. A repository-scoped App
+credential does not scope writes to one task branch or PR. Any required finer
+isolation must be established separately from the token's repository scope.
+[Merge a pull request](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request),
+[Available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets),
+[Release API permissions](https://docs.github.com/en/rest/releases/releases#create-a-release).
 
 GitHub App installation tokens expire after one hour. If an App identity is
 used, demonstrate that supported Git and GitHub tools can keep using authorized
