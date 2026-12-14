@@ -173,7 +173,9 @@ def primitive_fixture(root, already_installed):
             log.write('changed=1 failed=0\nPRODUCTION_APPLY_VALIDATED=' + REVISION + '\n')
         else:
             assert values['relay_production_operation_phase'] == 'post-check'
-            log.write('changed=0 failed=0\nPRODUCTION_CHECK_VALIDATED=' + REVISION
+            log.write('PLAY RECAP *********************************************************************\n'
+                      'relay : ok=1 changed=0 unreachable=0 failed=0 skipped=0 rescued=0 ignored=0\n'
+                      'PRODUCTION_CHECK_VALIDATED=' + REVISION
                       + ';state=stable-no-op;recovery=none\n')
         log.write('RELAY_INSTALLED_REVISION=' + REVISION + ';consumer=' + CONSUMER + ';previous=none\n')
         return 0

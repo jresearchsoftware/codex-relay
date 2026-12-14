@@ -520,21 +520,36 @@ def test_runner_trust_uses_actual_crypto_child_environment_not_service_wrapper()
 
 
 def test_real_sqlite_wal_mapping_is_mutable_state_not_an_executable_dependency(tmp_path):
-    # Other native suites can legitimately leave unrelated deleted mappings in
-    # pytest. Keep the production refusal intact and inspect a fresh process.
+    # Other suites can leave deleted mappings, and overlay filesystems can
+    # report unrelated interpreters or libraries under different identities.
+    # Select only the controlled mappings from the kernel's actual records.
     import mmap
+    import time
     script = r'''
-import importlib.util,json,os,sqlite3,sys,time
+import importlib.util,json,mmap,os,sqlite3,sys,time
 from pathlib import Path
+from unittest.mock import patch
 spec=importlib.util.spec_from_file_location('isolated_process_adoption',sys.argv[1])
 adoption=importlib.util.module_from_spec(spec);spec.loader.exec_module(adoption)
 database=Path(sys.argv[2])/'reviewer.sqlite3'
-with sqlite3.connect(database) as connection:
+immutable=Path(sys.argv[2])/'startup-input'
+maps=Path('/proc',str(os.getpid()),'maps')
+read_text=Path.read_text
+def fixture_maps(file, *args, **kwargs):
+    text=read_text(file,*args,**kwargs)
+    if file != maps:
+        return text
+    included={str(immutable),str(database)+'-shm'}
+    rows=[row for row in text.splitlines() if row.split(None,5)[-1] in included]
+    assert {row.split(None,5)[-1] for row in rows}==included
+    return '\n'.join(rows)
+with immutable.open('rb') as stream, mmap.mmap(stream.fileno(),0,access=mmap.ACCESS_READ), \
+     sqlite3.connect(database) as connection, patch.object(Path,'read_text',fixture_maps):
     assert connection.execute('PRAGMA journal_mode=WAL').fetchone()==('wal',)
     connection.execute('CREATE TABLE evidence (value TEXT)');connection.commit()
     assert str(database)+'-shm' in Path('/proc/self/maps').read_text()
     proof=adoption.process(os.getpid(),time.time()+5,mutable_database=str(database))
-    assert not any(path.startswith(str(database)) for path in proof['maps'])
+    assert set(proof['maps'])=={str(immutable)}
     try:
         adoption.process(os.getpid(),time.time()+5,mutable_database=str(database)+'-other')
     except ValueError:
@@ -547,6 +562,11 @@ print(json.dumps({'real_wal_mapping':True,'mutation_preserved':True,'wrong_datab
 '''
     prior = tmp_path / 'unrelated-prior-suite-mapping'
     prior.write_bytes(b'x' * 4096)
+    immutable = tmp_path / 'startup-input'
+    immutable.write_bytes(b'preexisting startup input')
+    # Production requires ctime to precede startup by two seconds, with a
+    # further possible second of truncation in the kernel boot timestamp.
+    time.sleep(3.2)
     with prior.open('r+b') as stream, mmap.mmap(stream.fileno(), 0) as held:
         prior.unlink()
         assert str(prior) + ' (deleted)' in Path('/proc/self/maps').read_text()

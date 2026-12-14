@@ -105,11 +105,13 @@ def test_failed_holder_is_not_relaunched_by_wait_or_cleanup(monkeypatch):
         def __init__(self, *args):
             super().__init__(*args)
             created.append(self)
+            # Prove the original helper failed before testing the caller's
+            # response to an exited holder. A readiness query spanning the
+            # removal of a directory it already observed must refuse instead.
+            assert self.wait(timeout=45) != 0
+            assert 'ANSIBLE_GUARD_UNPROVEN' in self.process.result['stderr']
+            assert not Path(self.directory).exists()
     monkeypatch.setattr(transport, 'GuardProcess', Observed)
-    # Shorten only the target's waiting clock; real Ansible, the guard process,
-    # failed helper and cleanup transport still execute unchanged.
-    monkeypatch.setattr(transport, 'GUARD_CONTROL',
-                        transport.GUARD_CONTROL.replace('+ 20', '+ 0.5'))
     with pytest.raises(RuntimeError, match='guard-unavailable'):
         transport.hold_target({'host': 'localhost', 'user': 'root', 'connection': 'local'}, None,
                               ['/usr/bin/false'], 'FIXTURE_READY')
