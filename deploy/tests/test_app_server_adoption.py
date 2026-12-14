@@ -81,6 +81,24 @@ def test_fingerprint_uses_native_dropins_and_shared_payload_without_scanning_bin
         assert adoption.fingerprint(selected)['controlInputs'] == first['controlInputs']
 
 
+def test_native_config_ownership_and_trust_do_not_change_loaded_inputs(selected):
+    config = Path(selected['codexHome']) / 'config.toml'
+    config.chmod(0o640)
+    with patch.object(adoption, 'systemctl', side_effect=lambda *a, **k: native_units(selected, *a, **k)), \
+         patch.object(adoption, 'optional', return_value=None):
+        first = adoption.fingerprint(selected)
+        replacement = config.with_suffix('.tmp')
+        replacement.write_text(config.read_text() + '[projects."/fixture/new"]\ntrust_level="trusted"\n')
+        replacement.chmod(0o600)
+        replacement.replace(config)
+        assert adoption.fingerprint(selected) == first
+        config.unlink()
+        assert adoption.fingerprint(selected) == first
+        adoption.unit_path(selected, selected['unit']).write_text(
+            '[Service]\nExecStart=/fixture/codex app-server --config default_permissions=:workspace\n')
+        assert adoption.fingerprint(selected)['inputs'] != first['inputs']
+
+
 def test_control_only_change_preserves_native_runtime_fingerprint(selected):
     with patch.object(adoption, 'systemctl', side_effect=lambda *a, **k: native_units(selected, *a, **k)), \
          patch.object(adoption, 'optional', return_value=None):
@@ -222,7 +240,7 @@ def test_systemd_socket_can_be_listening_or_running_after_proxy_activation():
     assert not adoption.active({'ActiveState': 'inactive', 'SubState': 'dead'}, socket=True)
 
 
-def test_native_config_rpc_hashes_ignore_object_order_while_retaining_values(tmp_path):
+def test_native_config_rpc_tracks_managed_policy_across_project_trust_changes(tmp_path):
     if not shutil.which('node'):
         pytest.skip('Node native control client runtime unavailable')
     client = tmp_path / 'fixture-client.mjs'
@@ -240,13 +258,11 @@ def test_native_config_rpc_hashes_ignore_object_order_while_retaining_values(tmp
         result = subprocess.run(['node', '--input-type=module', '--eval', adoption.PROBE],
                                 input=json.dumps(payload), text=True, capture_output=True, check=True)
         return json.loads(result.stdout)
-    first = probe({'nested': {'allow': True, 'profiles': ['one', 'two']}},
-                  {'permissions': {'network': True, 'filesystem': {'root': 'read', 'cwd': 'write'}}, 'model': 'fixed'})
-    reordered = probe({'nested': {'profiles': ['one', 'two'], 'allow': True}},
-                      {'model': 'fixed', 'permissions': {'filesystem': {'cwd': 'write', 'root': 'read'}, 'network': True}})
-    assert reordered == first
-    assert probe({'nested': {'profiles': ['two', 'one'], 'allow': True}},
-                 {'model': 'changed'}) != first
+    first = probe({'nested': {'allow': True, 'profiles': ['one', 'two']}}, {})
+    trusted = probe({'nested': {'profiles': ['one', 'two'], 'allow': True}},
+                    {'projects': {'/fixture/new': {'trust_level': 'trusted'}}})
+    assert trusted == first
+    assert probe({'nested': {'profiles': ['two', 'one'], 'allow': True}}, {}) != first
     for requirements, config in [({'defaultPermissions': None}, {}),
                                  ({'allowedPermissionProfiles': {'relay-developer': False}}, {}),
                                  ({}, {'default_permissions': 'different'})]:

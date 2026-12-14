@@ -68,6 +68,10 @@ It reports a conflict if the host disallows `relay-developer` or already
 defines it differently. The service inherits administrator MCP policy, including
 an empty or restricted allowlist. With no administrator allowlist, native
 project and service configuration determine which servers are available.
+The root-owned unit selects `relay-developer` at launch. Host managed
+configuration retains its native precedence. Codex maintains its own
+`CODEX_HOME/config.toml`, including project trust. Fresh installs let Codex
+create the file, and upgrades preserve any existing file and its entries.
 
 ### Developer capabilities on this route
 
@@ -322,8 +326,9 @@ dedicated server and reconnects its previously active control listener. A
 control-only change can be applied while the native server keeps running.
 
 Before reopening admission, Apply verifies the systemd process and loaded
-executable, native configuration and requirements in the service namespace,
-and a successful native RPC through the selected endpoint. If activation or
+executable, the selected native profile and requirements in the service
+namespace, and a successful native RPC through the selected endpoint. Native
+project trust updates do not change the protected launch inputs. If activation or
 verification fails, the existing operation retains its recovery state and the
 original activation intent. Resume that operation through the ordinary Apply
 recovery procedure. An inactive server stays inactive. First login and Desktop
