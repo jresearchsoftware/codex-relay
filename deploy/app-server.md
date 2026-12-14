@@ -114,6 +114,34 @@ advances and records the newer base as a remote-tracking ref. During setup the
 controller supplies the read token to the fetch process. The remote URL and
 checkout configuration contain no credential.
 
+### Identity boundary for direct Developer publication
+
+The current App Server route gives the Developer a credential-free checkout
+and publishes the canonical Outcome through Writer. A future route that lets
+the Developer push and create PRs directly while retaining that Outcome must use
+a distinct GitHub actor from the configured Writer, Reviewer and owner. GitHub
+accepts `Pull requests: write` for PR creation and for issue comment creation.
+A reduced token for the existing Writer App would still author those comments as
+the same trusted Writer. [Create a pull request](https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request),
+[Create an issue comment](https://docs.github.com/en/rest/issues/comments#create-an-issue-comment).
+
+Direct publication needs an identity authorized in the assigned repository for
+ordinary branch writes, PR creation and updates, and the intended read surfaces.
+GitHub also accepts `Contents: write` for merges. Reserve protected branch
+updates and merges for the designated actors in GitHub, with the Developer
+excluded from those grants and bypasses. Verify the denial with that identity in
+TEST after the PR's review and check requirements are satisfied. Apply branch and
+tag protections where those refs carry protected authority. A repository-scoped
+App credential does not scope writes to one task branch or PR. Any required
+enforcement of finer isolation must be established separately from the token's
+repository scope. [Merge a pull request](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request),
+[Available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets).
+
+GitHub App installation tokens expire after one hour. If an App identity is
+used, demonstrate that supported Git and GitHub tools can keep using authorized
+credentials through the admitted work window without exposing private keys or
+credentials from another task. [GitHub App installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app).
+
 Relay uses Bubblewrap for the named restricted profile because native legacy
 Landlock cannot enforce its socket isolation. The adapter declines interactive
 approval requests. The thread request opts out of optional Daybreak program propagation.

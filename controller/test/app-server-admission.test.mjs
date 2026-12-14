@@ -193,10 +193,14 @@ test('Writer binds App Server execution to the selected repository and original 
     await f.command(f.source, ['commit', '--allow-empty', '-m', 'Advance base after admission']);
     const currentBase = await f.command(f.source, ['rev-parse', 'HEAD']);
     await f.command(f.source, ['push', f.remote, base]);
-    assert.equal(await f.prepare(envelope), cwd);
+    const readCredential = 'synthetic-fetch-credential';
+    assert.equal(await prepareCheckout(envelope, { root: work, remote: f.remote, token: readCredential }), cwd);
     assert.equal(await f.command(cwd, ['branch', '--show-current']), envelope.branch);
     assert.equal(await f.command(cwd, ['rev-parse', 'HEAD']), envelope.startHead);
     assert.equal(await f.command(cwd, ['remote', 'get-url', 'origin']), f.remote);
+    const config = await f.command(cwd, ['config', '--local', '--list']);
+    assert.ok(!config.includes(readCredential));
+    assert.ok(!config.includes(Buffer.from(`x-access-token:${readCredential}`).toString('base64')));
     assert.equal(await f.command(cwd, ['rev-parse', `origin/${base}`]), currentBase);
 
     const first = await f.commit('docs/work.md', 'First durable edit\n');
