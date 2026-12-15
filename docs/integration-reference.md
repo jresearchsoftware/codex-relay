@@ -209,19 +209,22 @@ status and first run attempt. It is not proof of the workflow code's safety.
 
 | Routing event | Required run-name display |
 | --- | --- |
-| `workflow_dispatch`, inputs `route`, `task`, `step`, optional `pull_request` | `Auto implementation · Task N · Step S`, `Auto remediation · Task N · Step S · PR #P`, or `Manual handoff · Task N · Step S` (append ` · PR #P` for a PR) |
-| `issues: labeled`, ready label | `<phase> · Task N · <all label names joined by ' · '>`; the owner ready event binds admission; Step labels remain display/projection metadata for new v4 admissions |
+| `workflow_dispatch`, inputs `route`, `task`, `step`, optional `pull_request` | `App Server implementation · Task N`, `App Server remediation · Task N · PR #P`, or `Manual handoff · Task N`. If supplied, the Step hint appears after the Task number. Manual PR handoff also includes the PR number. |
+| `issues: labeled`, ready label | `<phase> · Task N · <ready label>`; the owner ready event binds admission; Step labels remain display/projection metadata for new v4 admissions |
 | `pull_request_target: labeled`, ready label | `<phase> · PR #P · <current PR title>`; the exact PR/native CR binds remediation; compatibility Issue/PR Step/title checks remain unchanged |
 
-`<phase>` is `Auto implementation`, `Auto remediation` or `Manual handoff` as
-applicable. Formats are implemented in
+`<phase>` is `App Server implementation`, `App Server remediation` or
+`Manual handoff`. Unsupported commands skip the routing job. The updated Writer
+also rejects fresh automatic CLI admission from stale projections. The original
+run-name grammar remains readable for already-admitted CLI attempts. Formats are implemented in
 [launch-metadata.mjs](../controller/src/launch-metadata.mjs); do not derive Task
 or Step from an arbitrary title. Ready labels are owner launch commands;
 `step-N` alone grants no execution. Consumer workflow concurrency and the
 root Writer lock serialize overlapping attempts. A rerun is not fresh authority.
 For new migrated schema `4.0` work, labels/titles project the protected Writer
 admission. The owner ready command selects the route; Writer allocates Step once.
-Existing-admission replay keeps that binding and cannot relaunch a worker. A new
+Existing-admission replay keeps that binding. Only the protected original
+pre-dispatch state can establish an admitted attempt that never started. A new
 admission requires resolved prior execution/publication. Already admitted schema
 `3.0` attempts retain the complete current Request and its explicit Step/route
 checks; legacy owner Step helpers cannot change migrated projections.

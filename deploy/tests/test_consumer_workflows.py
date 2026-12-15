@@ -326,12 +326,14 @@ const evaluate = (source, github, inputs = {}) => {
 const base = { repository: 'jresearchsoftware/codex-relay', actor: 'foal', triggering_actor: 'foal',
   ref: 'refs/heads/main', event_name: 'workflow_dispatch', event: {} };
 const condition = routing.jobs.route.if;
-for (const [route, issuePhase] of [['auto', 'Auto implementation'], ['manual', 'Manual handoff'], ['app-server', 'App Server implementation']]) {
+assert.equal(evaluate(condition, base, { route: 'auto' }), false);
+assert.equal(evaluate(routing['run-name'], base, { route: 'auto' }), 'Relay routing');
+for (const [route, issuePhase] of [['manual', 'Manual handoff'], ['app-server', 'App Server implementation']]) {
   for (const target of ['issue', 'pull_request']) {
     const launch = { route, issueNumber: 27, step: 3, target, number: target === 'issue' ? 27 : 28 };
     const inputs = { route, task: '27', step: '3', pull_request: target === 'issue' ? '' : '28' };
     assert.equal(evaluate(routing['run-name'], base, inputs), dispatchRunName(launch));
-    assert.equal(evaluate(condition, base, inputs), route !== 'auto');
+    assert.equal(evaluate(condition, base, inputs), true);
     const subject = { number: launch.number, title: 'Task 27 · Step 3 · CR purpose',
       labels: ['bug', 'step-3', `codex-ready-${route}`].map(name => ({ name })),
       head: { repo: { full_name: base.repository } } };
@@ -364,8 +366,12 @@ for (const [route, issuePhase] of [['auto', 'Auto implementation'], ['manual', '
       const newInputs = { ...inputs, step: '' };
       assert.equal(evaluate(routing['run-name'], base, newInputs), dispatchRunName({ ...launch, step: null }));
     }
-    assert.equal(evaluate(condition, github), route !== 'auto');
-    assert.equal(evaluate(condition, { ...github, event: { ...github.event, label: { name: 'step-3' } } }), false);
+    assert.equal(evaluate(condition, github), true);
+    for (const name of ['step-3', 'codex-ready-auto']) {
+      const other = { ...github, event: { ...github.event, label: { name } } };
+      assert.equal(evaluate(condition, other), false);
+      assert.equal(evaluate(routing['run-name'], other), 'Relay routing');
+    }
     assert.equal(evaluate(condition, { ...github, event: { ...github.event, action: 'unlabeled' } }), false);
     if (target === 'pull_request') {
       assert.equal(evaluate(condition, { ...github, event: { ...github.event,
