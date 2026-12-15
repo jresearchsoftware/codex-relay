@@ -168,7 +168,7 @@ request can execute.
 ### Automatic execution speed
 
 Set `consumer.defaultProfile.speed` in the deployment document to select speed
-for new automatic CLI and App Server attempts. For example, switch to Fast:
+for new automatic App Server attempts. For example, switch to Fast:
 
 ```json
 {

@@ -80,7 +80,7 @@ publication mode. Independent Reviewer and owner actions retain their role
 boundaries even when the Developer uses the same GitHub App identity as Writer.
 
 The owner or an explicitly owner-authorized orchestration client submits
-`codex-ready-auto`, `codex-ready-app-server` or `codex-ready-manual` on the canonical Issue or
+`codex-ready-app-server` or `codex-ready-manual` on the canonical Issue or
 remediation PR through GitHub as the configured owner. See the
 [admission workflow](../packages/codex-relay/skill/references/workflow.md#author-and-admit-current-work).
 The trusted workflow uses the configured base branch,

@@ -77,4 +77,23 @@ test('a contained native report observes a Developer push and PR without importi
   assert.equal(f.comments.length, 1);
   assert.match(f.comments[0].body, /Developer published the candidate directly/);
   assert.equal(await f.remoteHead(), head);
+
+  const observation = { operation: 'observe-readiness', runId: e.runId, attemptId: e.attemptId, head };
+  const commentPath = `/issues/comments/${receipt.outcomeId}`;
+  const originalBody = f.comments[0].body;
+  const editedBody = originalBody.replace('The Developer published the fixture', 'The Developer certified approval');
+  assert.notEqual(editedBody, originalBody);
+  const nativePatch = f.api.patch;
+  await nativePatch(commentPath, { body: editedBody });
+  f.api.patch = () => assert.fail('readiness must never reseal an edited Outcome');
+  await assert.rejects(f.broker.invoke(observation), { code: 'COMMENT_CONTENT_CHANGED' });
+  const protectedRecord = await f.store.get(e.runId);
+  assert.equal(protectedRecord.outcome.bodySha256, receipt.bodySha256);
+  assert.equal(protectedRecord.commentBodies.outcome.sha256, receipt.bodySha256);
+  assert.equal(f.comments[0].body, editedBody);
+
+  await nativePatch(commentPath, { body: originalBody });
+  staleRef = true;
+  refAdvanced = true;
+  await assert.rejects(f.broker.invoke(observation), { code: 'DEVELOPER_REMOTE_HEAD_MISMATCH' });
 });

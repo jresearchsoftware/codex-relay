@@ -96,7 +96,7 @@ async function runRouting({ env = process.env, readEvent = path => readFile(path
   } catch (error) {
     // These live admission decisions prove no new execution was authorized.
     // The Actions warning is the safe surface when no Writer target is admitted.
-    if (['OWNER_RUN_NOT_ADMITTED', 'ADMISSION_QUIESCED'].includes(error.code)) {
+    if (['OWNER_RUN_NOT_ADMITTED', 'ADMISSION_QUIESCED', 'LEGACY_CLI_ROUTE_RETIRED'].includes(error.code)) {
       const reason = ownerRunRejectionReason(error.code, error.details?.reason);
       if (!error.details?.diagnosticStore) {
         error.details = { ...error.details, childState: 'not_started', containment: 'not_required', cleanup: 'not_required', retention: 'none' };

@@ -153,12 +153,12 @@ the PR in this mode. Use the protected execution receipt and exact PR/head to
 attribute the result when the Developer and Writer share an App actor. The
 public comment's author alone supplies insufficient provenance.
 
-Keep this mode in disposable TEST pending native App Server qualification of
-credential provisioning and renewal, CI visibility, exact-result attribution
-and recovery.
-Existing automatic targets and retained attempts continue on their original
-publication paths. Legacy CLI retirement follows qualification and
-reconciliation of outstanding attempts.
+Before enabling the mode in another installation, qualify its credential
+provisioning and renewal, CI visibility, exact-result attribution and recovery.
+Targets keep the publication mode selected by their installed configuration.
+Fresh automatic launches use App Server. An old CLI projection cannot start a
+new CLI attempt against the updated Writer. Keep retained attempt state and
+its original runtime available for recovery during rollout.
 
 Relay uses Bubblewrap for the named restricted profile because native legacy
 Landlock cannot enforce its socket isolation. The adapter declines interactive

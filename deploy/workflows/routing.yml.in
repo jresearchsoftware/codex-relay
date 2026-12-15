@@ -29,7 +29,7 @@ on:
         description: Admitted execution route
         required: true
         type: choice
-        options: [auto, manual, app-server]
+        options: [manual, app-server]
       pull_request:
         description: Existing remediation PR number, if applicable
         required: false
@@ -53,10 +53,10 @@ jobs:
       ${{ github.repository == '@@REPOSITORY@@' &&
           github.actor == '@@OWNER@@' && github.triggering_actor == '@@OWNER@@' &&
           github.ref == 'refs/heads/@@BASE_BRANCH@@' &&
-          (github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'workflow_dispatch' &&
+           (inputs.route == 'manual' || inputs.route == 'app-server') ||
            github.event.action == 'labeled' &&
-           (github.event.label.name == 'codex-ready-auto' || github.event.label.name == 'codex-ready-manual' ||
-            github.event.label.name == 'codex-ready-app-server')) &&
+           (github.event.label.name == 'codex-ready-manual' || github.event.label.name == 'codex-ready-app-server')) &&
           (github.event_name != 'pull_request_target' ||
            github.event.pull_request.head.repo.full_name == github.repository) }}
     # Labels/if/identity checks are not the external runner scheduling boundary.

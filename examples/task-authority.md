@@ -73,7 +73,7 @@ Copy the returned native `reference` when a later record needs this exact source
 An explicit successor Decision uses that reference in `supersedes`; otherwise
 active Decisions accumulate in native comment-ID order. After an explicit owner
 instruction to start the agreed work, the orchestration client can send the
-appropriate `codex-ready-auto`, `codex-ready-app-server` or
+appropriate `codex-ready-app-server` or
 `codex-ready-manual` command on the Issue through supported GitHub access
 authenticated as the configured owner. Writer
 resolves and stores the current snapshot, allocates Step and projects
@@ -528,7 +528,7 @@ retains the normalized Decision semantics. PR parent and `existing_pr` agree;
 The native review must be trusted `CHANGES_REQUESTED` with `commit_id` B.
 Reviewer publication verifies Issue/PR Step 2 and the bounded CR title; its
 Writer lifecycle action verifies Draft for that same native CR/head. Apply
-`codex-ready-auto` to PR #43 after successful publication/synchronization.
+`codex-ready-app-server` to PR #43 after successful publication/synchronization.
 The worker fixes F1 on `codex/task-42`; Writer publishes the new head and
 Outcome. Independent review must accept that new exact head. Recovery of the
 same CR publication does not increment Step or execute another worker.

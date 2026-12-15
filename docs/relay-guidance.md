@@ -10,7 +10,17 @@ own user actions. This document owns source maintenance and provenance;
 
 ## Version and provenance
 
-Guidance **11.4.0** is a candidate **MINOR** from independently accepted **11.3.0**.
+Guidance **12.0.0** is a candidate **MAJOR** from independently accepted **11.4.0**.
+[Task #21](https://github.com/jresearchsoftware/codex-relay/issues/21) removes
+fresh automatic CLI admission. Configure App Server for fresh automatic work
+and review the generated routing projection before adopting the updated runtime.
+Manual handoff and original admitted recovery retain their bindings. The 11.4.0
+registry payload is frozen. The Shared floor and bundled snapshot retain their
+existing versions.
+
+### Earlier version-scoped classification
+
+Guidance **11.4.0** was a **MINOR** from independently accepted **11.3.0**.
 [Task #307](https://github.com/jresearchsoftware/codex-relay/issues/307) adds
 ordinary owner Ready for a settled candidate from a stopped attempt and
 assesses its exact original Outcome under current Task authority. Writer also
@@ -19,8 +29,6 @@ reconciled effects when the original attempt produced no Outcome. Qualified
 Writer and Reviewer support is needed for the changed paths. Existing
 successful result and historical recovery routes keep their authority and identities. The same
 commands, actor boundaries, Shared floor and standalone Shared snapshot apply.
-
-### Earlier version-scoped classification
 
 Guidance **11.3.0** was a **MINOR** from independently accepted **11.2.0**.
 [Task #333](https://github.com/jresearchsoftware/codex-relay/issues/333) adds

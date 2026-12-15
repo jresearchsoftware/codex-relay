@@ -36,7 +36,7 @@ const APP_SERVER_EXECUTION_WARNINGS = [
 // admission, trusted controller reservation/completion and mutation receipts.
 // Runtime observations remain in the separate protected runner journal.
 export function createPublicationBroker({ api, store, publisher, admission, journal, lifecycleStore, admissionLifecycleStore, collectRetained, allowManualOutcome = false, diagnosticSecrets = [], checkoutAbsent,
-  recordFailure = async () => undefined,
+  recordFailure = async () => undefined, retireLegacyCli = false,
   assertPredispatchFence = async () => fail('PREDISPATCH_COMPATIBLE_WRITER_REQUIRED') }) {
   const secrets = { knownSecrets: diagnosticSecrets };
   const receipt = value => ({ version: VERSION, repository: REPOSITORY, ...value });
@@ -553,26 +553,39 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
     return body;
   }
 
-  async function reconcileReadinessOutcome(r) {
-    const intent = r.readinessIntent;
-    if (!intent) return;
+  async function reconcileReadinessOutcome(r, observation = r.readinessIntent) {
+    if (!observation) return;
     const e = r.envelope;
     const path = `/issues/comments/${r.outcome.outcomeId}`;
     const marker = `<!-- relay:${e.attemptId}:outcome -->`;
     const outcome = await api.get(path);
-    if (outcome.user?.login !== WRITER || !outcome.body?.endsWith(marker)
+    if (outcome.id !== r.outcome.outcomeId || outcome.user?.login !== WRITER || !outcome.body?.endsWith(marker)
       || !outcome.body.startsWith(`## Codex Outcome\n\nStatus: ${deliveryStatus(e)}\n`)) fail('COMMENT_CONTENT_CHANGED');
-    const anchor = `Latest durable candidate head: ${r.publishedHead}\n`;
-    const previous = anchor + readinessOutcomeLines(r.outcome.readiness, r.outcome.draft);
-    const desired = anchor + readinessOutcomeLines(intent.readiness, intent.draft);
-    if (!outcome.body.includes(previous) && !outcome.body.includes(desired)) fail('COMMENT_CONTENT_CHANGED');
-    const body = outcome.body.includes(desired) ? outcome.body : outcome.body.replace(previous, desired);
-    if (body !== outcome.body) {
-      await api.patch(path, { body: secretFree(body) });
-      const observed = await api.get(path);
-      if (observed.body !== body || observed.user?.login !== WRITER) fail('COMMENT_CONTENT_CHANGED');
+    const observedHash = sha256Body(outcome.body);
+    const reservedHash = r.readinessIntent?.bodySha256;
+    let bodySha256 = reservedHash;
+    if (observedHash !== reservedHash) {
+      // The Developer can share the Writer's GitHub actor. Derive a new
+      // snapshot only from the body already bound to the protected receipt.
+      if (observedHash !== r.outcome.bodySha256) fail('COMMENT_CONTENT_CHANGED');
+      const anchor = `Latest durable candidate head: ${r.publishedHead}\n`;
+      const previous = anchor + readinessOutcomeLines(r.outcome.readiness, r.outcome.draft);
+      const desired = anchor + readinessOutcomeLines(observation.readiness, observation.draft);
+      if (!outcome.body.includes(previous)) fail('COMMENT_CONTENT_CHANGED');
+      const body = outcome.body.replace(previous, desired);
+      bodySha256 = sha256Body(body);
+      if (reservedHash && reservedHash !== bodySha256) fail('COMMENT_CONTENT_CHANGED');
+      if (body !== outcome.body) {
+        if (!reservedHash) {
+          r.readinessIntent = { ...observation, bodySha256 };
+          await store.put(e.runId, r);
+        }
+        await api.patch(path, { body: secretFree(body) });
+        const observed = await api.get(path);
+        if (observed.id !== outcome.id || observed.body !== body || observed.user?.login !== WRITER) fail('COMMENT_CONTENT_CHANGED');
+      }
     }
-    r.outcome = { ...r.outcome, readiness: intent.readiness, draft: intent.draft, bodySha256: sha256Body(body) };
+    r.outcome = { ...r.outcome, readiness: observation.readiness, draft: observation.draft, bodySha256 };
     if (r.commentBodies?.outcome) r.commentBodies.outcome.sha256 = r.outcome.bodySha256;
     r.readinessIntent = null;
     await store.put(e.runId, r);
@@ -779,6 +792,10 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
           return receipt({ envelope: e, resumed: true,
             ...(admissionUnstarted ? { admissionUnstarted: true } : {}) });
         }
+        // Existing records above still reconcile their exact original attempt.
+        // A stale workflow must never reserve or consume a fresh CLI command.
+        if (retireLegacyCli && request.route === 'auto') fail('LEGACY_CLI_ROUTE_RETIRED');
+
         // Installed helpers hold the same root lock as lifecycle quiesce.
         // Reserve full controller ownership in this existing attempt before
         // the ready event is consumed or a child can be launched.
@@ -1377,16 +1394,15 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         if (r.outcome?.status !== deliveryStatus(e) || !r.finalHead
           || request.head !== r.finalHead || r.publishedHead !== r.finalHead) fail('COMPLETED_PUBLICATION_REQUIRED');
         if (!r.outcome.readiness) fail('READINESS_OBSERVATION_UNAVAILABLE');
-        const current = await existingPullRequest(r);
+        const current = developerPublication(e)
+          ? await developerPullRequest(r, r.finalHead) : await existingPullRequest(r);
         if (!current || current.number !== r.outcome.prNumber) fail('PR_AUTHORITY_CHANGED');
         const { pr, readiness } = await observeReadiness(r, current);
         // Reconcile an accepted PATCH with a lost response/state receipt before
-        // recording a new snapshot. PATCH is repeated only after a native GET
-        // proves the old section is still present; publication is never retried.
+        // recording a new snapshot. Exact comment bytes determine whether a
+        // reserved mutation is still needed or has already landed.
         await reconcileReadinessOutcome(r);
-        r.readinessIntent = { readiness, draft: pr.draft };
-        await store.put(e.runId, r);
-        await reconcileReadinessOutcome(r);
+        await reconcileReadinessOutcome(r, { readiness, draft: pr.draft });
         return receipt(r.outcome);
       }
       if (request.operation === 'finish') {

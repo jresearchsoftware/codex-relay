@@ -123,7 +123,7 @@ export async function protectedWriterBroker({ deployment = resolveWriterDeployme
       try { await lstat(checkoutPath(e)); return false; }
       catch (error) { if (error.code === 'ENOENT') return true; throw error; }
     },
-    admission, allowManualOutcome, recordFailure: recordHostFailure, diagnosticSecrets: [value, runToken].filter(Boolean),
+    admission, allowManualOutcome, retireLegacyCli: true, recordFailure: recordHostFailure, diagnosticSecrets: [value, runToken].filter(Boolean),
     assertPredispatchFence: () => assertCompatibleInstalledWriter({ consumer: CONSUMER }) });
 }
 export function serializeWriterFailure(error) {

@@ -67,7 +67,7 @@ class ConsumerWorkflowTests(unittest.TestCase):
         self.assertEqual(set(self.routing['on']), {'issues', 'pull_request_target', 'workflow_dispatch'})
         self.assertEqual(self.routing['on']['issues'], {'types': ['labeled']})
         self.assertEqual(self.routing['on']['pull_request_target'], {'types': ['labeled'], 'branches': ['main']})
-        self.assertEqual(self.routing['on']['workflow_dispatch']['inputs']['route']['options'], ['auto', 'manual', 'app-server'])
+        self.assertEqual(self.routing['on']['workflow_dispatch']['inputs']['route']['options'], ['manual', 'app-server'])
         self.assertEqual(set(self.recovery['on']), {'workflow_dispatch'})
         permissions = {'actions': 'read', 'contents': 'read', 'issues': 'read', 'pull-requests': 'read'}
         for value in (self.routing, self.recovery):
@@ -331,7 +331,7 @@ for (const [route, issuePhase] of [['auto', 'Auto implementation'], ['manual', '
     const launch = { route, issueNumber: 27, step: 3, target, number: target === 'issue' ? 27 : 28 };
     const inputs = { route, task: '27', step: '3', pull_request: target === 'issue' ? '' : '28' };
     assert.equal(evaluate(routing['run-name'], base, inputs), dispatchRunName(launch));
-    assert.equal(evaluate(condition, base, inputs), true);
+    assert.equal(evaluate(condition, base, inputs), route !== 'auto');
     const subject = { number: launch.number, title: 'Task 27 · Step 3 · CR purpose',
       labels: ['bug', 'step-3', `codex-ready-${route}`].map(name => ({ name })),
       head: { repo: { full_name: base.repository } } };
@@ -364,7 +364,7 @@ for (const [route, issuePhase] of [['auto', 'Auto implementation'], ['manual', '
       const newInputs = { ...inputs, step: '' };
       assert.equal(evaluate(routing['run-name'], base, newInputs), dispatchRunName({ ...launch, step: null }));
     }
-    assert.equal(evaluate(condition, github), true);
+    assert.equal(evaluate(condition, github), route !== 'auto');
     assert.equal(evaluate(condition, { ...github, event: { ...github.event, label: { name: 'step-3' } } }), false);
     assert.equal(evaluate(condition, { ...github, event: { ...github.event, action: 'unlabeled' } }), false);
     if (target === 'pull_request') {
@@ -374,10 +374,10 @@ for (const [route, issuePhase] of [['auto', 'Auto implementation'], ['manual', '
   }
 }
 for (const value of [condition, recovery.jobs.recover.if]) {
-  assert.equal(evaluate(value, base), true);
+  assert.equal(evaluate(value, base, { route: 'app-server' }), true);
   for (const changed of [{ actor: 'other' }, { triggering_actor: 'other' },
     { repository: 'other/relay' }, { ref: 'refs/heads/candidate' }, { ref: 'refs/tags/main' }]) {
-    assert.equal(evaluate(value, { ...base, ...changed }), false);
+    assert.equal(evaluate(value, { ...base, ...changed }, { route: 'app-server' }), false);
   }
 }
 """

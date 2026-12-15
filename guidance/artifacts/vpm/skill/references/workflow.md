@@ -31,8 +31,7 @@ Choose the route authorized by the owning project's policy and current Task:
 
 | Route | Execution and result evidence |
 | --- | --- |
-| Relay automatic CLI | Protected Writer admission and Step; isolated CLI worker executes; Writer imports and publishes the result and one canonical Outcome. |
-| Relay automatic App Server | Writer admits a Step on the selected App Server instance and task checkout. Use the direct Developer path or the enabled Coordinator–Developer team. The same Writer collects the candidate and publishes one canonical Outcome with the native report. |
+| Relay automatic App Server | Writer admits a Step on the selected App Server instance and task checkout. Use the direct Developer path or the enabled Coordinator–Developer team. With Developer-native publication, the Developer pushes and updates the PR and Writer observes the exact result. Writer delivers one canonical Outcome with the native report. |
 | Relay-admitted manual | Real Writer admission/Step and copyable handoff; manual executor submits the result through the admitted Writer transport. |
 | Explicitly owner-authorized standalone/manual | Canonical Task/CR goal and boundaries, exact source/target identity, safe effects, validation, durable ordinary owner result and independent review. No fabricated native admission, Step, ready event or Writer Outcome. |
 
@@ -166,14 +165,15 @@ The additional `task_complete` field belongs to the retained v3 variant.
 
 When the owner explicitly instructs the orchestration assistant to start agreed
 work in the bound project, apply the ready label through the available supported
-owner-authenticated GitHub connection. Use `codex-ready-auto` for automatic CLI,
-`codex-ready-app-server` for automatic App Server or `codex-ready-manual` for
+owner-authenticated GitHub connection. Use `codex-ready-app-server` for automatic App
+Server or `codex-ready-manual` for
 Relay-admitted manual work. Apply it to the canonical Issue, or to the bound PR
 for current native CR remediation. That instruction suffices for
 dispatch without another confirmation, a personal label action by the owner or
 a Decision certifying the unchanged start. The owner can also apply the label
 directly. On a fresh launch, send the command before expecting an admission,
-Step or manual handoff.
+Step or manual handoff. Existing CLI attempts retain their original recovery
+path. Remove any remaining retired ready label before applying a current command.
 
 Trusted routing verifies the native event against the configured owner identity
 and current authority. Writer consumes the event once and durably creates the
@@ -188,9 +188,8 @@ attempt and its recoverable work remain available. Exact-result acceptance still
 requires its own native evidence.
 
 Follow the original ready event, routing run and applicable trusted Writer
-publication until the requested boundary is verified. For automatic CLI,
-verify the start of the inner Codex process for that attempt. For automatic
-App Server, verify its bound native thread and Developer turn have started.
+publication until the requested boundary is verified. For automatic App Server,
+verify its bound native thread and Developer turn have started.
 For manual launch, return the complete Writer handoff described below. If routing stops first, report
 the verified terminal diagnostic for that attempt. A visible label, a queued
 run or a green routing wrapper alone proves neither boundary. If a previous
@@ -452,7 +451,7 @@ no successor public Task Request. Task-level `task-review` findings are evidence
 for future owner direction, not an executable PR CR.
 
 For native Relay-admitted automatic remediation, send the owner-authorized
-`codex-ready-auto` or `codex-ready-app-server` command for the agreed route
+`codex-ready-app-server` command
 on the existing PR as described under
 [Author and admit current work](#author-and-admit-current-work). The qualified
 routing path sends that command through Writer, which derives the bounded `begin-remediation` action
