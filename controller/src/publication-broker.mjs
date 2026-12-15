@@ -356,7 +356,10 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
       if (saved ? saved.number !== number || sha256Body(matches[0].body) !== saved.sha256
         : savedOutcome ? sha256Body(matches[0].body) !== savedOutcome
         : matches[0].body !== exactBody && !legacyBodies.some(previous => matches[0].body === `${previous}\n\n${marker}`)) fail('COMMENT_CONTENT_CHANGED');
-      if (r.commentIntent?.key === key && r.commentIntent.number === number) {
+      if (intent) {
+        r.commentBodies = { ...r.commentBodies, [key]: {
+          number, sha256: sha256Body(matches[0].body), rendererVersion: PUBLICATION_RENDERER_VERSION
+        } };
         r.commentIntent = null; await store.put(r.envelope.runId, r);
       }
       return matches[0];
