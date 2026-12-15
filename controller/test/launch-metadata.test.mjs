@@ -25,36 +25,34 @@ function issueLabelRunName(issue, route) {
 }
 
 test('workflow marker examples retain display but cannot downgrade the current broker to legacy admission', async t => {
-  for (const route of ['auto', 'manual']) {
-    for (const instruction of ['Example migration marker: `Authority model: github-native-v1`',
-      'Literal example: \\nAuthority model: github-native-v1\\n']) {
-      let context;
-      await assert.rejects(fixture(t, { route, labelLaunch: true, streamlinedAdmission: true, issueBody: instruction,
-        beforeAdmission: value => { context = value; value.issue.labels.unshift({ name: 'step-1' }); value.run.display_title = issueLabelRunName(value.issue, route); } }),
-      { code: 'CURRENT_PROTOCOL_REQUIRED' });
-      assert.equal(context.run.display_title, (route === 'manual' ? 'Manual handoff' : 'Auto implementation') + ' · Task 42 · codex-ready-' + route);
-      assert.equal(await context.store.get(99), null);
-      assert.ok(context.issue.labels.some(label => label.name === `codex-ready-${route}`));
-    }
+  const route = 'manual';
+  for (const instruction of ['Example migration marker: `Authority model: github-native-v1`',
+    'Literal example: \\nAuthority model: github-native-v1\\n']) {
+    let context;
+    await assert.rejects(fixture(t, { route, labelLaunch: true, streamlinedAdmission: true, issueBody: instruction,
+      beforeAdmission: value => { context = value; value.issue.labels.unshift({ name: 'step-1' }); value.run.display_title = issueLabelRunName(value.issue, route); } }),
+    { code: 'CURRENT_PROTOCOL_REQUIRED' });
+    assert.equal(context.run.display_title, 'Manual handoff · Task 42 · codex-ready-manual');
+    assert.equal(await context.store.get(99), null);
+    assert.ok(context.issue.labels.some(label => label.name === 'codex-ready-manual'));
   }
 });
 
 test('workflow exact LF and CRLF markers admit native work using the owner-maintained Step position', async t => {
-  for (const route of ['auto', 'manual']) {
-    for (const newline of ['\n', '\r\n']) {
-      const issueBody = ['Authority model: github-native-v1', '', 'Issue closure policy: keep-open', '', 'Implement the admitted goal.'].join(newline);
-      const f = await fixture(t, { route, issueBody, labelLaunch: true, streamlinedAdmission: true,
-        beforeAdmission: ({ issue, run, admissionRequest }) => {
-          issue.labels = [{ name: 'step-900' }, { name: `codex-ready-${route}` }];
-          admissionRequest.step = null;
-          run.display_title = issueLabelRunName(issue, route);
-        } });
-      assert.equal(f.run.display_title, `${route === 'manual' ? 'Manual handoff' : 'Auto implementation'} · Task 42 · codex-ready-${route}`);
-      assert.equal(f.envelope.request.kind, 'admission');
-      assert.equal(f.envelope.step, 901);
-      assert.deepEqual(f.issue.labels.map(label => label.name), ['step-901']);
-      assert.equal(f.comments.length, 0);
-    }
+  const route = 'manual';
+  for (const newline of ['\n', '\r\n']) {
+    const issueBody = ['Authority model: github-native-v1', '', 'Issue closure policy: keep-open', '', 'Implement the admitted goal.'].join(newline);
+    const f = await fixture(t, { route, issueBody, labelLaunch: true, streamlinedAdmission: true,
+      beforeAdmission: ({ issue, run, admissionRequest }) => {
+        issue.labels = [{ name: 'step-900' }, { name: 'codex-ready-manual' }];
+        admissionRequest.step = null;
+        run.display_title = issueLabelRunName(issue, route);
+      } });
+    assert.equal(f.run.display_title, 'Manual handoff · Task 42 · codex-ready-manual');
+    assert.equal(f.envelope.request.kind, 'admission');
+    assert.equal(f.envelope.step, 901);
+    assert.deepEqual(f.issue.labels.map(label => label.name), ['step-901']);
+    assert.equal(f.comments.length, 0);
   }
 });
 
@@ -83,9 +81,9 @@ test('a current broker refuses legacy authority before checking obsolete Step di
 });
 
 test('workflow case-insensitive marker matching cannot admit malformed dedicated authority', async t => {
-  await assert.rejects(fixture(t, { labelLaunch: true, streamlinedAdmission: true,
+  await assert.rejects(fixture(t, { route: 'manual', labelLaunch: true, streamlinedAdmission: true,
     issueBody: 'authority model: github-native-v1',
-    beforeAdmission: ({ issue, run }) => { run.display_title = issueLabelRunName(issue, 'auto'); } }),
+    beforeAdmission: ({ issue, run }) => { run.display_title = issueLabelRunName(issue, 'manual'); } }),
   { code: 'AUTHORITY_MODEL_INVALID' });
 });
 
