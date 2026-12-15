@@ -287,7 +287,11 @@ async function runContainedAttempt({ envelope, broker, journal, prepare, execute
     // A lost RPC can leave a live turn. Keep the original reservation and
     // checkpoint eligible for reconciliation before issuing a terminal Outcome.
     const pendingTurn = e.backend === 'app-server' && record.execution?.reserved && !record.execution.returned;
-    if (e.route === 'auto' && !record.outcome && !deferOutcome && !pendingTurn) {
+    // A direct push/PR is outside Writer's mutation log. Missing or divergent
+    // remote evidence must be reconciled on the original attempt.
+    const pendingDeveloperPublication = developerPublication(e)
+      && ['DEVELOPER_REMOTE_HEAD_MISMATCH', 'DEVELOPER_PR_NOT_OBSERVED'].includes(error.code);
+    if (e.route === 'auto' && !record.outcome && !deferOutcome && !pendingTurn && !pendingDeveloperPublication) {
       try {
         const outcome = await invoke('terminal-outcome', { status: 'blocked', terminalCode: error.code,
           diagnostic: record.diagnostic, executionWarnings: record.executionWarnings ?? record.execution?.executionWarnings ?? [], publishedHead: record.progress?.head ?? null,

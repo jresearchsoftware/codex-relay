@@ -27,24 +27,49 @@ test('a contained native report observes a Developer push and PR without importi
     cwd: join(target.workspaceRoot, e.attemptId), threadId: '12345678-1234-1234-1234-123456789abc',
     turnId, nativeReportTurnId: turnId, nativeReport };
   const nativePost = f.api.post;
+  const nativeGet = f.api.get;
   let head;
-  const receipt = await runAttempt({ ...f, collect: async () => {
+  let executions = 0;
+  let refAdvanced = false;
+  let staleRef = false;
+  const broker = { invoke: async request => {
+    const receipt = await f.broker.invoke(request);
+    if (staleRef && request.operation === 'observe-developer-publication') refAdvanced = true;
+    return receipt;
+  } };
+  const options = { ...f, broker, collect: async () => {
     const progress = await f.broker.invoke({ operation: 'collect-progress', runId: e.runId, attemptId: e.attemptId });
     assert.equal(progress.bundle, null);
     return progress;
   }, execute: async (_, { saveCheckpoint }) => {
+    executions++;
     head = await f.commit();
     await assert.rejects(f.collect(e), { code: 'DEVELOPER_REMOTE_HEAD_MISMATCH' });
     await f.command(f.cwd, ['push', f.remote, `HEAD:${remoteRef}`]);
-    await nativePost('/pulls', { title: 'Developer draft', head: e.branch, draft: true,
-      body: `Related to #${e.issueNumber}\n\nAttempt: ${e.attemptId}` });
-    f.api.post = (path, body) => {
-      assert.notEqual(path, '/pulls', 'Writer must never duplicate the Developer PR');
-      return nativePost(path, body);
-    };
     await saveCheckpoint(checkpoint);
     return { version: e.version, attemptId: e.attemptId, child: 'started', containment: 'turn_completed', nativeReport };
-  } });
+  } };
+
+  await assert.rejects(runAttempt(options), { code: 'DEVELOPER_PR_NOT_OBSERVED' });
+  assert.equal(f.comments.length, 0, 'a visible branch with an unresolved PR must not fall back to an Issue Outcome');
+  const pr = await nativePost('/pulls', { title: 'Developer draft', head: e.branch, draft: true,
+    body: `Related to #${e.issueNumber}\n\nAttempt: ${e.attemptId}` });
+  f.api.post = (path, body) => {
+    assert.notEqual(path, '/pulls', 'Writer must never duplicate the Developer PR');
+    return nativePost(path, body);
+  };
+  staleRef = true;
+  f.api.get = (path, ...args) => refAdvanced && path === `/git/matching-refs/heads/${e.branch}`
+    ? [{ ref: remoteRef, object: { sha: 'a'.repeat(40) } }]
+    : nativeGet(path, ...args);
+  await assert.rejects(runAttempt(options), { code: 'DEVELOPER_REMOTE_HEAD_MISMATCH' });
+  assert.equal(f.comments.length, 0);
+  assert.equal((await nativeGet(`/pulls/${pr.number}`)).title, 'Developer draft');
+
+  staleRef = false;
+  refAdvanced = false;
+  const receipt = await runAttempt(options);
+  assert.equal(executions, 1, 'reconciling publication must never start another Developer execution');
   assert.equal(receipt.head, head);
   assert.equal(receipt.status, 'DELIVERED_PENDING_FRESH_REVIEW');
   assert.equal(receipt.prNumber, 43);

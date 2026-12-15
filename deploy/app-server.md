@@ -145,11 +145,13 @@ At handoff, Writer reads the checkout's admitted branch ref and compares it
 with the GitHub ref and PR head. It validates the already-published history
 from the repository and delivers the attributable Coordinator report through
 the existing Outcome path. An unpublished local commit remains local. A
-divergent ref, missing PR or competing publication prevents delivery at that
-head. Writer does not import worker Git objects or push/create the PR in this
-mode. Use the protected execution receipt and exact PR/head to attribute the
-result when the Developer and Writer share an App actor. The public comment's
-author alone supplies insufficient provenance.
+divergent ref, missing PR or competing publication leaves the original
+attempt available for reconciliation without publishing an Issue Outcome for
+the unresolved artifact. Writer checks the branch ref and PR head again for
+delivery and readiness. It does not import worker Git objects or push/create
+the PR in this mode. Use the protected execution receipt and exact PR/head to
+attribute the result when the Developer and Writer share an App actor. The
+public comment's author alone supplies insufficient provenance.
 
 Keep this mode in disposable TEST pending native App Server qualification of
 credential provisioning and renewal, CI visibility, exact-result attribution
