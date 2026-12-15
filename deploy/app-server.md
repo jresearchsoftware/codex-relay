@@ -114,36 +114,49 @@ advances and records the newer base as a remote-tracking ref. During setup the
 controller supplies the read token to the fetch process. The remote URL and
 checkout configuration contain no credential.
 
-### Identity boundary for direct Developer publication
+### Developer publication in disposable TEST
 
-The current App Server route gives the Developer a credential-free checkout
-and publishes the canonical Outcome through Writer. A future route that lets
-the Developer push and create PRs directly while retaining that Outcome must use
-a distinct GitHub actor from the configured Writer, Reviewer and owner. GitHub
-accepts `Pull requests: write` for PR creation and for issue comment creation.
-A reduced token for the existing Writer App would still author those comments as
-the same trusted Writer. [Create a pull request](https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request),
-[Create an issue comment](https://docs.github.com/en/rest/issues/comments#create-an-issue-comment).
+A disposable TEST target can select `developerPublication: "github-native-v1"`
+alongside `teamWorkflow: "coordinator-developer-v1"` in
+`consumer.repositoryAppServerTargets`. The admitted profile must allow
+Subagents so the Coordinator can assign the work and oversee the Developer.
+The target and publication mode are bound at admission.
 
-Direct publication needs an identity authorized in the assigned repository for
-ordinary branch writes, PR creation and updates, and the intended read surfaces.
-GitHub also accepts `Contents: write` for merges. Reserve protected branch
-updates and merges for the designated actors in GitHub, with the Developer
-excluded from those grants and bypasses. Verify the denial with that identity in
-TEST after the PR's review and check requirements are satisfied. Apply branch and
-tag protections where those refs carry protected authority. Release creation and
-updates also use `Contents: write`, so assess those effects separately from tag
-protection wherever release authority is protected. A repository-scoped App
-credential does not scope writes to one task branch or PR. Any required finer
-isolation must be established separately from the token's repository scope.
-[Merge a pull request](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request),
-[Available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets),
-[Release API permissions](https://docs.github.com/en/rest/releases/releases#create-a-release).
+Provision ordinary Git and GitHub CLI access for that TEST service and assigned
+repository before enabling the mode. Use the existing TEST Writer App identity
+with a repository-scoped installation token. Keep its private key in the
+operator-controlled credential issuer. Supply short-lived tokens through a
+credential helper or approved native environment integration that can renew them
+through the work window. Verify both tools from the actual Developer shell.
+The Relay routing input, checkout, remote URL and report carry no credential.
+Verify access to the repository's actual CI evidence as well. GitHub App
+permissions for Git and PR operations do not imply Actions, Checks or commit
+status read access.
 
-GitHub App installation tokens expire after one hour. If an App identity is
-used, demonstrate that supported Git and GitHub tools can keep using authorized
-credentials through the admitted work window without exposing private keys or
-credentials from another task. [GitHub App installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app).
+The Developer uses normal non-force pushes for durable progress and creates or
+updates the admitted PR. A new PR starts in Draft, links the Task using
+`Related to #N`, and includes an `Attempt: run-ID` line. Observe the actual Git
+ref and PR before retrying a rejected or uncertain operation. The Coordinator
+reports and escalates unauthorized effects. The App credential may technically
+permit merges and other repository writes. Integration, acceptance, Task
+closure, release and deployment remain owner or independent Reviewer actions.
+
+At handoff, Writer reads the checkout's admitted branch ref and compares it
+with the GitHub ref and PR head. It validates the already-published history
+from the repository and delivers the attributable Coordinator report through
+the existing Outcome path. An unpublished local commit remains local. A
+divergent ref, missing PR or competing publication prevents delivery at that
+head. Writer does not import worker Git objects or push/create the PR in this
+mode. Use the protected execution receipt and exact PR/head to attribute the
+result when the Developer and Writer share an App actor. The public comment's
+author alone supplies insufficient provenance.
+
+Keep this mode in disposable TEST pending native App Server qualification of
+credential provisioning and renewal, CI visibility, exact-result attribution
+and recovery.
+Existing automatic targets and retained attempts continue on their original
+publication paths. Legacy CLI retirement follows qualification and
+reconciliation of outstanding attempts.
 
 Relay uses Bubblewrap for the named restricted profile because native legacy
 Landlock cannot enforce its socket isolation. The adapter declines interactive

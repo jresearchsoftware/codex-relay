@@ -1,4 +1,4 @@
-import { deliveryStatus, executionEnded, nativeReportHandoff } from './execution-completion.mjs';
+import { deliveryStatus, executionEnded, nativeReportHandoff, developerPublication } from './execution-completion.mjs';
 import { attributableNativeReport, executionDeliverable } from './execution-delivery.mjs';
 import { VERSION, validateEnvelope, causalEvidence, fail, safeDomainTerminal, digest, exactSha, positive } from './execution-contract.mjs';
 import { isWriterTokenRequest, safeWriterFailure } from './failure-report.mjs';
@@ -188,7 +188,12 @@ async function runContainedAttempt({ envelope, broker, journal, prepare, execute
     // Persist that physical-resource proof before any external publication;
     // an uncertain Writer response cannot turn it into unknown execution.
     await journal.put(e.runId, record);
-    if (progress.bundle) {
+    if (developerPublication(e) && progress.head !== e.startHead) {
+      const observed = await invoke('observe-developer-publication', { head: progress.head });
+      record.progress = { head: observed.publishedHead, prNumber: observed.prNumber, clean: progress.clean === true };
+      lastSuccessfulBoundary = 'publication';
+      await journal.put(e.runId, record);
+    } else if (progress.bundle) {
       const published = await invoke('publish-progress', { bundle: progress.bundle,
         ...(reconciliationHead ? { reconciliationHead } : {}) });
       record.progress = { head: published.publishedHead, prNumber: published.prNumber, clean: progress.clean === true };

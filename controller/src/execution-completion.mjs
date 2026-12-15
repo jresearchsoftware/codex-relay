@@ -9,6 +9,10 @@ export function nativeReportHandoff(envelope) {
   return envelope?.backend === 'app-server' && envelope.appServerTarget?.handoffContract === NATIVE_REPORT_HANDOFF;
 }
 
+export function developerPublication(envelope) {
+  return nativeReportHandoff(envelope) && envelope.appServerTarget.developerPublication === 'github-native-v1';
+}
+
 export function deliveryStatus(envelope) {
   return nativeReportHandoff(envelope) ? 'DELIVERED_PENDING_FRESH_REVIEW' : 'IMPLEMENTED_PENDING_FRESH_REVIEW';
 }

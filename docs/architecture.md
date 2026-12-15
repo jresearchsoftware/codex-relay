@@ -71,6 +71,14 @@ explains the current human path.
 | External ChatGPT review/caller | Reads the diff/result, authors substantive verdict/findings and supplies structured authority records | Writer implementation identity or independent launch authority |
 | Rust Reviewer publication service | Bounded exact-head GitHub evidence reads, trusted Decision/native review/check publication and duplicate recovery; narrow enabled manual-result transport to Writer | Substantive review authorship, implementation, Step allocation, launch commands, Writer credentials, merge or closure |
 
+An App Server target in disposable TEST can opt into
+[Developer publication](../deploy/app-server.md#developer-publication-in-disposable-test).
+Developer pushes and creates or updates the Task PR directly. Writer observes
+published GitHub history and exact task/PR/head identity, and binds its Outcome
+to the protected attempt and attributable report. Admission freezes the
+publication mode. Independent Reviewer and owner actions retain their role
+boundaries even when the Developer uses the same GitHub App identity as Writer.
+
 The owner or an explicitly owner-authorized orchestration client submits
 `codex-ready-auto`, `codex-ready-app-server` or `codex-ready-manual` on the canonical Issue or
 remediation PR through GitHub as the configured owner. See the

@@ -83,7 +83,7 @@ export function safeFailurePredicate(value) {
   return undefined;
 }
 
-const writerOperations = ['admit', 'preflight', 'collect-progress', 'publish-progress', 'finish', 'finish-no-change',
+const writerOperations = ['admit', 'preflight', 'collect-progress', 'observe-developer-publication', 'publish-progress', 'finish', 'finish-no-change',
   'terminal-outcome', 'complete-handoff', 'complete-execution', 'handoff', 'observe-readiness', 'publication-state',
   'prepublication-state', 'recover-publication', 'recover-prepublication', 'predispatch-state', 'predispatch-authorization',
   'finalize-predispatch', 'begin-remediation', 'manual-outcome-direct'];
@@ -177,6 +177,9 @@ const otherObservations = {
   OWNER_EVENT_REQUIRED: 'The event did not match the configured owner command and trusted workflow binding.',
   OWNER_RUN_NOT_ADMITTED: 'GitHub workflow run evidence did not match the configured owner command.',
   ADMISSION_QUIESCED: 'The admission gate is closed for a lifecycle operation.',
+  DEVELOPER_PUBLICATION_REQUIRES_TEAM: 'Direct Developer publication requires the admitted Coordinator–Developer team and Subagents On.',
+  DEVELOPER_PR_NOT_OBSERVED: 'The exact Developer-published result has no compatible open pull request. Inspect the admitted branch and PR before any retry.',
+  DEVELOPER_REMOTE_HEAD_MISMATCH: 'The admitted checkout, GitHub branch and pull request do not establish the same published head.',
   APP_SERVER_TARGET_NOT_CONFIGURED: 'The selected repository has no App Server target binding.',
   APP_SERVER_TARGET_BINDING_CHANGED: 'The installed App Server target or command does not match the admitted attempt.',
   APP_SERVER_TEAM_UNSUPPORTED: 'The App Server did not confirm native V2 delegation and idle wake for the Coordinator.',

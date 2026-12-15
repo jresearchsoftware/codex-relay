@@ -103,6 +103,10 @@ setup uses `/run/<namespace>-app-server/control.sock`; a standard systemd proxy
 keeps the native private socket and independent authentication home inaccessible
 to the runner. The target supplies the native `relay-developer` permission
 profile. See [setup and Remote Control pairing](../deploy/app-server.md).
+For disposable TEST, the Coordinator–Developer target also accepts
+`developerPublication: "github-native-v1"`. See
+[Developer publication in TEST](../deploy/app-server.md#developer-publication-in-disposable-test)
+for authentication and handoff requirements.
 
 For plural configuration, the selected `workRoot`, `attemptRoot` and
 `diagnosticsRoot` append `/repositories/<owner>/<repository>` to their configured

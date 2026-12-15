@@ -619,7 +619,8 @@ export async function executeAppServer(
       const started = await connection.request('thread/start', {
         cwd: startupCwd, model: rootProfile.cliModelId, allowProviderModelFallback: false, runtimeWorkspaceRoots: [cwd],
         environments, ...tierSelection,
-        ...(teamWorkflow ? { developerInstructions: coordinatorInstructions({ attemptId, cwd, profile, nativeReport: !!handoffContract }) } : {}),
+        ...(teamWorkflow ? { developerInstructions: coordinatorInstructions({ attemptId, cwd, profile, nativeReport: !!handoffContract,
+          directPublication: target.developerPublication === 'github-native-v1' }) } : {}),
         permissions: permissionId, approvalPolicy: 'never', config, ephemeral: false, historyMode: 'paginated',
         daybreakEnabled: false, daybreakProgramPropagationEnrolled: false
       });

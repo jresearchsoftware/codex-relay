@@ -68,12 +68,17 @@ export function validateConsumer(c) {
         'exact configured repository name', repository);
       const hasProjectRoot = target != null && Object.hasOwn(target, 'projectRoot');
       const hasTeamWorkflow = target != null && Object.hasOwn(target, 'teamWorkflow');
+      const hasDeveloperPublication = target != null && Object.hasOwn(target, 'developerPublication');
       requireConfig(keys(target, ['socketPath', 'workspaceRoot', ...(hasProjectRoot ? ['projectRoot'] : []),
-        ...(hasTeamWorkflow ? ['teamWorkflow'] : [])]),
-        field, 'exact-target-fields', 'socketPath and workspaceRoot with optional projectRoot and teamWorkflow', target);
+        ...(hasTeamWorkflow ? ['teamWorkflow'] : []), ...(hasDeveloperPublication ? ['developerPublication'] : [])]),
+        field, 'exact-target-fields', 'socketPath and workspaceRoot with optional projectRoot, teamWorkflow and developerPublication', target);
       if (hasTeamWorkflow) {
         requireConfig(target.teamWorkflow === 'coordinator-developer-v1', `${field}.teamWorkflow`,
           'supported-team-workflow', 'coordinator-developer-v1', target.teamWorkflow);
+      }
+      if (hasDeveloperPublication) {
+        requireConfig(target.developerPublication === 'github-native-v1' && target.teamWorkflow === 'coordinator-developer-v1', `${field}.developerPublication`,
+          'supported-developer-publication', 'github-native-v1 with coordinator-developer-v1', target.developerPublication);
       }
       if (hasProjectRoot) {
         const root = target.projectRoot;
@@ -189,9 +194,9 @@ export function validateConsumer(c) {
     // installation is reconstructed. Keep target map digest ordering stable.
     resolved.repositoryAppServerTargets = Object.fromEntries(Object.keys(repositoryAppServerTargets).sort()
       .map(repository => {
-        const { socketPath, workspaceRoot, projectRoot, teamWorkflow } = repositoryAppServerTargets[repository];
+        const { socketPath, workspaceRoot, projectRoot, teamWorkflow, developerPublication } = repositoryAppServerTargets[repository];
         return [repository, { socketPath, workspaceRoot, ...(projectRoot ? { projectRoot } : {}),
-          ...(teamWorkflow ? { teamWorkflow } : {}) }];
+          ...(teamWorkflow ? { teamWorkflow } : {}), ...(developerPublication ? { developerPublication } : {}) }];
       }));
   }
   resolved.defaultProfile.effort = resolveExecutionDefaults(profile).effort;

@@ -1,4 +1,4 @@
-import { deliveryStatus, executionEnded, nativeReportHandoff } from './execution-completion.mjs';
+import { deliveryStatus, executionEnded, nativeReportHandoff, developerPublication } from './execution-completion.mjs';
 import { attributableNativeReport, executionDeliverable } from './execution-delivery.mjs';
 import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
 import { PREVIOUS_PROGRESS_BOUNDED_EXECUTION } from '../../runtime/src/execution-policy.mjs';
@@ -386,6 +386,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         ? await projectTaskRelationship(r, existing) : existing;
       return mirrorStep(r, current, { publishedTransition });
     }
+    if (developerPublication(e)) fail('DEVELOPER_PR_NOT_OBSERVED');
     if (r.prIntent) fail('PR_PUBLICATION_UNCERTAIN');
     r.prIntent = true; await store.put(e.runId, r);
     const intent = { title: titleFor(await projectionFor(e, { sameBranch: true })), head: e.branch, base: CONSUMER.baseBranch, draft: true,
@@ -486,7 +487,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
     // and its current title, Step labels, ref and readiness remain untouched.
     return null;
   }
-  async function existingPullRequest(r, { allowStepMirror = false, attemptOnly = false, publishedTransition = null } = {}) {
+  async function existingPullRequest(r, { allowStepMirror = false, attemptOnly = false, publishedTransition = null, remember = true } = {}) {
     if (attemptOnly) return historicalManualPullRequest(r);
     const e = r.envelope;
     const projection = await projectionFor(e, { sameBranch: true });
@@ -498,7 +499,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
     if (!pr && (await publicationRecords(e)).some(other => other.envelope?.attemptId !== e.attemptId
       && other.envelope?.repository === e.repository && other.envelope?.branch === e.branch
       && other.prIntent && !other.prNumber)) fail('PR_PUBLICATION_UNCERTAIN');
-    if (e.continuation && !e.continuation.pullRequest && !r.publishedHead
+    if (!developerPublication(e) && e.continuation && !e.continuation.pullRequest && !r.publishedHead
       && !r.prepublicationRecovery?.publication?.publishedHead && pr) fail('PR_AUTHORITY_CHANGED');
     // Native admission and exact Task/PR/head relationships bind this result.
     // Step/title drift is presentation; admission/handoff projection repairs it
@@ -506,8 +507,10 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
     if (pr) {
       // An uncertain POST has no number receipt yet. Reconcile its own native
       // attempt binding, not a different compatible PR created in the meantime.
-      if (r.prIntent && !r.prNumber && !String(pr.body).split(/\r?\n/).includes(`Attempt: ${e.attemptId}`)) fail('PR_PUBLICATION_UNCERTAIN');
-      await rememberPullRequest(r, pr);
+      const attemptLine = String(pr.body).split(/\r?\n/).includes(`Attempt: ${e.attemptId}`);
+      if (r.prIntent && !r.prNumber && !attemptLine) fail('PR_PUBLICATION_UNCERTAIN');
+      if (developerPublication(e) && !e.continuation?.pullRequest && !r.prNumber && !attemptLine) fail('PR_AUTHORITY_CHANGED');
+      if (remember) await rememberPullRequest(r, pr);
     }
     return pr;
   }
@@ -913,6 +916,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         return receipt({ binding, authorizationBody, recovery });
       }
       if (request.operation === 'recover-prepublication') {
+        if (developerPublication(e)) fail('PROGRESS_NOT_ADMITTED');
         await guardPublication(e);
         return receipt(await recoverPrepublication({ api, store, publisher, journal, record: r, request,
           collect: async envelope => {
@@ -1003,6 +1007,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
             r.publicationRecoveries?.at(-1)?.authorizationId ?? null)) : null });
       }
       if (request.operation === 'recover-publication') {
+        if (developerPublication(e)) fail('PROGRESS_NOT_ADMITTED');
         await guardPublication(e);
         return receipt(await recoverPublication({ api, store, publisher, record: r, request }));
       }
@@ -1077,6 +1082,16 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         return receipt(r.outcome);
       }
       if (request.operation === 'preflight') {
+        if (developerPublication(e) && !r.outcome) {
+          const saved = await journal?.get(e.runId, e.repository);
+          // A resumed native turn may already have published. Reconcile
+          // after containment instead of reapplying the starting-head gate.
+          if (saved?.execution?.reserved && saved.execution.appServer
+            && digest(saved.envelope) === digest(e)) {
+            await revalidateAuthority(api, e);
+            return receipt({ envelope: e, publishedHead: r.publishedHead });
+          }
+        }
         if ((r.publicationIntent || r.publishedHead) && !r.outcome) {
           if (r.predispatchPending && !consumedPredispatchMarker(r)) fail('PREDISPATCH_CONTROLLER_JOURNAL_REQUIRED');
           const reconciliationHead = await retainedPublicationReplay(r);
@@ -1145,8 +1160,29 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         if (expected && progress.head !== expected) fail('RECOVERY_CANDIDATE_CHANGED');
         return receipt(progress);
       }
+      if (request.operation === 'observe-developer-publication') {
+        if (!developerPublication(e) || e.route !== 'auto' || r.outcome
+          || !exactSha(request.head) || request.head === e.startHead) fail('PROGRESS_NOT_ADMITTED');
+        const observation = await appServerCollection(e);
+        if (observation.head !== request.head || r.publishedHead && r.publishedHead !== request.head)
+          fail('DEVELOPER_REMOTE_HEAD_MISMATCH');
+        if (!await isCurrentProjection(e)) fail('AUTHORITY_CHANGED');
+        await guardPublication(e);
+        const pr = await existingPullRequest(r, { remember: false });
+        if (!pr) fail('DEVELOPER_PR_NOT_OBSERVED');
+        if (pr.head.ref !== e.branch || linkedIssue(pr.body) !== e.issueNumber) fail('PR_AUTHORITY_CHANGED');
+        const ref = `refs/heads/${e.branch}`;
+        const matches = await api.get(`/git/matching-refs/heads/${e.branch}`);
+        const exact = Array.isArray(matches) ? matches.filter(value => value.ref === ref) : [];
+        if (pr.head.sha !== request.head || exact.length !== 1
+          || exact[0].object?.sha !== request.head) fail('DEVELOPER_REMOTE_HEAD_MISMATCH');
+        r.prNumber = pr.number;
+        r.publishedHead = request.head;
+        await store.put(e.runId, r);
+        return receipt({ publishedHead: request.head, prNumber: pr.number });
+      }
       if (request.operation === 'publish-progress') {
-        if (e.route !== 'auto' || r.finalHead) fail('PROGRESS_NOT_ADMITTED');
+        if (developerPublication(e) || e.route !== 'auto' || r.finalHead) fail('PROGRESS_NOT_ADMITTED');
         const appServer = await appServerCollection(e);
         const reconciliationHead = request.reconciliationHead;
         if (reconciliationHead !== undefined && (!exactSha(reconciliationHead)
@@ -1356,7 +1392,9 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
           executionWarningSummary(executionWarnings)].filter(Boolean).join('; ');
         const status = deliveryStatus(e);
         const explanation = nativeReportHandoff(e)
-          ? 'Writer published and observed the exact PR head and attributable Coordinator report. Native Ready records delivery for review. Candidate-head CI, implementation adequacy and independent acceptance require separate evidence.'
+          ? developerPublication(e)
+            ? 'Developer published the candidate directly. Writer observed the exact PR head and the attributable Coordinator report. Native Ready records delivery for independent review.'
+            : 'Writer published and observed the exact PR head and attributable Coordinator report. Native Ready records delivery for review. Candidate-head CI, implementation adequacy and independent acceptance require separate evidence.'
           : 'Validation: automatic worker reported bounded implementation and local validation success; Writer published and controller observed the exact PR head. Native candidate-head CI was not evaluated by automatic completion. Mergeability is a snapshot of the observed base; it does not establish independent acceptance or authorize base reconciliation.\nNative Ready means successful execution handoff only. Independent exact-head validation and review plus safe integration remain required before the authorized squash continuation.';
         const body = await successfulOutcomeIntent(r, () => automaticOutcomeBody(e, `## Codex Outcome\n\nStatus: ${status}\nThread: ${e.thread}\nCorrelation: ${threadCorrelationIdentity(e.thread)}\nAttempt: ${e.attemptId}\n${automaticExecutionOutcomeSummary(e, { codexUsage: request.codexUsage, appServer: appServer?.observation })}\nHistorical reviewed/starting head: ${e.startHead}\nLatest durable candidate head: ${r.publishedHead}\n${readinessOutcomeLines(readiness)}\nCompletion: ${warningSummary ? 'COMPLETED_WITH_WARNINGS' : 'COMPLETED'}${warningSummary ? `\nWarning summary: ${warningSummary}` : ''}\n\n`, `\n\n${explanation}`, { pr, head: r.publishedHead, executionWarnings, authorityDrift: r.authorityDrift, ...executionClaims(e, request.taskResult, appServer?.nativeReport, appServer?.observation), secrets }), r.publishedHead, pr.number, { readiness });
         const outcomeReadiness = r.successOutcomeIntent.readiness;
