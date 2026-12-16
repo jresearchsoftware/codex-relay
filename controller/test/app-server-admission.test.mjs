@@ -24,6 +24,7 @@ test('Writer binds App Server execution to the selected repository and original 
   process.env.RELAY_CONSUMER_CONFIG = configPath;
   process.env.RELAY_REPOSITORY = selected;
   const { fixture } = await import('./fixture.mjs');
+  const { CONSUMER } = await import('../../consumer/consumer.mjs');
   const { validateEnvelope } = await import('../src/execution-contract.mjs');
   const { prepareCheckout } = await import('../src/attempt-runtime.mjs');
   const { establishCanonicalCheckout } = await import('../src/canonical-checkout.mjs');
@@ -118,35 +119,6 @@ test('Writer binds App Server execution to the selected repository and original 
   assert.equal(replay.envelope.profile.speed, 'fast');
   assert.deepEqual(admissionCalls, ['open', 'primary', 42]);
 
-  await t.test('automatic CLI passes pinned speed through the admitted argument builder', async t => {
-    const { executeCodex } = await import('../src/attempt-runtime.mjs');
-    const { resolveCodexProfile } = await import('../../runtime/src/codex-profile.mjs');
-    for (const remediation of [false, true]) {
-      for (const [speed, tier] of [[undefined, undefined], ['standard', 'default'], ['fast', 'priority'], ['standard', 'default']]) {
-        const f = await fixture(t, { route: 'auto', remediation });
-        assert.equal(f.envelope.request.speed, 'fast');
-        const request = { ...f.envelope.request };
-        const profile = { ...f.envelope.profile };
-        if (speed === undefined) {
-          delete request.speed;
-          delete profile.speed;
-        } else {
-          request.speed = speed;
-          profile.speed = speed;
-        }
-        await executeCodex({ ...f.envelope, request, profile }, { runTask: async options => {
-          const args = options.buildArgs({ inputPath: '/fixture/task.md', cwd: options.cwd,
-            profile: resolveCodexProfile(options.profile) });
-          assert.equal(args[args.indexOf('--model') + 1], profile.cliModelId);
-          assert.equal(args[args.indexOf('--effort') + 1], profile.effort);
-          assert.equal(args.includes('--service-tier'), tier !== undefined);
-          if (tier !== undefined) assert.deepEqual(args.slice(-2), ['--service-tier', tier]);
-          return { status: 'success' };
-        } });
-      }
-    }
-  });
-
   const { createAdmissionControl } = await import('../src/admission-control.mjs');
   const { runAttempt } = await import('../src/attempt.mjs');
   const { CONSUMER_DIGEST } = await import('../../consumer/consumer.mjs');
@@ -188,9 +160,68 @@ test('Writer binds App Server execution to the selected repository and original 
       if (dirname(path) === path) break;
     }
     if (!qualified) return t.skip('requires a qualified workspace ancestry; use a private TMPDIR under a trusted path');
-    assert.equal(await f.prepare(envelope), cwd);
+    const base = CONSUMER.baseBranch;
+    await f.command(f.source, ['commit', '--allow-empty', '-m', 'Advance base after admission']);
+    const currentBase = await f.command(f.source, ['rev-parse', 'HEAD']);
+    await f.command(f.source, ['push', f.remote, base]);
+    const readCredential = 'synthetic-fetch-credential';
+    assert.equal(await prepareCheckout(envelope, { root: work, remote: f.remote, token: readCredential }), cwd);
     assert.equal(await f.command(cwd, ['branch', '--show-current']), envelope.branch);
     assert.equal(await f.command(cwd, ['rev-parse', 'HEAD']), envelope.startHead);
+    assert.equal(await f.command(cwd, ['remote', 'get-url', 'origin']), f.remote);
+    const config = await f.command(cwd, ['config', '--local', '--list']);
+    assert.ok(!config.includes(readCredential));
+    assert.ok(!config.includes(Buffer.from(`x-access-token:${readCredential}`).toString('base64')));
+    assert.equal(await f.command(cwd, ['rev-parse', `origin/${base}`]), currentBase);
+
+    const first = await f.commit('docs/work.md', 'First durable edit\n');
+    await f.command(cwd, ['push', '-u', 'origin', 'HEAD']);
+    assert.equal(await f.remoteHead(), first);
+    assert.equal(await f.command(cwd, ['rev-parse', '--abbrev-ref', '@{upstream}']), `origin/${envelope.branch}`);
+
+    await f.command(f.source, ['fetch', f.remote, envelope.branch]);
+    await f.command(f.source, ['switch', '-c', envelope.branch, first]);
+    await writeFile(join(f.source, 'docs', 'parallel.md'), 'Parallel update\n');
+    await f.command(f.source, ['add', 'docs/parallel.md']);
+    await f.command(f.source, ['commit', '-m', 'Parallel update']);
+    await f.command(f.source, ['push', f.remote, envelope.branch]);
+    const advanced = await f.remoteHead();
+    await f.commit('docs/work.md', 'Second durable edit\n');
+    await assert.rejects(f.command(cwd, ['push', 'origin', 'HEAD']), /rejected/);
+    assert.equal(await f.remoteHead(), advanced);
+    await f.command(cwd, ['fetch', 'origin']);
+    await f.command(cwd, ['merge', '@{upstream}', '--no-edit']);
+    const integrated = await f.command(cwd, ['rev-parse', 'HEAD']);
+    await f.command(cwd, ['push', 'origin', 'HEAD']);
+    assert.equal(await f.remoteHead(), integrated);
+    assert.equal(await f.command(cwd, ['ls-remote', '--heads', 'origin', `refs/heads/${base}`]),
+      `${currentBase}\trefs/heads/${base}`);
+  });
+
+  await t.test('App Server remediation tracks its existing branch and current base', async t => {
+    const f = await fixture(t, { route: 'app-server', remediation: true, labelLaunch: true });
+    const { cwd, envelope } = f;
+    const work = dirname(cwd);
+    await chmod(work, 0o700);
+    for (let path = work; ; path = dirname(path)) {
+      const { uid, mode } = await lstat(path);
+      const stickyRootAncestor = path !== work && uid === 0 && Boolean(mode & 0o1000);
+      if (uid !== 0 && uid !== process.getuid() || (mode & 0o022) && !stickyRootAncestor)
+        return t.skip('requires a qualified workspace ancestry; use a private TMPDIR under a trusted path');
+      if (dirname(path) === path) break;
+    }
+    await f.command(f.source, ['commit', '--allow-empty', '-m', 'Advance base after PR admission']);
+    const currentBase = await f.command(f.source, ['rev-parse', 'HEAD']);
+    await f.command(f.source, ['push', f.remote, CONSUMER.baseBranch]);
+
+    await f.prepare(envelope);
+    assert.equal(await f.command(cwd, ['rev-parse', 'HEAD']), envelope.startHead);
+    assert.equal(await f.command(cwd, ['rev-parse', '@{upstream}']), envelope.startHead);
+    assert.equal(await f.command(cwd, ['rev-parse', '--abbrev-ref', '@{upstream}']), `origin/${envelope.branch}`);
+    assert.equal(await f.command(cwd, ['rev-parse', `origin/${CONSUMER.baseBranch}`]), currentBase);
+    const updated = await f.commit();
+    await f.command(cwd, ['push', 'origin']);
+    assert.equal(await f.remoteHead(), updated);
   });
 
   await t.test('fresh owner launch after exact App Server settlement needs no prior Outcome', async t => {

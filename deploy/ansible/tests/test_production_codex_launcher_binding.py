@@ -15,11 +15,9 @@ def launcher_contract_is_current(source):
     return all(
         marker in source
         for marker in (
-            "const issueMode = argv.length === 12",
-            "const remediationMode = argv.length === 14",
-            'argv[2] === "review-remediation"',
-            'argv[12] === "--pull-request"',
-            'if (!issueMode && !remediationMode && !ownerSmokeMode) fail("ARGUMENT_CONTRACT_INVALID");',
+            'argv.length !== 11',
+            'argv[10] !== "--owner-smoke"',
+            'fail("ARGUMENT_CONTRACT_INVALID");',
         )
     )
 
@@ -116,8 +114,8 @@ class ProductionCodexLauncherBindingTests(unittest.TestCase):
             "relay_production_final_manifest.commit",
             "relay_production_final_manifest.codexLauncherSourceTreeSha256",
             "relay_production_operation_target_head",
-            "'argv[2] === \"review-remediation\"' in",
-            "'argv[12] === \"--pull-request\"' in",
+            "'argv.length !== 11' in",
+            "'argv[10] !== \"--owner-smoke\"' in",
             "follow: false",
             "mode | default('') == '0755'",
             "relay-codex.mjs",
@@ -159,7 +157,8 @@ class ProductionCodexLauncherBindingTests(unittest.TestCase):
         self.assertFalse(launcher_contract_is_current(stale_launcher))
         for marker in (
             "childStarted: observedChildStarted",
-            'if (!issueMode && !remediationMode && !ownerSmokeMode) fail("ARGUMENT_CONTRACT_INVALID");',
+            'argv[10] !== "--owner-smoke"',
+            'fail("ARGUMENT_CONTRACT_INVALID");',
             "PRODUCTION_CODEX_LAUNCHER_BINDING_INVALID",
             "CODEX_LAUNCHER_CHECK_MODE_PLAN",
         ):

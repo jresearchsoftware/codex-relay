@@ -1,4 +1,4 @@
-import { deliveryStatus, executionEnded, nativeReportHandoff } from './execution-completion.mjs';
+import { deliveryStatus, executionEnded, nativeReportHandoff, developerPublication } from './execution-completion.mjs';
 import { attributableNativeReport, executionDeliverable } from './execution-delivery.mjs';
 import { VERSION, validateEnvelope, causalEvidence, fail, safeDomainTerminal, digest, exactSha, positive } from './execution-contract.mjs';
 import { isWriterTokenRequest, safeWriterFailure } from './failure-report.mjs';
@@ -90,6 +90,9 @@ async function runContainedAttempt({ envelope, broker, journal, prepare, execute
     }
     return record.outcome;
   }
+  // The installed router may reconcile a contained CLI attempt using its
+  // original journal, but this release cannot start a CLI worker.
+  if (!execute && !record?.execution) fail('LEGACY_CLI_EXECUTION_RETIRED');
   if (!record) {
     record = { version: VERSION, envelope: e, execution: null, progress: null, outcome: null, diagnostic: null };
     if (journal.reserve) {
@@ -188,7 +191,12 @@ async function runContainedAttempt({ envelope, broker, journal, prepare, execute
     // Persist that physical-resource proof before any external publication;
     // an uncertain Writer response cannot turn it into unknown execution.
     await journal.put(e.runId, record);
-    if (progress.bundle) {
+    if (developerPublication(e) && progress.head !== e.startHead) {
+      const observed = await invoke('observe-developer-publication', { head: progress.head });
+      record.progress = { head: observed.publishedHead, prNumber: observed.prNumber, clean: progress.clean === true };
+      lastSuccessfulBoundary = 'publication';
+      await journal.put(e.runId, record);
+    } else if (progress.bundle) {
       const published = await invoke('publish-progress', { bundle: progress.bundle,
         ...(reconciliationHead ? { reconciliationHead } : {}) });
       record.progress = { head: published.publishedHead, prNumber: published.prNumber, clean: progress.clean === true };
@@ -282,7 +290,11 @@ async function runContainedAttempt({ envelope, broker, journal, prepare, execute
     // A lost RPC can leave a live turn. Keep the original reservation and
     // checkpoint eligible for reconciliation before issuing a terminal Outcome.
     const pendingTurn = e.backend === 'app-server' && record.execution?.reserved && !record.execution.returned;
-    if (e.route === 'auto' && !record.outcome && !deferOutcome && !pendingTurn) {
+    // A direct push/PR is outside Writer's mutation log. Missing or divergent
+    // remote evidence must be reconciled on the original attempt.
+    const pendingDeveloperPublication = developerPublication(e)
+      && ['DEVELOPER_REMOTE_HEAD_MISMATCH', 'DEVELOPER_PR_NOT_OBSERVED'].includes(error.code);
+    if (e.route === 'auto' && !record.outcome && !deferOutcome && !pendingTurn && !pendingDeveloperPublication) {
       try {
         const outcome = await invoke('terminal-outcome', { status: 'blocked', terminalCode: error.code,
           diagnostic: record.diagnostic, executionWarnings: record.executionWarnings ?? record.execution?.executionWarnings ?? [], publishedHead: record.progress?.head ?? null,

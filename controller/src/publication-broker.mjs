@@ -1,4 +1,4 @@
-import { deliveryStatus, executionEnded, nativeReportHandoff } from './execution-completion.mjs';
+import { deliveryStatus, executionEnded, nativeReportHandoff, developerPublication } from './execution-completion.mjs';
 import { attributableNativeReport, executionDeliverable } from './execution-delivery.mjs';
 import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
 import { PREVIOUS_PROGRESS_BOUNDED_EXECUTION } from '../../runtime/src/execution-policy.mjs';
@@ -36,7 +36,7 @@ const APP_SERVER_EXECUTION_WARNINGS = [
 // admission, trusted controller reservation/completion and mutation receipts.
 // Runtime observations remain in the separate protected runner journal.
 export function createPublicationBroker({ api, store, publisher, admission, journal, lifecycleStore, admissionLifecycleStore, collectRetained, allowManualOutcome = false, diagnosticSecrets = [], checkoutAbsent,
-  recordFailure = async () => undefined,
+  recordFailure = async () => undefined, retireLegacyCli = false,
   assertPredispatchFence = async () => fail('PREDISPATCH_COMPATIBLE_WRITER_REQUIRED') }) {
   const secrets = { knownSecrets: diagnosticSecrets };
   const receipt = value => ({ version: VERSION, repository: REPOSITORY, ...value });
@@ -247,7 +247,8 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
       && [publishedTransition.previous, publishedTransition.head].includes(pr.head.sha);
     const heads = ownTransition ? [publishedTransition.previous, publishedTransition.head] : [pr.head.sha];
     const read = async () => {
-      const current = await api.get(`/pulls/${pr.number}`);
+      const current = developerPublication(r.envelope) && r.publishedHead
+        ? await developerPullRequest(r, r.publishedHead) : await api.get(`/pulls/${pr.number}`);
       assertPr(current, pr.number);
       if (current.head.ref !== e.branch || !heads.includes(current.head.sha)
         || current.base.ref !== pr.base.ref || linkedIssue(current.body) !== e.issueNumber) fail('PR_AUTHORITY_CHANGED');
@@ -267,7 +268,8 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         await projectPresentation(() => api.patch(`/pulls/${pr.number}`, { title: titleFor(e) }), async () => (await read()).title === titleFor(e));
       if ((await read()).title !== titleFor(e)) fail('AUTHORITY_TITLE_PROJECTION_MISMATCH');
     } catch (error) {
-      if (error.code === 'PR_AUTHORITY_CHANGED') throw error;
+      if (['PR_AUTHORITY_CHANGED', 'DEVELOPER_PR_NOT_OBSERVED', 'DEVELOPER_REMOTE_HEAD_MISMATCH'].includes(error.code))
+        throw error;
       r.presentationWarnings = ['PRESENTATION_REPAIR_UNAVAILABLE'];
       r.presentationFailure = admissionFailure(error, 'pr-presentation-repair', e.attemptId, diagnosticSecrets);
       await recordFailure({ error, operation: 'pr-presentation-repair', phase: 'writer-publication', runId: e.runId, secrets: { knownSecrets: diagnosticSecrets } });
@@ -349,10 +351,15 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
     if (matches.length === 1) {
       const saved = r.commentBodies?.[key];
       const savedOutcome = key === 'outcome' ? r.outcome?.bodySha256 : null;
+      if (key === 'outcome' && developerPublication(r.envelope) && !intent && !saved && !savedOutcome)
+        fail('COMMENT_CONTENT_CHANGED');
       if (saved ? saved.number !== number || sha256Body(matches[0].body) !== saved.sha256
         : savedOutcome ? sha256Body(matches[0].body) !== savedOutcome
         : matches[0].body !== exactBody && !legacyBodies.some(previous => matches[0].body === `${previous}\n\n${marker}`)) fail('COMMENT_CONTENT_CHANGED');
-      if (r.commentIntent?.key === key && r.commentIntent.number === number) {
+      if (intent) {
+        r.commentBodies = { ...r.commentBodies, [key]: {
+          number, sha256: sha256Body(matches[0].body), rendererVersion: PUBLICATION_RENDERER_VERSION
+        } };
         r.commentIntent = null; await store.put(r.envelope.runId, r);
       }
       return matches[0];
@@ -380,7 +387,8 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
   }
   async function pullRequest(r, publishedTransition = null) {
     const e = r.envelope;
-    const existing = await existingPullRequest(r, { allowStepMirror: true, publishedTransition });
+    const existing = developerPublication(e) ? await developerPullRequest(r, r.publishedHead)
+      : await existingPullRequest(r, { allowStepMirror: true, publishedTransition });
     if (existing) {
       const current = !r.finalHead && await isCurrentProjection(e)
         ? await projectTaskRelationship(r, existing) : existing;
@@ -428,7 +436,8 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
       // Re-admission retires an earlier final designation before new work.
       // Reserve and re-read first: an owner edit or moved head must not be
       // overwritten by a stale preflight/publication observation.
-      const before = await api.get(`/pulls/${pr.number}`);
+      const before = developerPublication(r.envelope) && r.publishedHead
+        ? await developerPullRequest(r, r.publishedHead) : await api.get(`/pulls/${pr.number}`);
       assertPr(before, pr.number);
       if (before.head.sha !== pr.head.sha || before.head.ref !== pr.head.ref
         || ![pr.body, body].includes(before.body)
@@ -486,7 +495,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
     // and its current title, Step labels, ref and readiness remain untouched.
     return null;
   }
-  async function existingPullRequest(r, { allowStepMirror = false, attemptOnly = false, publishedTransition = null } = {}) {
+  async function existingPullRequest(r, { allowStepMirror = false, attemptOnly = false, publishedTransition = null, remember = true } = {}) {
     if (attemptOnly) return historicalManualPullRequest(r);
     const e = r.envelope;
     const projection = await projectionFor(e, { sameBranch: true });
@@ -498,7 +507,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
     if (!pr && (await publicationRecords(e)).some(other => other.envelope?.attemptId !== e.attemptId
       && other.envelope?.repository === e.repository && other.envelope?.branch === e.branch
       && other.prIntent && !other.prNumber)) fail('PR_PUBLICATION_UNCERTAIN');
-    if (e.continuation && !e.continuation.pullRequest && !r.publishedHead
+    if (!developerPublication(e) && e.continuation && !e.continuation.pullRequest && !r.publishedHead
       && !r.prepublicationRecovery?.publication?.publishedHead && pr) fail('PR_AUTHORITY_CHANGED');
     // Native admission and exact Task/PR/head relationships bind this result.
     // Step/title drift is presentation; admission/handoff projection repairs it
@@ -506,9 +515,26 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
     if (pr) {
       // An uncertain POST has no number receipt yet. Reconcile its own native
       // attempt binding, not a different compatible PR created in the meantime.
-      if (r.prIntent && !r.prNumber && !String(pr.body).split(/\r?\n/).includes(`Attempt: ${e.attemptId}`)) fail('PR_PUBLICATION_UNCERTAIN');
-      await rememberPullRequest(r, pr);
+      const attemptLine = String(pr.body).split(/\r?\n/).includes(`Attempt: ${e.attemptId}`);
+      if (r.prIntent && !r.prNumber && !attemptLine) fail('PR_PUBLICATION_UNCERTAIN');
+      if (developerPublication(e) && !e.continuation?.pullRequest && !r.prNumber && !attemptLine) fail('PR_AUTHORITY_CHANGED');
+      if (remember) await rememberPullRequest(r, pr);
     }
+    return pr;
+  }
+
+  async function developerPullRequest(r, head, { allowNoArtifact = false } = {}) {
+    const e = r.envelope;
+    const pr = await existingPullRequest(r, { remember: false });
+    const matches = await api.get(`/git/matching-refs/heads/${e.branch}`);
+    if (!Array.isArray(matches)) fail('DEVELOPER_REMOTE_HEAD_MISMATCH');
+    const exact = matches.filter(value => value.ref === `refs/heads/${e.branch}`);
+    if (!pr && allowNoArtifact && !r.prNumber && !e.continuation?.pullRequest
+      && !e.request?.existing_pr && e.target === 'issue' && exact.length === 0) return null;
+    if (!pr) fail('DEVELOPER_PR_NOT_OBSERVED');
+    if (pr.head.ref !== e.branch || linkedIssue(pr.body) !== e.issueNumber) fail('PR_AUTHORITY_CHANGED');
+    if (pr.head.sha !== head || exact.length !== 1 || exact[0].object?.sha !== head)
+      fail('DEVELOPER_REMOTE_HEAD_MISMATCH');
     return pr;
   }
 
@@ -527,26 +553,39 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
     return body;
   }
 
-  async function reconcileReadinessOutcome(r) {
-    const intent = r.readinessIntent;
-    if (!intent) return;
+  async function reconcileReadinessOutcome(r, observation = r.readinessIntent) {
+    if (!observation) return;
     const e = r.envelope;
     const path = `/issues/comments/${r.outcome.outcomeId}`;
     const marker = `<!-- relay:${e.attemptId}:outcome -->`;
     const outcome = await api.get(path);
-    if (outcome.user?.login !== WRITER || !outcome.body?.endsWith(marker)
+    if (outcome.id !== r.outcome.outcomeId || outcome.user?.login !== WRITER || !outcome.body?.endsWith(marker)
       || !outcome.body.startsWith(`## Codex Outcome\n\nStatus: ${deliveryStatus(e)}\n`)) fail('COMMENT_CONTENT_CHANGED');
-    const anchor = `Latest durable candidate head: ${r.publishedHead}\n`;
-    const previous = anchor + readinessOutcomeLines(r.outcome.readiness, r.outcome.draft);
-    const desired = anchor + readinessOutcomeLines(intent.readiness, intent.draft);
-    if (!outcome.body.includes(previous) && !outcome.body.includes(desired)) fail('COMMENT_CONTENT_CHANGED');
-    const body = outcome.body.includes(desired) ? outcome.body : outcome.body.replace(previous, desired);
-    if (body !== outcome.body) {
-      await api.patch(path, { body: secretFree(body) });
-      const observed = await api.get(path);
-      if (observed.body !== body || observed.user?.login !== WRITER) fail('COMMENT_CONTENT_CHANGED');
+    const observedHash = sha256Body(outcome.body);
+    const reservedHash = r.readinessIntent?.bodySha256;
+    let bodySha256 = reservedHash;
+    if (observedHash !== reservedHash) {
+      // The Developer can share the Writer's GitHub actor. Derive a new
+      // snapshot only from the body already bound to the protected receipt.
+      if (observedHash !== r.outcome.bodySha256) fail('COMMENT_CONTENT_CHANGED');
+      const anchor = `Latest durable candidate head: ${r.publishedHead}\n`;
+      const previous = anchor + readinessOutcomeLines(r.outcome.readiness, r.outcome.draft);
+      const desired = anchor + readinessOutcomeLines(observation.readiness, observation.draft);
+      if (!outcome.body.includes(previous)) fail('COMMENT_CONTENT_CHANGED');
+      const body = outcome.body.replace(previous, desired);
+      bodySha256 = sha256Body(body);
+      if (reservedHash && reservedHash !== bodySha256) fail('COMMENT_CONTENT_CHANGED');
+      if (body !== outcome.body) {
+        if (!reservedHash) {
+          r.readinessIntent = { ...observation, bodySha256 };
+          await store.put(e.runId, r);
+        }
+        await api.patch(path, { body: secretFree(body) });
+        const observed = await api.get(path);
+        if (observed.id !== outcome.id || observed.body !== body || observed.user?.login !== WRITER) fail('COMMENT_CONTENT_CHANGED');
+      }
     }
-    r.outcome = { ...r.outcome, readiness: intent.readiness, draft: intent.draft, bodySha256: sha256Body(body) };
+    r.outcome = { ...r.outcome, readiness: observation.readiness, draft: observation.draft, bodySha256 };
     if (r.commentBodies?.outcome) r.commentBodies.outcome.sha256 = r.outcome.bodySha256;
     r.readinessIntent = null;
     await store.put(e.runId, r);
@@ -581,11 +620,13 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
     let pr = null;
     if (!r.admissionBlock) {
       // Do not hide an unknown PR/readiness state behind an Issue fallback.
-      pr = await existingPullRequest(r);
+      const readPr = developerPublication(e)
+        ? () => developerPullRequest(r, r.publishedHead ?? e.startHead, { allowNoArtifact: !r.publishedHead })
+        : () => existingPullRequest(r);
+      pr = await readPr();
       if (pr && await isCurrentProjection(e)) {
         await guardPublication(e);
-        pr = await transitionPr({ api, store, key: e.runId, record: r, head: pr.head.sha, draft: true,
-          readPr: () => existingPullRequest(r) });
+        pr = await transitionPr({ api, store, key: e.runId, record: r, head: pr.head.sha, draft: true, readPr });
       }
     }
     const number = e.target === 'pull_request' ? e.number : pr?.number ?? e.issueNumber;
@@ -667,6 +708,14 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
             || (e.transport !== 'label' && e.issueNumber !== request.issueNumber)
             || e.transport !== request.transport
             || (e.executionSlot ?? null) !== (request.executionSlot ?? null)) fail('RUN_BINDING_CHANGED');
+          if (retireLegacyCli && e.route === 'auto' && e.backend !== 'app-server'
+            && !existing.outcome && !existing.admissionBlock) {
+            const saved = await journal?.get(e.runId, e.repository);
+            // Keep the original reservation and ready event intact. A retired
+            // invocation cannot take the first execution step on replay.
+            if (!saved || saved.version !== VERSION || digest(saved.envelope) !== digest(e)
+              || saved.execution?.reserved !== true) fail('LEGACY_CLI_EXECUTION_RETIRED');
+          }
           const replacementPredecessorReplayCandidates = mayRecoverUnreturnedAdmission
             ? (await publicationRecords({ repository: e.repository, issueNumber: e.issueNumber }))
               .filter(record => record.envelope?.issueNumber === e.issueNumber
@@ -751,6 +800,10 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
           return receipt({ envelope: e, resumed: true,
             ...(admissionUnstarted ? { admissionUnstarted: true } : {}) });
         }
+        // Existing records above still reconcile their exact original attempt.
+        // A stale workflow must never reserve or consume a fresh CLI command.
+        if (retireLegacyCli && request.route === 'auto') fail('LEGACY_CLI_ROUTE_RETIRED');
+
         // Installed helpers hold the same root lock as lifecycle quiesce.
         // Reserve full controller ownership in this existing attempt before
         // the ready event is consumed or a child can be launched.
@@ -913,6 +966,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         return receipt({ binding, authorizationBody, recovery });
       }
       if (request.operation === 'recover-prepublication') {
+        if (developerPublication(e)) fail('PROGRESS_NOT_ADMITTED');
         await guardPublication(e);
         return receipt(await recoverPrepublication({ api, store, publisher, journal, record: r, request,
           collect: async envelope => {
@@ -1003,6 +1057,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
             r.publicationRecoveries?.at(-1)?.authorizationId ?? null)) : null });
       }
       if (request.operation === 'recover-publication') {
+        if (developerPublication(e)) fail('PROGRESS_NOT_ADMITTED');
         await guardPublication(e);
         return receipt(await recoverPublication({ api, store, publisher, record: r, request }));
       }
@@ -1068,7 +1123,8 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         const pr = await transitionPr({ api, store, key: e.runId, record: r, head: r.finalHead, draft: false,
           readPr: async () => {
             await revalidateAuthority(api, e, { handoff: true });
-            const current = await existingPullRequest(r);
+            const current = developerPublication(e)
+              ? await developerPullRequest(r, r.finalHead) : await existingPullRequest(r);
             if (!current || current.number !== r.outcome.prNumber) fail('PR_AUTHORITY_CHANGED');
             return current;
           } });
@@ -1077,6 +1133,16 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         return receipt(r.outcome);
       }
       if (request.operation === 'preflight') {
+        if (developerPublication(e) && !r.outcome) {
+          const saved = await journal?.get(e.runId, e.repository);
+          // A resumed native turn may already have published. Reconcile
+          // after containment instead of reapplying the starting-head gate.
+          if (saved?.execution?.reserved && saved.execution.appServer
+            && digest(saved.envelope) === digest(e)) {
+            await revalidateAuthority(api, e);
+            return receipt({ envelope: e, publishedHead: r.publishedHead });
+          }
+        }
         if ((r.publicationIntent || r.publishedHead) && !r.outcome) {
           if (r.predispatchPending && !consumedPredispatchMarker(r)) fail('PREDISPATCH_CONTROLLER_JOURNAL_REQUIRED');
           const reconciliationHead = await retainedPublicationReplay(r);
@@ -1135,7 +1201,8 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         const saved = await journal?.get(e.runId);
         if (e.route !== 'auto' || !recovery && (r.finalHead || r.outcome)
           || !containedExecutionJournal(saved, e)
-          || !recovery && (saved.outcome || saved.diagnostic && !interruptedSuccessOutcome(r, saved))) fail('COLLECTION_NOT_ADMITTED');
+          || !recovery && (saved.outcome || saved.diagnostic && !developerPublication(e)
+            && !interruptedSuccessOutcome(r, saved))) fail('COLLECTION_NOT_ADMITTED');
         await guardPublication(e);
         const expected = recovery ? await authorizeRecoveryCollection({ api, record: r, authorizationId: request.authorizationId }) : null;
         if (recovery && (saved.execution.child !== 'started' || !executionDeliverable(e, saved.execution)
@@ -1145,8 +1212,22 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         if (expected && progress.head !== expected) fail('RECOVERY_CANDIDATE_CHANGED');
         return receipt(progress);
       }
+      if (request.operation === 'observe-developer-publication') {
+        if (!developerPublication(e) || e.route !== 'auto' || r.outcome
+          || !exactSha(request.head) || request.head === e.startHead) fail('PROGRESS_NOT_ADMITTED');
+        const observation = await appServerCollection(e);
+        if (observation.head !== request.head || r.publishedHead && r.publishedHead !== request.head)
+          fail('DEVELOPER_REMOTE_HEAD_MISMATCH');
+        if (!await isCurrentProjection(e)) fail('AUTHORITY_CHANGED');
+        await guardPublication(e);
+        const pr = await developerPullRequest(r, request.head);
+        r.prNumber = pr.number;
+        r.publishedHead = request.head;
+        await store.put(e.runId, r);
+        return receipt({ publishedHead: request.head, prNumber: pr.number });
+      }
       if (request.operation === 'publish-progress') {
-        if (e.route !== 'auto' || r.finalHead) fail('PROGRESS_NOT_ADMITTED');
+        if (developerPublication(e) || e.route !== 'auto' || r.finalHead) fail('PROGRESS_NOT_ADMITTED');
         const appServer = await appServerCollection(e);
         const reconciliationHead = request.reconciliationHead;
         if (reconciliationHead !== undefined && (!exactSha(reconciliationHead)
@@ -1248,7 +1329,8 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         if (request.executionWarnings !== undefined && !Array.isArray(request.executionWarnings)) fail('EXECUTION_WARNING_INVALID');
         const executionWarnings = [...new Set([...(request.executionWarnings ?? []), ...(r.presentationWarnings ?? [])])];
         if (!Array.isArray(executionWarnings) || executionWarnings.some(code => !['RUNTIME_CLEANUP_FAILED', 'PRESENTATION_REPAIR_UNAVAILABLE', 'WORKTREE_OBSERVATION_INCOMPLETE', ...appServerExecutionWarnings].includes(code)) || executionWarnings.length > 3 + appServerExecutionWarnings.length) fail('EXECUTION_WARNING_INVALID');
-        const pr = await existingPullRequest(r);
+        const pr = developerPublication(e)
+          ? await developerPullRequest(r, e.startHead, { allowNoArtifact: true }) : await existingPullRequest(r);
         if (pr && pr.head.sha !== e.startHead) fail('PR_HEAD_OBSERVATION_STALE');
         const number = pr?.number ?? e.issueNumber;
         const status = deliveryStatus(e);
@@ -1320,16 +1402,15 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         if (r.outcome?.status !== deliveryStatus(e) || !r.finalHead
           || request.head !== r.finalHead || r.publishedHead !== r.finalHead) fail('COMPLETED_PUBLICATION_REQUIRED');
         if (!r.outcome.readiness) fail('READINESS_OBSERVATION_UNAVAILABLE');
-        const current = await existingPullRequest(r);
+        const current = developerPublication(e)
+          ? await developerPullRequest(r, r.finalHead) : await existingPullRequest(r);
         if (!current || current.number !== r.outcome.prNumber) fail('PR_AUTHORITY_CHANGED');
         const { pr, readiness } = await observeReadiness(r, current);
         // Reconcile an accepted PATCH with a lost response/state receipt before
-        // recording a new snapshot. PATCH is repeated only after a native GET
-        // proves the old section is still present; publication is never retried.
+        // recording a new snapshot. Exact comment bytes determine whether a
+        // reserved mutation is still needed or has already landed.
         await reconcileReadinessOutcome(r);
-        r.readinessIntent = { readiness, draft: pr.draft };
-        await store.put(e.runId, r);
-        await reconcileReadinessOutcome(r);
+        await reconcileReadinessOutcome(r, { readiness, draft: pr.draft });
         return receipt(r.outcome);
       }
       if (request.operation === 'finish') {
@@ -1346,17 +1427,21 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
           if (r.publicationIntent || recovery?.result?.status !== 'PUBLISHED'
             || recovery.result.publishedHead !== r.publishedHead) fail('RECOVERED_OUTCOME_REQUIRED');
         }
+        const readPr = developerPublication(e)
+          ? () => developerPullRequest(r, r.publishedHead) : () => existingPullRequest(r);
         await pullRequest(r);
         if (await isCurrentProjection(e)) await guardPublication(e);
         const drafted = await isCurrentProjection(e)
-          ? await transitionPr({ api, store, key: e.runId, record: r, head: r.publishedHead, draft: true,
-            readPr: () => existingPullRequest(r) }) : await existingPullRequest(r);
+          ? await transitionPr({ api, store, key: e.runId, record: r, head: r.publishedHead, draft: true, readPr })
+          : await readPr();
         const { pr, readiness } = await observeReadiness(r, drafted);
         const warningSummary = [admissionWarningSummary(e.admission?.warnings ?? e.warnings),
           executionWarningSummary(executionWarnings)].filter(Boolean).join('; ');
         const status = deliveryStatus(e);
         const explanation = nativeReportHandoff(e)
-          ? 'Writer published and observed the exact PR head and attributable Coordinator report. Native Ready records delivery for review. Candidate-head CI, implementation adequacy and independent acceptance require separate evidence.'
+          ? developerPublication(e)
+            ? 'Developer published the candidate directly. Writer observed the exact PR head and the attributable Coordinator report. Native Ready records delivery for independent review.'
+            : 'Writer published and observed the exact PR head and attributable Coordinator report. Native Ready records delivery for review. Candidate-head CI, implementation adequacy and independent acceptance require separate evidence.'
           : 'Validation: automatic worker reported bounded implementation and local validation success; Writer published and controller observed the exact PR head. Native candidate-head CI was not evaluated by automatic completion. Mergeability is a snapshot of the observed base; it does not establish independent acceptance or authorize base reconciliation.\nNative Ready means successful execution handoff only. Independent exact-head validation and review plus safe integration remain required before the authorized squash continuation.';
         const body = await successfulOutcomeIntent(r, () => automaticOutcomeBody(e, `## Codex Outcome\n\nStatus: ${status}\nThread: ${e.thread}\nCorrelation: ${threadCorrelationIdentity(e.thread)}\nAttempt: ${e.attemptId}\n${automaticExecutionOutcomeSummary(e, { codexUsage: request.codexUsage, appServer: appServer?.observation })}\nHistorical reviewed/starting head: ${e.startHead}\nLatest durable candidate head: ${r.publishedHead}\n${readinessOutcomeLines(readiness)}\nCompletion: ${warningSummary ? 'COMPLETED_WITH_WARNINGS' : 'COMPLETED'}${warningSummary ? `\nWarning summary: ${warningSummary}` : ''}\n\n`, `\n\n${explanation}`, { pr, head: r.publishedHead, executionWarnings, authorityDrift: r.authorityDrift, ...executionClaims(e, request.taskResult, appServer?.nativeReport, appServer?.observation), secrets }), r.publishedHead, pr.number, { readiness });
         const outcomeReadiness = r.successOutcomeIntent.readiness;

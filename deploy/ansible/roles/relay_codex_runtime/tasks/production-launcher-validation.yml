@@ -93,10 +93,8 @@
         relay_production_final_codex_launcher_module.stat.gr_name | default('') == 'root' and
         relay_production_final_codex_launcher_module.stat.mode | default('') == '0644' and
         relay_production_final_codex_launcher_module_raw.content | default('') | b64decode | hash('sha256') == relay_production_expected_codex_launcher_sha256 and
-        (relay_production_final_codex_launcher_module_raw.content | b64decode) is search('const issueMode = argv.length === 12') and
-        (relay_production_final_codex_launcher_module_raw.content | b64decode) is search('const remediationMode = argv.length === 14') and
-        'argv[2] === "review-remediation"' in (relay_production_final_codex_launcher_module_raw.content | b64decode) and
-        'argv[12] === "--pull-request"' in (relay_production_final_codex_launcher_module_raw.content | b64decode) and
+        'argv.length !== 11' in (relay_production_final_codex_launcher_module_raw.content | b64decode) and
+        'argv[10] !== "--owner-smoke"' in (relay_production_final_codex_launcher_module_raw.content | b64decode) and
         (relay_production_final_codex_launcher_module_raw.content | b64decode) is search('ARGUMENT_CONTRACT_INVALID') and
         not ((relay_production_final_codex_launcher_raw.content | b64decode) is search('GITHUB_TOKEN')) and
         not ((relay_production_final_codex_launcher_raw.content | b64decode) is search('OPENAI_API_KEY')) and

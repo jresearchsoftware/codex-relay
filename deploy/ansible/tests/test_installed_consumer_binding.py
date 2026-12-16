@@ -46,7 +46,7 @@ class InstalledConsumerBindingTests(unittest.TestCase):
         for name in ['controller', 'runtime', 'consumer', 'contracts', 'reviewer']:
             shutil.copytree(ROOT / name, self.source / name,
                             ignore=shutil.ignore_patterns('target', '__pycache__'))
-        for name in ['Stage the exact reviewed on-demand Codex dispatch artifact',
+        for name in ['Stage the exact reviewed owner smoke dispatch artifact',
                      'Stage the exact reviewed diagnostics store artifact']:
             link = self.render(next(t for t in artifacts if t.get('name') == name)['ansible.builtin.file'])
             Path(link['dest']).symlink_to(link['src'])
@@ -128,6 +128,9 @@ class InstalledConsumerBindingTests(unittest.TestCase):
             ready = self.run_module([dispatch, '--check-runtime'], env)
             self.assertEqual(ready.returncode, 0, ready.stderr)
             self.assertEqual(json.loads(ready.stdout)['status'], 'RUNTIME_READY')
+            retired = self.run_module([dispatch], env)
+            self.assertEqual(retired.returncode, 1, retired.stderr)
+            self.assertEqual(json.loads(retired.stderr)['code'], 'LEGACY_CLI_EXECUTION_RETIRED')
             store = self.wrapper('relay-diagnostics-store', config)
             request = {'schemaVersion': '1.0', 'mode': 'normal', 'executionId': name}
             result = self.run_module([store], env, input=json.dumps(request))
@@ -178,21 +181,13 @@ class InstalledConsumerBindingTests(unittest.TestCase):
                     self.assertEqual(result.stdout, '')
                     self.assertIn('CONSUMER_CONFIG_INVALID', result.stderr)
 
-    def test_installed_dispatch_rejects_cross_consumer_and_stale_digest_before_execution(self):
+    def test_installed_smoke_dispatch_rejects_cross_consumer_and_stale_digest_before_execution(self):
         consumer_module = (self.source / 'consumer/consumer.mjs').as_uri()
-        contract_module = (self.source / 'controller/src/execution-contract.mjs').as_uri()
-        fixture_module = (self.source / 'controller/test/fixture.mjs').as_uri()
         admission = f"""
           import {{ CONSUMER, CONSUMER_DIGEST }} from {json.dumps(consumer_module)};
-          import {{ validateEnvelope }} from {json.dumps(contract_module)};
-          import {{ currentEnvelope }} from {json.dumps(fixture_module)};
-          const e = currentEnvelope({{version: 2, repository: CONSUMER.repository, consumerDigest: CONSUMER_DIGEST,
-            profile: CONSUMER.defaultProfile, subagentsAllowed: true,
-            runId: 7, step: 1, attemptId: 'run-7', target: 'issue',
-            number: 1, issueNumber: 1, route: 'auto', startHead: 'a'.repeat(40), historicalBase: 'a'.repeat(40),
-            targetBase: 'a'.repeat(40), authorityDigest: 'b'.repeat(64),
-            branch: CONSUMER.taskBranchPrefix + 'task-1', validation: ['routing-tests']}});
-          process.stdout.write(JSON.stringify(validateEnvelope(e)));
+          process.stdout.write(JSON.stringify({{version: 2, kind: 'owner-smoke',
+            repository: CONSUMER.repository, consumerDigest: CONSUMER_DIGEST,
+            attemptId: 'event-1234567890123', approvedHead: 'a'.repeat(40)}}));
         """
         for name, config in self.configs.items():
             env = {**CLEAN_ENV, 'RELAY_CONSUMER_CONFIG': str(config)}
@@ -218,10 +213,12 @@ class InstalledConsumerBindingTests(unittest.TestCase):
                         config.write_text(json.dumps(changed))
                     try:
                         dispatch = self.wrapper('relay-codex-dispatch', bound)
-                        result = self.run_module([dispatch], env, input=json.dumps(payload))
+                        result = self.run_module([dispatch, '--owner-smoke'], env, input=json.dumps(payload))
                         self.assertNotEqual(result.returncode, 0)
                         self.assertEqual(result.stdout, '')
-                        self.assertEqual(json.loads(result.stderr)['code'], 'EXECUTION_ENVELOPE_INVALID')
+                        expected = ('EXECUTION_ENVELOPE_INVALID' if mutation in ['repository', 'other-consumer']
+                                    else 'OWNER_SMOKE_REQUEST_INVALID')
+                        self.assertEqual(json.loads(result.stderr)['code'], expected)
                     finally:
                         config.write_text(original)
 

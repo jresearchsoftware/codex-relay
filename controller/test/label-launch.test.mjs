@@ -136,6 +136,39 @@ test('a consumed native event holds new admission until the original controller 
   assert.deepEqual(await f.store.get(99), previous);
 });
 
+test('the installed CLI cutover rejects stale launch commands without changing an admitted attempt', async t => {
+  const f = await fixture(t, { labelLaunch: true });
+  await runAttempt({ ...f, execute: async () => receipt(f.envelope) });
+  const retained = await f.store.get(f.envelope.runId);
+  const api = new Proxy(f.api, { get: () => assert.fail('A retired fresh command contacted GitHub') });
+  const broker = createPublicationBroker({ api, store: f.store, publisher: f.publisher,
+    journal: f.journal, admission: f.admissionControl, retireLegacyCli: true });
+  const { transport, issueNumber, ...dispatch } = f.admissionRequest;
+  for (const request of [{ ...f.admissionRequest, runId: 100 }, { ...dispatch, issueNumber: 42, runId: 101 }]) {
+    await assert.rejects(broker.dispatch(request), { code: 'LEGACY_CLI_ROUTE_RETIRED' });
+    assert.equal(await f.store.get(request.runId), null);
+  }
+
+  const replay = await broker.dispatch(f.admissionRequest);
+  assert.equal(replay.resumed, true);
+  assert.deepEqual(replay.envelope, retained.envelope);
+  assert.deepEqual(await f.store.get(f.envelope.runId), retained);
+  assert.equal(f.pushes(), 0);
+});
+
+test('the installed CLI cutover leaves a retained unstarted CLI admission untouched', async t => {
+  const f = await fixture(t, { labelLaunch: true });
+  const retained = await f.store.get(f.envelope.runId);
+  const api = new Proxy(f.api, { get: () => assert.fail('A retired CLI replay contacted GitHub') });
+  const broker = createPublicationBroker({ api, store: f.store, publisher: f.publisher,
+    journal: f.journal, admission: f.admissionControl, retireLegacyCli: true });
+
+  await assert.rejects(broker.dispatch(f.admissionRequest), { code: 'LEGACY_CLI_EXECUTION_RETIRED' });
+  assert.deepEqual(await f.store.get(f.envelope.runId), retained);
+  assert.equal(await f.journal.get(f.envelope.runId), null);
+  assert.equal(f.pushes(), 0);
+});
+
 test('partial ready-label consumption is an uncertain native effect and never executes on replay', async t => {
   const f = await fixture(t, { labelLaunch: true });
   const record = await f.store.get(99); record.readyConsumed = false; await f.store.put(99, record);

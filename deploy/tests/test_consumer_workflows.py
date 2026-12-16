@@ -67,7 +67,7 @@ class ConsumerWorkflowTests(unittest.TestCase):
         self.assertEqual(set(self.routing['on']), {'issues', 'pull_request_target', 'workflow_dispatch'})
         self.assertEqual(self.routing['on']['issues'], {'types': ['labeled']})
         self.assertEqual(self.routing['on']['pull_request_target'], {'types': ['labeled'], 'branches': ['main']})
-        self.assertEqual(self.routing['on']['workflow_dispatch']['inputs']['route']['options'], ['auto', 'manual', 'app-server'])
+        self.assertEqual(self.routing['on']['workflow_dispatch']['inputs']['route']['options'], ['manual', 'app-server'])
         self.assertEqual(set(self.recovery['on']), {'workflow_dispatch'})
         permissions = {'actions': 'read', 'contents': 'read', 'issues': 'read', 'pull-requests': 'read'}
         for value in (self.routing, self.recovery):
@@ -326,7 +326,9 @@ const evaluate = (source, github, inputs = {}) => {
 const base = { repository: 'jresearchsoftware/codex-relay', actor: 'foal', triggering_actor: 'foal',
   ref: 'refs/heads/main', event_name: 'workflow_dispatch', event: {} };
 const condition = routing.jobs.route.if;
-for (const [route, issuePhase] of [['auto', 'Auto implementation'], ['manual', 'Manual handoff'], ['app-server', 'App Server implementation']]) {
+assert.equal(evaluate(condition, base, { route: 'auto' }), false);
+assert.equal(evaluate(routing['run-name'], base, { route: 'auto' }), 'Relay routing');
+for (const [route, issuePhase] of [['manual', 'Manual handoff'], ['app-server', 'App Server implementation']]) {
   for (const target of ['issue', 'pull_request']) {
     const launch = { route, issueNumber: 27, step: 3, target, number: target === 'issue' ? 27 : 28 };
     const inputs = { route, task: '27', step: '3', pull_request: target === 'issue' ? '' : '28' };
@@ -365,7 +367,11 @@ for (const [route, issuePhase] of [['auto', 'Auto implementation'], ['manual', '
       assert.equal(evaluate(routing['run-name'], base, newInputs), dispatchRunName({ ...launch, step: null }));
     }
     assert.equal(evaluate(condition, github), true);
-    assert.equal(evaluate(condition, { ...github, event: { ...github.event, label: { name: 'step-3' } } }), false);
+    for (const name of ['step-3', 'codex-ready-auto']) {
+      const other = { ...github, event: { ...github.event, label: { name } } };
+      assert.equal(evaluate(condition, other), false);
+      assert.equal(evaluate(routing['run-name'], other), 'Relay routing');
+    }
     assert.equal(evaluate(condition, { ...github, event: { ...github.event, action: 'unlabeled' } }), false);
     if (target === 'pull_request') {
       assert.equal(evaluate(condition, { ...github, event: { ...github.event,
@@ -374,10 +380,10 @@ for (const [route, issuePhase] of [['auto', 'Auto implementation'], ['manual', '
   }
 }
 for (const value of [condition, recovery.jobs.recover.if]) {
-  assert.equal(evaluate(value, base), true);
+  assert.equal(evaluate(value, base, { route: 'app-server' }), true);
   for (const changed of [{ actor: 'other' }, { triggering_actor: 'other' },
     { repository: 'other/relay' }, { ref: 'refs/heads/candidate' }, { ref: 'refs/tags/main' }]) {
-    assert.equal(evaluate(value, { ...base, ...changed }), false);
+    assert.equal(evaluate(value, { ...base, ...changed }, { route: 'app-server' }), false);
   }
 }
 """

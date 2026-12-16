@@ -1,3 +1,4 @@
+import { developerPublication } from './execution-completion.mjs';
 import { CONSUMER } from '../../consumer/consumer.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -478,8 +479,23 @@ export async function collectProgress(checkout, e, options = {}) {
     }
     const head = await observedHead();
     return await temporaryRepo(async dir => {
-      if (e.target === 'pull_request' || e.continuation) await git(dir, ['fetch', '--no-tags', options.remote ?? REMOTE, `refs/heads/${e.branch}:refs/remotes/task`], options);
-      await importCandidateObjects(dir, metadata, device, head);
+      const remote = options.remote ?? REMOTE;
+      const direct = developerPublication(e);
+      if (direct) {
+        const observed = await observeBranchHead(dir, e.branch, { ...options, remote });
+        if (head !== observed && !(head === e.startHead && observed === null && !e.continuation && e.target === 'issue'))
+          fail('DEVELOPER_REMOTE_HEAD_MISMATCH');
+        if (observed !== null) {
+          await git(dir, ['fetch', '--no-tags', remote, `refs/heads/${e.branch}:refs/remotes/task`], options);
+          const fetched = (await git(dir, ['rev-parse', 'refs/remotes/task'])).trim();
+          if (fetched !== head) fail('DEVELOPER_REMOTE_HEAD_MISMATCH');
+        }
+        if (head !== e.startHead) await validateCommits(dir, e, head);
+      } else {
+        if (e.target === 'pull_request' || e.continuation)
+          await git(dir, ['fetch', '--no-tags', remote, `refs/heads/${e.branch}:refs/remotes/task`], options);
+        await importCandidateObjects(dir, metadata, device, head);
+      }
       await git(dir, ['cat-file', '-e', `${head}^{commit}`]);
       await git(dir, ['merge-base', '--is-ancestor', e.startHead, head]);
       await git(dir, ['update-ref', 'refs/heads/progress', head]);
@@ -500,7 +516,7 @@ export async function collectProgress(checkout, e, options = {}) {
         || !sameObservedFile(metadataStat, await metadata.stat())
         || !sameObservedFile(metadataStat, await lstat(pinnedPath(source, '.git')))) observationChanged();
       const bundle = join(dir, 'progress.bundle');
-      if (head === e.startHead) return { head, bundle: null, clean, ...(worktreeObservation ? { worktreeObservation } : {}) };
+      if (direct || head === e.startHead) return { head, bundle: null, clean, ...(worktreeObservation ? { worktreeObservation } : {}) };
       await git(dir, ['bundle', 'create', bundle, 'refs/heads/progress', `^${e.startHead}`]);
       return { head, bundle: (await readFile(bundle)).toString('base64'), clean, ...(worktreeObservation ? { worktreeObservation } : {}) };
     }, options);

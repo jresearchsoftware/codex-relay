@@ -71,8 +71,16 @@ explains the current human path.
 | External ChatGPT review/caller | Reads the diff/result, authors substantive verdict/findings and supplies structured authority records | Writer implementation identity or independent launch authority |
 | Rust Reviewer publication service | Bounded exact-head GitHub evidence reads, trusted Decision/native review/check publication and duplicate recovery; narrow enabled manual-result transport to Writer | Substantive review authorship, implementation, Step allocation, launch commands, Writer credentials, merge or closure |
 
+An App Server target in disposable TEST can opt into
+[Developer publication](../deploy/app-server.md#developer-publication-in-disposable-test).
+Developer pushes and creates or updates the Task PR directly. Writer observes
+published GitHub history and exact task/PR/head identity, and binds its Outcome
+to the protected attempt and attributable report. Admission freezes the
+publication mode. Independent Reviewer and owner actions retain their role
+boundaries even when the Developer uses the same GitHub App identity as Writer.
+
 The owner or an explicitly owner-authorized orchestration client submits
-`codex-ready-auto`, `codex-ready-app-server` or `codex-ready-manual` on the canonical Issue or
+`codex-ready-app-server` or `codex-ready-manual` on the canonical Issue or
 remediation PR through GitHub as the configured owner. See the
 [admission workflow](../packages/codex-relay/skill/references/workflow.md#author-and-admit-current-work).
 The trusted workflow uses the configured base branch,
@@ -201,9 +209,10 @@ after verifying that task-owned activity has settled. A missing reply or an
 unattributable turn keeps the original reservation for reconciliation.
 Cancellation pauses active goals and interrupts bound work. The daemon can
 keep serving unrelated sessions throughout completion, collection and
-publication. Apply includes the reservation in its usual drain. Writer
-collects and publishes through the same bounded Git importer and canonical
-Outcome path used for automatic CLI execution.
+publication. Apply includes the reservation in its usual drain. With direct
+Developer publication, Writer observes the exact remote ref and PR before
+delivering the canonical Outcome. On an App Server configuration that
+delegates Git publication to Writer, Writer uses its bounded Git importer.
 
 After containment, the routing controller asks the fixed root Writer to collect
 the admission-derived checkout. Writer independently reads the matching runner

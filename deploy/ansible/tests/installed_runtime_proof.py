@@ -5,9 +5,9 @@ Requires root and unshare. Never installs users, paths or sudo rules on the
 host: /etc, /opt, /var/lib, /var/log and /run are private mounts; no network is available.
 Before entering the namespace, download and verify the source-pinned Rust
 archive into temporary CI storage. The real artifact tasks install it privately.
-The only substituted behavior is the external Codex distribution and GitHub transport. The
-real Ansible tasks/templates, sudo user switch, dispatcher, launcher, result
-parser, attempt journal and Git publication execute unchanged.
+The external Codex distribution and GitHub transport are fixture inputs. The
+real Ansible tasks and templates, owner smoke dispatcher, Unix identity
+transition, result parser, diagnostics and checkout collection run here.
 The fixture stages the real socket units but does not activate systemd services:
 its private PID 1 is Python. Live socket activation has separate qualification.
 """
@@ -370,15 +370,6 @@ def consumer_trust_chain_proof(temp, values, env, deploy_umask, config, source):
           'writable-and-symlink-parents-rejected;reconcile-idempotent;child-access-preserved;no-credential-access', flush=True)
 
 
-def restore_linker_alternative(etc, compiler):
-    """Restore only cc's public executable link in the disposable /etc mount."""
-    if not compiler.is_relative_to('/usr/bin') or not os.access(compiler, os.X_OK):
-        raise RuntimeError('RUST_PROOF_LINKER_TARGET_UNSAFE')
-    alternatives = etc / 'alternatives'
-    alternatives.mkdir(exist_ok=True)
-    (alternatives / 'cc').symlink_to(compiler)
-
-
 def launcher_diagnostics_since(before):
     """Bounded projection of new, already-redacted fixture diagnostics only."""
     records = []
@@ -467,10 +458,6 @@ def rust_toolchain_proof(temp, values, env, deploy_umask, release):
             assert subprocess.run(['runuser', '-u', user, '--', 'test', '-w', str(path)]).returncode == 1, (user, path)
         for path in [build_cache, rust.parent / 'unpack', release / 'reviewer-source']:
             assert subprocess.run(['runuser', '-u', user, '--', 'test', '-r', str(path)]).returncode == 1, (user, path)
-    expectations = Path('/run/managed-rust-proof.json')
-    expectations.write_text(json.dumps({'root': str(rust), 'versions': versions, 'buildCache': str(build_cache),
-                                       'release': str(release), 'reviewerSource': str(release / 'reviewer-source')}))
-    expectations.chmod(0o644)
     print(f'MANAGED_RUST_UNIX_PROOF_PASS version={version};clean-install;reuse-without-download;reconcile;check-mode;root-owned;codex-read-execute;build-cache-private', flush=True)
 
 
@@ -847,10 +834,6 @@ def final_parent_gate_proof(temp, values, env, deploy_umask):
 
 
 def proof(runtime_only=False, rust_archive=None, consumer_only=False):
-    # /usr/bin/cc on the CI host traverses /etc/alternatives/cc. Capture only
-    # its public /usr executable target before replacing /etc; no host configs.
-    compiler = Path('/usr/bin/cc').resolve(strict=True)
-    assert Path('/usr/bin/cc').readlink() == Path('/etc/alternatives/cc'), 'RUST_PROOF_CC_TOPOLOGY_CHANGED'
     runner_service = (ROOT / 'roles/relay_runner/templates/relay-runner.service.j2').read_text()
     deploy_umask = int(next(line.split('=', 1)[1] for line in runner_service.splitlines() if line.startswith('UMask=')), 8)
     run(['mount', '--make-rprivate', '/'])
@@ -978,7 +961,7 @@ def proof(runtime_only=False, rust_archive=None, consumer_only=False):
                 {'ansible.builtin.file': {'src': '{{ relay_codex_package_install_dir }}/codex',
                     'dest': '{{ relay_codex_binary_path }}', 'state': 'link', 'owner': 'root', 'group': 'root'}},
                 {'ansible.builtin.include_role': {'name': 'relay_codex_runtime', 'tasks_from': 'runtime-namespace.yml'}},
-                task(artifacts, 'Stage the exact reviewed on-demand Codex dispatch artifact'),
+                task(artifacts, 'Stage the exact reviewed owner smoke dispatch artifact'),
                 {'ansible.builtin.include_role': {'name': 'relay_codex_runtime', 'tasks_from': 'launcher.yml'}},
                 task(codex_tasks, 'Verify managed Rust tools through the Codex Unix identity without credentials'),
                 {'ansible.builtin.template': {
@@ -1035,15 +1018,12 @@ def proof(runtime_only=False, rust_archive=None, consumer_only=False):
             info = path.stat()
             print(f'CODEX_PACKAGE_METADATA path={path};uid={info.st_uid};gid={info.st_gid};mode={stat.S_IMODE(info.st_mode):04o}', flush=True)
         env['RELAY_CONSUMER_CONFIG'] = str(consumer_config)
-        env['INSTALLED_RUNNER_UID'] = '24003'
         tests = source / 'controller/test'
         tests.mkdir(exist_ok=True)
         shutil.copyfile(REPO / 'controller/test/fixture.mjs', tests / 'fixture.mjs')
         shutil.copyfile(ROOT / 'tests/installed-runtime.test.mjs', tests / 'installed-runtime.test.mjs')
         node_command = ['/usr/sbin/runuser', '-u', 'relay-general-runner', '--', 'node', '--test']
         test_path = str(tests / 'installed-runtime.test.mjs')
-        run([*node_command, '--test-name-pattern=package-eacces', test_path],
-            env={**env, 'INSTALLED_FIXTURE_EVENT_BASE': '900'}, umask=deploy_umask)
         package_playbook = temp / 'package-access.yml'
         reconciliation = task(codex_tasks, 'Reconcile installed Codex package traversal for its execution identity')
         package_tasks = [{'ansible.builtin.include_role': {'name': 'relay_codex_runtime',
@@ -1078,108 +1058,7 @@ def proof(runtime_only=False, rust_archive=None, consumer_only=False):
             visible.unlink()
             saved_link.rename(visible)
         live_smoke_proof(install, release, env, token)
-        # Generic smoke must succeed even with the original missing linker.
-        # Reproduce the Rust failure independently through the real launcher,
-        # then repair only the fixture's alternative and require the same test.
-        assert not Path('/usr/bin/cc').exists()
-        diagnostics_before = set(Path('/var/lib/codex-relay/debug').glob('*.json'))
-        rust_test = [*node_command, '--test-name-pattern=dedicated Rust development', test_path]
-        run_installed(rust_test, env={**env, 'INSTALLED_RUST_LINKER': 'missing', 'INSTALLED_FIXTURE_EVENT_BASE': '960'}, umask=deploy_umask)
-        # The original Cargo cause, dispatcher failure and retirement archive
-        # are separate records for one child. Bind all exact identities and
-        # inspect their distinct evidence instead of treating a diagnostic as
-        # another child execution.
-        diagnostics_root = Path('/var/lib/codex-relay/debug')
-        added_diagnostics = set(diagnostics_root.glob('*.json')) - diagnostics_before
-        expected_diagnostics = {diagnostics_root / 'run-960.json',
-                                diagnostics_root / 'run-960-dispatch.json',
-                                diagnostics_root / 'run-960-finalization.json'}
-        assert added_diagnostics == expected_diagnostics, added_diagnostics
-        original_path = diagnostics_root / 'run-960.json'
-        original_bytes = original_path.read_bytes()
-        original = json.loads(original_bytes)
-        final_path = diagnostics_root / 'run-960-finalization.json'
-        final = json.loads(final_path.read_bytes())
-        assert original['executionId'] == 'run-960' and original['classification'] == 'CODEX_NONZERO_EXIT'
-        dispatcher_path = diagnostics_root / 'run-960-dispatch.json'
-        dispatcher = json.loads(dispatcher_path.read_bytes())
-        assert dispatcher['executionId'] == 'run-960-dispatch' and dispatcher['phase'] == 'dispatcher', dispatcher
-        assert dispatcher['classification'] == original['classification'], dispatcher
-        assert dispatcher['lifecycle'] == {'operation': 'dispatch', 'containment': 'reaped'}, dispatcher
-        causal = dispatcher['causalEvidence']
-        assert causal['executionId'] == original['executionId'], causal
-        assert causal['phase'] == 'dispatcher' and causal['operation'] == 'dispatch', causal
-        assert len(json.dumps(causal).encode()) <= 64 * 1024, 'RUST_PROOF_DISPATCH_CAUSE_UNBOUNDED'
-        assert causal['process']['observed'] and causal['process']['exitCode'] == 1, causal
-        assert causal['exception']['available'] and original['classification'] in causal['exception']['text'], causal
-        assert causal['stderr']['available'] and not causal['stderr']['truncated'], causal
-        # Preserve the actual emitted dispatch failure, with its original
-        # runtime archive reference, rather than another high-level code alone.
-        emitted = json.loads(causal['stderr']['text'])
-        assert emitted['status'] == 'blocked' and emitted['code'] == original['classification'], emitted
-        assert emitted['diagnostic']['executionId'] == original['executionId'], emitted
-        assert emitted['diagnostic']['observed']['child'] == 'started', emitted
-        assert emitted['diagnostic']['durable']['diagnosticStore']['executionId'] == original['executionId'], emitted
-        assert final['executionId'] == 'run-960-finalization' and final['phase'] == 'finalization'
-        lifecycle = final['lifecycle']
-        assert lifecycle['childState'] == 'started' and lifecycle['containment'] == 'reaped', lifecycle
-        assert lifecycle['cleanupContainment'] == 'reaped' and lifecycle['cleanup'] == 'complete', lifecycle
-        assert lifecycle['persistence'] == 'stored' and lifecycle['retention'] == 'none', lifecycle
-        assert lifecycle['diagnosticStore']['status'] == 'stored', lifecycle
-        assert lifecycle['diagnosticStore']['executionId'] == original['executionId'], lifecycle
-        assert lifecycle['failureDiagnostic']['code'] == 'CODEX_NONZERO_EXIT', lifecycle
-        capsules = list(Path('/var/lib/codex-relay/dispatch/attempts-v2/runtime-diagnostics').glob('*/run-960.json'))
-        assert len(capsules) == 1, capsules
-        capsule = json.loads(capsules[0].read_bytes())
-        assert capsule['released'] is True and capsule['terminalDiagnostic']['executionId'] == final['executionId'], capsule
-        assert capsule['diagnosticStore'] == lifecycle['diagnosticStore'], capsule
-        assert capsule['failureDiagnostic'] == lifecycle['failureDiagnostic'], capsule
-        for path in expected_diagnostics:
-            info = path.lstat()
-            assert stat.S_ISREG(info.st_mode) and info.st_nlink == 1, info
-            assert (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) == (0, 0, 0o600), info
-            raw = path.read_bytes()
-            assert len(raw) <= 16 * 1024 * 1024 and b'fixture-only-credential' not in raw, path
-        records = launcher_diagnostics_since(diagnostics_before)
-        assert len(records) == len(expected_diagnostics), 'RUST_PROOF_DIAGNOSTIC_BINDING_CHANGED'
-        child_records = [record for record in records if record['code'] is not None]
-        assert len(child_records) == 1, 'RUST_PROOF_CAUSAL_DIAGNOSTIC_MISSING'
-        records = child_records
-        assert original_path.read_bytes() == original_bytes, 'RUST_PROOF_ORIGINAL_DIAGNOSTIC_CHANGED'
-        assert records[0]['childStarted'] is True and records[0]['childExitCode'] == 1, records
-        preview = records[0]['preview']
-        assert 'RUST_DEVELOPMENT_PROOF_FAILED' in preview and 'cargo-test' in preview, records
-        assert 'linker `cc` not found' in preview, records
-        print('RUST_LINKER_FAILURE_REPRODUCED stage=cargo-test;cause=missing-cc-alternative;child=started;diagnostic=redacted', flush=True)
-        restore_linker_alternative(etc, compiler)
-        assert Path('/usr/bin/cc').resolve(strict=True) == compiler
-        run_installed(rust_test, env={**env, 'INSTALLED_RUST_LINKER': 'ready', 'INSTALLED_FIXTURE_EVENT_BASE': '970'}, umask=deploy_umask)
-        # Generic runtime state now belongs solely to the general runner. The
-        # former production identity retains its own grants, not this journal.
-        run_installed(['/usr/sbin/runuser', '-u', 'relay-runner', '--', 'node', '--test',
-             '--test-name-pattern=former production runner', test_path],
-            env={**env, 'INSTALLED_RUNNER_UID': '24001', 'INSTALLED_FIXTURE_EVENT_BASE': '950'}, umask=deploy_umask)
-        # Distinct invocations keep protected failure setup root-owned.
-        run_installed([*node_command, '--test-name-pattern=publication|profile rejection|checkout-ownership|invalid-result|child-failure|installed cancel-', test_path], env={**env, 'INSTALLED_FIXTURE_EVENT_BASE': '1000'}, umask=deploy_umask)
-        # The unprivileged collector proves the committed candidate while the
-        # worker-private replacement remains inaccessible. Root checks its exact
-        # retained bytes only here, inside this disposable fixture boundary.
-        private_work = list(Path('/var/lib/codex-relay/dispatch-work').glob('run-*/docs/work.md'))
-        assert len(private_work) == 1, private_work
-        private_path = private_work[0]
-        assert (private_path.stat().st_uid, stat.S_IMODE(private_path.stat().st_mode)) == (24002, 0o600)
-        assert private_path.read_bytes() == b'useful uncommitted task work inaccessible to collector\n'
-        retained_checkout = private_path.parents[1]
-        assert retained_checkout.parent == Path('/var/lib/codex-relay/dispatch-work')
-        shutil.rmtree(retained_checkout)  # Dispose only after validating this fixture's retained private work.
-        print('UNREADABLE_WORK_CANDIDATE_PRESERVED_PROOF_PASS publication=once;observation=unknown;private-bytes=retained;mode=0600', flush=True)
-        for offset, (mode, path) in enumerate([('missing-token', token), ('missing-binary', runtime / 'bin/codex'), ('missing-import', runtime / 'relay-codex-diagnostic.mjs')]):
-            saved = path.with_suffix('.saved')
-            path.rename(saved)
-            try:
-                run_installed([*node_command, f'--test-name-pattern={mode}', test_path], env={**env, 'INSTALLED_FAILURE_MODE': mode, 'INSTALLED_FIXTURE_EVENT_BASE': str(2000 + offset * 100)}, umask=deploy_umask)
-            finally:
-                saved.rename(path)
+        run_installed([*node_command, test_path], env={**env, 'INSTALLED_FIXTURE_EVENT_BASE': '1000'}, umask=deploy_umask)
         # Missing transitive dependency in the staged dispatcher must fail
         # even though the source tree remains importable.
         dependency = source / 'controller/src/utf8-capture.mjs'

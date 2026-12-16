@@ -324,6 +324,6 @@ def test_installed_launcher_binds_actual_user_to_repository_before_credential_ac
         (sandbox / 'codex-result-schema.json').write_text('{"type":"object"}')
         result = subprocess.run(['node', str(launcher), 'exec', '--json', '--model', 'synthetic',
                                  '--effort', 'low', '--input-file', str(sandbox / 'task-input.md'),
-                                 '--cwd', str(cwd), '--issue', '1'], capture_output=True, text=True)
+                                 '--cwd', str(cwd), '--owner-smoke'], capture_output=True, text=True)
         assert result.returncode == 64
         assert 'CODEX_LAUNCHER_' + expected in result.stderr

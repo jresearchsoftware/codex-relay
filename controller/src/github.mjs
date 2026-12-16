@@ -2,7 +2,7 @@ import { executionConsumer } from '../../consumer/consumer.mjs';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { createBoundedUtf8Capture } from './utf8-capture.mjs';
 import { OWNER_SMOKE_TIMEOUT_MS, validateOwnerSmokeRequest } from './owner-smoke.mjs';
-import { VERSION, validateEnvelope } from './execution-contract.mjs';
+import { VERSION } from './execution-contract.mjs';
 import { reserveRuntimeDiagnostic } from './diagnostic-fallback.mjs';
 import { captureCausalDiagnostic, createExecutionDiagnostic, emitDiagnosticUnavailable, failureDiagnosticFromDetails, persistExecutionDiagnostic, readDiagnosticsConfig, safeDiagnosticStoreReference } from './diagnostics.mjs';
 import { finalizeRuntimeArtifacts } from '../../runtime/src/runtime-finalization.mjs';
@@ -54,7 +54,7 @@ async function terminateProcessTree(child, nestedProcessGroupPids, isChildClosed
 }
 
 
-function createDispatchAdapter({ validate, dispatchArgs, spawnImpl = nodeSpawn, timeoutMs = DEFAULT_CODEX_RUNTIME_TIMEOUT_MS + 10 * 60 * 1000,
+export function createDispatchAdapter({ validate, dispatchArgs, spawnImpl = nodeSpawn, timeoutMs = DEFAULT_CODEX_RUNTIME_TIMEOUT_MS + 10 * 60 * 1000,
   reserveDiagnostic = reserveRuntimeDiagnostic, finalizeArtifacts = finalizeRuntimeArtifacts,
   diagnosticStore = persistExecutionDiagnostic, readDiagnosticConfig = readDiagnosticsConfig, writeDiagnosticFallback, signal } = {}) {
   return {
@@ -237,9 +237,6 @@ function createDispatchAdapter({ validate, dispatchArgs, spawnImpl = nodeSpawn, 
   };
 }
 
-export function createOnDemandDispatchAdapter(options = {}) {
-  return createDispatchAdapter({ ...options, validate: validateEnvelope, dispatchArgs: [] });
-}
 export function createOwnerSmokeDispatchAdapter(options = {}) {
   return createDispatchAdapter({ timeoutMs: OWNER_SMOKE_TIMEOUT_MS, ...options, validate: validateOwnerSmokeRequest, dispatchArgs: ['--owner-smoke'] });
 }

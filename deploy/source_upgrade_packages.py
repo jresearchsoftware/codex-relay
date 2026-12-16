@@ -21,9 +21,13 @@ REFERENCE = 'codex-proof-reference'
 # into selection-history exclusively for its release-pruning safety check.
 # Relay's ordinary relocation recreates that link. Never rewrite the history
 # or infer that pruning is safe from its equivalence to another installation.
-# Owner: openai/codex scripts/install/install.sh at
-# rust-v0.173.0 (reader 867, writer 1471).
-SELECTION_HISTORY_INSTALLER_SHA256 = '58a00f6540fe1abc76766e329ae799172836af75c1766e30e9dcc6c22f20ba99'
+# The rust-v0.177.4 installer still writes the same history when installing
+# 0.173.0 non-interactively. Its change from rust-v0.173.0 only selects the
+# terminal used for optional interactive launch after installation.
+SELECTION_HISTORY_INSTALLER_SHA256S = frozenset({
+    '58a00f6540fe1abc76766e329ae799172836af75c1766e30e9dcc6c22f20ba99',
+    'a1b306ce2341477eb7d1394055936020e2e1e2889ef02381b2265b57b37b991d',
+})
 
 
 def require(value, code='SOURCE_UPGRADE_CODEX_UNPROVEN'):
@@ -169,7 +173,7 @@ def _payload_equivalence(reference_home, live_home, reference, live, installer_s
                'live': _history_observation(live_home, live_rows)}
     if reference_rows == live_rows:
         return {'comparison': 'exact-payload', 'equivalenceSha256': live_hash, 'selectionHistory': history}
-    require(installer_sha == SELECTION_HISTORY_INSTALLER_SHA256,
+    require(installer_sha in SELECTION_HISTORY_INSTALLER_SHA256S,
             'SOURCE_UPGRADE_CODEX_SELECTION_INSTALLER_UNQUALIFIED')
     a = _selection_history(reference_home, reference['binary'])
     b = _selection_history(live_home, live['binary'])

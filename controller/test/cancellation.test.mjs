@@ -5,7 +5,7 @@ import { CONSUMER } from '../../consumer/consumer.mjs';
 import { OWNER, REPOSITORY, REVIEWER } from '../src/execution-contract.mjs';
 import { fixture } from './fixture.mjs';
 import { spawn } from 'node:child_process';
-import { createOnDemandDispatchAdapter } from '../src/github.mjs';
+import { createDispatchFixture } from './dispatch-fixture.mjs';
 import { admissionBinding, canonicalAuthorityJson, extractAuthorityRecord, sha256Body } from '../../contracts/src/github-authority.mjs';
 
 test('routing holds a real late termination signal through the terminal Writer receipt', async t => {
@@ -85,7 +85,7 @@ for (const phase of ['before-launch', 'contained-child', 'unacknowledged-child']
         if (request.operation === 'complete-execution') { completed++; return { status: 'COMPLETED' }; }
         return f.broker.invoke(request);
       } }),
-      createDispatcher: ({ signal }) => createOnDemandDispatchAdapter({ signal, timeoutMs: 5000,
+      createDispatcher: ({ signal }) => createDispatchFixture({ signal, timeoutMs: 5000,
         diagnosticStore: async value => ({ status: 'stored', executionId: value.executionId, mode: value.mode }),
         readDiagnosticConfig: async () => ({ mode: 'normal' }),
         reserveDiagnostic: async () => ({ write: async () => {} }),

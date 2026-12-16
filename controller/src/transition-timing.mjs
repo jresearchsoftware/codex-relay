@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks';
 // credentials, HTTP bodies or command arguments enter operator diagnostics.
 const scope = new AsyncLocalStorage();
 const RUNTIME_OPERATIONS = new Set(['admit', 'handoff', 'preflight', 'checkout-prepare', 'governed-runtime',
-  'collect-progress', 'publish-progress', 'finish', 'finish-no-change', 'terminal-outcome',
+  'collect-progress', 'observe-developer-publication', 'publish-progress', 'finish', 'finish-no-change', 'terminal-outcome',
   'complete-handoff', 'complete-execution']);
 
 // Report the actual orchestration operation across quiet waits. These fixed

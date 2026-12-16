@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fixture, memoryStore } from './fixture.mjs';
 import { runAttempt } from '../src/attempt.mjs';
-import { executeCodex } from '../src/attempt-runtime.mjs';
+import { appServerAssignment } from '../src/attempt-runtime.mjs';
 import { VERSION } from '../src/execution-contract.mjs';
 import { CONSUMER } from '../../consumer/consumer.mjs';
 import { extractAuthorityRecord, renderAuthorityRecord } from '../../contracts/src/github-authority.mjs';
@@ -84,17 +84,13 @@ test('the normal Issue label path continues the exact implementation head and re
 
 test('continuation launches implementation with ordinary task-owned Git capabilities', async t => {
   const f = await fixture(t, { continuation: true });
-  await executeCodex(f.envelope, { runTask: async request => {
-    assert.equal(request.operation, 'issue-implementation');
-    assert.deepEqual(request.gitIdentity, CONSUMER.writerIdentity);
-    assert.ok(!request.inputText.includes('Bounded base-branch reconciliation'));
-    assert.ok(!request.inputText.includes('Native Change Request #'));
-    assert.ok(request.inputText.includes(`Task-owned Git work: start from admitted head ${f.envelope.startHead}`));
-    assert.match(request.inputText, /accepted-upstream merges and conflict resolution/);
-    assert.match(request.inputText, /amend, squash, cherry-pick, rebase or reset your own unpublished work/);
-    assert.match(request.inputText, /preserving the admitted published frontier and everyone else's work/);
-    return { status: 'success' };
-  } });
+  const request = appServerAssignment(f.envelope);
+  assert.ok(!request.inputText.includes('Bounded base-branch reconciliation'));
+  assert.ok(!request.inputText.includes('Native Change Request #'));
+  assert.ok(request.inputText.includes(`Task-owned Git work: start from admitted head ${f.envelope.startHead}`));
+  assert.match(request.inputText, /accepted-upstream merges and conflict resolution/);
+  assert.match(request.inputText, /amend, squash, cherry-pick, rebase or reset your own unpublished work/);
+  assert.match(request.inputText, /preserving the admitted published frontier and everyone else's work/);
 });
 
 test('Issue continuation reconciles advanced main through ordinary commits and publishes to its existing PR', async t => {
@@ -103,18 +99,15 @@ test('Issue continuation reconciles advanced main through ordinary commits and p
   const post = f.api.post.bind(f.api);
   f.api.post = (path, body) => { assert.notEqual(path, '/pulls'); return post(path, body); };
   const result = await runAttempt({ ...f, execute: async e => {
-    const execution = await executeCodex(e, { runTask: async request => {
-      children++;
-      assert.equal(request.operation, 'issue-implementation');
-      assert.deepEqual(request.gitIdentity, CONSUMER.writerIdentity);
-      assert.equal(await f.command(f.cwd, ['rev-parse', 'HEAD']), e.startHead);
-      assert.match(request.inputText, /preserving the admitted published frontier and everyone else's work/);
-      commits.push(await f.commit('main-feature.md', 'preserve main feature\n'));
-      commits.push(await f.commit('docs/work.md', 'advanced main behavior\ncompleted implementation\n'));
-      return { status: 'success', summary: 'Accepted base behavior reconciled with linear implementation commits.',
-        validation: ['source reconciliation checked'] };
-    } });
-    return { ...execution, containment: 'reaped' };
+    children++;
+    const request = appServerAssignment(e);
+        assert.equal(await f.command(f.cwd, ['rev-parse', 'HEAD']), e.startHead);
+    assert.match(request.inputText, /preserving the admitted published frontier and everyone else's work/);
+    commits.push(await f.commit('main-feature.md', 'preserve main feature\n'));
+    commits.push(await f.commit('docs/work.md', 'advanced main behavior\ncompleted implementation\n'));
+    return { version: e.version, attemptId: e.attemptId, child: 'started', containment: 'reaped',
+      result: { status: 'success', summary: 'Accepted base behavior reconciled with linear implementation commits.',
+        validation: ['source reconciliation checked'] } };
   } });
   assert.equal(children, 1);
   assert.equal(result.status, 'IMPLEMENTED_PENDING_FRESH_REVIEW');

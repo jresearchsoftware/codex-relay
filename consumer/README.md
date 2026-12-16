@@ -103,6 +103,10 @@ setup uses `/run/<namespace>-app-server/control.sock`; a standard systemd proxy
 keeps the native private socket and independent authentication home inaccessible
 to the runner. The target supplies the native `relay-developer` permission
 profile. See [setup and Remote Control pairing](../deploy/app-server.md).
+For disposable TEST, the Coordinator–Developer target also accepts
+`developerPublication: "github-native-v1"`. See
+[Developer publication in TEST](../deploy/app-server.md#developer-publication-in-disposable-test)
+for authentication and handoff requirements.
 
 For plural configuration, the selected `workRoot`, `attemptRoot` and
 `diagnosticsRoot` append `/repositories/<owner>/<repository>` to their configured
@@ -207,8 +211,9 @@ Product invariants remain fixed: same-repository heads/bases (fork execution is
 unsupported), exact heads, separate owner/Writer/Reviewer authority, bounded
 payloads, secret redaction, safe Git paths and regular-file modes, non-force
 publication and reservation-based duplicate suppression. `step-N`,
-`codex-ready-auto`, `codex-ready-app-server`, `codex-ready-manual`, the historical
-CR validation tokens and terminal status values are protocol vocabulary. The historical
+`codex-ready-app-server`, `codex-ready-manual`, and terminal status values are
+protocol vocabulary. `codex-ready-auto` and old CR validation tokens remain
+readable for retained attempts. The historical
 `jresearchsoftware-reviewer-relay:v1` comment marker is a retained wire namespace
 for duplicate recovery; it grants no organization or App authority. The local
 `refs/remotes/main` import ref is a private alias for the configured base SHA.

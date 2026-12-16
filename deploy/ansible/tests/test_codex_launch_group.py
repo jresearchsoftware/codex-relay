@@ -105,7 +105,7 @@ def launcher_fixture(tmp_path, topology, group, *, token_fifo=True, diagnostics_
     (tmp_path / 'relay-codex-cleanup.py').write_text(
         render(ROLE / 'templates/relay-codex-cleanup.py.j2', variables))
     args = ['exec', '--json', '--model', 'synthetic-model', '--effort', 'high',
-            '--input-file', str(input_file), '--cwd', str(cwd), '--issue', '171']
+            '--input-file', str(input_file), '--cwd', str(cwd), '--owner-smoke']
 
     def invoke(arguments=None):
         node = shutil.which('node')

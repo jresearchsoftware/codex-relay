@@ -4,15 +4,14 @@ import { spawn, spawnSync } from 'node:child_process';
 import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
 import { validateEnvelope } from '../src/execution-contract.mjs';
 import { assertOwnerSmokeCaller, executeOwnerSmoke, OWNER_SMOKE_INPUT, OWNER_SMOKE_PROFILE, validateOwnerSmokeRequest } from '../src/owner-smoke.mjs';
-import { createOnDemandDispatchAdapter, createOwnerSmokeDispatchAdapter } from '../src/github.mjs';
+import { createOwnerSmokeDispatchAdapter } from '../src/github.mjs';
 
 const request = () => ({ version: 2, kind: 'owner-smoke', repository: CONSUMER.repository,
   consumerDigest: CONSUMER_DIGEST, attemptId: 'event-1234567890123', approvedHead: 'c'.repeat(40) });
 
-test('owner smoke cannot be mistaken for a native admission or supply executable Task fields', async () => {
+test('owner smoke cannot be mistaken for a native admission or supply executable Task fields', () => {
   assert.equal(validateOwnerSmokeRequest(request()).kind, 'owner-smoke');
   assert.throws(() => validateEnvelope(request()), { code: 'EXECUTION_ENVELOPE_INVALID' });
-  await assert.rejects(createOnDemandDispatchAdapter().dispatch(request()), { code: 'EXECUTION_ENVELOPE_INVALID' });
   for (const delta of [{ input: 'arbitrary work' }, { profile: { cliModelId: 'other' } }, { step: 1 },
     { issueNumber: 263 }, { route: 'auto' }, { executionSlot: 'foreign' }, { attemptId: 'run-1' },
     { approvedHead: 'main' }, { repository: 'foreign/repository' }]) {
@@ -88,7 +87,7 @@ test('real dispatcher owner mode refuses an unauthenticated caller before any ch
     input: JSON.stringify(request()), env: { ...process.env }, encoding: 'utf8', timeout: 5000
   });
   assert.equal(native.status, 1);
-  assert.equal(JSON.parse(native.stderr).code, 'EXECUTION_ENVELOPE_INVALID');
+  assert.equal(JSON.parse(native.stderr).code, 'LEGACY_CLI_EXECUTION_RETIRED');
 });
 
 

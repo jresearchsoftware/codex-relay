@@ -223,6 +223,8 @@ def test_plural_pool_conditions_preserve_owner_ref_event_and_fork_boundaries():
     for repository in repositories:
         for name, workflow in workflows(value, repository).items():
             job, = workflow['jobs'].values()
+            if name == value['consumer']['routingWorkflow']:
+                assert workflow[True]['workflow_dispatch']['inputs']['route']['options'] == ['manual', 'app-server']
             projected.append({'repository': repository, 'condition': job['if'],
                               'lifecycle': name == workflow_projection.PRODUCTION,
                               'routing': name == value['consumer']['routingWorkflow']})
@@ -231,7 +233,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 for (const item of JSON.parse(readFileSync(0, 'utf8'))) {
   const source = item.condition.trim().slice(3, -2);
-  const evaluate = Function('github', `return (${source});`);
+  const condition = Function('github', 'inputs', `return (${source});`);
+  const evaluate = (github, route = 'app-server') => condition(github, {route});
   const base = {repository: item.repository, actor: 'example-owner', triggering_actor: 'example-owner',
     ref: 'refs/heads/main', event_name: 'workflow_dispatch', event: {}};
   assert.equal(evaluate(base), true);
@@ -246,11 +249,15 @@ for (const item of JSON.parse(readFileSync(0, 'utf8'))) {
     }
   }
   if (item.routing) {
-    for (const name of ['codex-ready-auto', 'codex-ready-manual']) {
+    assert.equal(evaluate(base, 'auto'), false);
+    assert.equal(evaluate(base, 'manual'), true);
+    for (const name of ['codex-ready-app-server', 'codex-ready-manual']) {
       const labeled = {...base, event_name: 'pull_request_target', event: {
         action: 'labeled', label: {name}, pull_request: {head: {repo: {full_name: item.repository}}}}};
       assert.equal(evaluate(labeled), true);
-      assert.equal(evaluate({...labeled, event: {...labeled.event, label: {name: 'step-3'}}}), false);
+      for (const rejected of ['codex-ready-auto', 'step-3']) {
+        assert.equal(evaluate({...labeled, event: {...labeled.event, label: {name: rejected}}}), false);
+      }
       assert.equal(evaluate({...labeled, event: {...labeled.event, action: 'unlabeled'}}), false);
       assert.equal(evaluate({...labeled, event: {...labeled.event,
         pull_request: {head: {repo: {full_name: 'foreign/fork'}}}}}), false);

@@ -290,6 +290,7 @@ export async function admitEnvelope(api, { runId, target, number, route: launchR
     const a = await resolveAuthority(api, { target, issueNumber: canonicalIssueNumber, issue, pr },
       { targetBase, step: admittedStep, route, runId, lineage, previousRecord, appServerTarget, admitting: true });
     if (a.request && a.request.route !== route) fail('AUTHORITY_ROUTE_MISMATCH');
+    if (appServerTarget?.developerPublication && !a.subagentsAllowed) fail('DEVELOPER_PUBLICATION_REQUIRES_TEAM');
     if (a.issueNumber !== issueNumber) fail('CANONICAL_ISSUE_AMBIGUOUS');
     if (!a.validation.length || a.validation.some(name => !NATIVE_VALIDATIONS.has(name))) fail('REQUIRED_VALIDATION_UNSUPPORTED');
     if (a.pr && a.pr.head.sha !== a.startHead) fail('STARTING_STATE_MISMATCH', { check: 'pr.starting-head', expected: a.startHead, observed: a.pr.head.sha });

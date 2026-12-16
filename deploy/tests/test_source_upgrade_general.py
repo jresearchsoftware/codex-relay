@@ -280,31 +280,43 @@ def test_verified_file_reads_are_never_reused_across_capture_calls(component, mo
     assert count[0] == 2
 
 
-def test_real_post_start_kernel_mapping_is_current_general_input_but_not_production_history():
-    if Path(sys.executable).resolve().stat().st_uid not in {0, os.geteuid()}:
-        pytest.skip('real process mapping needs interpreter/runtime ownership mapped as root or runner')
-    # A fresh process prevents unrelated deleted mappings leaked by other tests.
+def test_real_post_start_kernel_mapping_is_current_general_input_but_not_production_history(tmp_path):
+    # This fixture proves the treatment of one real post-start mapping. The
+    # interpreter and distribution libraries are outside the fixture's control.
     code = '''
-import json,mmap,os,sys,tempfile,time
+import json,mmap,os,sys
+from pathlib import Path
+from unittest.mock import patch
 sys.path.insert(0,sys.argv[1])
 import source_upgrade_general as g
 import process_adoption as a
-with tempfile.NamedTemporaryFile(delete=False) as f:
-    f.write(b'x'*4096); path=f.name
-try:
-    with open(path,'r+b') as f:
-        mapped=mmap.mmap(f.fileno(),0)
-        proof=g._process(str(os.getpid()),os.getuid())
-        meta=os.stat(path)
-        device=f'{os.major(meta.st_dev):x}:{os.minor(meta.st_dev):x}'
+path=sys.argv[2]
+maps=Path('/proc',str(os.getpid()),'maps')
+read_text=Path.read_text
+def fixture_maps(file, *args, **kwargs):
+    text=read_text(file,*args,**kwargs)
+    if file != maps:
+        return text
+    rows=[row for row in text.splitlines() if row.split(None,5)[-1] == path]
+    assert len(rows)==1
+    return rows[0]+'\\n'
+with open(path,'w+b') as f:
+    f.write(b'x'*4096); f.flush()
+    with mmap.mmap(f.fileno(),0):
+        with patch.object(Path,'read_text',fixture_maps):
+            proof=g._process(str(os.getpid()),os.getuid())
+        fields=fixture_maps(maps).rstrip('\\n').split(None,5)
+        ctime=os.stat(path).st_ctime
+        ticks=maps.with_name('stat').read_text().rsplit(') ',1)[1].split()[19]
+        boot=next(int(row.split()[1]) for row in Path('/proc/stat').read_text().splitlines() if row.startswith('btime '))
+        started=boot+int(ticks)/os.sysconf('SC_CLK_TCK')
+        assert a.mapped_digest(path,fields[3],fields[4],ctime+3)==proof['maps'][path]['sha256']
         refused=False
-        try: a.mapped_digest(path,device,str(meta.st_ino),time.time()-1)
+        try: a.mapped_digest(path,fields[3],fields[4],started)
         except ValueError: refused=True
         print(json.dumps({'current':path in proof['maps'],'productionRefused':refused}))
-        mapped.close()
-finally: os.unlink(path)
 '''
-    result = subprocess.run([sys.executable, '-I', '-B', '-c', code, str(SOURCE / 'deploy')],
+    result = subprocess.run([sys.executable, '-I', '-B', '-c', code, str(SOURCE / 'deploy'), str(tmp_path / 'mapped')],
                             capture_output=True, text=True, timeout=20)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {'current': True, 'productionRefused': True}

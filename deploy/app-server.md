@@ -75,8 +75,8 @@ create the file, and upgrades preserve any existing file and its entries.
 
 ### Developer capabilities on this route
 
-The automatic CLI starts a new process with a fresh task-local Codex home. Its
-launcher passes no `--trust` flag. The dedicated App Server shares one native
+The retired automatic CLI ran each task in a fresh Codex home without passing
+`--trust`. The dedicated App Server shares one native
 installation and account across attempts. A writable `cwd` in its
 `thread/start` request can cause Codex to trust the checkout and load project
 configuration, including trusted hooks and MCP declarations. The dedicated service
@@ -106,6 +106,67 @@ Writer obtains a fresh repository-scoped GitHub App installation token for
 ordinary publication. The workflow read token can expire after 24 hours.
 See [Actions limits](https://docs.github.com/en/actions/reference/limits) and
 [job timeout and token lifetime](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes).
+
+A fresh governed checkout has an ordinary HTTPS `origin` for the assigned
+repository. On an existing task branch, the checked-out branch tracks its
+verified remote branch. A fresh task retains its admitted commit when the base
+advances and records the newer base as a remote-tracking ref. During setup the
+controller supplies the read token to the fetch process. The remote URL and
+checkout configuration contain no credential.
+
+### Developer publication in disposable TEST
+
+A disposable TEST target can select `developerPublication: "github-native-v1"`
+alongside `teamWorkflow: "coordinator-developer-v1"` in
+`consumer.repositoryAppServerTargets`. The admitted profile must allow
+Subagents so the Coordinator can assign the work and oversee the Developer.
+The target and publication mode are bound at admission.
+
+Provision ordinary Git and GitHub CLI access for that TEST service and assigned
+repository before enabling the mode. Use the existing TEST Writer App identity
+with a repository-scoped installation token. Keep its private key in the
+operator-controlled credential issuer. Supply short-lived tokens through a
+credential helper or approved native environment integration that can renew them
+through the work window. Verify both tools from the actual Developer shell.
+The Relay routing input, checkout, remote URL and report carry no credential.
+Verify access to the repository's actual CI evidence as well. GitHub App
+permissions for Git and PR operations do not imply Actions, Checks or commit
+status read access.
+
+The Developer uses normal non-force pushes for durable progress and creates or
+updates the admitted PR. A new PR starts in Draft, links the Task using
+`Related to #N`, and includes an `Attempt: run-ID` line. Observe the actual Git
+ref and PR before retrying a rejected or uncertain operation. Use the supported
+GitHub REST PR endpoint through `gh api` if an installed `gh pr edit` calls the
+retired GraphQL Projects fields. The Coordinator
+reports and escalates unauthorized effects. The App credential may technically
+permit merges and other repository writes. Integration, acceptance, Task
+closure, release and deployment remain owner or independent Reviewer actions.
+
+At handoff, Writer reads the checkout's admitted branch ref and compares it
+with the GitHub ref and PR head. It validates the already-published history
+from the repository and delivers the attributable Coordinator report through
+the existing Outcome path. An unpublished local commit remains local. A
+divergent ref, missing PR or competing publication leaves the original
+attempt available for reconciliation without publishing an Issue Outcome for
+the unresolved artifact. Writer checks the branch ref and PR head again for
+delivery and readiness. It does not import worker Git objects or push/create
+the PR in this mode. Use the protected execution receipt and exact PR/head to
+attribute the result when the Developer and Writer share an App actor. The
+public comment's author alone supplies insufficient provenance.
+
+Before enabling the mode in another installation, qualify its credential
+provisioning and renewal, CI visibility, exact-result attribution and recovery.
+Targets keep the publication mode selected by their installed configuration.
+Fresh automatic launches use App Server. An old CLI projection cannot start a
+new CLI attempt against the updated Writer. Before switching releases, use the
+installed admission inventory to reconcile active or unknown CLI attempts.
+The current routing release preserves a retained unstarted CLI reservation and
+reports `LEGACY_CLI_EXECUTION_RETIRED` on replay. Resolve that reservation
+under its original runtime or the documented [pre-dispatch finalization
+procedure](../controller/README.md#pre-dispatch-admission-finalization).
+Already-contained attempts retain their exact publication recovery. Keep
+the original attempt state and runtime available until reconciliation is complete.
 
 Relay uses Bubblewrap for the named restricted profile because native legacy
 Landlock cannot enforce its socket isolation. The adapter declines interactive

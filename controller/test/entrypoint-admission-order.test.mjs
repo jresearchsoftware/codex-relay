@@ -100,3 +100,23 @@ test('the unstarted replay receipt cannot override a journal that appeared befor
   assert.equal(f.dispatches(), 0);
   assert.deepEqual(f.calls, ['admit', 'complete-execution']);
 });
+
+test('installed routing preserves an unstarted retained CLI attempt without preparing or completing it', async () => {
+  const f = unstartedReplayOptions(true);
+  delete f.options.createDispatcher;
+  f.options.prepare = async () => assert.fail('CLI checkout was prepared');
+
+  await assert.rejects(main(f.options), { code: 'LEGACY_CLI_EXECUTION_RETIRED' });
+  assert.equal(await f.journal.get(99), null);
+  assert.deepEqual(f.calls, ['admit']);
+});
+
+test('installed routing completes an already recorded CLI result without launching a worker', async () => {
+  const f = unstartedReplayOptions(false);
+  delete f.options.createDispatcher;
+  await f.journal.put(99, { version: VERSION, envelope: f.envelope, execution: null,
+    outcome: f.outcome, diagnostic: null });
+
+  assert.deepEqual(await main(f.options), { status: 'READY' });
+  assert.deepEqual(f.calls, ['admit', 'complete-handoff', 'complete-execution']);
+});

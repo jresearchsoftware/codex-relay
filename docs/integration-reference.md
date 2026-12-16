@@ -19,7 +19,7 @@ state, Reviewer build outputs and activation in separate protected paths.
 | Process / entrypoint | Invoker and identity | I/O and responsibility |
 | --- | --- | --- |
 | `controller/src/entrypoint.mjs` | Trusted consumer routing workflow, runner identity | Reads GitHub event file/environment; stdout terminal JSON, stderr bounded errors/Actions warnings; reserves and coordinates one attempt |
-| `controller/src/codex-dispatch.mjs` | Fixed `paths.dispatch` wrapper, isolated dispatcher identity | No normal argv; stdin version-2 execution envelope (512 KiB); stdout JSON execution receipt, stderr bounded JSON failure; `--check-runtime` probes loading only |
+| `controller/src/codex-dispatch.mjs` | Fixed `paths.dispatch` wrapper for the owner-controlled smoke | `--owner-smoke` reads a bounded smoke request and returns its execution receipt or bounded failure; `--check-runtime` probes loading; automatic CLI envelopes are refused before execution |
 | `controller/src/privileged-writer-helper.mjs` | Fixed `paths.writerHelper` via `/usr/bin/sudo -n`, uid 0 under consumer's Writer lock | No argv; stdin bounded broker JSON (145 MiB including imported bundle), stdout repository-bound receipt, stderr sanitized failure JSON; root-owned `env -i` wrapper supplies config |
 | `controller/src/manual-outcome-client.mjs` | Fixed root-owned `relay-manual-outcome` client invoked by the nonroot Reviewer service | No argv; cleared environment supplies only the fixed namespace Unix socket/runtime; stdin bounded manual-submission JSON (100 KiB transport cap), stdout bounded Writer receipt (32 KiB), 60-second uncertainty bound; no sudo or Writer credential |
 | `controller/src/manual-outcome-helper.mjs` | Namespace socket-activated root Writer service under the existing `publication-v2.lock` | No argv, caller command, path or operation selector; validates `{repository,task,run_id,result}` against one already admitted manual attempt, publishes or recovers one exact Writer Bot Outcome, stdout public receipt/error code; root-only wrapper supplies protected consumer config |
@@ -70,9 +70,9 @@ per process; its digest binds an attempt. Request JSON cannot select paths.
 
 | `paths.*` key | Mapping / consumer obligation |
 | --- | --- |
-| `workRoot` | Dispatcher checkout parent; contains `<attemptId>`; isolated per consumer |
+| `workRoot` | Operator scratch and original CLI checkout parent; App Server uses the admitted repository workspace |
 | `attemptRoot` | Runner attempt journals, outside worker-writable state |
-| `dispatch` | Fixed wrapper for `controller/src/codex-dispatch.mjs`; recreates its trusted config/PATH |
+| `dispatch` | Fixed owner smoke wrapper for `controller/src/codex-dispatch.mjs`; recreates its trusted config/PATH |
 | `writerHelper` | Fixed root wrapper for `controller/src/privileged-writer-helper.mjs`; holds the per-consumer serialization lock |
 | `launcher` | Governed Codex launcher; the [deployment interface](../deploy/README.md) supplies its implementation, while consumer configuration binds the reviewed path and owner-provided authentication |
 | `diagnosticsConfig` | Deployment-owned diagnostics JSON described below |
@@ -102,11 +102,10 @@ and pin its runtime executable. The optional Writer environment aliases
 `RELAY_WRITER_CREDENTIAL_ENV`, `RELAY_WRITER_CREDENTIAL_KEY_FILE` and
 `RELAY_WRITER_CLAIM_ROOT`, if present, must equal consumer config; they cannot
 override it. `CODEX_RUNTIME_TIMEOUT_MS` remains a direct trusted runtime input
-(1000–7200000 ms, default 5400000); the scrubbed automatic dispatch environment
-does not forward it. Automatic CLI execution therefore uses the fixed
-90-minute inner budget and 100-minute outer deadline, independent of a
-controller environment override. Direct runtime callers own their matching outer
-deadlines. The separate owner-local smoke retains its fixed two-minute bound.
+(1000–7200000 ms, default 5400000). Direct runtime callers own their matching
+outer deadlines. The fixed standalone dispatcher accepts the owner-local
+smoke, which retains its two-minute bound, and its credential-free runtime
+probe. Automatic Task execution uses App Server.
 
 Writer `credentialEnv` is literal `KEY=value`, one per line: `GITHUB_APP_ID`,
 `GITHUB_APP_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`. Blank lines and
@@ -125,14 +124,12 @@ The following are **consumer launcher arguments**, not a promise that a raw
 Codex CLI accepts these flags:
 
 ```text
-exec --json --model MODEL --effort EFFORT --input-file INPUT --cwd CHECKOUT --issue N
-exec --operation review-remediation --json --model MODEL --effort EFFORT --input-file INPUT --cwd CHECKOUT --pull-request N
+exec --json --model MODEL --effort EFFORT --input-file INPUT --cwd CHECKOUT --owner-smoke
 ```
 
 There is no stdin prompt. The runtime writes exact task input plus execution
 policy to `<checkout>/.codex-sandbox/task-input.md`, and the result schema to
-`<checkout>/.codex-sandbox/codex-result-schema.json`. The automatic argv does
-not pass a schema flag: the launcher must locate that fixed schema in the
+`<checkout>/.codex-sandbox/codex-result-schema.json`. The launcher request omits a schema flag: the launcher must locate that fixed schema in the
 validated sandbox, enforce it and adapt to its qualified Codex version.
 
 Stdout must be JSONL only (16 MiB capture bound). The normal native form is
@@ -143,7 +140,7 @@ has only `status` (`success`/`blocked`), `summary`, `validation` (claims), and
 [result schema](../runtime/src/codex-result-schema.mjs). Native `thread_id` and
 `session_id`, when emitted, supply runtime identity; absent values stay unavailable.
 
-The pinned 0.160.0 CLI sends the output schema to its provider; Relay still
+The pinned CLI sends the output schema to its provider; Relay still
 validates the returned semantic result locally. One unambiguous native
 `turn.completed.usage` supplies bounded native session-total counters separately
 from the worker result. Missing fields remain `UNAVAILABLE`; total tokens and
@@ -209,19 +206,22 @@ status and first run attempt. It is not proof of the workflow code's safety.
 
 | Routing event | Required run-name display |
 | --- | --- |
-| `workflow_dispatch`, inputs `route`, `task`, `step`, optional `pull_request` | `Auto implementation · Task N · Step S`, `Auto remediation · Task N · Step S · PR #P`, or `Manual handoff · Task N · Step S` (append ` · PR #P` for a PR) |
-| `issues: labeled`, ready label | `<phase> · Task N · <all label names joined by ' · '>`; the owner ready event binds admission; Step labels remain display/projection metadata for new v4 admissions |
+| `workflow_dispatch`, inputs `route`, `task`, `step`, optional `pull_request` | `App Server implementation · Task N`, `App Server remediation · Task N · PR #P`, or `Manual handoff · Task N`. If supplied, the Step hint appears after the Task number. Manual PR handoff also includes the PR number. |
+| `issues: labeled`, ready label | `<phase> · Task N · <ready label>`; the owner ready event binds admission; Step labels remain display/projection metadata for new v4 admissions |
 | `pull_request_target: labeled`, ready label | `<phase> · PR #P · <current PR title>`; the exact PR/native CR binds remediation; compatibility Issue/PR Step/title checks remain unchanged |
 
-`<phase>` is `Auto implementation`, `Auto remediation` or `Manual handoff` as
-applicable. Formats are implemented in
+`<phase>` is `App Server implementation`, `App Server remediation` or
+`Manual handoff`. Unsupported commands skip the routing job. The updated Writer
+also rejects fresh automatic CLI admission from stale projections. The original
+run-name grammar remains readable for already-admitted CLI attempts. Formats are implemented in
 [launch-metadata.mjs](../controller/src/launch-metadata.mjs); do not derive Task
 or Step from an arbitrary title. Ready labels are owner launch commands;
 `step-N` alone grants no execution. Consumer workflow concurrency and the
 root Writer lock serialize overlapping attempts. A rerun is not fresh authority.
 For new migrated schema `4.0` work, labels/titles project the protected Writer
 admission. The owner ready command selects the route; Writer allocates Step once.
-Existing-admission replay keeps that binding and cannot relaunch a worker. A new
+Existing-admission replay keeps that binding. Only the protected original
+pre-dispatch state can establish an admitted attempt that never started. A new
 admission requires resolved prior execution/publication. Already admitted schema
 `3.0` attempts retain the complete current Request and its explicit Step/route
 checks; legacy owner Step helpers cannot change migrated projections.

@@ -43,8 +43,8 @@ def recipe_digest(source_root):
 # Frozen against the reviewed recipe surface, not an observed installation.
 # Includes the Reviewer listener and maintenance control owned below. Opt-in
 # App Server setup has host-composed native requirements and separate units;
-# it uses the ordinary full install/check path, never this CLI-only catalogue.
-RECIPE_SHA256 = '3dbe2c4c062a2ca8569329644b004c33b174ac101224e6aa4fe1b2e6b0c92dc2'
+# it uses the ordinary full install/check path, outside this catalogue.
+RECIPE_SHA256 = '3be9e2fcc00e5154e0910177bcff22edb7ab58a4b66e05c1084867f5867b12cb'
 OWNERS = {
     "roles/relay_codex_runtime/tasks/runtime-namespace.yml": [
         "Reconcile the Codex temporary roots for the runtime identity",
@@ -98,7 +98,7 @@ OWNERS = {
     "roles/relay_controller/tasks/runtime-entrypoints.yml": [
         "Install the root-owned explicit consumer snapshot",
         "Install the fixed root-owned diagnostics store wrapper",
-        "Install the fixed root-owned on-demand Codex dispatch wrapper",
+        "Install the fixed root-owned owner smoke dispatch wrapper",
         "Install the explicit owner-only non-routing general runner smoke",
         "Install the consumer-owned smoke against the external product ABI"
     ],

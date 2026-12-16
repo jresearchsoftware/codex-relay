@@ -28,7 +28,7 @@ Issue creation supplies no Step and starts no worker. If the owner accepts a
 durable scope clarification, publish a trusted v4 Task Decision expressing that
 delta. Do not rewrite the stable charter or duplicate it in a public Request.
 When the owner says “start Task 42” for this agreed work, the orchestration
-client can send `codex-ready-auto` on Issue #42 through supported GitHub access
+client can send `codex-ready-app-server` on Issue #42 through supported GitHub access
 authenticated as the configured owner. For the authorized manual route, send
 `codex-ready-manual` instead. Writer allocates Step and binds the starting state
 at admission. Follow the original attempt to verified worker start, the
@@ -103,7 +103,7 @@ Publish a native v4 `REQUEST_CHANGES`/`change-request` bound to that PR/head.
 
 The CR carries no future Step and creates no replacement Task Request. If the
 owner instructed the client to publish the agreed CR and start automatic
-remediation, after CR publication the client sends `codex-ready-auto` to PR #43
+remediation, after CR publication the client sends `codex-ready-app-server` to PR #43
 through the owner-authenticated GitHub connection. Qualified routing sends it
 through Writer, which derives and executes `begin-remediation`
 from the current native CR and verifies the exact CR/head is Draft before

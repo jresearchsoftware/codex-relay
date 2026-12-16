@@ -42,15 +42,12 @@ Legacy configurations retain their existing launcher behavior. Installed UID,
 sudo, namespace, process containment and concurrent isolation require separate
 host qualification; local source tests alone do not prove those properties.
 
-New automatic invocations use native `--sandbox danger-full-access`; the
-noninteractive approval policy remains `never`. This removes the inner native
-filesystem/network sandbox, including its workspace-root `.agents` restriction.
-It does not change the selected Unix UID/GID, outer Bubblewrap, isolated homes,
-credentials, publication or TEST/PROD authority. Serial/legacy launchers without
-slots have no outer Bubblewrap: their remaining host boundary is the existing
-Unix permissions, not a checkout-only filesystem guarantee. Managed/admin
-restrictions remain effective. Source acceptance alone does not install this
-default; existing admitted attempts retain their captured launch identity.
+The fixed standalone launcher runs the operator smoke with native
+`--sandbox danger-full-access` and the existing noninteractive approval policy
+`never`. Selected Unix identity, outer Bubblewrap, isolated homes and protected
+credentials still bind the invocation. Fresh automatic Task execution uses
+App Server. Retained CLI attempts keep their original recorded execution
+boundary for recovery.
 
 Previously installed `workspace-write` launchers still protect root `.agents`
 even when the outer namespace binds the checkout writable. Keep that distinction
@@ -70,12 +67,8 @@ that execution check. Execution and cleanup share one fixed sudo argument builde
 This changes process credentials only, without changing account settings or
 repairing source metadata. Explicit private modes remain private.
 
-Automatic CLI execution passes the admitted native tier through the fixed
-launcher's optional `--service-tier default|priority` argument. The launcher
-sets Codex `service_tier` only when Relay has an explicit speed selection.
-An observed Codex warning that the model dropped the requested Fast tier
-blocks result acceptance, even when Codex exits successfully. See [automatic
-execution speed](../deploy/README.md#automatic-execution-speed).
+New automatic speed selection is part of the App Server profile. See
+[automatic execution speed](../deploy/README.md#automatic-execution-speed).
 
 ## App Server execution
 
@@ -84,7 +77,7 @@ backend. It prepares the admitted task branch and uses the shared Writer
 collection interface. New direct and team admissions bind
 `appServerTarget.handoffContract: "native-report-v1"` in the protected target.
 Their native turn uses an assignment prompt for a substantive report. The
-legacy CLI semantic schema remains in use for CLI workers and retained App
+semantic result schema remains in use for the operator smoke and retained App
 Server admissions under the earlier contract. The native thread
 receives a local attempt workspace, the resolved profile, a task-scoped
 permission profile and a best-effort Task/Step title. When the repository target
@@ -188,13 +181,10 @@ JSON Schema `maxLength` does. A malformed or oversized record remains a failure,
 even after an earlier valid result. Diagnostic capture clipping is reported and
 does not invalidate an otherwise complete independently parsed result or usage.
 
-The CLI prompt discloses the resolved execution budget. Automatic CLI dispatch
-uses a 90-minute worker budget and a 100-minute outer deadline, reserving ten
-minutes for containment and terminal routing. The scrubbed dispatch environment
-does not forward `CODEX_RUNTIME_TIMEOUT_MS`; setting it on the controller does
-not change either automatic deadline. Direct trusted runtime callers retain
-bounded overrides from one second through two hours and must arrange their own
-outer deadline. This does not increase native workflow or external deadlines.
+The operator smoke has a two-minute outer bound covering execution,
+containment and cleanup. Direct trusted runtime callers own their outer
+deadlines. Retained automatic CLI execution and publication use their original
+recorded bounds.
 
 On Debian, the namespace reconstructs only the fixed public `cc`, `c++` and
 `awk` alternative aliases when their resolved targets are under the already

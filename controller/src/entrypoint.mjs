@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createLocalWriterAdapter } from './local-writer.mjs';
-import { createOnDemandDispatchAdapter } from './github.mjs';
 import { createAttemptStore } from './attempt-store.mjs';
 import { runAttempt, describePostOutcomeFailure } from './attempt.mjs';
 import { prepareCheckout, executeCodex } from './attempt-runtime.mjs';
@@ -56,7 +55,7 @@ export async function main(options = {}) {
   finally { process.removeListener('SIGINT', cancel); process.removeListener('SIGTERM', cancel); }
 }
 async function runRouting({ env = process.env, readEvent = path => readFile(path, 'utf8'),
-  createWriter = createLocalWriterAdapter, createDispatcher = createOnDemandDispatchAdapter,
+  createWriter = createLocalWriterAdapter, createDispatcher,
   createJournal = () => createAttemptStore(EXECUTION_CONSUMER.paths.attemptRoot),
   resolveSlot = runnerExecutionSlot,
   persistFailure = persistAttemptFailureDiagnostic, prepare = prepareCheckout, collect, signal, progress = {},
@@ -84,7 +83,7 @@ async function runRouting({ env = process.env, readEvent = path => readFile(path
   const local = createWriter();
   // Construct inert adapters before admission so setup failures cannot strand
   // a consumed owner command without a controller or journal.
-  const dispatcher = createDispatcher({ signal });
+  const dispatcher = createDispatcher?.({ signal });
   const journal = createJournal();
   const broker = { invoke: request => traceRuntimeOperation(request.operation,
     () => local.invoke({ ...request, ...(executionSlot ? { executionSlot } : {}), workflowReadToken: env.GITHUB_TOKEN })) };
@@ -96,7 +95,7 @@ async function runRouting({ env = process.env, readEvent = path => readFile(path
   } catch (error) {
     // These live admission decisions prove no new execution was authorized.
     // The Actions warning is the safe surface when no Writer target is admitted.
-    if (['OWNER_RUN_NOT_ADMITTED', 'ADMISSION_QUIESCED'].includes(error.code)) {
+    if (['OWNER_RUN_NOT_ADMITTED', 'ADMISSION_QUIESCED', 'LEGACY_CLI_ROUTE_RETIRED'].includes(error.code)) {
       const reason = ownerRunRejectionReason(error.code, error.details?.reason);
       if (!error.details?.diagnosticStore) {
         error.details = { ...error.details, childState: 'not_started', containment: 'not_required', cleanup: 'not_required', retention: 'none' };
@@ -133,10 +132,10 @@ async function runRouting({ env = process.env, readEvent = path => readFile(path
       admissionUnstarted: admitted.admissionUnstarted === true, broker,
       journal, persistFailure,
       prepare: e => traceRuntimeOperation('checkout-prepare', () => prepare(e)),
-      execute: (e, lifecycle) => traceRuntimeOperation('governed-runtime', () => e.backend === 'app-server'
-        ? executeCodex(e, { ...lifecycle, signal,
-          onDeveloperActivity: activity => reportLifecycle('Relay Developer activity', activity) })
-        : dispatcher.dispatch(e)),
+      execute: envelope.backend === 'app-server'
+        ? (e, lifecycle) => traceRuntimeOperation('governed-runtime', () => executeCodex(e, { ...lifecycle, signal,
+          onDeveloperActivity: activity => reportLifecycle('Relay Developer activity', activity) }))
+        : dispatcher && (e => traceRuntimeOperation('governed-runtime', () => dispatcher.dispatch(e))),
       collect: collect ? e => traceRuntimeOperation('collect-progress', () => collect(e)) : (e => broker.invoke({
         operation: 'collect-progress', runId: e.runId, attemptId: e.attemptId })) });
   } catch (error) {
@@ -154,7 +153,7 @@ async function runRouting({ env = process.env, readEvent = path => readFile(path
       } catch { error.details = { ...error.details, diagnosticRecorderFailed: true }; }
     }
   } finally {
-    if (admitted.envelope.route === 'auto' && failure?.code !== 'ATTEMPT_CONTROLLER_BUSY') {
+    if (admitted.envelope.route === 'auto' && !['ATTEMPT_CONTROLLER_BUSY', 'LEGACY_CLI_EXECUTION_RETIRED'].includes(failure?.code)) {
       // This is the last trusted controller operation, after containment,
       // collection, publication and the durable terminal runner receipt.
       // Root reads that receipt itself; caller JSON cannot assert completion.

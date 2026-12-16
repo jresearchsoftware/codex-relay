@@ -80,7 +80,7 @@
     group: root
     mode: '0750'
 
-- name: Install the fixed root-owned on-demand Codex dispatch wrapper
+- name: Install the fixed root-owned owner smoke dispatch wrapper
   ansible.builtin.template:
     src: relay-codex-dispatch.j2
     dest: '{{ relay_codex_dispatch_path }}'

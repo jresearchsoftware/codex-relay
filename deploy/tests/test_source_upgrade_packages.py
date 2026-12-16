@@ -141,7 +141,7 @@ def test_reference_only_verification_rejects_tampering_without_reacquisition(pre
 def history_distribution(prepared, monkeypatch):
     """Simulate the qualified writer; the actual public SHA is checked on host."""
     root, stage, values, receipt, calls = prepared
-    monkeypatch.setattr(packages, 'SELECTION_HISTORY_INSTALLER_SHA256', receipt['installerSha256'])
+    monkeypatch.setattr(packages, 'SELECTION_HISTORY_INSTALLER_SHA256S', {receipt['installerSha256']})
     reference = stage / packages.REFERENCE / 'package-home'
     live = Path(values['relay_codex_package_home'])
     for home, identity in [(reference, b'1 11 1790000000.123456789'), (live, b'2 22 1790000001.987654321')]:
@@ -204,7 +204,7 @@ def test_history_exception_preserves_all_other_owner_and_payload_checks(prepared
     elif change == 'current-target':
         current = live / 'packages/standalone/current'
         current.unlink(); current.symlink_to('releases/0.173.0-test-linux/resource')
-    else: monkeypatch.setattr(packages, 'SELECTION_HISTORY_INSTALLER_SHA256', '0' * 64)
+    else: monkeypatch.setattr(packages, 'SELECTION_HISTORY_INSTALLER_SHA256S', {'0' * 64})
     with pytest.raises(ValueError):
         packages.verify_packages(stage, OPERATION, values, SOURCE, receipt, execute=runtime)
 

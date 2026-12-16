@@ -47,7 +47,7 @@ export const NORMAL_DOMAIN_BLOCK_CODES = new Set([
   'LAUNCH_STEP_INVALID', 'LAUNCH_TASK_INVALID', 'LAUNCH_PR_INVALID', 'LAUNCH_METADATA_TOO_LONG',
   'CHECKOUT_ALREADY_EXISTS', 'CHECKOUT_DIRTY', 'CHECKOUT_UNPUBLISHED', 'CANONICAL_BRANCH_MISSING',
   'REQUIRED_VALIDATION_UNSUPPORTED', 'NO_DURABLE_PROGRESS',
-  'APP_SERVER_TARGET_NOT_CONFIGURED',
+  'APP_SERVER_TARGET_NOT_CONFIGURED', 'DEVELOPER_PUBLICATION_REQUIRES_TEAM',
   'AUTHORITY_MODEL_INVALID', 'AUTHORITY_CHARTER_INVALID', 'AUTHORITY_RECORD_INVALID', 'AUTHORITY_TARGET_MISMATCH',
   'AUTHORITY_PARENT_MISMATCH', 'AUTHORITY_STARTING_STATE_INVALID', 'AUTHORITY_CR_BINDING_INVALID',
   'AUTHORITY_VALIDATION_UNKNOWN', 'AUTHORITY_REFERENCE_DUPLICATE', 'AUTHORITY_RESULT_INVALID',
@@ -141,7 +141,9 @@ export function validateEnvelope(e) {
   if (e.backend === 'app-server') {
     const configuredTarget = resolveAppServerTarget(CONSUMER, e.repository);
     const handoffContract = e.appServerTarget?.handoffContract;
-    const target = handoffContract === NATIVE_REPORT_HANDOFF ? { ...configuredTarget, handoffContract } : configuredTarget;
+    const target = handoffContract === NATIVE_REPORT_HANDOFF ? { ...configuredTarget, handoffContract } : { ...configuredTarget };
+    // A configured capability does not change the route of retained admissions.
+    if (!Object.hasOwn(e.appServerTarget ?? {}, 'developerPublication')) delete target.developerPublication;
     if (!configuredTarget || !e.appServerTarget || canonicalAuthorityJson(e.appServerTarget) !== canonicalAuthorityJson(target)
       || e.request.app_server_target_sha256 !== sha256Body(canonicalAuthorityJson(target))
       || e.transport === 'label' && e.readyLabel !== 'codex-ready-app-server') fail('APP_SERVER_TARGET_BINDING_CHANGED');

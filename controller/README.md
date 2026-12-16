@@ -31,15 +31,19 @@ for migration, trust, supersession and selected context.
 
 Fresh Issue work, explicitly authorized Issue implementation continuation or
 applicable PR remediation starts when the configured owner applies a ready
-command to the canonical GitHub target. Use `codex-ready-auto` for the automatic
-CLI, `codex-ready-manual` for the copyable handoff, or `codex-ready-app-server`
-for automatic execution through the configured App Server. The
+command to the canonical GitHub target. Use `codex-ready-app-server` for automatic
+execution through the configured App Server or `codex-ready-manual` for the
+copyable handoff. The
 [admission workflow](../packages/codex-relay/skill/references/workflow.md#author-and-admit-current-work)
 describes direct owner and explicitly authorized orchestration client submission.
 Owner `workflow_dispatch` on the configured base branch remains an optional
-fallback with `task`, `step`, `route` (`auto`, `manual`, or `app-server`) and
+fallback with `task`, `step`, `route` (`manual` or `app-server`) and
 optional `pull_request`. It uses the same current authority and Step allocation.
 Exact old replay and recovery stay on their original route and runtime.
+Generated workflows skip the old CLI label and dispatch route. The installed
+Writer refuses a new CLI admission from a stale workflow before consuming the
+owner command or reserving a Step. Existing attempt bindings still select their
+original recovery path.
 
 App Server admission resolves the selected repository's
 [`repositoryAppServerTargets` entry](../consumer/README.md) from the installed
@@ -327,7 +331,7 @@ stops admission. Writer pins the existing PR number in the attempt record and
 projects its newly admitted Step/title. Closure, disappearance or replacement
 cannot authorize another target or a replacement PR.
 
-Apply `codex-ready-auto`, `codex-ready-app-server`, or `codex-ready-manual` to the
+Apply `codex-ready-app-server` or `codex-ready-manual` to the
 canonical Issue for the intended route. This keeps the authenticated Writer publication identity and needs no Reviewer
 CR merely to continue authorized implementation. The executor chooses ordinary
 local Git methods, including task-owned commits, accepted-upstream integration,
@@ -373,10 +377,23 @@ typed Outcome is the completion signal: automation verifies Writer identity,
 authority/admission or compatibility Request, attempt and immutable result before acting. No additional label,
 receipt comment, Check or parallel completion ledger is needed.
 
+### Retained automatic CLI attempts
+
+The current router starts automatic work through App Server. An old workflow
+projection cannot admit fresh CLI work. An exact older run can reconcile its
+already recorded result or contained publication through its existing evidence
+and recovery path. When an old reservation has no worker receipt, the installed
+Writer returns `LEGACY_CLI_EXECUTION_RETIRED` before advancing the reservation
+or consuming its command. Keep the original runtime and use the applicable
+original-attempt recovery or [pre-dispatch finalization](#pre-dispatch-admission-finalization)
+procedure. The fixed dispatcher supports the separate operator smoke and its
+runtime probe. Invocation without an operator mode reports
+`LEGACY_CLI_EXECUTION_RETIRED` before reading a worker envelope.
+
 ### Automatic Outcome size and worker claims
 
-The legacy CLI launcher accepts up to 16,384 Unicode code points in a worker
-summary. The protected runner journal records the route-specific handoff before
+Retained CLI attempts can carry a worker summary of up to 16,384 Unicode code
+points. The protected runner journal records the route-specific handoff before
 collection and publication. For new App Server attempts the admitted target
 binds `native-report-v1`. Its checkpoint carries the attributable native report
 and execution observations. Writer presents the report as executor claims, with

@@ -114,7 +114,8 @@ admissions from the unchanged `github-native-v1` charter and trusted Task
 Decisions. Schema version `4.0` explicitly distinguishes this path from retained
 schema-v3 records; it requires no new charter marker or public Task Request.
 An owner-authorized ready label supplies the native launch command. The choices
-are `codex-ready-auto` (CLI), `codex-ready-manual`, and `codex-ready-app-server`.
+are `codex-ready-app-server` and `codex-ready-manual`. The internal
+route `auto` still binds automatic App Server execution and retained CLI records.
 Decisions can accumulate in backlog without assigning a Step. Writer assigns a
 Step only when it durably admits a new execution under the existing lock.
 Replay/recovery of that attempt retains its snapshot and Step; a genuinely new
@@ -503,7 +504,7 @@ registry, daemon or automatic closure engine.
 A successful native PR `REQUEST_CHANGES` begins the next remediation ownership
 cycle. Both legacy and typed publication receipts carry a bounded
 `pr_lifecycle` Writer action identifying only the PR, native CR review and exact
-head. For native automatic remediation, the owner's `codex-ready-auto` command on
+head. For native automatic remediation, the owner's `codex-ready-app-server` command on
 the existing PR routes through Writer, which derives and executes that action
 from the verified current native CR before admission or worker reservation. No
 second manual Draft operation is required. The owner orchestration channel can
