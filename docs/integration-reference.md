@@ -19,7 +19,7 @@ state, Reviewer build outputs and activation in separate protected paths.
 | Process / entrypoint | Invoker and identity | I/O and responsibility |
 | --- | --- | --- |
 | `controller/src/entrypoint.mjs` | Trusted consumer routing workflow, runner identity | Reads GitHub event file/environment; stdout terminal JSON, stderr bounded errors/Actions warnings; reserves and coordinates one attempt |
-| `controller/src/codex-dispatch.mjs` | Fixed `paths.dispatch` wrapper, isolated dispatcher identity | No normal argv; stdin version-2 execution envelope (512 KiB); stdout JSON execution receipt, stderr bounded JSON failure; `--check-runtime` probes loading only |
+| `controller/src/codex-dispatch.mjs` | Fixed `paths.dispatch` wrapper for the owner-controlled smoke | `--owner-smoke` reads a bounded smoke request and returns its execution receipt or bounded failure; `--check-runtime` probes loading; automatic CLI envelopes are refused before execution |
 | `controller/src/privileged-writer-helper.mjs` | Fixed `paths.writerHelper` via `/usr/bin/sudo -n`, uid 0 under consumer's Writer lock | No argv; stdin bounded broker JSON (145 MiB including imported bundle), stdout repository-bound receipt, stderr sanitized failure JSON; root-owned `env -i` wrapper supplies config |
 | `controller/src/manual-outcome-client.mjs` | Fixed root-owned `relay-manual-outcome` client invoked by the nonroot Reviewer service | No argv; cleared environment supplies only the fixed namespace Unix socket/runtime; stdin bounded manual-submission JSON (100 KiB transport cap), stdout bounded Writer receipt (32 KiB), 60-second uncertainty bound; no sudo or Writer credential |
 | `controller/src/manual-outcome-helper.mjs` | Namespace socket-activated root Writer service under the existing `publication-v2.lock` | No argv, caller command, path or operation selector; validates `{repository,task,run_id,result}` against one already admitted manual attempt, publishes or recovers one exact Writer Bot Outcome, stdout public receipt/error code; root-only wrapper supplies protected consumer config |
@@ -70,9 +70,9 @@ per process; its digest binds an attempt. Request JSON cannot select paths.
 
 | `paths.*` key | Mapping / consumer obligation |
 | --- | --- |
-| `workRoot` | Dispatcher checkout parent; contains `<attemptId>`; isolated per consumer |
+| `workRoot` | Operator scratch and original CLI checkout parent; App Server uses the admitted repository workspace |
 | `attemptRoot` | Runner attempt journals, outside worker-writable state |
-| `dispatch` | Fixed wrapper for `controller/src/codex-dispatch.mjs`; recreates its trusted config/PATH |
+| `dispatch` | Fixed owner smoke wrapper for `controller/src/codex-dispatch.mjs`; recreates its trusted config/PATH |
 | `writerHelper` | Fixed root wrapper for `controller/src/privileged-writer-helper.mjs`; holds the per-consumer serialization lock |
 | `launcher` | Governed Codex launcher; the [deployment interface](../deploy/README.md) supplies its implementation, while consumer configuration binds the reviewed path and owner-provided authentication |
 | `diagnosticsConfig` | Deployment-owned diagnostics JSON described below |

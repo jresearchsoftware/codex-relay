@@ -258,7 +258,10 @@ under a non-root identity with its own Codex home, login and Remote Control
 pairing. Relay creates one checkout and one Developer thread per attempt. The launch uses the exact admitted repository. If its
 target is absent, `APP_SERVER_TARGET_NOT_CONFIGURED` stops the launch
 before model execution. Install the target binding before submitting a new
-App Server launch. Manual and CLI remain available through their own commands.
+App Server launch. Use App Server for fresh automatic work and
+`codex-ready-manual` for a manual handoff. The separate owner smoke remains an
+operator check. Use the original attempt binding and the documented
+[compatibility path](compatibility.md) to recover an exact retained CLI attempt.
 For available Developer features and shared-service boundaries, see the
 [App Server capability guide](https://github.com/jresearchsoftware/codex-relay/blob/main/deploy/app-server.md#developer-capabilities-on-this-route).
 
@@ -393,7 +396,7 @@ Task boundaries and acceptance requirements describe the work and the result
 that independent review must assess; they are not ordinary execution controls.
 For manual Codex, give stop or control instructions directly in the active
 session. For automatic work, use native GitHub Actions cancellation for the
-active execution run. The CLI route must establish child containment. The
+active execution run. A retained CLI attempt requires proof of child containment. The
 App Server route pauses the attempt's active goal, interrupts its current work
 and verifies settlement on the original instance. Its shared
 server stays available to unrelated sessions. A cancelled run label or lost
