@@ -1,17 +1,49 @@
 # Governed Codex CLI integration
 
-Relay qualifies an exact **0.173.0** installation, selected by the product
-deployment contract. Installation still uses `--release` and verifies the exact
-version. Runtime and installation never follow a floating latest or self-update.
-Routine source maintenance follows the separate development policy below.
+Relay pins **0.178.0** for the managed App Server and standalone CLI smoke.
+Installation selects the exact release with `--release` and verifies the
+reported version. Routine source maintenance follows the policy below.
 
-Task #315 checked official stable [0.174.0](https://github.com/openai/codex/releases/tag/rust-v0.174.0)
-on 2026-12-04 and retained 0.173.0. The official 0.174.0 binary passed the
-disposable Step 3 loopback queue probe. Its CLI rollout did not retain
-the expected `never` approval policy with Relay's existing launch arguments.
-The same isolated CLI check passed that assertion on 0.173.0. Qualify explicit
-noninteractive CLI behavior and the managed App Server path before changing the
-shared pin.
+Task #354 compared the original supported CLI launch on 0.173.0 and official
+stable [0.178.0](https://github.com/openai/codex/releases/tag/rust-v0.178.0).
+The old launch resolved to `never` on 0.173.0 and `on-request` on 0.178.0,
+reproducing the failure first observed in Task #315 with 0.174.0. Upstream
+changed how `codex exec` resolves approval settings. The owner smoke launcher
+now explicitly selects `never` while keeping the existing sandbox option and
+managed policy. The loopback check also sets a conflicting user default and
+reads the effective turn policy. [Upstream approval change](https://github.com/openai/codex/pull/63515)
+
+The fixed dispatcher supports `--owner-smoke` and the cleanup-only
+`--check-runtime` probe. Smoke still uses native JSONL, stdin and the result
+schema. The CLI qualifier covers those inputs, parser/usage, effective approval
+and sandbox, nonzero provider failure, and optional MCP refusal. Upstream
+changed how its MCP initialization warning describes an HTTP error. The fixture
+checks the refused MCP request and distinct CLI/provider outcomes. Fork, resume
+and optional exec flags have no current Relay launch caller. Fresh automatic
+Task execution uses App Server. Retained automatic CLI recovery uses the
+original attempt binding and runtime. It never relaunches an old attempt through this pin.
+[Recovery contract](../../controller/README.md#retained-automatic-cli-attempts)
+
+The public installer matches the 0.178.0 release-tagged installer and its
+already-recognized selection-history digest. The difference from the 0.173.0
+installer selects the controlling terminal for optional interactive launch.
+The three-line selection-history format and independent package check are
+unchanged. [Pinned installer](https://github.com/openai/codex/blob/rust-v0.178.0/scripts/install/install.sh)
+
+The native App Server check uses the managed named profile on fresh and
+preconfigured homes, including a conflicting project default. It runs the
+foreground daemon from HOME, verifies allowed workspace and Git metadata writes and a managed read denial, and
+drives a turn with one explicit local environment, model, effort and approval
+policy. The original turn and user-message ID are read through paginated
+history after restart. A thread requesting an unlisted profile receives the
+managed default. Explicit command execution with the unlisted profile fails,
+and Relay refuses a target with a conflicting managed default. This exercises the launch override validation, local environment
+selection and additive history fields used by Relay. The adapter recovers
+dispatched turns by reading their history. Upstream's new replay of unfinished
+items after `thread/resume` is outside that controller path.
+[Override validation](https://github.com/openai/codex/pull/67348)
+· [Pinned turn protocol](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/app-server-protocol/src/protocol/v2/turn.rs)
+· [Resume replay](https://github.com/openai/codex/pull/67320)
 
 Task #310 selected official stable [0.173.0](https://github.com/openai/codex/releases/tag/rust-v0.173.0)
 on 2026-12-03. The exact official installer, six Linux CLI loopback cases and
@@ -130,7 +162,7 @@ every technical upgrade. Maintain these distinct facts in their existing owners:
 
 | Fact | Current evidence and owner |
 | --- | --- |
-| Selected/qualified CLI dependency | Exact **0.173.0**, selected by `relay_codex_cli_version` in the deployment variables linked above. The historical integration evidence and qualification limits below describe what was checked. |
+| Selected/qualified CLI dependency | Exact **0.178.0**, selected by `relay_codex_cli_version` in the deployment variables linked above. The historical integration evidence and qualification limits below describe what was checked. |
 | Capabilities reviewed through version X | **Unknown / not yet established.** The accepted integration evidence below establishes bounded compatibility and selected capability decisions, not a complete historical review interval. No evidenced reviewed-through version or review date is established here. |
 | Installed-host version | A separate observed fact from the specific host's installation/version evidence; neither source selection nor capability review proves it. |
 
@@ -246,6 +278,8 @@ introduced those counters.
 
 ## Compatibility and ownership decisions
 
+The table records the historical 0.160.0 integration. Current automatic execution uses App Server.
+
 | Surface | Qualified behavior and retained boundary |
 | --- | --- |
 | JSON events | Real 0.160.0 emits `thread.started`, `turn.started`, `item.completed` with `agent_message.text`, and `turn.completed.usage`; a failed provider response emits `turn.failed` and exits nonzero. Legacy adapter result forms remain compatible but do not establish native usage. |
@@ -269,7 +303,7 @@ The native [reasoning-effort resolver](https://github.com/openai/codex/blob/rust
 owns the `ultra` resolution; Relay does not substitute a profile or assume the
 fixture's resolved effort applies to a live provider/catalog.
 
-## Safe automatic evidence
+## Retained automatic CLI evidence
 
 Terminal failure Outcomes project existing bounded diagnostic metadata:
 launcher classification, categorized primary cause, inner child started state,
@@ -336,19 +370,18 @@ an end-to-end admitted Relay execution. See [Task 96 evidence](../qualification/
 
 Run `bash deploy/ansible/tests/qualify_codex_cli.sh` as an ordinary user on a
 disposable Linux runner with Bubblewrap and passwordless sudo. The qualifier
-downloads the exact official release
-into temporary storage. It checks installer/version truth and parser flags,
-then runs the real CLI against a credential-free loopback Responses fixture.
-The probe verifies success, provider failure, schema transmission and local
-semantic rejection, native events/identity/usage, missing-usage zeros, exact
-task input, model/effort transmission, native Subagents availability and effective
-sandbox/home policy. It reads only its own synthetic rollout for policy checks;
-automatic reporting does not read or publish rollouts.
+downloads the exact official release into temporary storage and verifies the
+installed version and release symlink. It runs the real CLI against a
+credential-free loopback Responses fixture and verifies success, provider
+failure, schema transmission and local semantic rejection, native events,
+identity and usage, exact input, model/effort transmission, and effective
+sandbox, approval and home policy. It reads only its own synthetic rollout.
 
-The same probe starts the pinned foreground App Server in a temporary home. It
-uses Relay's Unix client to initialize, read configuration and requirements,
-select a named permission profile and inspect a new paginated thread before its
-first turn. The disposable Debian service fixture covers systemd, the installed
+The same probe starts the pinned foreground App Server in a temporary home.
+It uses Relay's Unix client to read managed configuration and requirements,
+run a turn with the named profile and verify paginated history across a
+restart, with a bounded policy rejection and no replayed model request. The
+disposable Debian service fixture separately covers systemd, the installed
 managed profile and adoption of the selected inputs during Apply. Ordinary
 version maintenance needs no Desktop pairing or hosted model call.
 

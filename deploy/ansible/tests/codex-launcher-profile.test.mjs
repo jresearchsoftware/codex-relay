@@ -102,7 +102,7 @@ test('rendered operator launcher preserves safe model and effort values', async 
     assert.equal(child.args[child.args.indexOf('--sandbox') + 1], 'danger-full-access');
     assert.ok(!child.args.includes('--add-dir'));
     assert.deepEqual(child.args.filter((_, i, args) => args[i - 1] === '-c'),
-      [`model_reasoning_effort=${effort}`]);
+      [`model_reasoning_effort=${effort}`, 'approval_policy="never"']);
     assert.deepEqual(child.args.filter((_, i, args) => args[i - 1] === '--add-dir'), []);
     assert.equal(child.path, `${f.rust}/bin:/usr/bin:/bin`);
     assert.equal(child.cargoHome, join(f.sandbox, 'cache/cargo'));

@@ -2539,7 +2539,7 @@ A reachable General or foreign unit refuses before restart, including indirect
 paths. The integration tests direct foreign `PartOf` and foreign-to-General
 chains with unchanged process identities, then the permitted adoption path.
 
-Relay pins Codex **0.173.0** for the managed App Server and standalone
+Relay pins Codex **0.178.0** for the managed App Server and standalone
 operator smoke. Automatic Task execution uses App Server. The fixed standalone
 dispatcher accepts the operator smoke and its runtime probe. Retained
 automatic CLI recovery continues to use the original attempt binding and
@@ -2555,8 +2555,10 @@ at `/etc` and `/tmp` and then drops to the invoking UID and GID. Codex launches 
 own filesystem sandbox in the runner's user namespace. The probe verifies JSONL
 events, native thread IDs and usage counters,
 stdin task bytes, strict schema delivery and Relay semantic-result extraction,
-non-zero provider failure, isolated homes, and effective workspace/network
-policy. No model call, login or production installation occurs.
+non-zero provider failure, isolated homes and effective noninteractive sandbox/approval policy. The App
+Server fixture covers profile selection and rejection, project trust, a real
+loopback turn and paginated readback after daemon restart. No hosted model call,
+login or production installation occurs.
 
 Installation keeps the complete official distribution under the root-owned
 `codex-runtime/package-home/packages`, outside every private worker home.
@@ -2571,13 +2573,10 @@ An upgrade from the old private-home layout installs the pinned distribution
 afresh without executing or copying the old model-owned binary. Package metadata
 is checked before any root version probe; check mode does not execute that binary.
 
-The probe also preserves native limitations: missing backend usage becomes
-native zero counters; the CLI requests the output schema but Relay must still
-validate the returned result; and Ultra resolves through the native model
-catalog rather than necessarily reaching the provider as `ultra`. Subagents
-On/Off remains the resolved task instruction; the existing launcher does not
-toggle the native `multi_agent` feature. These observations do not establish
-live model access, backend effort, subagent compliance or OS sandbox enforcement.
+Missing backend usage becomes native zero counters. Relay still validates the
+result even when the CLI requested an output schema. Ultra resolves through the
+native model catalog. Synthetic fixture responses establish neither live model
+access nor backend effort.
 The installed proof independently covers the owner smoke launcher environment,
 containment, diagnostics and cleanup under the real Unix boundary. It also
 checks that the fixed dispatcher refuses automatic CLI invocation and that

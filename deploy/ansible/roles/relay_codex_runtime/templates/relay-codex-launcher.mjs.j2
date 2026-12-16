@@ -219,7 +219,7 @@ async function main() {
     // The runner and Codex identities share this operator scratch directory.
     process.umask(0o0007);
     const args = ["exec", "--json", "--sandbox", "danger-full-access", "--output-schema", schema, "--model", model,
-      "-c", `model_reasoning_effort=${effort}`, "--cd", cwd, "-"];
+      "-c", `model_reasoning_effort=${effort}`, "-c", 'approval_policy="never"', "--cd", cwd, "-"];
     const spec = process.env.RELAY_ISOLATED_SLOT === '1'
       ? isolatedCodexProcess({ binary: CODEX_BINARY, packageRoot: CODEX_PACKAGE_ROOT, cwd,
         toolchainRoot: TOOLCHAIN_ROOT, args })
