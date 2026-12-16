@@ -6,7 +6,7 @@ import { validateConsumer, consumerDigest } from '../../consumer/consumer-config
 import { CONSUMER } from '../../consumer/consumer.mjs';
 import { renderAuthorityRecord, sha256Body } from '../src/github-authority.mjs';
 import { REPOSITORY, REVIEWER } from '../../controller/src/execution-contract.mjs';
-import { executeCodex } from '../../controller/src/attempt-runtime.mjs';
+import { appServerAssignment } from '../../controller/src/attempt-runtime.mjs';
 import { fixture } from '../../controller/test/fixture.mjs';
 import { PROGRESS_BOUNDED_EXECUTION } from '../../runtime/src/execution-policy.mjs';
 
@@ -69,12 +69,8 @@ test('current admitted defaults and explicit Decision overrides reach the worker
     } });
     assert.deepEqual(f.envelope.profile, { cliModelId: 'explicit-model', effort });
     assert.equal(f.envelope.subagentsAllowed, allowed);
-    await executeCodex(f.envelope, { runTask: async request => {
-      assert.deepEqual(request.profile, f.envelope.profile);
-      assert.ok(request.inputText.includes(`Subagents: ${allowed ? 'On' : 'Off'}`));
-      const args = request.buildArgs({ inputPath: '/fixture/input', cwd: '/fixture', profile: request.profile });
-      assert.equal(args[args.indexOf('--effort') + 1], effort);
-      return { status: 'success' };
-    } });
+    const request = appServerAssignment(f.envelope);
+    assert.deepEqual(request.profile, f.envelope.profile);
+    assert.ok(request.inputText.includes(`Subagents: ${allowed ? 'On' : 'Off'}`));
   }
 });

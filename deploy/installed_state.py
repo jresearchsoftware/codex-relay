@@ -98,7 +98,7 @@ OWNERS = {
     "roles/relay_controller/tasks/runtime-entrypoints.yml": [
         "Install the root-owned explicit consumer snapshot",
         "Install the fixed root-owned diagnostics store wrapper",
-        "Install the fixed root-owned on-demand Codex dispatch wrapper",
+        "Install the fixed root-owned owner smoke dispatch wrapper",
         "Install the explicit owner-only non-routing general runner smoke",
         "Install the consumer-owned smoke against the external product ABI"
     ],

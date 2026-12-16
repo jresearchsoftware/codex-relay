@@ -70,7 +70,7 @@
     - not ansible_check_mode | bool
     - not (relay_artifact_consume_staged | default(false) | bool)
 
-- name: Stage the exact reviewed on-demand Codex dispatch artifact
+- name: Stage the exact reviewed owner smoke dispatch artifact
   ansible.builtin.file:
     src: '{{ relay_release_path }}/reviewed-source/controller/src/codex-dispatch-entrypoint.mjs'
     dest: '{{ relay_release_path }}/bin/relay-codex-dispatch.mjs'

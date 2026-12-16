@@ -209,9 +209,10 @@ after verifying that task-owned activity has settled. A missing reply or an
 unattributable turn keeps the original reservation for reconciliation.
 Cancellation pauses active goals and interrupts bound work. The daemon can
 keep serving unrelated sessions throughout completion, collection and
-publication. Apply includes the reservation in its usual drain. Writer
-collects and publishes through the same bounded Git importer and canonical
-Outcome path used for automatic CLI execution.
+publication. Apply includes the reservation in its usual drain. With direct
+Developer publication, Writer observes the exact remote ref and PR before
+delivering the canonical Outcome. On an App Server configuration that
+delegates Git publication to Writer, Writer uses its bounded Git importer.
 
 After containment, the routing controller asks the fixed root Writer to collect
 the admission-derived checkout. Writer independently reads the matching runner

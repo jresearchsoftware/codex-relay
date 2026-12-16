@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
 import { createPublicationBroker } from '../src/publication-broker.mjs';
 import { createAdmissionControl } from '../src/admission-control.mjs';
-import { createOnDemandDispatchAdapter } from '../src/github.mjs';
+import { createDispatchFixture } from './dispatch-fixture.mjs';
 import { runAttempt } from '../src/attempt.mjs';
 import { REPOSITORY, WRITER, digest } from '../src/execution-contract.mjs';
 import { labelRunName } from '../src/launch-metadata.mjs';
@@ -102,7 +102,7 @@ test('colliding Task, PR and run numbers from a foreign repository cannot reserv
     const local = { ...admitted.envelope, target, number: target === 'issue' ? 42 : 43 };
     const foreign = { ...local, repository: foreignRepository };
     let children = 0; let reservations = 0; let callbacks = 0;
-    const dispatcher = createOnDemandDispatchAdapter({ spawnImpl: () => { children++; assert.fail('Foreign child'); },
+    const dispatcher = createDispatchFixture({ spawnImpl: () => { children++; assert.fail('Foreign child'); },
       reserveDiagnostic: async () => { reservations++; assert.fail('Foreign reservation'); } });
     await assert.rejects(dispatcher.dispatch(foreign), { code: 'EXECUTION_ENVELOPE_INVALID' });
     await assert.rejects(runAttempt({ envelope: foreign, broker: { invoke: () => { callbacks++; } },

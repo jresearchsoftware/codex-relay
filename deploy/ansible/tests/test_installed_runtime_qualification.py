@@ -2,9 +2,7 @@
 import contextlib
 import io
 import json
-import os
 from pathlib import Path
-import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -13,32 +11,6 @@ import installed_runtime_proof as proof
 
 
 class InstalledQualificationTests(unittest.TestCase):
-    @unittest.skipUnless(os.name == 'posix' and Path('/usr/bin/cc').exists(), 'Unix C linker required')
-    def test_empty_etc_breaks_cc_and_restoring_only_its_alternative_repairs_linking(self):
-        compiler = Path('/usr/bin/cc').resolve(strict=True)
-        with tempfile.TemporaryDirectory(prefix='installed-linker-') as directory:
-            root = Path(directory)
-            etc = root / 'etc'
-            etc.mkdir()
-            cc = root / 'cc'
-            # Model the same dangling alternative without mounts or root.
-            cc.symlink_to(etc / 'alternatives/cc')
-            command = [str(cc), '-x', 'c', '-', '-o', str(root / 'linked-probe')]
-            source = 'int main(void) { return 0; }\n'
-            with self.assertRaises(FileNotFoundError):
-                subprocess.run(command, input=source, text=True, capture_output=True, check=True)
-            proof.restore_linker_alternative(etc, compiler)
-            self.assertEqual(sorted(str(path.relative_to(etc)) for path in etc.rglob('*')), ['alternatives', 'alternatives/cc'])
-            self.assertEqual(cc.resolve(strict=True), compiler)
-            subprocess.run(command, input=source, text=True, capture_output=True, check=True)
-            subprocess.run([str(root / 'linked-probe')], check=True)
-
-    def test_linker_restore_rejects_targets_outside_public_system_binaries(self):
-        with tempfile.TemporaryDirectory() as directory:
-            with self.assertRaisesRegex(RuntimeError, 'RUST_PROOF_LINKER_TARGET_UNSAFE'):
-                proof.restore_linker_alternative(Path(directory), Path('/tmp/untrusted-compiler'))
-            self.assertEqual(list(Path(directory).iterdir()), [])
-
     def test_child_failure_projection_is_bounded_and_excludes_runtime_material(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -386,13 +386,14 @@ and recovery path. When an old reservation has no worker receipt, the installed
 Writer returns `LEGACY_CLI_EXECUTION_RETIRED` before advancing the reservation
 or consuming its command. Keep the original runtime and use the applicable
 original-attempt recovery or [pre-dispatch finalization](#pre-dispatch-admission-finalization)
-procedure. Keep the separate operator smoke and installed CLI qualification
-available during this transition.
+procedure. The fixed dispatcher supports the separate operator smoke and its
+runtime probe. Invocation without an operator mode reports
+`LEGACY_CLI_EXECUTION_RETIRED` before reading a worker envelope.
 
 ### Automatic Outcome size and worker claims
 
-The legacy CLI launcher accepts up to 16,384 Unicode code points in a worker
-summary. The protected runner journal records the route-specific handoff before
+Retained CLI attempts can carry a worker summary of up to 16,384 Unicode code
+points. The protected runner journal records the route-specific handoff before
 collection and publication. For new App Server attempts the admitted target
 binds `native-report-v1`. Its checkpoint carries the attributable native report
 and execution observations. Writer presents the report as executor claims, with

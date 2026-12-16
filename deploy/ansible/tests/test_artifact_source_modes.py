@@ -78,7 +78,7 @@ def test_actual_archive_export_and_retained_repair_preserve_bytes_modes_and_syml
               for p in (source / name for name in payload)}
     outside_before = outside.stat()
     links = [t for t in main_tasks if t.get('name') in [
-        'Stage the exact reviewed on-demand Codex dispatch artifact',
+        'Stage the exact reviewed owner smoke dispatch artifact',
         'Stage the exact reviewed diagnostics store artifact',
         'Activate only the reviewed release binding']]
     release_group = release.stat().st_gid

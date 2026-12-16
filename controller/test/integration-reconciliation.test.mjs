@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fixture, memoryStore } from './fixture.mjs';
 import { runAttempt } from '../src/attempt.mjs';
-import { executeCodex } from '../src/attempt-runtime.mjs';
+import { appServerAssignment } from '../src/attempt-runtime.mjs';
 import { admitEnvelope } from '../src/live-authority.mjs';
 import { recoveryAuthorization, recoveryAuthorizationBody } from '../src/publication-recovery.mjs';
 
@@ -32,16 +32,16 @@ test('owner dispatch reaches one bounded Codex child from a truly dirty reviewed
   assert.equal(f.envelope.attemptId, 'run-99'); assert.equal(f.envelope.step, 3);
   assert.equal((await f.api.get('/pulls/43')).mergeable, false);
   const args = { ...f, journal, execute: async e => {
-    const result = await executeCodex(e, { runTask: async request => {
-      children++;
-      assert.equal(await f.command(f.cwd, ['rev-parse', 'HEAD']), e.startHead);
-      assert.equal(await f.command(f.cwd, ['rev-parse', 'refs/remotes/main']), e.targetBase);
-      assert.match(request.inputText, /accepted-upstream merges and conflict resolution/);
-      merge = await reconcile(f);
-      await f.commit('unanticipated-required-file.md', 'complete remediation\n');
-      return { status: 'success', summary: 'Both reviewed task and advanced main retained.', validation: ['local conflict resolution checked'] };
-    } });
-    return { ...result, containment: 'reaped' };
+    children++;
+    const request = appServerAssignment(e);
+    assert.equal(await f.command(f.cwd, ['rev-parse', 'HEAD']), e.startHead);
+    assert.equal(await f.command(f.cwd, ['rev-parse', 'refs/remotes/main']), e.targetBase);
+    assert.match(request.inputText, /accepted-upstream merges and conflict resolution/);
+    merge = await reconcile(f);
+    await f.commit('unanticipated-required-file.md', 'complete remediation\n');
+    return { version: e.version, attemptId: e.attemptId, child: 'started', containment: 'reaped',
+      result: { status: 'success', summary: 'Both reviewed task and advanced main retained.',
+        validation: ['local conflict resolution checked'] } };
   } };
   const result = await runAttempt(args);
   assert.equal(result.status, 'IMPLEMENTED_PENDING_FRESH_REVIEW');

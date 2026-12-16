@@ -75,8 +75,8 @@ create the file, and upgrades preserve any existing file and its entries.
 
 ### Developer capabilities on this route
 
-The automatic CLI starts a new process with a fresh task-local Codex home. Its
-launcher passes no `--trust` flag. The dedicated App Server shares one native
+The retired automatic CLI ran each task in a fresh Codex home without passing
+`--trust`. The dedicated App Server shares one native
 installation and account across attempts. A writable `cwd` in its
 `thread/start` request can cause Codex to trust the checkout and load project
 configuration, including trusted hooks and MCP declarations. The dedicated service
@@ -136,7 +136,9 @@ status read access.
 The Developer uses normal non-force pushes for durable progress and creates or
 updates the admitted PR. A new PR starts in Draft, links the Task using
 `Related to #N`, and includes an `Attempt: run-ID` line. Observe the actual Git
-ref and PR before retrying a rejected or uncertain operation. The Coordinator
+ref and PR before retrying a rejected or uncertain operation. Use the supported
+GitHub REST PR endpoint through `gh api` if an installed `gh pr edit` calls the
+retired GraphQL Projects fields. The Coordinator
 reports and escalates unauthorized effects. The App credential may technically
 permit merges and other repository writes. Integration, acceptance, Task
 closure, release and deployment remain owner or independent Reviewer actions.

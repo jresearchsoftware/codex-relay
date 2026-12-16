@@ -1,5 +1,4 @@
 import test from 'node:test';
-import { currentEnvelope } from '../../controller/test/fixture.mjs';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
@@ -9,7 +8,6 @@ import { join } from 'node:path';
 import { parseCodexJsonLines, runGovernedCodexTask } from '../src/codex-runtime.mjs';
 import { normalizeCodexUsage, usageFromCodexJsonLines } from '../../controller/src/codex-usage.mjs';
 import { reserveRuntimeDiagnostic } from '../../controller/src/diagnostic-fallback.mjs';
-import { executeCodex } from '../../controller/src/attempt-runtime.mjs';
 
 const counts = { input_tokens: 100, cached_input_tokens: 25, cache_write_input_tokens: 10,
   output_tokens: 30, reasoning_output_tokens: 20 };
@@ -86,18 +84,4 @@ test('native usage survives semantic validation failure and nonzero child exit',
     }
   }), { code: 'CODEX_NONZERO_EXIT' });
   assert.equal(evidence.codexUsage.input_tokens, 100);
-});
-
-test('automatic execution transports runtime evidence separately from worker result on both paths', async () => {
-  const e = currentEnvelope({ subagentsAllowed: false, runId: 99 });
-  const usage = usageFromCodexJsonLines(stream(counts));
-  const result = await executeCodex(e, { runTask: async ({ evidence }) => {
-    evidence.codexUsage = usage; return semantic;
-  } });
-  assert.deepEqual(result.codexUsage, usage);
-  assert.deepEqual(result.result, semantic);
-  await assert.rejects(executeCodex(e, { runTask: async ({ evidence }) => {
-    evidence.codexUsage = usage;
-    throw Object.assign(new Error('failed'), { code: 'CODEX_RESULT_MISSING' });
-  } }), error => { assert.deepEqual(error.details.codexUsage, usage); return true; });
 });

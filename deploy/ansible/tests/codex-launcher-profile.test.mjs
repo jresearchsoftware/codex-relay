@@ -40,10 +40,6 @@ writeFileSync(${JSON.stringify(record)}, JSON.stringify({
   path: process.env.PATH, cargoHome: process.env.CARGO_HOME,
   tools: ['cargo', 'rustc', 'rustfmt'].map(toolVersion)
 }));
-if (process.argv.includes('tier-rejected-model') && process.argv.includes('service_tier="priority"')) {
-  process.stderr.write('Requested service tier is unsupported for this model\\n');
-  process.exitCode = 1;
-}
 `, { mode: 0o755 });
   await writeFile(token, 'synthetic-task210-token\n');
   const config = join(root, 'diagnostics.json');
@@ -55,7 +51,6 @@ if (process.argv.includes('tier-rejected-model') && process.argv.includes('servi
     relay_dispatch_work_root: work, relay_diagnostics_config_path: config,
     relay_rust_toolchain_root: rust,
     relay_writer_commit_name: "example-writer", relay_writer_commit_email: "writer@example.invalid",
-    relay_remediation_commit_name: "example-remediation", relay_remediation_commit_email: "remediation@example.invalid",
     relay_codex_diagnostic_path: resolve('deploy/ansible/roles/relay_codex_runtime/files/relay-codex-diagnostic.mjs')
   };
   const template = await readFile(new URL('../roles/relay_codex_runtime/templates/relay-codex-launcher.mjs.j2', import.meta.url), 'utf8');
@@ -75,7 +70,7 @@ if (process.argv.includes('tier-rejected-model') && process.argv.includes('servi
   await writeFile(launcher, rendered);
   let invocation = 0;
   return { cwd, input, schema, sandbox, token, record, rust, child,
-    run: async (model, effort, remediation = false, taskRoot = cwd, serviceTier) => {
+    run: async (model, effort, { taskRoot = cwd, modeArgs = ['--owner-smoke'], prefix = [] } = {}) => {
       // Regular files also work in unprivileged sandboxes that restrict Node's
       // nested socket-backed stdio. The launched template and child are real.
       const outputPath = join(root, `stdout-${++invocation}`); const errorPath = join(root, `stderr-${invocation}`);
@@ -83,10 +78,8 @@ if (process.argv.includes('tier-rejected-model') && process.argv.includes('servi
       let code;
       try {
         const launched = spawn(process.execPath, [launcher,
-      'exec', ...(remediation === true ? ['--operation', 'review-remediation'] : []), '--json',
-      '--model', model, '--effort', effort, '--input-file', input, '--cwd', taskRoot,
-      ...(remediation === 'owner-smoke' ? ['--owner-smoke'] : [remediation ? '--pull-request' : '--issue', '210']),
-      ...(serviceTier === undefined ? [] : ['--service-tier', serviceTier])], {
+          'exec', ...prefix, '--json', '--model', model, '--effort', effort,
+          '--input-file', input, '--cwd', taskRoot, ...modeArgs], {
           env: { PATH: '/caller/untrusted/bin', CARGO_HOME: '/protected/build-cache', GITHUB_TOKEN: 'synthetic-should-not-cross' },
           stdio: ['pipe', output.fd, error.fd]
         });
@@ -98,30 +91,28 @@ if (process.argv.includes('tier-rejected-model') && process.argv.includes('servi
     } };
 }
 
-test('rendered launcher passes unknown safe profiles and native efforts unchanged in both operations', async t => {
+test('rendered operator launcher preserves safe model and effort values', async t => {
   const f = await fixture(t);
-  for (const remediation of [false, true]) {
-    for (const effort of ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'Future-effort_9']) {
-      const model = 'Future.Model-9';
-      const result = await f.run(model, effort, remediation);
-      const child = JSON.parse(await readFile(f.record, 'utf8'));
-      assert.equal(child.args[child.args.indexOf('--model') + 1], model);
-      assert.equal(child.args[child.args.indexOf('-c') + 1], `model_reasoning_effort=${effort}`);
-      assert.equal(child.args[child.args.indexOf('--sandbox') + 1], 'danger-full-access');
-      assert.ok(!child.args.includes('--add-dir'));
-      assert.deepEqual(child.args.filter((_, i, args) => args[i - 1] === '-c'),
-        [`model_reasoning_effort=${effort}`]);
-      assert.deepEqual(child.args.filter((_, i, args) => args[i - 1] === '--add-dir'), []);
-      assert.equal(child.path, `${f.rust}/bin:/usr/bin:/bin`);
-      assert.equal(child.cargoHome, join(f.sandbox, 'cache/cargo'));
-      assert.deepEqual(child.tools, ['managed cargo', 'managed rustc', 'managed rustfmt']);
-      assert.equal(child.cwd, f.cwd);
-      assert.equal(child.input, 'Complete the admitted task on its branch.');
-      assert.equal(child.home, join(f.sandbox, 'home'));
-      assert.equal(child.githubCredentialPresent, false);
-      assert.doesNotMatch(result.stdout + result.stderr, /synthetic-task210-token|synthetic-should-not-cross/);
-      assert.match(result.stderr, /"childStarted":true/);
-    }
+  for (const effort of ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'Future-effort_9']) {
+    const model = 'Future.Model-9';
+    const result = await f.run(model, effort);
+    const child = JSON.parse(await readFile(f.record, 'utf8'));
+    assert.equal(child.args[child.args.indexOf('--model') + 1], model);
+    assert.equal(child.args[child.args.indexOf('-c') + 1], `model_reasoning_effort=${effort}`);
+    assert.equal(child.args[child.args.indexOf('--sandbox') + 1], 'danger-full-access');
+    assert.ok(!child.args.includes('--add-dir'));
+    assert.deepEqual(child.args.filter((_, i, args) => args[i - 1] === '-c'),
+      [`model_reasoning_effort=${effort}`]);
+    assert.deepEqual(child.args.filter((_, i, args) => args[i - 1] === '--add-dir'), []);
+    assert.equal(child.path, `${f.rust}/bin:/usr/bin:/bin`);
+    assert.equal(child.cargoHome, join(f.sandbox, 'cache/cargo'));
+    assert.deepEqual(child.tools, ['managed cargo', 'managed rustc', 'managed rustfmt']);
+    assert.equal(child.cwd, f.cwd);
+    assert.equal(child.input, 'Complete the admitted task on its branch.');
+    assert.equal(child.home, join(f.sandbox, 'home'));
+    assert.equal(child.githubCredentialPresent, false);
+    assert.doesNotMatch(result.stdout + result.stderr, /synthetic-task210-token|synthetic-should-not-cross/);
+    assert.match(result.stderr, /"childStarted":true/);
   }
 });
 
@@ -136,7 +127,7 @@ test('rendered launcher rejects unsafe syntax before credential access or child 
     assert.ok(!safeModel(model) || !safeEffort(effort));
     // NUL is rejected by the OS argument API before a process can start.
     if (model.includes('\0')) continue;
-    for (const remediation of [false, true]) await assert.rejects(f.run(model, effort, remediation), error => {
+    await assert.rejects(f.run(model, effort), error => {
       assert.equal(error.code, 64);
       assert.match(error.stderr, /CODEX_LAUNCHER_ARGUMENT_VALUE_INVALID/);
       assert.match(error.stderr, /"childStarted":false/);
@@ -146,42 +137,17 @@ test('rendered launcher rejects unsafe syntax before credential access or child 
   }
 });
 
-test('rendered launcher passes Standard, Fast, and Standard again without changing the model or effort', async t => {
-  const f = await fixture(t);
-  for (const remediation of [false, true]) {
-    for (const tier of ['default', 'priority', 'default']) {
-      await f.run('gpt-6.2-sol', 'medium', remediation, f.cwd, tier);
-      const { args } = JSON.parse(await readFile(f.record, 'utf8'));
-      assert.equal(args[args.indexOf('--model') + 1], 'gpt-6.2-sol');
-      assert.deepEqual(args.filter((_, index) => args[index - 1] === '-c'),
-        ['model_reasoning_effort=medium', `service_tier="${tier}"`,
-          ...(tier === 'priority' ? ['features.fast_mode=true'] : [])]);
-    }
-  }
-});
-
-test('rendered launcher sends a native tier rejection through the ordinary child diagnostic', async t => {
-  const f = await fixture(t);
-  await assert.rejects(f.run('tier-rejected-model', 'medium', false, f.cwd, 'priority'), error => {
-    assert.equal(error.code, 1);
-    const diagnostic = JSON.parse(error.stderr);
-    assert.equal(diagnostic.childStarted, true);
-    assert.equal(diagnostic.childExitCode, 1);
-    assert.equal(diagnostic.containment, 'reaped');
-    assert.match(diagnostic.preview, /Requested service tier is unsupported/);
-    return true;
-  });
-  const { args } = JSON.parse(await readFile(f.record, 'utf8'));
-  assert.ok(args.includes('service_tier="priority"'));
-});
-
-test('rendered launcher rejects unsupported tier arguments before accessing credentials', async t => {
+test('rendered launcher rejects retired Task arguments before accessing credentials', async t => {
   const f = await fixture(t);
   await rm(f.token);
-  for (const [remediation, tier] of [[false, 'ultrafast'], [true, '"priority"'], ['owner-smoke', 'default']]) {
-    await assert.rejects(f.run('gpt-6.2-sol', 'medium', remediation, f.cwd, tier), error => {
+  for (const args of [
+    { modeArgs: ['--issue', '210'] },
+    { prefix: ['--operation', 'review-remediation'], modeArgs: ['--pull-request', '210'] },
+    { modeArgs: ['--owner-smoke', '--service-tier', 'priority'] }
+  ]) {
+    await assert.rejects(f.run('gpt-6.2-sol', 'medium', args), error => {
       assert.equal(error.code, 64);
-      assert.match(error.stderr, /CODEX_LAUNCHER_ARGUMENT_VALUE_INVALID/);
+      assert.match(error.stderr, /CODEX_LAUNCHER_ARGUMENT_CONTRACT_INVALID/);
       assert.match(error.stderr, /"childStarted":false/);
       assert.doesNotMatch(error.stderr, /ACCESS_TOKEN_UNAVAILABLE/);
       return true;
@@ -191,7 +157,7 @@ test('rendered launcher rejects unsupported tier arguments before accessing cred
 
 test('rendered launcher still rejects outside workspaces and escaping input symlinks', async t => {
   const f = await fixture(t);
-  await assert.rejects(f.run('future-model', 'ultra', false, tmpdir()), error => {
+  await assert.rejects(f.run('future-model', 'ultra', { taskRoot: tmpdir() }), error => {
     assert.match(error.stderr, /PATH_OUTSIDE_WORK_ROOT/); return true;
   });
   await rm(f.input); await symlink(f.token, f.input);
@@ -280,7 +246,7 @@ writeSync(1,JSON.stringify({type:'item.updated',details:{[${JSON.stringify(secre
 
 test('internal owner-smoke launcher mode needs no synthetic Task number', async t => {
   const f = await fixture(t);
-  const result = await f.run('gpt-6-astra', 'low', 'owner-smoke');
+  const result = await f.run('gpt-6-astra', 'low');
   assert.match(result.stderr, /CODEX_EXIT_OK/);
   const child = JSON.parse(await readFile(f.record, 'utf8'));
   assert.equal(child.args[child.args.indexOf('--model') + 1], 'gpt-6-astra');

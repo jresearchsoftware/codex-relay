@@ -119,35 +119,6 @@ test('Writer binds App Server execution to the selected repository and original 
   assert.equal(replay.envelope.profile.speed, 'fast');
   assert.deepEqual(admissionCalls, ['open', 'primary', 42]);
 
-  await t.test('automatic CLI passes pinned speed through the admitted argument builder', async t => {
-    const { executeCodex } = await import('../src/attempt-runtime.mjs');
-    const { resolveCodexProfile } = await import('../../runtime/src/codex-profile.mjs');
-    for (const remediation of [false, true]) {
-      for (const [speed, tier] of [[undefined, undefined], ['standard', 'default'], ['fast', 'priority'], ['standard', 'default']]) {
-        const f = await fixture(t, { route: 'auto', remediation });
-        assert.equal(f.envelope.request.speed, 'fast');
-        const request = { ...f.envelope.request };
-        const profile = { ...f.envelope.profile };
-        if (speed === undefined) {
-          delete request.speed;
-          delete profile.speed;
-        } else {
-          request.speed = speed;
-          profile.speed = speed;
-        }
-        await executeCodex({ ...f.envelope, request, profile }, { runTask: async options => {
-          const args = options.buildArgs({ inputPath: '/fixture/task.md', cwd: options.cwd,
-            profile: resolveCodexProfile(options.profile) });
-          assert.equal(args[args.indexOf('--model') + 1], profile.cliModelId);
-          assert.equal(args[args.indexOf('--effort') + 1], profile.effort);
-          assert.equal(args.includes('--service-tier'), tier !== undefined);
-          if (tier !== undefined) assert.deepEqual(args.slice(-2), ['--service-tier', tier]);
-          return { status: 'success' };
-        } });
-      }
-    }
-  });
-
   const { createAdmissionControl } = await import('../src/admission-control.mjs');
   const { runAttempt } = await import('../src/attempt.mjs');
   const { CONSUMER_DIGEST } = await import('../../consumer/consumer.mjs');

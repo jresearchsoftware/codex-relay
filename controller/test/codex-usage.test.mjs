@@ -6,7 +6,7 @@ import { runAttempt } from '../src/attempt.mjs';
 import { recoverAttemptPublication } from '../src/recover-attempt-publication.mjs';
 import { normalizeCodexUsage } from '../src/codex-usage.mjs';
 import { usageOutcomeSummary } from '../src/outcome.mjs';
-import { createOnDemandDispatchAdapter } from '../src/github.mjs';
+import { createDispatchFixture } from './dispatch-fixture.mjs';
 
 const usage = normalizeCodexUsage({ source: 'codex-exec-turn-completed', scope: 'native-session-total',
   input_tokens: 100, cached_input_tokens: 25, cache_write_input_tokens: 10, output_tokens: 30, reasoning_output_tokens: 20 });
@@ -74,7 +74,7 @@ test('usage crosses the bounded dispatcher wire and survives a later cleanup fai
     const payload = status === 'failed'
       ? { version: 2, status: 'blocked', code: 'CODEX_RESULT_MISSING', diagnostic: { containment: 'reaped', codexUsage: usage, observed: { child: 'started' } } }
       : { version: 2, attemptId: f.envelope.attemptId, child: 'started', containment: 'reaped', result: { status: 'success' }, codexUsage: usage };
-    const adapter = createOnDemandDispatchAdapter({
+    const adapter = createDispatchFixture({
       diagnosticStore: async value => ({ status: 'stored', executionId: value.executionId, mode: value.mode }),
       readDiagnosticConfig: async () => ({ mode: 'normal' }),
       reserveDiagnostic: async () => ({ async write() {} }),

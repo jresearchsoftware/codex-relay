@@ -102,11 +102,10 @@ and pin its runtime executable. The optional Writer environment aliases
 `RELAY_WRITER_CREDENTIAL_ENV`, `RELAY_WRITER_CREDENTIAL_KEY_FILE` and
 `RELAY_WRITER_CLAIM_ROOT`, if present, must equal consumer config; they cannot
 override it. `CODEX_RUNTIME_TIMEOUT_MS` remains a direct trusted runtime input
-(1000–7200000 ms, default 5400000); the scrubbed automatic dispatch environment
-does not forward it. Automatic CLI execution therefore uses the fixed
-90-minute inner budget and 100-minute outer deadline, independent of a
-controller environment override. Direct runtime callers own their matching outer
-deadlines. The separate owner-local smoke retains its fixed two-minute bound.
+(1000–7200000 ms, default 5400000). Direct runtime callers own their matching
+outer deadlines. The fixed standalone dispatcher accepts the owner-local
+smoke, which retains its two-minute bound, and its credential-free runtime
+probe. Automatic Task execution uses App Server.
 
 Writer `credentialEnv` is literal `KEY=value`, one per line: `GITHUB_APP_ID`,
 `GITHUB_APP_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`. Blank lines and
@@ -125,14 +124,12 @@ The following are **consumer launcher arguments**, not a promise that a raw
 Codex CLI accepts these flags:
 
 ```text
-exec --json --model MODEL --effort EFFORT --input-file INPUT --cwd CHECKOUT --issue N
-exec --operation review-remediation --json --model MODEL --effort EFFORT --input-file INPUT --cwd CHECKOUT --pull-request N
+exec --json --model MODEL --effort EFFORT --input-file INPUT --cwd CHECKOUT --owner-smoke
 ```
 
 There is no stdin prompt. The runtime writes exact task input plus execution
 policy to `<checkout>/.codex-sandbox/task-input.md`, and the result schema to
-`<checkout>/.codex-sandbox/codex-result-schema.json`. The automatic argv does
-not pass a schema flag: the launcher must locate that fixed schema in the
+`<checkout>/.codex-sandbox/codex-result-schema.json`. The launcher request omits a schema flag: the launcher must locate that fixed schema in the
 validated sandbox, enforce it and adapt to its qualified Codex version.
 
 Stdout must be JSONL only (16 MiB capture bound). The normal native form is
@@ -143,7 +140,7 @@ has only `status` (`success`/`blocked`), `summary`, `validation` (claims), and
 [result schema](../runtime/src/codex-result-schema.mjs). Native `thread_id` and
 `session_id`, when emitted, supply runtime identity; absent values stay unavailable.
 
-The pinned 0.160.0 CLI sends the output schema to its provider; Relay still
+The pinned CLI sends the output schema to its provider; Relay still
 validates the returned semantic result locally. One unambiguous native
 `turn.completed.usage` supplies bounded native session-total counters separately
 from the worker result. Missing fields remain `UNAVAILABLE`; total tokens and

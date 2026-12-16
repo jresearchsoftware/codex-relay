@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createOnDemandDispatchAdapter } from '../src/github.mjs';
+import { createDispatchFixture } from './dispatch-fixture.mjs';
 import { REPOSITORY } from '../src/execution-contract.mjs';
 import { reserveRuntimeDiagnostic, openRuntimeDiagnostic } from '../src/diagnostic-fallback.mjs';
 import { finalizeRuntimeArtifacts } from '../../runtime/src/runtime-finalization.mjs';
@@ -26,7 +26,7 @@ function fixture(options = {}) {
   let capsule;
   const handle = { reference: { status: 'stored', executionId: envelope.attemptId, slot: 0 },
     async read() { return capsule; }, async write(value) { capsule = value; }, async release() {} };
-  return createOnDemandDispatchAdapter({
+  return createDispatchFixture({
     diagnosticStore: async value => ({ status: 'stored', executionId: value.executionId, mode: value.mode }),
     readDiagnosticConfig: async () => ({ mode: 'normal' }),
     reserveDiagnostic: async () => handle,

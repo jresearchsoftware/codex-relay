@@ -5,7 +5,7 @@ import { CONSUMER } from '../../consumer/consumer.mjs';
 import { dispatchRunName, launchStep, parseLabelLaunch, parseLaunchInputs } from '../src/launch-metadata.mjs';
 import { admitEnvelope } from '../src/live-authority.mjs';
 import { runAttempt } from '../src/attempt.mjs';
-import { executeCodex } from '../src/attempt-runtime.mjs';
+import { appServerAssignment } from '../src/attempt-runtime.mjs';
 import { validateEnvelope } from '../src/execution-contract.mjs';
 import { fixture, memoryStore } from './fixture.mjs';
 
@@ -171,8 +171,7 @@ test('same dispatch replay keeps its admitted Step; new owner dispatch advances 
 test('both worker operations receive supplied launch metadata despite historical Markdown titles', async t => {
   for (const remediation of [false, true]) {
     const f = await fixture(t, { remediation, step: 42 });
-    let request;
-    await executeCodex(f.envelope, { runTask: async value => { request = value; return { status: 'success' }; } });
+    const request = appServerAssignment(f.envelope);
     assert.ok(request.inputText.startsWith(f.envelope.input)); // Canonical goal remains intact.
     assert.ok(request.inputText.includes(`Task: #42\nStep: 42\nThread name: ${f.envelope.thread}`));
     assert.equal(request.taskTitle, f.envelope.thread);

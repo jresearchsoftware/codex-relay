@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { runAttempt } from '../src/attempt.mjs';
 import { persistAttemptFailureDiagnostic } from '../src/attempt-diagnostic.mjs';
 import { openRuntimeDiagnostic, reserveRuntimeDiagnostic } from '../src/diagnostic-fallback.mjs';
-import { createOnDemandDispatchAdapter } from '../src/github.mjs';
+import { createDispatchFixture } from './dispatch-fixture.mjs';
 import { VERSION } from '../src/execution-contract.mjs';
 import { fixture, memoryStore, currentEnvelope } from './fixture.mjs';
 
@@ -108,7 +108,7 @@ test('normal pre-execution domain decisions retain causal evidence and their dom
 test('fallback reservation failure stays known-not-executed rather than becoming a containment failure', async t => {
   const f = await fixture(t);
   const diagnostic = unavailablePrimary(f);
-  const dispatcher = createOnDemandDispatchAdapter({
+  const dispatcher = createDispatchFixture({
     reserveDiagnostic: async () => { throw Object.assign(new Error('no diagnostic slot'), { code: 'DIAGNOSTIC_RETENTION_LIMIT' }); },
     spawnImpl: () => assert.fail('no child may start without a capsule'),
     finalizeArtifacts: () => assert.fail('unreserved runtime must not finalize') });

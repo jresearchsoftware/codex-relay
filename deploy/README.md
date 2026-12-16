@@ -120,6 +120,11 @@ host. This example uses synthetic repository and host paths.
   Coordinator selection to confirm priority and the advertised Developer tier
   to support it. The [runtime contract](../runtime/README.md#app-server-execution)
   describes the role and settlement evidence.
+- Optional `developerPublication: "github-native-v1"` selects ordinary,
+  authenticated Developer Git/GitHub publication for a Coordinator–Developer
+  target with Subagents On. Qualify the assigned repository, credential
+  provisioning and renewal, CI visibility and retained-attempt recovery before
+  adopting the mode. See [Developer publication](app-server.md#developer-publication-in-disposable-test).
 
 Use the accepted product revision containing this contract with the reviewed
 deployment configuration for the ordinary Git-managed installation. The
@@ -160,7 +165,7 @@ folder on that connection and update the reviewed target through normal Apply.
 Without `projectRoot` the adapter keeps the attempt directory as the native
 thread cwd. See [setup and thread navigation](app-server.md#desktop-project-and-thread-navigation).
 
-Omitting the map or a repository entry keeps manual and CLI execution
+Omitting the map or a repository entry keeps manual execution
 available. A `codex-ready-app-server` request without that repository's entry
 requires the deployment owner to supply and install its binding before a fresh
 request can execute.
@@ -2533,20 +2538,12 @@ A reachable General or foreign unit refuses before restart, including indirect
 paths. The integration tests direct foreign `PartOf` and foreign-to-General
 chains with unchanged process identities, then the permitted adoption path.
 
-The governed standalone CLI is pinned to **0.173.0**. The credential-free
-launcher default for new automatic invocations is native
-`--sandbox danger-full-access`, with the existing noninteractive approval policy
-`never`. No consumer permission fields or per-Task grant hierarchy are required.
-The selected non-root UID/GID, task-local HOME/CODEX_HOME and credential
-separation remain unchanged. Slots retain outer Bubblewrap; serial/legacy
-configurations without slots rely on their existing Unix host permissions and
-do not provide a checkout-only namespace. Full Access does not grant sudo,
-Writer/Reviewer credentials, GitHub publication, TEST deployments or PROD rights.
-Managed native policy still applies. Source acceptance does not change an
-installed launcher's default: owner-controlled adoption and host qualification
-remain separate, and old admitted attempts must not be relaunched with new
-permissions. Keep the manual root `.agents` route until that installation has
-qualified and adopted the mode.
+Relay pins Codex **0.173.0** for the managed App Server and standalone
+operator smoke. Automatic Task execution uses App Server. The fixed standalone
+dispatcher accepts the operator smoke and its runtime probe. Retained
+automatic CLI recovery continues to use the original attempt binding and
+available original runtime. Review and qualify the host configuration before
+owner-controlled adoption.
 
 The credential-free
 release qualifier downloads that exact official release into a temporary home
@@ -2580,8 +2577,10 @@ catalog rather than necessarily reaching the provider as `ultra`. Subagents
 On/Off remains the resolved task instruction; the existing launcher does not
 toggle the native `multi_agent` feature. These observations do not establish
 live model access, backend effort, subagent compliance or OS sandbox enforcement.
-The installed proof below independently covers launcher environment, Git
-identity, containment, diagnostics and cleanup under the real Unix boundary.
+The installed proof independently covers the owner smoke launcher environment,
+containment, diagnostics and cleanup under the real Unix boundary. It also
+checks that the fixed dispatcher refuses automatic CLI invocation and that
+checkout collection preserves work owned by another attempt.
 
 The installed proof uses private mount/PID/network namespaces, real Unix users,
 sudo, actual templates and product source. Fake GitHub/Codex transport avoids

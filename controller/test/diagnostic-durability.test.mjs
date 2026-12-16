@@ -7,7 +7,7 @@ import { reserveRuntimeDiagnostic, openRuntimeDiagnostic, RUNTIME_FALLBACK_LIMIT
 import { safeFailureDiagnosticReference, createExecutionDiagnostic } from '../src/diagnostics.mjs';
 import { causalEvidence, safeDomainTerminal } from '../src/execution-contract.mjs';
 import { terminalOutcomeBody } from '../src/outcome.mjs';
-import { createOnDemandDispatchAdapter } from '../src/github.mjs';
+import { createDispatchFixture } from './dispatch-fixture.mjs';
 import { currentEnvelope } from './fixture.mjs';
 import { finalizeRuntimeArtifacts } from '../../runtime/src/runtime-finalization.mjs';
 import { writeDiagnosticBundle } from '../src/diagnostic-store.mjs';
@@ -176,7 +176,7 @@ test('retained-resource capsules retire only with exact independent final diagno
 test('repeated native dispatcher spawn failures archive their proven no-child state and reuse bounded slots', async t => {
   const root = await fixture(t); const fallbackRoot = join(root, 'fallback'); const primaryRoot = join(root, 'primary');
   let spawns = 0;
-  const adapter = createOnDemandDispatchAdapter({
+  const adapter = createDispatchFixture({
     diagnosticStore: value => writeDiagnosticBundle(value, { root: primaryRoot }),
     readDiagnosticConfig: async () => ({ mode: 'normal' }),
     reserveDiagnostic: ({ executionId }) => reserveRuntimeDiagnostic({ executionId, root: fallbackRoot }),
@@ -204,7 +204,7 @@ test('repeated native dispatcher spawn failures archive their proven no-child st
 test('proven no-runtime dispatch archive follows the existing debug diagnostics configuration', async t => {
   const root = await fixture(t); const fallbackRoot = join(root, 'fallback'); const primaryRoot = join(root, 'primary');
   const envelope = currentEnvelope({ runId: 900 });
-  const adapter = createOnDemandDispatchAdapter({
+  const adapter = createDispatchFixture({
     diagnosticStore: value => writeDiagnosticBundle(value, { root: primaryRoot, mode: 'debug' }),
     readDiagnosticConfig: async () => ({ mode: 'debug' }),
     reserveDiagnostic: ({ executionId }) => reserveRuntimeDiagnostic({ executionId, root: fallbackRoot }),

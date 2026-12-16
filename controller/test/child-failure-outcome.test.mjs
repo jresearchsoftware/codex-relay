@@ -7,7 +7,7 @@ import { rm } from 'node:fs/promises';
 import { fixture, memoryStore } from './fixture.mjs';
 import { runAttempt } from '../src/attempt.mjs';
 import { causalEvidence } from '../src/execution-contract.mjs';
-import { createOnDemandDispatchAdapter } from '../src/github.mjs';
+import { createDispatchFixture } from './dispatch-fixture.mjs';
 import { reserveRuntimeDiagnostic } from '../src/diagnostic-fallback.mjs';
 import { terminalOutcomeBody } from '../src/outcome.mjs';
 import { runGovernedCodexTask, parseLauncherDiagnostic } from '../../runtime/src/codex-runtime.mjs';
@@ -45,7 +45,7 @@ for (const example of [
     // Invalid input exercises the runtime's bounded observation checks.
     childExitCode: example.exit, signal: example.signal, primaryCause: example.notStarted ? 'EACCES' : null
   };
-  const dispatcher = createOnDemandDispatchAdapter({
+  const dispatcher = createDispatchFixture({
     diagnosticStore, readDiagnosticConfig: async () => ({ mode: 'normal' }),
     reserveDiagnostic: async ({ executionId }) => capsule = await reserveRuntimeDiagnostic({ executionId, root: join(f.root, 'fallback') }),
     spawnImpl: () => {
