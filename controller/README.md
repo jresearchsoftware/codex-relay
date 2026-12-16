@@ -1544,7 +1544,7 @@ They are not exposed by the public projection or qualification snapshot and
 do not reinterpret the observed child exit or establish a causal attribution.
 Automatic Outcomes also preserve bounded native token counters from the original
 execution through replay/recovery. Their
-[native session-total semantics and limitations](../docs/codex/cli-integration.md#safe-automatic-evidence)
+[native session-total semantics and limitations](../docs/codex/cli-integration.md#retained-automatic-cli-evidence)
 are independent of worker semantic claims and billing.
 
 There are eight atomically reserved active capsules. Unknown execution, failed

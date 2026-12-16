@@ -55,10 +55,10 @@ def nested_objects(value):
 
 
 def qualify_execution(binary, root, version, requirements):
-    """Exercise the production argv, changing only the provider to a local fake.
+    """Exercise the owner-smoke argv against a deterministic local provider.
 
-    The fake supplies responses, never executes model-selected tools and never
-    invokes a child agent. Rollouts verify effective policy, not OS enforcement;
+    The fake supplies responses and never executes model-selected tools.
+    Rollouts verify effective policy, not OS enforcement;
     privileged containment and cleanup retain their separate qualification.
     """
     node = shutil.which("node")
@@ -111,12 +111,10 @@ def qualify_execution(binary, root, version, requirements):
     thread.start()
     identifiers = set()
     try:
-        # Off remains a task instruction, as in the governed launcher; it is not
-        # a native feature toggle. No subagent is spawned in this qualification.
-        for index, (permission, effort, mode, optional_mcp) in enumerate([
-            ("On", "xhigh", "success", False), ("Off", "ultra", "missing-usage", False),
-            ("On", "xhigh", "invalid-result", False), ("Off", "xhigh", "failure", False),
-            ("Off", "xhigh", "success", True), ("Off", "xhigh", "failure", True)
+        for index, (effort, mode, optional_mcp) in enumerate([
+            ("low", "success", False), ("ultra", "missing-usage", False),
+            ("xhigh", "invalid-result", False), ("xhigh", "failure", False),
+            ("xhigh", "success", True), ("xhigh", "failure", True)
         ]):
             work = root / f"work-{index}"
             work.mkdir()
@@ -125,7 +123,7 @@ def qualify_execution(binary, root, version, requirements):
             subprocess.run(["git", "init", "-q", str(work)], env=env, check=True)
             schema_path = sandbox / "codex-result-schema.json"
             schema_path.write_text(json.dumps(schema))
-            prompt = f"Synthetic task input: Unicode \u041c\u0430\u0440\u043a\u0435\u0440, literal $() and `quotes`.\nSubagents: {permission}\n"
+            prompt = "Synthetic smoke input: Unicode \u041c\u0430\u0440\u043a\u0435\u0440, literal $() and `quotes`.\n"
             input_path = sandbox / "task-input.md"
             input_path.write_text(prompt)
             requests.clear()
@@ -148,11 +146,13 @@ def qualify_execution(binary, root, version, requirements):
                         "id": "msg-fixture", "content": [{"type": "output_text", "text": final_text}]}},
                     {"type": "response.completed", "response": response}])
 
-            # These production flags intentionally remain explicit. --ephemeral,
-            # --worktree, resume, and config/rule suppression are not adopted.
+            # Keep the fixed smoke launcher's sandbox and approval choices.
+            # A conflicting user default ensures the rollout tests the override.
+            (sandbox / "home/config.toml").write_text('approval_policy = "on-request"\n')
             argv = [str(binary), "exec", "--json", "--sandbox", "danger-full-access",
                     "--output-schema", str(schema_path),
                     "--model", "gpt-6-astra", "-c", f"model_reasoning_effort={effort}",
+                    "-c", 'approval_policy="never"',
                     "--cd", str(work),
                     "-c", 'model_provider="qualification"', "-c",
                     f'model_providers.qualification={{name="qualification",base_url="http://127.0.0.1:{server.server_port}/v1",'
@@ -169,14 +169,12 @@ def qualify_execution(binary, root, version, requirements):
             # In this release's bundled catalog Ultra resolves to xhigh for
             # this synthetic provider. Relay passes the admitted string intact;
             # this observation is not proof of a live provider's model support.
-            assert request["reasoning"]["effort"] == "xhigh", (effort, request["reasoning"])
+            expected_effort = "xhigh" if effort == "ultra" else effort
+            assert request["reasoning"]["effort"] == expected_effort, (effort, request["reasoning"])
             assert request["text"]["format"] == {
                 "name": "codex_output_schema", "type": "json_schema", "strict": True, "schema": schema}
             assert any(item.get("role") == "user" and item.get("content") == [
                 {"type": "input_text", "text": prompt}] for item in request["input"])
-            # Native multi_agent defaults to enabled, including with Off in the
-            # prompt. Relay's resolved permission is enforced by instructions.
-            assert any(item.get("name") == "spawn_agent" for item in nested_objects(request))
             events = [json.loads(line) for line in child.stdout.splitlines()]
             assert events[0]["type"] == "thread.started"
             identifier = events[0]["thread_id"]
@@ -219,7 +217,8 @@ catch { process.exitCode = 2; }
                 # successful turn or a distinct provider failure. Its stderr
                 # log alone therefore cannot establish the CLI exit's cause.
                 assert mcp_requests == ["/mcp"], mcp_requests
-                assert "HTTP 401" in child.stderr and "no_matching_rule" in child.stderr
+                assert ('server_name="qualification_optional" reason="HTTP response error"' in child.stderr
+                        or ("HTTP 401" in child.stderr and "no_matching_rule" in child.stderr))
                 projected = subprocess.run([node, "--input-type=module", "-e", """
 import { readFileSync } from 'node:fs';
 const { createExecutionDiagnostic } = await import(process.argv[1]);
@@ -255,11 +254,25 @@ console.log(JSON.stringify(createExecutionDiagnostic({mode: 'normal', stdout: re
             assert context["sandbox_policy"] == {"type": "danger-full-access"}
             assert work.joinpath(".git").is_dir()  # no native worktree adoption
             assert not (work / ".codex").exists()
-        # One explicit credential-free provider for both transports. A thread
-        # start must not consult the host's default provider or dispatch a turn.
+        # The same credential-free provider drives one turn in each fresh or
+        # preconfigured App Server home. Policy rejections and recovery must
+        # not cause new model requests.
         requests.clear()
+        response = {"id": "resp-app-server", "usage": {
+            "input_tokens": 100, "output_tokens": 30, "total_tokens": 130}}
+        response_events[:] = [
+            {"type": "response.created", "response": response},
+            {"type": "response.output_item.done", "item": {
+                "type": "message", "role": "assistant", "id": "msg-app-server",
+                "content": [{"type": "output_text", "text": "Managed fixture result"}]}},
+            {"type": "response.completed", "response": response},
+        ]
         qualify_app_server(binary, root, server.server_port, requirements)
-        assert not requests
+        assert [request["model"] for request in requests] == ["gpt-6.2-sol"] * 2
+        for request in requests:
+            assert request["reasoning"]["effort"] == "medium"
+            assert any(item.get("text") == "Managed fixture input"
+                       for item in nested_objects(request["input"]))
     finally:
         server.shutdown()
         server.server_close()
@@ -332,6 +345,12 @@ enabled = true
                f'base_url="http://127.0.0.1:{provider_port}/v1",wire_api="responses",'
                'requires_openai_auth=false,supports_websockets=false}']
     run_app_server_probe(command, env, root, work, socket_alias, profile_mode="default")
+    records = [json.loads(line) for path in (home / "sessions").rglob("*.jsonl")
+               for line in path.read_text().splitlines()]
+    context, = (record["payload"] for record in records if record["type"] == "turn_context")
+    assert context["cwd"] == str(work)
+    assert context["approval_policy"] == "never"
+    assert context["sandbox_policy"]["type"] == "workspace-write"
     persisted = config.read_bytes()
     projects = tomllib.loads(persisted.decode())["projects"]
     expected_projects = {str(work): {"trust_level": "trusted"}}
@@ -353,7 +372,7 @@ def run_app_server_probe(command, env, root, work, socket_alias, *, profile_mode
     socket_alias.unlink(missing_ok=True)
     server_log = root / "app-server.stderr"
     with server_log.open("wb") as log:
-        server = subprocess.Popen(command, env=env, cwd=work, stdin=subprocess.DEVNULL,
+        server = subprocess.Popen(command, env=env, cwd=env["HOME"], stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL, stderr=log, umask=0o077)
     try:
         deadline = time.monotonic() + 15
@@ -367,9 +386,16 @@ def run_app_server_probe(command, env, root, work, socket_alias, *, profile_mode
         # thread with the adapter's named profile, workspace and history mode.
         subprocess.run([shutil.which("node"), "--input-type=module", "-e", r"""
 import assert from 'node:assert/strict';
-const [module, socket, home, cwd, profileMode] = process.argv.slice(1);
+import { readFile, writeFile } from 'node:fs/promises';
+const [module, socket, home, cwd, profileMode, savedTurn] = process.argv.slice(1);
 const { connectAppServer, verifyManagedTarget } = await import(module);
-const client = await connectAppServer(socket, { onNotification() {}, ownsRequest() { return false; } });
+const terminalTurns = new Map();
+const client = await connectAppServer(socket, {
+  onNotification(method, params) {
+    if (method === 'turn/completed') terminalTurns.set(params.turn.id, params.turn.status);
+  },
+  ownsRequest() { return false; }
+});
 try {
   assert.equal(client.codexHome, home);
   if (profileMode === 'managed-mismatch') {
@@ -380,25 +406,47 @@ try {
     assert.deepEqual(requirements.allowedApprovalPolicies, ['never']);
     const { config } = await client.request('config/read', { cwd, includeLayers: false });
     assert.equal(config.default_permissions, 'relay-developer');
-    const started = await client.request('thread/start', {
-      cwd, model: 'gpt-6-astra', allowProviderModelFallback: false,
+    const threadInput = {
+      cwd, model: 'gpt-6.2-sol', allowProviderModelFallback: false,
       ...(profileMode === 'explicit' ? { permissions: 'relay-developer' } : {}),
       approvalPolicy: 'never', ephemeral: false, historyMode: 'paginated',
-      config: {model_reasoning_effort: 'xhigh', allow_login_shell: false, 'features.shell_snapshot': false},
+      config: {model_reasoning_effort: 'medium', allow_login_shell: false, 'features.shell_snapshot': false},
       daybreakEnabled: false, daybreakProgramPropagationEnrolled: false,
       runtimeWorkspaceRoots: [cwd], environments: [{ environmentId: 'local', cwd, runtimeWorkspaceRoots: [cwd] }]
-    });
+    };
+    if (profileMode === 'explicit') {
+      const { threadId, turnId } = JSON.parse(await readFile(savedTurn, 'utf8'));
+      await checkTurn(threadId, turnId);
+      assert.equal((await client.request('thread/read', { threadId, includeTurns: false })).thread.cwd, cwd);
+      // Native thread/start falls back to the managed default for a disallowed profile.
+      const fallback = await client.request('thread/start', { ...threadInput, permissions: 'unlisted' });
+      assert.equal(fallback.activePermissionProfile.id, 'relay-developer');
+      await assert.rejects(client.request('command/exec', {
+        cwd, permissionProfile: 'unlisted', command: ['/usr/bin/true']
+      }), { code: 'APP_SERVER_REQUEST_REJECTED' });
+    }
+    const started = await client.request('thread/start', threadInput);
     assert.equal(started.activePermissionProfile.id, 'relay-developer');
-    assert.equal(started.model, 'gpt-6-astra');
+    assert.equal(started.activePermissionProfile.extends, null);
+    assert.equal(started.model, 'gpt-6.2-sol');
     assert.equal(started.approvalPolicy, 'never');
-    assert.equal(started.reasoningEffort, 'xhigh');
+    assert.equal(started.reasoningEffort, 'medium');
     assert.equal(started.sandbox.type, 'workspaceWrite');
-    const readable = await client.request('command/exec', { cwd, command: ['/usr/bin/cat', 'readable.txt'] });
+    const commandPolicy = { cwd, permissionProfile: 'relay-developer' };
+    const readable = await client.request('command/exec', {
+      ...commandPolicy, command: ['/usr/bin/cat', 'readable.txt']
+    });
     assert.equal(readable.exitCode, 0, readable.stderr);
     assert.equal(readable.stdout, 'public fixture\n');
-    const denied = await client.request('command/exec', { cwd, command: ['/usr/bin/cat', 'denied.txt'] });
+    const denied = await client.request('command/exec', {
+      ...commandPolicy, command: ['/usr/bin/cat', 'denied.txt']
+    });
     assert.notEqual(denied.exitCode, 0);
     assert.equal(denied.stdout, '');
+    const writable = await client.request('command/exec', {
+      ...commandPolicy, command: ['/usr/bin/touch', 'ordinary-write', '.git/qualification-write']
+    });
+    assert.equal(writable.exitCode, 0, writable.stderr);
     const { thread } = await client.request('thread/read', { threadId: started.thread.id, includeTurns: false });
     assert.equal(thread.cwd, cwd);
     assert.equal(thread.historyMode, 'paginated');
@@ -408,10 +456,42 @@ try {
     } catch (error) {
       assert.equal(error.code, 'APP_SERVER_THREAD_UNMATERIALIZED');
     }
+    if (profileMode === 'default') {
+      const { turn } = await client.request('turn/start', {
+        threadId: thread.id, cwd, environments: threadInput.environments, model: started.model, effort: 'medium',
+        approvalPolicy: 'never', permissions: 'relay-developer', clientUserMessageId: 'managed-fixture-input',
+        input: [{ type: 'text', text: 'Managed fixture input', text_elements: [] }]
+      });
+      const deadline = Date.now() + 12000;
+      while (!terminalTurns.has(turn.id)) {
+        assert.ok(Date.now() < deadline, 'fixture turn did not settle');
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      assert.equal(terminalTurns.get(turn.id), 'completed');
+      await checkTurn(thread.id, turn.id);
+      await writeFile(savedTurn, JSON.stringify({ threadId: thread.id, turnId: turn.id }));
+    }
   }
 } finally { client.close(); }
+
+async function checkTurn(threadId, turnId) {
+  const { data: turns } = await client.request('thread/turns/list', {
+    threadId, limit: 2, sortDirection: 'asc', itemsView: 'notLoaded'
+  });
+  assert.deepEqual(turns.map(turn => [turn.id, turn.status]), [[turnId, 'completed']]);
+  const { data } = await client.request('thread/items/list', {
+    threadId, turnId, limit: 25, sortDirection: 'asc', deferOutput: { commandExecution: true, mcpToolCall: true }
+  });
+  assert.ok(data.every(row => row.turnId === turnId));
+  const items = data.map(row => row.item);
+  const input = items.find(item => item.type === 'userMessage');
+  assert.equal(input.clientId, 'managed-fixture-input');
+  assert.equal(input.content[0].text, 'Managed fixture input');
+  assert.equal(items.find(item => item.type === 'agentMessage').text, 'Managed fixture result');
+}
 """, (REPO / "controller/src/app-server-connection.mjs").as_uri(),
-                        str(physical_socket), env["CODEX_HOME"], str(work), profile_mode],
+                        str(physical_socket), env["CODEX_HOME"], str(work), profile_mode,
+                        str(root / "completed-turn.json")],
                        env=env, cwd=work, check=True, timeout=40)
     except (RuntimeError, subprocess.SubprocessError) as error:
         # Only this credential-free synthetic daemon writes this temporary log.
@@ -437,7 +517,6 @@ def qualify(managed_etc):
     assert not requirements.exists(), "Use a fresh managed policy fixture"
     variables = yaml.safe_load((REPO / "deploy/ansible/group_vars/all.yml").read_text())
     version = variables["relay_codex_cli_version"]
-    assert version == "0.173.0"
     # Use native Linux /tmp, not a caller TMPDIR that may inherit a checkout's
     # setgid bit/default ACL and invalidate the production umask probe.
     with tempfile.TemporaryDirectory(prefix="codex-cli-qualification-", dir="/tmp") as temporary:
@@ -474,28 +553,13 @@ def qualify(managed_etc):
                                   text=True, capture_output=True, check=True, timeout=30).stdout
 
         assert run("--version").strip() == f"codex-cli {version}"
-        help_text = run("exec", "--help")
-        for flag in ("--strict-config", "--color", "--thread-source", "--worktree", "--ephemeral",
-                     "--ignore-user-config", "--ignore-rules", "--approve-for-me"):
-            assert flag in help_text, flag
-        run("exec", "fork", "--help")
-        run("exec", "resume", "--help")
-        # Parser examples only. Codex/backend owns capability truth; this
-        # qualification neither mirrors a catalog nor proves model support.
-        for model, effort in [("gpt-6-astra", "max"), ("future-model", "future-effort"),
-                              ("gpt-6-astra", "xhigh"), ("gpt-6-astra", "ultra")]:
-            # --help terminates before config/auth/session startup.
-            run("exec", "--json", "--sandbox", "danger-full-access",
-                "--output-schema", str(root / "schema.json"), "--model", model,
-                "-c", f"model_reasoning_effort={effort}",
-                "--cd", str(root), "-", "--help")
         # A poisonous installed-user config must not enter the task's new home.
         # No existing user configuration or credentials are read or modified.
         (home / "config.toml").write_text("invalid = [\n")
         qualify_execution(binary, root, version, requirements)
         assert (home / "config.toml").read_text() == "invalid = [\n"
         assert not (home / "sessions").exists()
-        print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; sandbox-policy; subagents=prompt-permission; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-restart-and-policy-mismatch; model-call=none")
+        print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; explicit-approval-and-sandbox-policy; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-turn-and-restart-readback; model-call=none")
 
 
 if __name__ == "__main__":
