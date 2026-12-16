@@ -727,7 +727,13 @@ class PreparedInstall:
         if self.holder:
             argv += ['--writer-lock-lease', self.lease_path]
         receipt = self.execute(argv)
-        require(receipt['eligible'], 'CONSUMER_HISTORY_REQUIRES_OLD_VERSION_RESOLUTION')
+        if not receipt['eligible'] or final and receipt['active']:
+            runs = sorted(set(receipt['active'] + receipt['unknown'] if final else receipt['unknown']))[:20]
+            error = RuntimeError('INSTALL_PREFLIGHT_CONSUMER_ACTIVITY_UNPROVEN')
+            error.next_action = ('Keep the existing installation. Inspect controller and containment evidence for '
+                                 + ', '.join('run-' + str(run) for run in runs)
+                                 + '; wait for live work or use the exact original attempt settlement procedure.')
+            raise error
         if final:
             require(not receipt['consumerRestoreRequired'] and receipt['baselineDigest'] == self.initial['baselineDigest']
                     and receipt['claimRoot'] == self.initial['claimRoot'] and not receipt['active'] and not receipt['unknown'],

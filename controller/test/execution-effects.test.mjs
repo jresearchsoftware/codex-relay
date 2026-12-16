@@ -67,7 +67,7 @@ test('known original CR and Issue continuation PR identities do not imply unfini
   assert.equal(manualAttemptHasNoPendingEffects({ ...record(73), prNumber: 55 }), false);
 });
 
-test('worker evidence and every unfinished publication boundary hold lifecycle without Task-history reads', async t => {
+test('only worker evidence changes maintenance despite manual publication records', async t => {
   const f = await fixture(t);
   const boundaries = [
     { controllerLifecycle: { version: 1, status: 'active' } },
@@ -84,10 +84,10 @@ test('worker evidence and every unfinished publication boundary hold lifecycle w
   await f.store.put(99, record(99)); await f.journal.put(99, { envelope: record(99).envelope,
     execution: { reserved: true, returned: false } });
   const result = await f.control.preflightConsumerTransition({ desiredDigest: nextDigest });
-  assert.equal(result.eligible, false); assert.equal(result.unknown.length, boundaries.length + 1);
+  assert.equal(result.eligible, false); assert.deepEqual(result.unknown, [99, 100]);
 });
 
-test('completed manual receipt never hides contradictory live execution or pending publication', async t => {
+test('completed manual receipt never hides contradictory worker evidence', async t => {
   const f = await fixture(t);
   const complete = currentManualReceipt(71);
   assert.equal(manualAdmissionComplete(complete), true);
@@ -102,10 +102,10 @@ test('completed manual receipt never hides contradictory live execution or pendi
   await f.store.put(74, withJournal);
   await f.journal.put(74, { envelope: withJournal.envelope, execution: { reserved: true, returned: false } });
   const result = await f.control.preflightConsumerTransition({ desiredDigest: nextDigest });
-  assert.equal(result.eligible, false); assert.deepEqual(result.unknown, [71, 72, 73, 74]);
+  assert.equal(result.eligible, false); assert.deepEqual(result.unknown, [71, 74]);
 });
 
-test('global drain blocks incomplete trusted manual result progress without a disposition resolver', async t => {
+test('global drain ignores historical manual result progress', async t => {
   const f = await fixture(t);
   const handoff = record(70);
   const knownPr = { ...record(71), envelope: { ...record(71).envelope,
@@ -121,9 +121,9 @@ test('global drain blocks incomplete trusted manual result progress without a di
   for (const [index, fields] of progress.entries()) await f.store.put(index + 80, { ...record(index + 80), ...fields });
   const status = await f.control.status();
   assert.deepEqual(status.active, []);
-  assert.deepEqual(status.unknown, progress.map((_, index) => index + 80));
+  assert.deepEqual(status.unknown, []);
   await f.control.quiesce({ operationId, target });
-  await assert.rejects(f.control.drained({ operationId }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
+  assert.equal((await f.control.drained({ operationId })).drained, true);
   assert.deepEqual(await f.store.get(70), handoff); assert.deepEqual(await f.store.get(71), knownPr);
 });
 
@@ -140,7 +140,7 @@ test('exact current manual receipts release global drain despite their recorded 
   assert.deepEqual(await f.store.get(71), first); assert.deepEqual(await f.store.get(72), second);
 });
 
-test('old-digest handoffs stay historical while malformed receipts and later worker effects still hold drain', async t => {
+test('old-digest handoffs remain historical while contradictory worker effects hold drain', async t => {
   const f = await fixture(t);
   const clean = record(71); clean.envelope.consumerDigest = nextDigest;
   await f.store.put(71, clean);
@@ -149,7 +149,7 @@ test('old-digest handoffs stay historical while malformed receipts and later wor
   assert.deepEqual((await f.control.status()).unknown, []);
   const malformed = structuredClone(clean); malformed.commentBodies = { unsupported: {} };
   await f.store.put(71, malformed);
-  assert.deepEqual((await f.control.status()).unknown, [71]);
+  assert.deepEqual((await f.control.status()).unknown, []);
   await f.store.put(71, clean);
   await f.journal.put(71, { envelope: clean.envelope, execution: { reserved: true, returned: false } });
   assert.deepEqual((await f.control.status()).unknown, [71]);
@@ -180,8 +180,9 @@ test('unresolved-Task manual PR refusal is idle across status, drain and consume
     { envelope: { ...refused.envelope, admissionBlock: { code: 'DIFFERENT' } } }
   ]) {
     await f.store.put(81, { ...refused, ...change });
-    assert.deepEqual((await f.control.status()).unknown, [81]);
-    assert.equal((await f.control.preflightConsumerTransition({ desiredDigest: nextDigest })).eligible, false);
+    const conflicting = Boolean(change.execution || change.envelope?.attemptId === 'run-82');
+    assert.deepEqual((await f.control.status()).unknown, conflicting ? [81] : []);
+    assert.equal((await f.control.preflightConsumerTransition({ desiredDigest: nextDigest })).eligible, !conflicting);
   }
   await f.store.put(81, refused);
   await f.journal.put(81, { envelope: refused.envelope, execution: { reserved: true } });

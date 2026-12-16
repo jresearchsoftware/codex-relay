@@ -185,8 +185,12 @@ test('same run and Task numbers retain separate records, journals and Step linea
     const { nextAdmissionStep } = await import(${JSON.stringify(source('admission-step'))});
     const store = createPublicationStore(root + '/publication');
     const journal = createAttemptStore(CONSUMER.paths.attemptRoot);
+    const maintenanceJournal = createSlotJournal(store);
+    // Fixture accounts are not installed on the host. Exercise namespaced
+    // journal routing here and use the separate real flock fixture for liveness.
+    maintenanceJournal.withExistingControllerLock = async (_envelope, action) => action();
     const gate = createAdmissionControl({ root, consumerDigest: CONSUMER_DIGEST, store,
-      journal: createSlotJournal(store), protectedRoot: false });
+      journal: maintenanceJournal, protectedRoot: false });
     await gate.initialize();`;
   for (const [index, repository] of targets.entries()) {
     await f.run(repository, setup + `

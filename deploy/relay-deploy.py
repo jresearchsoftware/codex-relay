@@ -1008,15 +1008,23 @@ def run(args, *, reservation_token=None):
                     qualified_local = args.local_reconcile or args.local_lifecycle
                     pool_drain_observed = None
 
+                    def pool_reader():
+                        return ({'maintenance_reader': (preparation.stage, preparation.desired_digest)}
+                                if preparation is not None and preparation.initial is not None else {})
+
                     def pool_maintenance(action):
+                        # The pool's installed helper can predate the selected
+                        # maintenance reader. Use the already protected stage
+                        # through intake, drain and its final listener check.
+                        reader = pool_reader() if action in ('pause', 'drain', 'verify', 'rollback') else {}
                         if reserved_pool:
                             from managed_pool_transport import maintain_reserved_pool
                             result = maintain_reserved_pool(config, admission_operation_id, action, guard,
-                                                            pool_guard, ROOT, workflow_run, reservation_token)
+                                                            pool_guard, ROOT, workflow_run, reservation_token, **reader)
                         else:
                             from managed_pool_transport import maintain_pool
                             result = maintain_pool(target, key, config, admission_operation_id, action, guard,
-                                                   local=qualified_local, extra_guard=pool_guard)
+                                                   local=qualified_local, extra_guard=pool_guard, **reader)
                         for key_name in ['paused', 'stopped', 'preserved', 'ready', 'busy']:
                             require(isinstance(result.get(key_name), list)
                                     and len(result[key_name]) <= 32
@@ -1107,11 +1115,12 @@ def run(args, *, reservation_token=None):
                         from managed_pool_transport import preflight_pool
                         return timed_apply('pool-preflight', preflight_pool, target, key, config, guard,
                             local=args.local_reconcile or args.local_lifecycle, extra_guard=pool_guard,
-                            **({'check_admissions': True} if early else {}))
-                    if pool_preflight_needed and not defer_pool_preflight:
+                            **({'check_admissions': True, **pool_reader()} if early else {}))
+                    staged_pool_preflight = pool_preflight_needed and planned_pool_maintenance and intent_install
+                    if pool_preflight_needed and not defer_pool_preflight and not staged_pool_preflight:
                         if planned_pool_maintenance:
                             args._intent_failure_stage = 'general-runner-preflight'
-                        pool_preflight_proof = check_pool_preflight(early=planned_pool_maintenance)
+                        pool_preflight_proof = check_pool_preflight(early=planned_pool_maintenance and not intent_install)
                     if intent_install and args.phase in ['apply', 'upgrade', 'bootstrap', 'reinstall']:
                         from install_preflight import PreparedInstall
                         stage_operation = admission_operation_id or str(uuid.uuid4())
@@ -1157,6 +1166,9 @@ def run(args, *, reservation_token=None):
                             timed_apply('consumer-history', preparation.consumer_retained, pool_reinstall_proof)
                         elif args.intent_expected_installed_revision != 'none':
                             timed_apply('consumer-history', preparation.consumer)
+                        if staged_pool_preflight:
+                            args._intent_failure_stage = 'general-runner-preflight'
+                            pool_preflight_proof = check_pool_preflight(early=True)
                         if preparation.initial is not None:
                             if args.phase == 'reinstall' and preparation.initial['consumerChange']:
                                 error = RuntimeError('INSTALL_PREFLIGHT_REINSTALL_CONSUMER_REBIND_UNSUPPORTED')

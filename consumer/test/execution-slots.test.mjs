@@ -167,7 +167,7 @@ test('root journal routing and global admission drain read each immutable stored
     import { callerExecutionSlot, assertWriterSlot } from './controller/src/privileged-writer-helper.mjs';
     import { CONSUMER, CONSUMER_DIGEST } from './consumer/consumer.mjs';
     import { createAdmissionControl } from './controller/src/admission-control.mjs';
-    const make = (runId, executionSlot, issueNumber) => ({envelope:{version:2,runId,attemptId:'run-'+runId,route:'auto',consumerDigest:CONSUMER_DIGEST,executionSlot,issueNumber}, controllerLifecycle:{version:1,status:'active'}});
+    const make = (runId, executionSlot, issueNumber) => ({envelope:{version:2,repository:CONSUMER.repository,runId,attemptId:'run-'+runId,route:'auto',consumerDigest:CONSUMER_DIGEST,executionSlot,issueNumber}, controllerLifecycle:{version:1,status:'active'}});
     const records = [make(1,'primary',10),make(2,'second',11)];
     const store = {get:async id=>records.find(r=>r.envelope.runId===id),all:async()=>records};
     const observed=[];
@@ -175,6 +175,9 @@ test('root journal routing and global admission drain read each immutable stored
     await journal.get(1);await journal.get(2);
     assert.equal(observed[0][0],CONSUMER.paths.attemptRoot);
     assert.equal(observed[1][0],CONSUMER.executionSlots[1].paths.attemptRoot);
+    // Fixture runner accounts have no host UID. The real flock behavior is
+    // covered independently; exercise journal routing here.
+    journal.withExistingControllerLock=async (_envelope, action) => action();
     const gate=createAdmissionControl({root:${JSON.stringify(root)},consumerDigest:CONSUMER_DIGEST,store,journal,protectedRoot:false});
     await gate.initialize(); assert.deepEqual((await gate.status()).active,[1,2]);
     await assert.rejects(gate.assertSlotComplete('second'),e=>e.code==='EXECUTION_SLOT_UNAVAILABLE');

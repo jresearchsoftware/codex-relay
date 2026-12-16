@@ -292,11 +292,9 @@ def restore(config, desired, target_revision, operation_id, *, root=Path('/'), o
                 '/usr/bin/python3', '-I', '-c', PRIVATE_VIEW, parent_namespace, str(staged), str(consumer),
                 hashlib.sha256(raw).hexdigest(), node, str(cli), *arguments]
             return (namespace_execute or execute)(command, env)
-        status = installed('status')
-        require(status.get('phase') == 'open' and status.get('consumerDigest') == gate_digest
-                and status.get('operationId') is None and status.get('target') is None
-                and status.get('unknown') == [] and isinstance(status.get('active'), list),
-                'ORIGINAL_CONTEXT_UNPROVEN')
+        # This restores the original execution context under the Writer lock.
+        # Closing intake is safe while work drains; the candidate's locked
+        # inventory decides whether a later cutover can replace components.
         reserved = installed('quiesce', '--operation', operation_id, '--target', target_revision)
         require(reserved.get('phase') == 'quiesced' and reserved.get('operationId') == operation_id
                 and reserved.get('target') == target_revision and reserved.get('consumerDigest') == gate_digest,

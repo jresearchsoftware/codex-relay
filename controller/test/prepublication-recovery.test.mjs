@@ -355,7 +355,7 @@ for (const boundary of ['identity', 'mode', 'transient-secret']) {
   });
 }
 
-test('a failed prepublication push consumes its one durable authorization and remains visible to admission drain', async t => {
+test('a failed prepublication push consumes its one durable authorization while the contained controller can drain', async t => {
   const f = await terminalFixture(t); const { request, comment } = await f.authorize();
   f.failPush(true);
   await assert.rejects(f.broker.invoke(request));
@@ -368,7 +368,8 @@ test('a failed prepublication push consumes its one durable authorization and re
   f.comments.push(second);
   await assert.rejects(f.broker.invoke({ ...request, authorizationId: second.id }));
   assert.equal(f.pushes(), 1);
-  assert.deepEqual((await f.admissionControl.status()).unknown, [99]);
+  assert.deepEqual((await f.admissionControl.status()).unknown, []);
+  await assert.rejects(f.admissionControl.assertTaskComplete(f.envelope.issueNumber), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
   await assertHistorical(f);
 });
 
@@ -398,7 +399,8 @@ test('a crash after reservation consumes the authorization without publishing or
   f.setCollect(() => assert.fail('Unfinished reservation recollected on replay'));
   await assert.rejects(f.broker.invoke(request), { code: 'PUBLICATION_UNCERTAIN' });
   assert.equal(f.pushes(), 0);
-  assert.deepEqual((await f.admissionControl.status()).unknown, [99]);
+  assert.deepEqual((await f.admissionControl.status()).unknown, []);
+  await assert.rejects(f.admissionControl.assertTaskComplete(f.envelope.issueNumber), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
   await assertHistorical(f);
 });
 
@@ -474,7 +476,8 @@ for (const boundary of ['wrong-id', 'wrong-type', 'wrong-parent']) {
     assert.equal(pending.publication.status, 'PUBLISHED');
     assert.equal(pending.outcome.status, 'IMPLEMENTED_PENDING_FRESH_REVIEW');
     assert.equal(pending.complete, false); assert.equal((await f.api.get('/pulls/43')).draft, true);
-    assert.deepEqual((await f.admissionControl.status()).unknown, [99]);
+    assert.deepEqual((await f.admissionControl.status()).unknown, []);
+    await assert.rejects(f.admissionControl.assertTaskComplete(f.envelope.issueNumber), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
     await assertHistorical(f);
 
     stage = 'valid';
@@ -494,7 +497,8 @@ test('failed recovered Ready retains the successor Outcome and resumes handoff w
   assert.equal(recovery.publication.status, 'PUBLISHED');
   assert.equal(recovery.outcome.status, 'IMPLEMENTED_PENDING_FRESH_REVIEW');
   assert.equal(recovery.complete, false); assert.equal((await f.api.get('/pulls/43')).draft, true);
-  assert.deepEqual((await f.admissionControl.status()).unknown, [99]);
+  assert.deepEqual((await f.admissionControl.status()).unknown, []);
+  await assert.rejects(f.admissionControl.assertTaskComplete(f.envelope.issueNumber), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
   f.setCollect(() => assert.fail('Ready recovery recollected the terminal checkout'));
   f.api.ready = async id => { calls++; await ready(id); };
   const result = await f.broker.invoke(request);

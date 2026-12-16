@@ -475,7 +475,8 @@ def observe_target_mutation():
 
 _ADMISSION_FAILURES = {
     'ADMISSION_DRAIN_TIMEOUT': 'The admission drain reached its deadline.',
-    'ADMISSION_DRAIN_UNKNOWN': 'The drain observed unresolved execution or publication effects.',
+    'ADMISSION_DRAIN_UNKNOWN': 'The drain could not prove containment for one or more original workers.',
+    'ADMISSION_NOT_DRAINED': 'Replacing the runtime could interrupt a live controller or a worker with unverified containment.',
     'ADMISSION_DRAIN_STATUS_UNAVAILABLE': 'The drain could not read a verified controller inventory.',
     'ADMISSION_PHASE_INVALID': 'The retained admission phase refused this transition.',
     'ADMISSION_OPERATION_MISMATCH': 'The admission operation identity does not match the retained gate.',

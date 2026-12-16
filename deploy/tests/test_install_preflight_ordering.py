@@ -64,6 +64,9 @@ def invocation(tmp_path, monkeypatch):
     import managed_pool_transport
     def pool_preflight(*_args, **_kwargs):
         events.append('pool-preflight')
+        if _kwargs.get('check_admissions'):
+            prepared = state['preparation']
+            assert _kwargs.get('maintenance_reader') == (prepared.stage, prepared.desired_digest)
         if state['failure'] == 'pool-preflight-unresolved' and _kwargs.get('check_admissions'):
             raise PoolError('MANAGED_POOL_MAINTENANCE_ADMISSION_UNRESOLVED')
         if state['failure'] == 'pool-preflight':
@@ -133,6 +136,9 @@ def invocation(tmp_path, monkeypatch):
 
     def maintain_pool(_target, _key, _config, operation, action, _guard, **_options):
         assert operation == state['preparation'].operation
+        if action in ('pause', 'drain'):
+            prepared = state['preparation']
+            assert _options.get('maintenance_reader') == (prepared.stage, prepared.desired_digest)
         if action == 'pause' and state['failure'] == 'pool-intake-unresolved':
             events.append('pool-pause')
             raise PoolError('MANAGED_POOL_MAINTENANCE_ADMISSION_UNRESOLVED')
@@ -149,6 +155,7 @@ def invocation(tmp_path, monkeypatch):
             self.stage = '/opt/fixture/releases/.stage-' + operation
             self.source = self.stage + '/release/reviewed-source'
             self.lease_path = self.stage + '/writer-lock.json'
+            self.desired_digest = '2' * 64
             self.initial, self.holder, self.captured, self.cutover_started = None, None, False, False
             self.predispatch_bridge_attempted = False
             self.retained_proof = None
@@ -204,7 +211,9 @@ def invocation(tmp_path, monkeypatch):
                 path.write_text('{}')
             if state['failure'] == 'manual-during-drain':
                 records.append({'runId': 8, 'manual': True})
-                raise RuntimeError('INSTALL_PREFLIGHT_CONSUMER_HISTORY_REQUIRES_OLD_VERSION_RESOLUTION')
+            if state['failure'] == 'controller-during-drain':
+                records.append({'runId': 8, 'controllerActive': True})
+                raise RuntimeError('INSTALL_PREFLIGHT_CONSUMER_ACTIVITY_UNPROVEN')
         def admission_prefix(self): return ['verified-private-admission']
         def after_retirement(self): injected('after-retirement')
         def release_writer(self):
@@ -288,7 +297,7 @@ def test_known_prerequisite_failure_keeps_old_entrypoint_open(invocation, failur
     assert records == [{'runId': 7, 'terminal': True}]
 
 
-@pytest.mark.parametrize('failure', ['final', 'config-drift', 'manual-during-drain', 'drain', 'drain-check',
+@pytest.mark.parametrize('failure', ['final', 'config-drift', 'controller-during-drain', 'drain', 'drain-check',
                                      'drain-changed', 'pool-preflight-changed'])
 def test_late_change_aborts_before_active_install_and_preserves_records(invocation, failure):
     args, events, gate, state, records = invocation
@@ -299,8 +308,8 @@ def test_late_change_aborts_before_active_install_and_preserves_records(invocati
     assert 'abort' in events
     assert not {'prepare-target', 'backend', 'phase:recovery-required'}.intersection(events)
     assert records[0] == {'runId': 7, 'terminal': True}
-    if failure == 'manual-during-drain':
-        assert records[-1] == {'runId': 8, 'manual': True}
+    if failure == 'controller-during-drain':
+        assert records[-1] == {'runId': 8, 'controllerActive': True}
     assert args._intent_mutation_started is False
 
 
@@ -576,7 +585,7 @@ def test_planned_pool_maintenance_stages_full_apply_before_pausing_intake(invoca
     assert {'source-reuse', 'source-promote'}.isdisjoint(events)
     checks = [index for index, name in enumerate(events) if name == 'pool-preflight']
     assert len(checks) == 2
-    assert checks[0] < events.index('create') < events.index('history') < events.index('compatibility') < events.index('host')
+    assert events.index('create') < events.index('history') < checks[0] < events.index('compatibility') < events.index('host')
     assert events.index('host') < events.index('build-stage') < events.index('seal') < events.index('reviewer-state')
     assert events.index('drain-check') < checks[1] < events.index('final') < events.index('backend')
     assert events.index('reviewer-state') < events.index('pool-pause') < events.index('pool-drain') < events.index('quiesce')
@@ -594,7 +603,7 @@ def test_unresolved_pool_admission_preserves_open_installation(invocation, capsy
     assert not getattr(args, '_intent_mutation_started', False)
     assert args._intent_failure_stage == 'general-runner-' + boundary
     assert {'pool-drain', 'pool-restart', 'pool-resume', 'quiesce'}.isdisjoint(events)
-    assert ('create' in events) is (boundary == 'intake')
+    assert 'create' in events
     assert 'RELAY_POOL_RECOVERY_REQUIRED=' not in capsys.readouterr().out
 
 
@@ -682,7 +691,7 @@ def test_reserved_pool_recovers_uncertain_labels_only_on_original_open_boundary(
     args.native_reservation_attempt = 1
     monkeypatch.setattr(backend.os, 'geteuid', lambda: 0)
 
-    def maintain_reserved_pool(_config, operation, action, _guard, _pool_guard, _source, workflow, token):
+    def maintain_reserved_pool(_config, operation, action, _guard, _pool_guard, _source, workflow, token, **_options):
         assert operation == state['preparation'].operation and workflow['workflow_run_id'] == 7
         assert token == 'synthetic-native-token'
         event = 'pool-' + action
@@ -722,7 +731,7 @@ def test_closed_gate_abort_reports_retained_native_pool_after_handback_failure(
     state.update(failure='final', reviewer_active=True)
     monkeypatch.setattr(backend.os, 'geteuid', lambda: 0)
 
-    def maintain_reserved_pool(_config, operation, action, _guard, _pool_guard, _source, _workflow, _token):
+    def maintain_reserved_pool(_config, operation, action, _guard, _pool_guard, _source, _workflow, _token, **_options):
         assert operation == state['preparation'].operation
         events.append('pool-' + action)
         if action == failed_handback:

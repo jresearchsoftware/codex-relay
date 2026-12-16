@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, readFile, writeFile, symlink, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -202,37 +203,104 @@ test('explicit recovery target requires the bound recovery phase and drained rec
   assert.equal((await admission.resume({ operationId })).phase, 'open');
 });
 
-test('maintenance can drain a contained historical attempt without manufacturing its missing Outcome', async t => {
-  const { admission, store } = await control(t);
-  const runId = 118;
-  const record = {
-    envelope: { version: VERSION, runId, attemptId: 'run-118', route: 'auto',
-      consumerDigest: CONSUMER_DIGEST, repository: CONSUMER.repository, issueNumber: 78 },
-    controllerLifecycle: { version: 1, status: 'complete', child: 'started', containment: 'reaped' },
-  };
-  await store.put(runId, record);
-  assert.equal((await admission.preflightConsumerTransition({ desiredDigest: CONSUMER_DIGEST })).eligible, true);
-  const changedDigest = 'f'.repeat(64);
-  const transition = await admission.preflightConsumerTransition({ desiredDigest: changedDigest });
-  assert.equal(transition.consumerChange, true);
-  assert.deepEqual(transition.unknown, [runId]);
-  await admission.quiesce({ operationId, target });
-  assert.equal((await admission.drained({ operationId })).drained, true);
-  assert.equal((await store.get(runId)).outcome, undefined);
-  await assert.rejects(admission.assertTaskComplete(78), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
-  await assert.rejects(admission.checkConsumerTransition({ operationId, target }), { code: 'ADMISSION_NOT_DRAINED' });
-  await assert.rejects(admission.transitionConsumer({ operationId, previousDigest: CONSUMER_DIGEST, target }),
-    { code: 'ADMISSION_NOT_DRAINED' });
-  await store.put(runId, { ...record, commentIntent: { kind: 'outcome' } });
-  await assert.rejects(admission.drained({ operationId }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
-  await store.put(runId, { ...record, controllerLifecycle: { ...record.controllerLifecycle, containment: 'unknown' } });
-  await assert.rejects(admission.drained({ operationId }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
+test('settled App Server execution has the same maintenance decision across historical result shapes', async t => {
+  for (const [step, runId, status] of [[2, 47710465462, 'interrupted'], [4, 48581402818, 'failed']]) {
+    for (const changed of [false, true]) await t.test(`Step ${step}, digest ${changed ? 'changed' : 'unchanged'}`, async t => {
+      const { admission, store, journal, root, record, saved } = await retainedAppServerAttempt(t, status, runId, step);
+      record.controllerLifecycle = { version: 1, status: 'complete', child: saved.execution.child,
+        containment: saved.execution.containment, appServer: saved.execution.appServer, recoveredFrom: 'native-inspection' };
+      // A settled missing-Outcome attempt can retain the original in-progress
+      // runner checkpoint. The later Writer receipt contains the terminal proof.
+      saved.execution = { reserved: true, returned: false, appServer: {
+        ...saved.execution.appServer, phase: 'turn-starting' } };
+      await journal.put(runId, saved);
+      const desiredDigest = changed ? 'f'.repeat(64) : CONSUMER_DIGEST;
+      const variants = [
+        {}, // retained Step 2 and Step 4 shape
+        { prNumber: 34, observedPrState: 'merged' }, // no Outcome
+        { prNumber: 34, observedPrState: 'open' },
+        { outcome: { status: 'invalid', head: 'unverified' } },
+        { outcome: { status: 'BLOCKED', head: null, prNumber: null, outcomeId: 12 } },
+        { publicationIntent: { head: target }, prIntent: true, commentIntent: { key: 'outcome' }, handoffComplete: false }
+      ];
+      const baseline = { operationId, target, previousDigest: CONSUMER_DIGEST };
+      for (const fields of variants) {
+        const historical = { ...record, ...fields };
+        await store.put(runId, historical);
+        assert.equal((await admission.preflightConsumerTransition({ desiredDigest })).eligible, true);
+        await admission.quiesce({ operationId, target });
+        assert.equal((await admission.drained({ operationId })).drained, true);
+        await admission.checkConsumerTransition(baseline);
+        // Both normal and final locked observations use the same operational
+        // rule. Neither may repair or reinterpret the attempt's Task result.
+        assert.equal((await admission.preflightConsumerTransition({ desiredDigest })).eligible, true);
+        assert.deepEqual(await store.get(runId), historical);
+        assert.deepEqual(await journal.get(runId), saved);
+      }
+      await store.put(runId, record);
+      await assert.rejects(admission.assertTaskComplete(331), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
+      const candidate = createAdmissionControl({ root, store, journal, protectedRoot: false, consumerDigest: desiredDigest });
+      assert.equal((await candidate.transitionConsumer(baseline)).consumerDigest, desiredDigest);
+      await candidate.phase({ operationId, phase: 'verified', revision: target });
+      await candidate.resume({ operationId });
+      assert.deepEqual(await store.get(runId), record);
+      assert.deepEqual(await journal.get(runId), saved);
+    });
+  }
 });
 
-async function retainedAppServerAttempt(t, status = 'failed') {
+test('the staged reader upgrades the 851b8f1 gate without applying the installed or 1cda492 result veto', async t => {
+  const revisions = ['851b8f1d4fdeef880584aef33870371664235562', '1cda49250af5241f9a74b827aef19723cfc8c577'];
+  const readers = [];
+  for (const revision of revisions) {
+    // The full-history exact-head CI and a normal checkout supply these Git
+    // objects. A shallow checkout can still run the synthetic matrix above.
+    try { await exec('git', ['cat-file', '-e', `${revision}^{commit}`]); }
+    catch { t.skip('Exact installed or affected source object is unavailable'); return; }
+    const source = await mkdtemp(join(tmpdir(), 'relay-task-353-source-'));
+    t.after(() => rm(source, { recursive: true, force: true }));
+    const archive = join(source, 'source.tar');
+    await exec('git', ['archive', '--output=' + archive, revision, 'consumer', 'contracts/src', 'controller/src',
+      'runtime/src', 'reviewer/src/executable-cr-v2.json', 'deploy/installation-contract.json']);
+    await exec('tar', ['-xf', archive, '-C', source]);
+    const { capabilities } = JSON.parse(await readFile(join(source, 'deploy/installation-contract.json')));
+    assert.ok(capabilities.includes('git-desired-v1'));
+    assert.ok(capabilities.includes('predispatch-retention-v1'));
+    readers.push((await import(pathToFileURL(join(source, 'controller/src/admission-control.mjs')))).createAdmissionControl);
+  }
+  const { root, admission, store, journal, record, saved, binding } = await retainedAppServerAttempt(t);
+  const desiredDigest = 'f'.repeat(64);
+  const inputs = { root, store, journal, protectedRoot: false, consumerDigest: CONSUMER_DIGEST };
+  const [installed, affected] = readers.map(create => create(inputs));
+  record.controllerLifecycle = { version: 1, status: 'complete', child: saved.execution.child,
+    containment: saved.execution.containment, appServer: saved.execution.appServer, recoveredFrom: 'native-inspection' };
+  await store.put(binding.runId, record);
+  await journal.put(binding.runId, saved);
+  // The installed helper still owns quiesce on its original gate. No old
+  // status/precheck verdict authorizes cutover or rebinding that gate.
+  for (const older of [installed, affected]) {
+    assert.equal((await older.preflightConsumerTransition({ desiredDigest })).eligible, false);
+    assert.equal((await older.preflightConsumerTransition({ desiredDigest: CONSUMER_DIGEST })).eligible, true);
+  }
+  assert.equal((await admission.preflightConsumerTransition({ desiredDigest })).eligible, true);
+  await installed.quiesce({ operationId, target });
+  assert.equal((await admission.drained({ operationId })).drained, true);
+  await assert.rejects(affected.checkConsumerTransition({ operationId, target }), { code: 'ADMISSION_NOT_DRAINED' });
+  await admission.checkConsumerTransition({ operationId, target });
+  const candidate = createAdmissionControl({ ...inputs, consumerDigest: desiredDigest });
+  assert.equal((await candidate.transitionConsumer({ operationId, previousDigest: CONSUMER_DIGEST, target })).consumerDigest, desiredDigest);
+  await candidate.phase({ operationId, phase: 'applying' });
+  await candidate.phase({ operationId, phase: 'verified', revision: target });
+  await candidate.resume({ operationId });
+  assert.deepEqual(await store.get(binding.runId), record);
+  assert.deepEqual(await journal.get(binding.runId), saved);
+  await assert.rejects(candidate.complete(binding), { code: 'CONSUMER_CONFIG_CHANGED' });
+});
+
+async function retainedAppServerAttempt(t, status = 'failed', runId = 118, step = 2) {
   const gate = await control(t);
-  const envelope = { version: VERSION, runId: 118, attemptId: 'run-118', step: 2, route: 'auto',
-    backend: 'app-server', consumerDigest: CONSUMER_DIGEST, repository: CONSUMER.repository, issueNumber: 78,
+  const envelope = { version: VERSION, runId, attemptId: `run-${runId}`, step, route: 'auto',
+    backend: 'app-server', consumerDigest: CONSUMER_DIGEST, repository: CONSUMER.repository, issueNumber: 331,
     appServerTarget: { socketPath: '/run/relay-test/control.sock', workspaceRoot: '/srv/relay-test/checkouts' } };
   const record = { envelope, controllerLifecycle: await gate.admission.reserve() };
   const binding = { runId: envelope.runId, attemptId: envelope.attemptId };
@@ -278,7 +346,7 @@ for (const status of ['completed', 'failed', 'interrupted']) {
   });
 }
 
-test('App Server execution settlement releases its slot while an unresolved comment effect still holds Apply', async t => {
+test('App Server settlement releases its slot and maintenance while preserving comment recovery evidence', async t => {
   const { admission, binding, record, saved, store, journal } = await retainedAppServerAttempt(t);
   record.commentIntent = { kind: 'outcome' };
   await store.put(binding.runId, record);
@@ -291,8 +359,9 @@ test('App Server execution settlement releases its slot while an unresolved comm
   await admission.quiesce({ operationId, target });
   const inventory = await admission.status();
   assert.deepEqual(inventory.active, []);
-  assert.deepEqual(inventory.unknown, [binding.runId]);
-  await assert.rejects(admission.drained({ operationId }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
+  assert.deepEqual(inventory.unknown, []);
+  assert.equal((await admission.drained({ operationId })).drained, true);
+  await assert.rejects(admission.assertAppServerAttemptsSettled(saved.envelope.issueNumber), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
 });
 
 test('an App Server return with contradictory native binding is unknown and does not become an active drain wait', async t => {
@@ -334,6 +403,43 @@ test('a live App Server controller holds drain while a returned turn is still be
   assert.equal(held.drained, false);
   assert.deepEqual(held.active, [binding.runId]);
   assert.deepEqual(held.unknown, []);
+});
+
+test('a live publication between Writer calls blocks final replacement even after terminal containment', async t => {
+  const { admission, binding, record, saved, store, journal, root } = await retainedAppServerAttempt(t);
+  const lock = join(root, 'original-controller.lock');
+  journal.withExistingControllerLock = async (e, action) => {
+    assert.deepEqual(e, saved.envelope);
+    return withStoreLock(lock, action, { busyCode: 'ATTEMPT_CONTROLLER_BUSY' });
+  };
+  await journal.put(binding.runId, saved);
+  await admission.complete(binding);
+  const contained = await store.get(binding.runId);
+  contained.publicationIntent = { head: target };
+  await store.put(binding.runId, contained);
+  await admission.quiesce({ operationId, target });
+  assert.equal((await admission.drained({ operationId })).drained, true);
+  const next = createAdmissionControl({ root, store, journal, protectedRoot: false, consumerDigest: 'f'.repeat(64) });
+  await withStoreLock(lock, async () => {
+    for (const desiredDigest of [CONSUMER_DIGEST, 'f'.repeat(64)]) {
+      assert.deepEqual((await admission.preflightConsumerTransition({ desiredDigest })).active, [binding.runId]);
+    }
+    assert.equal((await admission.drained({ operationId })).drained, false);
+    await assert.rejects(admission.checkConsumerTransition({ operationId, target }), { code: 'ADMISSION_NOT_DRAINED' });
+    await assert.rejects(next.transitionConsumer({ operationId, previousDigest: CONSUMER_DIGEST, target }),
+      { code: 'ADMISSION_NOT_DRAINED' });
+  });
+  const conflicting = structuredClone(contained);
+  conflicting.controllerLifecycle.appServer.cwd += '-different';
+  await store.put(binding.runId, conflicting);
+  for (const desiredDigest of [CONSUMER_DIGEST, 'f'.repeat(64)]) {
+    assert.deepEqual((await admission.preflightConsumerTransition({ desiredDigest })).unknown, [binding.runId]);
+  }
+  await assert.rejects(admission.checkConsumerTransition({ operationId, target }), { code: 'ADMISSION_NOT_DRAINED' });
+  await store.put(binding.runId, contained);
+  await admission.checkConsumerTransition({ operationId, target });
+  assert.deepEqual(await store.get(binding.runId), contained);
+  assert.deepEqual(await journal.get(binding.runId), saved);
 });
 
 test('the original controller lock distinguishes live dispatch from an abandoned nonterminal checkpoint', async t => {
@@ -423,10 +529,10 @@ test('historical App Server inspection and settlement retain the original journa
   assert.deepEqual(await journal.get(binding.runId), saved);
   await admission.assertSlotComplete('primary');
   await admission.quiesce({ operationId, target });
-  await assert.rejects(admission.drained({ operationId }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
+  assert.equal((await admission.drained({ operationId })).drained, true);
   assert.deepEqual(await admission.reconcileAppServer({ ...request, settle: true }), { ...expected, settled: true });
   const pass = ['lock', 'terminal-run', 'inspect', 'terminal-run', 'unlock'];
-  assert.deepEqual(calls, [...pass, ...pass]);
+  assert.deepEqual(calls, [...pass, ...pass, 'lock', 'unlock']);
 });
 
 test('historical App Server reconciliation leaves the reservation intact without terminal native proof', async t => {
@@ -508,7 +614,7 @@ test('consumed ready reservation stays held through preflight and clears only wi
   assert.equal((await f.store.get(f.envelope.runId)).predispatchPending, undefined);
 });
 
-test('failed Ready handoff remains an unresolved drain boundary until exact transition recovery', async t => {
+test('failed Ready handoff preserves exact recovery while the contained controller can drain', async t => {
   const f = await fixtureWithGate(t); const gate = f.admissionControl; const ready = f.api.ready;
   f.api.ready = async () => { throw Object.assign(new Error('Ready failed'), { code: 'READY_MUTATION_FAILED' }); };
   const args = { ...f, execute: async () => {
@@ -516,9 +622,9 @@ test('failed Ready handoff remains an unresolved drain boundary until exact tran
       child: 'started', containment: 'reaped', result: { status: 'success' } };
   } };
   await assert.rejects(runAttempt(args), { code: 'READY_MUTATION_FAILED' });
-  assert.deepEqual((await gate.status()).unknown, [99]);
+  assert.deepEqual((await gate.status()).unknown, []);
   await gate.quiesce({ operationId, target });
-  await assert.rejects(gate.drained({ operationId }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
+  assert.equal((await gate.drained({ operationId })).drained, true);
   f.api.ready = ready;
   assert.equal((await runAttempt(args)).draft, false);
   assert.equal((await gate.drained({ operationId })).drained, true);
@@ -532,7 +638,7 @@ test('manual handoff remains available while automatic admission is quiesced', a
   assert.equal(f.comments.length, 1);
 });
 
-test('unknown execution, missing legacy containment, and unresolved publication intents fail drain closed', async t => {
+test('unknown execution blocks drain and resume until legacy containment can be established', async t => {
   const f = await fixtureWithGate(t); const gate = f.admissionControl;
   await gate.quiesce({ operationId, target });
   const record = await f.store.get(f.envelope.runId);
@@ -554,9 +660,9 @@ test('unknown execution, missing legacy containment, and unresolved publication 
   record.publicationIntent = { previous: null, head: target };
   await f.store.put(f.envelope.runId, record);
   await assert.rejects(gate.resume({ operationId }), { code: 'ADMISSION_VERIFICATION_REQUIRED' });
-  // Even a root verified transition cannot reopen ambiguous prior publication.
   await gate.phase({ operationId, phase: 'verified', revision: target });
-  await assert.rejects(gate.resume({ operationId }), { code: 'ADMISSION_NOT_DRAINED' });
+  assert.equal((await gate.resume({ operationId })).phase, 'open');
+  assert.deepEqual(await f.store.get(f.envelope.runId), record);
 });
 
 test('contained pre-child terminal decisions release only after a matching terminal journal exists', async t => {
@@ -604,7 +710,7 @@ test('legacy PR creation is resolved by matching terminal journal and exact publ
   }
 });
 
-test('legacy PR receipt compatibility does not resolve ambiguous publication, identity or containment', async t => {
+test('legacy publication retains strict receipt validation while maintenance uses containment', async t => {
   const cases = [
     ['missing terminal journal', (_, state) => { state.saved = null; }],
     ['different journal envelope', (_, state) => { state.saved.envelope.attemptId = 'run-100'; }],
@@ -639,9 +745,12 @@ test('legacy PR receipt compatibility does not resolve ambiguous publication, id
       if (state.saved && !name.startsWith('different terminal')) state.saved.outcome = structuredClone(state.record.outcome);
       await store.put(99, state.record);
       if (state.saved) await journal.put(99, state.saved);
-      assert.deepEqual((await admission.status()).unknown, [99]);
+      const unknown = ['missing terminal journal', 'different journal envelope',
+        'unknown child', 'unknown containment', 'unreturned execution'].includes(name);
+      assert.deepEqual((await admission.status()).unknown, unknown ? [99] : []);
       await admission.quiesce({ operationId, target });
-      await assert.rejects(admission.drained({ operationId }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
+      if (unknown) await assert.rejects(admission.drained({ operationId }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
+      else assert.equal((await admission.drained({ operationId })).drained, true);
       await assert.rejects(admission.complete({ runId: 99, attemptId: 'run-99' }), { code: 'ADMISSION_COMPLETION_UNKNOWN' });
       assert.deepEqual(await store.get(99), state.record);
     });

@@ -40,6 +40,8 @@ try:
     def progress(line):
         print(line, file=sys.stderr, flush=True)
 
+    def host():
+        return pool.Host(contract, payload['maintenanceReader']) if 'maintenanceReader' in payload else pool.Host(contract)
     if action == 'preflight' and payload.get('checkAdmissions') is True:
         from pathlib import Path
         root = Path('/var/lib/codex-relay-pools') / contract['name']
@@ -48,7 +50,7 @@ try:
         except FileNotFoundError:
             pass  # The ordinary preflight owns fresh/serial pool verification.
         else:
-            pool.maintenance_admission_preflight(contract, state_store, pool.Host(contract), progress=progress)
+            pool.maintenance_admission_preflight(contract, state_store, host(), progress=progress)
     auth = sys.modules['pool_authorization'].installation_authorization(payload['config'])
     pool.require(all(auth[key] == contract[key] for key in ['organization', 'appId', 'installationId']),
                  'TOKEN_BINDING_INVALID')
@@ -67,7 +69,7 @@ try:
                          and stat.S_IMODE(info.st_mode) == 0o600, 'LOCK_UNSAFE')
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
-            report = pool.maintenance(contract, pool.State(root), github, pool.Host(contract),
+            report = pool.maintenance(contract, pool.State(root), github, host(),
                 operation=operation, action=action, owner_pid=payload['ownerPid'], progress=progress)
             print('MANAGED_POOL_MAINTENANCE=' + json.dumps(report, sort_keys=True))
         finally:
@@ -193,7 +195,8 @@ def projected_consumer(config, source_root=None):
         return json.loads(destination.read_text())
 
 
-def _owner_payload(config, action, revision=None, operation=None, owner_pid=None, *, check_admissions=False):
+def _owner_payload(config, action, revision=None, operation=None, owner_pid=None, *, check_admissions=False,
+                   maintenance_reader=None):
     from managed_pool import pool_contract
     contract = pool_contract(config)
     source_root = Path(__file__).parent
@@ -212,6 +215,8 @@ def _owner_payload(config, action, revision=None, operation=None, owner_pid=None
         payload.update(operation=operation, ownerPid=owner_pid)
     if check_admissions:
         payload['checkAdmissions'] = True
+    if maintenance_reader is not None:
+        payload['maintenanceReader'] = maintenance_reader
     require(len(json.dumps(payload).encode()) <= OWNER_POOL_INPUT_BYTES - 8192, 'OWNER_PREFLIGHT_INPUT_SIZE')
     pending = json.dumps(payload)
     require(len(pending.encode()) <= OWNER_POOL_INPUT_BYTES, 'OWNER_PREFLIGHT_INPUT_SIZE')
@@ -270,11 +275,13 @@ def _owner_transport(target, key, pending, guard, *, local, extra_guard, progres
                 process.wait()
 
 
-def preflight_pool(target, key, config, guard=None, *, local=False, extra_guard=None, check_admissions=False):
+def preflight_pool(target, key, config, guard=None, *, local=False, extra_guard=None, check_admissions=False,
+                   maintenance_reader=None):
     """Read-only root preflight, including before an installed pool helper."""
     require(local or guard is not None and guard.poll() is None, 'HOST_GUARD_LOST')
     require(extra_guard is None or extra_guard.poll() is None, 'POOL_GUARD_LOST')
-    pending, _ = _owner_payload(config, 'preflight', check_admissions=check_admissions)
+    pending, _ = _owner_payload(config, 'preflight', check_admissions=check_admissions,
+                                maintenance_reader=maintenance_reader)
     output = _owner_transport(target, key, pending, guard, local=local, extra_guard=extra_guard,
                               progress=check_admissions)
     require(output == 'MANAGED_POOL_PREFLIGHT=PASS\n', 'OWNER_PREFLIGHT_RESULT_UNPROVEN')
@@ -294,11 +301,13 @@ def reconcile_pool(target, key, config, revision, guard=None, *, local=False, ex
     return output.strip()
 
 
-def maintain_pool(target, key, config, operation, action, guard=None, *, local=False, extra_guard=None):
+def maintain_pool(target, key, config, operation, action, guard=None, *, local=False, extra_guard=None,
+                  maintenance_reader=None):
     """Run the exact owner Apply's maintenance under the existing host/pool locks."""
     require(action in {'pause', 'drain', 'restart', 'resume'}, 'ACTION_UNSUPPORTED')
     owner_pid = os.getpid() if local or (target or {}).get('connection') == 'local' else None
-    pending, _ = _owner_payload(config, action, operation=operation, owner_pid=owner_pid)
+    pending, _ = _owner_payload(config, action, operation=operation, owner_pid=owner_pid,
+                                maintenance_reader=maintenance_reader)
     output = _owner_transport(target, key, pending, guard, local=local, extra_guard=extra_guard,
                               progress=action in ('pause', 'drain'))
     marker = 'MANAGED_POOL_MAINTENANCE='
@@ -309,7 +318,8 @@ def maintain_pool(target, key, config, operation, action, guard=None, *, local=F
     return result
 
 
-def maintain_reserved_pool(config, operation, action, guard, pool_guard, source_root, workflow_run, token):
+def maintain_reserved_pool(config, operation, action, guard, pool_guard, source_root, workflow_run, token,
+                           *, maintenance_reader=None):
     """Preserve exact active listeners in a protected, reviewed local Apply."""
     import fcntl
     import pwd
@@ -323,7 +333,7 @@ def maintain_reserved_pool(config, operation, action, guard, pool_guard, source_
     require(os.geteuid() == 0 and guard is not None and guard.poll() is None
             and pool_guard is not None and pool_guard.poll() is None, 'OWNER_LOCAL_GUARD_UNPROVEN')
     contract = pool.pool_contract(config)
-    host = pool.Host(contract)
+    host = pool.Host(contract, maintenance_reader)
     root = Path('/var/lib/codex-relay-pools') / contract['name']
     state_store = pool.State(root)
     template_path = Path(source_root) / 'deploy/ansible/roles/relay_runner/templates/relay-managed-pool.service.j2'

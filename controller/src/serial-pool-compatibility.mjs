@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAttemptStore } from './attempt-store.mjs';
+import { withStoreLock } from './store-lock.mjs';
 import { timedTransitionPart } from './transition-timing.mjs';
 import { VERSION } from './execution-contract.mjs';
 import { configuredRepositories, consumerDigest, parseConsumerJson, selectRepositoryConsumer, validateConsumer } from '../../consumer/consumer-config.mjs';
@@ -192,7 +193,7 @@ else if(request.operation==='inventory'){
     &&(request.slot===null||request.slot==='primary'));
   const gate=createAdmissionControl({root:request.gateRoot,consumerDigest:CONSUMER_DIGEST,
     store:{all:async()=>selected},journal:createAttemptStore(request.journalRoot),protectedRoot:request.protectedRoot});
-  const state=await gate.status();
+  const state=request.maintenance?await gate.read():await gate.status();
   if(state.phase==='open'||state.operationId!==request.operationId)contract.fail('SERIAL_POOL_COMPATIBILITY_GATE_CHANGED');
   let active=state.active,unknown=state.unknown;
   if(request.resourceOnly){
@@ -395,7 +396,8 @@ export function historicalOperationContext(context, record, operation) {
   return { kind: 'original', ...context.original };
 }
 
-export async function invokeOriginalReader(context, { operation, envelope, task = null, slot = null, resourceOnly = false } = {}) {
+export async function invokeOriginalReader(context, { operation, envelope, task = null, slot = null, resourceOnly = false,
+  maintenance = false } = {}) {
   require(['validate-envelope', 'inventory'].includes(operation), 'SERIAL_POOL_COMPATIBILITY_READER_INVALID');
   const verified = await verifySerialPoolCompatibility(context, { privateChecks: true });
   require(task === null || positive(task), 'SERIAL_POOL_COMPATIBILITY_READER_INVALID');
@@ -407,7 +409,23 @@ export async function invokeOriginalReader(context, { operation, envelope, task 
   // is unavailable or has unresolved logical publication.
   if (operation === 'inventory' && slot !== null && slot !== 'primary') return { active: [], unknown: [] };
   const records = operation === 'inventory' ? await readProtectedStore(verified, verified.original.storeRoot) : null;
-  const result = await originalCall(verified, { operation, envelope, task, slot, resourceOnly }, settings.get(verified));
+  const options = settings.get(verified);
+  const result = await originalCall(verified, { operation, envelope, task, slot, resourceOnly, maintenance }, options);
+  if (maintenance && records) {
+    // Keep source, envelope and frozen gate interpretation in the original
+    // runtime. Its Task/status verdict must not decide current maintenance.
+    const { createAdmissionControl } = await import('./admission-control.mjs');
+    const { retainedCheckoutAbsent } = await import('./admission-cli.mjs');
+    const journalRoot = physical(verified.root, verified.originalConsumer.paths.attemptRoot);
+    const journal = createAttemptStore(journalRoot, { repository: verified.receipt.repository });
+    if (verified.root === '/' && options.ownerUid === 0) {
+      journal.withExistingControllerLock = (e, action) => withStoreLock(join(journalRoot, `${e.runId}.json.controller-lock`),
+        action, { existingOwnerUid: verified.original.runnerUid, busyCode: 'ATTEMPT_CONTROLLER_BUSY' });
+    }
+    return createAdmissionControl({ root: dirname(verified.original.gatePath), consumerDigest: verified.receipt.original.consumerDigest,
+      installation: verified.originalConsumer, store: { all: async () => records }, journal,
+      checkoutAbsent: e => retainedCheckoutAbsent(e, verified.originalConsumer) }).inspectMaintenance();
+  }
   if (records) {
     const { preAdmissionRefusalHasNoPendingEffects, admissionRefusalHasConflictingActivity } = await import('./admission-control.mjs');
     const journal = createAttemptStore(physical(verified.root, verified.originalConsumer.paths.attemptRoot),

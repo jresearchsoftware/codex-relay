@@ -156,7 +156,8 @@ export function installedAdmissionControl() {
       supplementalVerify: async () => {
         await verifySerialPoolCompatibility(compatibility, { privateChecks: true });
       },
-      supplementalInventory: async ({ task, slot, resourceOnly }) => {
+      supplementalInventory: async ({ task, slot, resourceOnly, maintenance }) => {
+        if (maintenance) return invokeOriginalReader(compatibility, { operation: 'inventory', maintenance });
         const records = task === null && slot === null ? await compositeRecords() : null;
         const inventory = await invokeOriginalReader(compatibility, { operation: 'inventory', task, slot, resourceOnly });
         if (task !== null && CONSUMER.repository !== compatibility.receipt.repository) return { active: [], unknown: [] };
@@ -314,8 +315,10 @@ export function admissionCliFailure(error, command, diagnosticStore) {
   const reason = {
     ADMISSION_ARGUMENTS_INVALID: 'The arguments did not satisfy the selected command contract.',
     ADMISSION_DRAIN_TIMEOUT: drain?.seconds ? `The drain deadline expired after ${drain.seconds} seconds.` : 'The drain deadline expired.',
-    ADMISSION_DRAIN_UNKNOWN: 'One or more original execution or publication effects could not be reconciled.',
+    ADMISSION_DRAIN_UNKNOWN: 'One or more original workers could not be proved contained. Inspect the reported runs and settle their original attempts.',
     ADMISSION_DRAIN_STATUS_UNAVAILABLE: 'The drain could not read a verified controller inventory.',
+    ADMISSION_NOT_DRAINED: 'The operation could interrupt a live controller or replace a runtime without verified worker containment. Inspect the reported runs and wait for live work or settle the original attempt.',
+    ADMISSION_RESOURCE_EVIDENCE_UNREADABLE: 'The original runner evidence or controller lock could not be verified. Inspect the reported run and its protected evidence before retrying.',
     ADMISSION_OPERATION_MISMATCH: 'The supplied operation does not match the retained gate operation.',
     APP_SERVER_ORIGINAL_WORKFLOW_UNAVAILABLE: 'The exact original workflow could not be read from GitHub.',
     APP_SERVER_ORIGINAL_WORKFLOW_UNVERIFIED: 'The exact original first workflow attempt is not proven terminal.',

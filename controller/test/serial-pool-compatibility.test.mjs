@@ -410,12 +410,13 @@ for (const unsafe of ['receipt-mode', 'receipt-symlink', 'consumer-hardlink', 's
 }
 
 
-test('original SERIAL pending publication effects hold lifecycle while contained physical slots remain available', { skip: !linux }, async t => {
+test('original SERIAL history retains Task publication checks while maintenance follows containment', { skip: !linux }, async t => {
   const f = await fixture(t); const ctx = await f.load();
   const gate = createAdmissionControl({ root: dirname(ctx.current.gatePath), stateName: 'admission-pool-v1.json',
     consumerDigest: ctx.currentConsumerDigest, store: { all: async () => [] }, journal: f.journal, protectedRoot: false,
-    supplementalInventory: async ({ task, slot, resourceOnly }) => {
-      const inventory = await invokeOriginalReader(ctx, { operation: 'inventory', task, slot, resourceOnly });
+    supplementalInventory: async ({ task, slot, resourceOnly, maintenance }) => {
+      const inventory = await invokeOriginalReader(ctx, { operation: 'inventory', task, slot, resourceOnly, maintenance });
+      if (maintenance) return inventory;
       return resourceOnly ? inventory : supplementOriginalInventory(inventory, await f.originalStore.all(), { journal: f.journal, task });
     } });
   const operationId = f.receipt.operationId, target = 'c'.repeat(40);
@@ -426,10 +427,15 @@ test('original SERIAL pending publication effects hold lifecycle while contained
     { outcome: {} }, { outcome: { status: 'BLOCKED', head: null, prNumber: null, outcomeId: 0 } }
   ]) {
     const record = { ...structuredClone(f.records[0]), ...fields }; await f.originalStore.put(99, record);
-    assert.deepEqual((await gate.status()).unknown, [99]);
-    assert.equal((await gate.preflightConsumerTransition({ desiredDigest: 'f'.repeat(64) })).eligible, false);
-    await assert.rejects(gate.drained({ operationId }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
-    await assert.rejects(gate.checkConsumerTransition({ operationId, target }), { code: 'ADMISSION_NOT_DRAINED' });
+    assert.deepEqual((await gate.status()).unknown, []);
+    for (const desiredDigest of [ctx.currentConsumerDigest, 'f'.repeat(64)]) {
+      assert.equal((await gate.preflightConsumerTransition({ desiredDigest })).eligible, true);
+    }
+    assert.equal((await gate.drained({ operationId })).drained, true);
+    await gate.checkConsumerTransition({ operationId, target });
+    assert.deepEqual((await supplementOriginalInventory(await invokeOriginalReader(ctx, { operation: 'inventory' }),
+      await f.originalStore.all(), { journal: f.journal })).unknown, [99]);
+    assert.deepEqual(await f.originalStore.get(99), record);
     await gate.assertSlotComplete('primary'); await gate.assertSlotComplete('pool-2');
   }
   const live = structuredClone(f.records[0]);

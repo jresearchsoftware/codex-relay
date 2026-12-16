@@ -349,13 +349,12 @@ or implicit cancellation of the older attempt. New attempts have their own
 Steps and may duplicate computation; replay of one attempt never invokes the
 model again.
 
-Routine lifecycle drain and consumer transitions classify current operational
-effects. A clean manual handoff with no matching runner journal or pending
-result/publication effect does not require a historical Outcome, Task closure
-or withdrawal acknowledgement before an unrelated idle upgrade. Historical
-execution remains unknown; no cancellation or completion receipt is invented.
-Active/unknown workers, pending trusted publication/recovery, conflicting
-ownership and the original attempt's replay bindings remain protected.
+Routine lifecycle drain and consumer transitions check current controller and
+worker activity. An offline manual handoff and a contained automatic attempt
+can remain in history during Apply regardless of their result or publication
+status. Live controllers can drain. Unknown worker containment blocks component
+replacement. The final check shares the Writer lock with publication, while
+each attempt keeps its original execution, replay and recovery bindings.
 
 ## Execute and preserve progress
 

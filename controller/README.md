@@ -824,39 +824,31 @@ revision and no active or unknown attempts. The public deployment coordinator
 owns deployment authority and same-operation verification; the helper stores
 only lifecycle control state and reuses the existing attempt records.
 
-Changing the consumer digest uses the same current-effect inventory as drain.
-An untouched manual handoff with structurally valid identity, no matching runner
-journal and no result/publication progress does not reserve an execution or
-installer resource. Its missing Outcome remains historical uncertainty; no
-cancellation, execution completion, acknowledgement or replacement receipt is
-created. Completed manual results retain their original v4 binding or v3
-publication receipts, including earlier owner-authorization and sealed direct
-formats. Old-digest records remain readable for lineage and effect checks;
-fresh mutations of an old attempt under a new digest remain forbidden.
+Apply uses the same operational inventory for a code-only replacement and a
+consumer digest change. An active reservation may still reach its runner.
+A held controller lock can indicate collection or publication even when the
+worker has already returned. Both cases use the normal bounded drain. A later
+locked read verifies that the affected worker has stopped before replacement.
+Missing, unreadable or mismatched execution evidence blocks cutover when it
+leaves containment unproven. The original controller receipt can establish
+containment on its own. Earlier executions without that receipt use their
+bound runner journal. The retained SERIAL reader still validates its frozen
+source, envelopes and gate before applying the maintenance rule.
 
-Matching runner journals, active/unknown execution, unresolved publication or
-recovery, malformed receipts and conflicting identities still prevent drain or
-a digest transition. A complete trusted controller lifecycle receipt proves its
-own containment and terminal handoff without requiring the obsolete runner
-journal again. Earlier records lacking that proof still need matching terminal
-evidence. The original records remain unchanged. Historical Task-disposition adapters, native readers and acknowledgement caches
-have been removed. Admission/status/transition use current effect evidence;
-GitHub availability or reopening an old Task cannot block idle Apply.
+The Writer mutex excludes live trusted writes during cutover. Outcome quality
+and publication state, PR metadata, and historical ref, comment and handoff
+intents remain inputs to the original Task and recovery operations. A manual
+handoff has no installation-owned worker. Maintenance leaves original attempt,
+journal, checkout and recovery bindings intact. Fresh mutation of old attempts
+under a new consumer digest remains forbidden.
 
-A matched pre-admission refusal with no executable admission, journal, lifecycle,
-result progress or native mutation intent is also idle without inventing an
-Outcome. Writer reserves comment intent before POST, so absent terminal history
-is distinct from an unresolved send. Existing native effects and contradictory
-worker evidence retain their holds, including through the original SERIAL reader.
-
-The root helper also exposes the read-only
-`consumer-transition-preflight --desired-digest SHA256` observation. It works
-independently of the current lifecycle phase and returns the current/desired
-digests, operation/target, active and unknown runs, `eligible`, and separate
-effect diagnostics. Valid active
-automatic work may still drain; unknown work and unresolved trusted effects
-make the proposed transition ineligible. This observation allocates no attempt,
-changes no gate and does not replace the strict final transition check.
+The root helper exposes the read-only
+`consumer-transition-preflight --desired-digest SHA256` observation. It returns
+the current and desired digests, operation/target, active and unknown runs, and
+`eligible`. Preflight permits active controllers to reach bounded drain. Unknown
+worker containment makes preflight ineligible. This observation allocates no
+attempt and changes no gate. The final check requires both sets to be empty
+under the Writer lock after admission quiesces.
 
 The Git installer authenticates the old consumer before importing that runtime.
 A drifted file may be overlaid with independently proven old bytes only in a
