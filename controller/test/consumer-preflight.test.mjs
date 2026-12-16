@@ -103,7 +103,7 @@ test('unchanged consumer digest retains manual handoffs without introducing a ne
   assert.deepEqual(await snapshot(f.root), before);
 });
 
-test('active automatic controllers remain drainable while unknown containment and publication block preflight', async t => {
+test('active controllers may drain while unknown containment blocks preflight', async t => {
   const f = await fixture(t), active = { envelope: envelope(30, 'auto'),
     controllerLifecycle: { version: 1, status: 'active' } };
   await f.store.put(30, active);
@@ -116,9 +116,7 @@ test('active automatic controllers remain drainable while unknown containment an
   assert.deepEqual(await snapshot(f.root), before);
   for (const fields of [
     { controllerLifecycle: { version: 1, status: 'complete', child: 'started', containment: 'unknown' } },
-    { controllerLifecycle: { version: 1, status: 'complete', child: 'not_started', containment: 'not_required' },
-      publicationIntent: { reserved: true } },
-    { controllerLifecycle: { version: 1, status: 'active' } }
+    { controllerLifecycle: { version: 2, status: 'complete' } }
   ]) {
     await f.store.put(31, { envelope: envelope(31, 'auto'), outcome: terminal(31), ...fields });
     const observed = await snapshot(f.root);

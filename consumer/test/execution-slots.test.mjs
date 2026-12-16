@@ -167,7 +167,7 @@ test('root journal routing and global admission drain read each immutable stored
     import { callerExecutionSlot, assertWriterSlot } from './controller/src/privileged-writer-helper.mjs';
     import { CONSUMER, CONSUMER_DIGEST } from './consumer/consumer.mjs';
     import { createAdmissionControl } from './controller/src/admission-control.mjs';
-    const make = (runId, executionSlot, issueNumber) => ({envelope:{version:2,runId,attemptId:'run-'+runId,route:'auto',consumerDigest:CONSUMER_DIGEST,executionSlot,issueNumber}, controllerLifecycle:{version:1,status:'active'}});
+    const make = (runId, executionSlot, issueNumber) => ({envelope:{version:2,repository:CONSUMER.repository,runId,attemptId:'run-'+runId,route:'auto',consumerDigest:CONSUMER_DIGEST,executionSlot,issueNumber}, controllerLifecycle:{version:1,status:'active'}});
     const records = [make(1,'primary',10),make(2,'second',11)];
     const store = {get:async id=>records.find(r=>r.envelope.runId===id),all:async()=>records};
     const observed=[];

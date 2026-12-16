@@ -726,14 +726,29 @@ await store.put(runId,{envelope,outcome:null,...(kind==='manual'?{}:
         for kind in ['active', 'unknown']:
             seed(kind)
             before = snapshot(), self.gate.read_bytes()
-            with self.assertRaisesRegex(RuntimeError, 'RETAINED_REPLACEMENT_STATE_UNPROVEN'):
+            with self.assertRaisesRegex(RuntimeError, 'CONSUMER_ACTIVITY_UNPROVEN') as failure:
                 self.prepared.consumer_retained(proof)
+            self.assertIn('run-62', failure.exception.next_action)
             self.assertEqual((snapshot(), self.gate.read_bytes()), before)
 
 
 class PreparedProtocolTests(unittest.TestCase):
     def prepared(self):
         return preflight.PreparedInstall(None, None, {'relay_release_root': '/opt/fixture/releases'}, {'revision': TARGET}, OP)
+
+    def test_activity_diagnostic_identifies_the_live_or_uncontained_attempt(self):
+        prepared = self.prepared()
+        active = {'active': [61], 'unknown': [], 'eligible': True}
+        prepared.check_consumer_activity(active, allow_active=True)
+        with self.assertRaisesRegex(RuntimeError, 'CONSUMER_ACTIVITY_UNPROVEN') as live:
+            prepared.check_consumer_activity(active)
+        self.assertIn('run-61', live.exception.next_action)
+        self.assertIn('wait for live work', live.exception.next_action)
+        unknown = {'active': [61], 'unknown': [62], 'eligible': False}
+        with self.assertRaisesRegex(RuntimeError, 'CONSUMER_ACTIVITY_UNPROVEN') as uncertain:
+            prepared.check_consumer_activity(unknown, allow_active=True)
+        self.assertIn('run-62', uncertain.exception.next_action)
+        self.assertNotIn('run-61', uncertain.exception.next_action)
 
     def test_source_upgrade_and_admission_failures_retain_the_named_cause(self):
         prepared = self.prepared()

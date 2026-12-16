@@ -227,9 +227,10 @@ class GitHub:
 
 
 class Host:
-    def __init__(self, contract):
+    def __init__(self, contract, maintenance_reader=None):
         import pwd
         self.contract = contract
+        self.maintenance_reader = maintenance_reader
         self.user = pwd.getpwnam(contract['runnerUser'])
         require(self.user.pw_uid != 0, 'ROOT_RUNNER_PROHIBITED')
 
@@ -355,18 +356,38 @@ class Host:
         return {'pid': pid, 'started': started, 'cgroup': expected}
 
     def admission_statuses(self, consumers):
-        endpoints = set()
-        for consumer in consumers.values():
+        endpoints = {}
+        for repository, consumer in sorted(consumers.items()):
             namespace = consumer['namespace']
             admission = consumer['admission']
             require(isinstance(namespace, str) and namespace != 'root'
                     and re.fullmatch(r'[a-z][a-z0-9-]{0,30}', namespace)
                     and admission == f'/opt/{namespace}/relay-admission',
                     'MAINTENANCE_ADMISSION_BINDING_UNPROVEN')
-            endpoints.add(admission)
+            endpoints.setdefault(admission, (namespace, repository))
         for admission in sorted(endpoints):
             protected(admission)
-            yield json.loads(self.command([admission, 'status'], text=True, timeout=60))
+            if self.maintenance_reader is None:
+                yield json.loads(self.command([admission, 'status'], text=True, timeout=60))
+                continue
+            from tempfile import TemporaryDirectory
+
+            stage, desired = self.maintenance_reader
+            namespace, repository = endpoints[admission]
+            reader = Path(stage) / 'release/reviewed-source/controller/src/consumer-preflight-cli.mjs'
+            require(reader.is_absolute() and '..' not in reader.parts
+                    and re.fullmatch(r'\.stage-[a-f0-9-]{36}', Path(stage).name)
+                    and re.fullmatch(r'[a-f0-9]{64}', desired), 'MAINTENANCE_ADMISSION_BINDING_UNPROVEN')
+            protected_parents(reader.parent)
+            protected(reader)
+            # Only the installer retains a restoration view. Each pool poll
+            # owns its scratch, including any independently proven drift view.
+            with TemporaryDirectory(prefix='pool-consumer-', dir=stage) as scratch:
+                argv = ['/usr/bin/node', str(reader),
+                        '--config', f'/etc/{namespace}/consumer.json', '--install-root', f'/opt/{namespace}',
+                        '--stage-root', scratch, '--desired-digest', desired, '--repository', repository]
+                receipt = json.loads(self.command(argv, text=True, timeout=210))
+            yield receipt
 
     def attempts_idle(self, consumers):
         return not self.admission_activity(consumers)['active']

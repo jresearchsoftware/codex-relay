@@ -89,12 +89,10 @@ receipt; Git configuration and workflow inputs cannot introduce a pin.
 For a Git-managed install, the existing host/pool locks cover a read-only
 compatibility phase and real isolated candidate preparation before admission
 quiesces. The installer validates the frozen source/configuration pair, old
-resource and service bindings, Unix identities and destinations, retained
-current execution/publication effects, configured credential material, App
-access and applicable runner policy. A changed desired consumer requires the
-same idle-effect proof as drain. Old completed Task history or a clean manual
-handoff without result progress is not another installation prerequisite.
-Original attempt bindings remain unchanged by a consumer transition.
+resource and service bindings, Unix identities and destinations, current controller and worker activity, configured credential material, App
+access and applicable runner policy. Both code-only and consumer-changing Apply require the same
+operational drain proof. Historical Task results and recovery receipts remain
+with their original attempt bindings.
 
 On a proven fresh target with no current installation, the owning base-package
 task first prepares its product prerequisites. It creates no Relay accounts,
@@ -139,7 +137,8 @@ After the bounded drain, the installer revalidates the relevant host/policy,
 frozen Git, old consumer and sealed payload evidence. Ordinary consumer
 publication and active installation share the existing Writer kernel mutex;
 the private lease is verified against that actual mutex, process and frozen
-target. A new manual attempt during drain is rechecked before active writes.
+target. The final check under that mutex excludes live Writer progress and rechecks
+worker containment after automatic admission quiesces.
 If this final proof fails before active cutover, the original open admission
 bytes can be restored only with proof that the old consumer, source, helpers,
 units, services and protected inputs remain valid. Attempt and journal records
@@ -598,23 +597,24 @@ Reading does not establish terminal completion. New Writer mutations
 must use the current digest. Known legacy runtime-directory hardening runs
 before admission; it preserves the proven lock inode and rejects other shapes.
 
-The digest-transition inventory classifies current effects, including those
-retained under an older consumer digest. An untouched structurally valid manual
-handoff, with no matching runner journal or pending result/publication effect,
-does not reserve an installer resource. Its unknown historical execution stays
-unknown: no Outcome, cancellation, acknowledgement, admission or journal is
-created or rewritten. A complete trusted controller receipt supplies its own
-terminal containment/handoff proof. Earlier automatic records without that
-proof still need their original matching journal; missing evidence cannot prove
-an unknown child stopped.
+The installer checks whether controllers can still use the components being
+replaced. The sealed candidate runs preflight, drain and the final locked
+checks against the authenticated installed consumer until publication. The
+installed helper continues to own the quiesce command and its target
+compatibility check. If the installer restores drifted configuration, quiesce
+uses the same selected source against the private original consumer view.
+Managed pool intake and drain can use the staged reader
+against the pool's bound installations, alongside native assignment and unit
+checks. The activation and admission resume verify the selected revision and
+its operational inventory.
 
-Pending native publication, incomplete ready consumption, ambiguous PR creation,
-result submission without complete receipts, interrupted recovery, real worker
-journals and conflicting ownership still block. An exited worker or closed Task
-does not resolve those effects. Physical-slot release remains separate from
-publication completion, and every exact ref/PR keeps its publication isolation.
-Old records remain read-only under a newer consumer digest. Replay/recovery
-still uses their original source, consumer, authority and operation identity.
+An active reservation can still launch. A controller holding its original lock
+can still collect or publish. Missing or conflicting containment for a worker
+prevents safe replacement. The normal drain allows live work to finish, and
+the Writer mutex covers trusted publication during cutover. Historical Outcomes,
+PRs and inert intents do not establish worker activity. The original Task and
+publication paths retain their recovery and isolation checks. Apply preserves
+the original checkout, journal, envelope and recovery records.
 
 Historical Task-disposition readers, withdrawal acknowledgement APIs and their
 cache have been removed. Existing protected cache bytes, if present, are inert

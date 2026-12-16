@@ -3,6 +3,7 @@ import { selectRepositoryConsumer, resolveExecutionConsumer } from '../../consum
 import { createAttemptStore } from './attempt-store.mjs';
 import { withStoreLock } from './store-lock.mjs';
 import { fail, positive } from './execution-contract.mjs';
+import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 // Root always selects retained runner evidence through its own immutable
@@ -18,13 +19,18 @@ export function createSlotJournal(store, { createStore = createAttemptStore } = 
   return {
     async withExistingControllerLock(envelope, action) {
       const { runId, repository, executionSlot } = envelope;
+      if (!positive(runId)) fail('APP_SERVER_SETTLEMENT_BINDING_CHANGED');
       const selected = selectRepositoryConsumer(INSTALLATION_CONSUMER, repository);
       const consumer = resolveExecutionConsumer(selected, executionSlot);
+      const lock = join(consumer.paths.attemptRoot, `${runId}.json.controller-lock`);
+      // Absence is an observation even after an idle runner identity retires.
+      // Validate the UID and lock inode in withStoreLock whenever one exists.
+      await lstat(lock);
       const user = selected.executionSlots?.find(value => value.id === (executionSlot ?? 'primary'))?.runnerUser
         ?? selected.runnerUser;
       const uid = user && unixUserId(user);
-      if (!positive(runId) || !positive(uid)) fail('APP_SERVER_SETTLEMENT_BINDING_CHANGED');
-      return withStoreLock(join(consumer.paths.attemptRoot, `${runId}.json.controller-lock`), action,
+      if (!positive(uid)) fail('APP_SERVER_SETTLEMENT_BINDING_CHANGED');
+      return withStoreLock(lock, action,
         { existingOwnerUid: uid, busyCode: 'ATTEMPT_CONTROLLER_BUSY' });
     },
     async withLock(runId, action) { return (await originalStore(runId)).withLock(runId, action); },

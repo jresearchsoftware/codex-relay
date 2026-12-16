@@ -171,7 +171,7 @@ def _execute(argv, env):
             process.wait(timeout=10)
 
 
-def restore(config, desired, target_revision, operation_id, *, root=Path('/'), owner_uid=0,
+def restore(config, desired, target_revision, operation_id, *, target_source=None, root=Path('/'), owner_uid=0,
             execute=_execute, node='/usr/bin/node', namespace_execute=None):
     """No caller-selected filesystem paths or gate digest are accepted.
 
@@ -292,12 +292,11 @@ def restore(config, desired, target_revision, operation_id, *, root=Path('/'), o
                 '/usr/bin/python3', '-I', '-c', PRIVATE_VIEW, parent_namespace, str(staged), str(consumer),
                 hashlib.sha256(raw).hexdigest(), node, str(cli), *arguments]
             return (namespace_execute or execute)(command, env)
-        status = installed('status')
-        require(status.get('phase') == 'open' and status.get('consumerDigest') == gate_digest
-                and status.get('operationId') is None and status.get('target') is None
-                and status.get('unknown') == [] and isinstance(status.get('active'), list),
-                'ORIGINAL_CONTEXT_UNPROVEN')
-        reserved = installed('quiesce', '--operation', operation_id, '--target', target_revision)
+        # This restores the original execution context under the Writer lock.
+        # Closing intake is safe while work drains; the candidate's locked
+        # inventory decides whether a later cutover can replace components.
+        source_args = ['--target-source', target_source] if target_source is not None else []
+        reserved = installed('quiesce', '--operation', operation_id, '--target', target_revision, *source_args)
         require(reserved.get('phase') == 'quiesced' and reserved.get('operationId') == operation_id
                 and reserved.get('target') == target_revision and reserved.get('consumerDigest') == gate_digest,
                 'QUIESCE_UNPROVEN')
@@ -321,7 +320,7 @@ def restore(config, desired, target_revision, operation_id, *, root=Path('/'), o
         os.close(lock_fd)
 
 
-def prepare(target, key, config, revision, operation_id, guard, pool_guard=None):
+def prepare(target, key, config, revision, operation_id, guard, pool_guard=None, *, target_source=None):
     require(guard is not None and guard.poll() is None
             and (pool_guard is None or pool_guard.poll() is None), 'HOST_MUTEX_LOST')
     from managed_pool_transport import projected_consumer
@@ -336,14 +335,14 @@ def prepare(target, key, config, revision, operation_id, guard, pool_guard=None)
         ' m=types.ModuleType(name);m.__file__="/owner-source/"+name+".py";sys.modules[name]=m;'
         'exec(compile(p["sources"][name],m.__file__,"exec"),m.__dict__)\n'
         'sys.modules["consumer_drift"].install_interrupt_handlers()\n'
-        'try:\n print(json.dumps(sys.modules["consumer_drift"].restore(p["config"],p["desired"],p["revision"],p["operation"])))\n'
+        'try:\n print(json.dumps(sys.modules["consumer_drift"].restore(p["config"],p["desired"],p["revision"],p["operation"],target_source=p["target_source"])))\n'
         'except Exception as e:\n'
         ' import re\n code=str(e).split(";")[0]\n'
         ' print(json.dumps({"error_code":code if re.fullmatch(r"(?:CONSUMER_DRIFT_|CONSUMER_PUBLICATION_|REINSTALL_)[A-Z_]{1,100}",code) else "CONSUMER_DRIFT_UNPROVEN"}));sys.exit(1)\n')
     from ansible_transport import TargetProcess
     process = TargetProcess(target, key, ['/usr/bin/python3', '-I', '-c', bootstrap])
     payload = json.dumps({'sources': sources, 'config': config, 'desired': desired,
-                          'revision': revision, 'operation': operation_id})
+                          'revision': revision, 'operation': operation_id, 'target_source': target_source})
     try:
         while True:
             require(guard.poll() is None and (pool_guard is None or pool_guard.poll() is None), 'HOST_MUTEX_LOST')

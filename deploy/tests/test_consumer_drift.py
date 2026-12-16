@@ -69,7 +69,7 @@ def context(installation, monkeypatch):
     value.consumer, value.desired, value.claims = consumer, desired, claims
     value.gate, value.gate_path, value.record, value.lock = gate, gate_path, record, lock
     value.bad = consumer.read_bytes()
-    value.calls, value.fail, value.unknown = [], None, []
+    value.calls, value.fail = [], None
     return value
 
 
@@ -92,9 +92,9 @@ def execute(value, argv, env):
     arguments = argv[15:]
     if value.fail == arguments[0]:
         raise ValueError('CONSUMER_DRIFT_PRIVATE_MOUNT_VIEW_UNPROVEN')
-    if arguments == ['status']:
-        return {**value.gate, 'active': [], 'unknown': value.unknown}
-    assert arguments == ['quiesce', '--operation', OPERATION, '--target', TARGET]
+    target_source = getattr(value, 'target_source', None)
+    assert arguments == ['quiesce', '--operation', OPERATION, '--target', TARGET,
+                         *(['--target-source', target_source] if target_source else [])]
     value.gate.update(phase='quiesced', operationId=OPERATION, target=TARGET)
     value.gate_path.write_text(json.dumps(value.gate))
     return value.gate
@@ -102,6 +102,7 @@ def execute(value, argv, env):
 
 def restore(value):
     return drift.restore(value.config, value.desired, TARGET, OPERATION, root=value.root,
+        target_source=getattr(value, 'target_source', None),
         owner_uid=os.geteuid(), execute=lambda argv, env: execute(value, argv, env))
 
 
@@ -129,7 +130,7 @@ def test_original_context_quiesces_in_private_view_before_host_restore(context, 
     assert value.record.read_bytes() == before_record
     if migrated:
         assert receipt.read_bytes() == b'unchanged original serial compatibility receipt\n'
-    assert [call[15] for call in value.calls if call[0] == '/usr/bin/unshare'] == ['status', 'quiesce']
+    assert [call[15] for call in value.calls if call[0] == '/usr/bin/unshare'] == ['quiesce']
     assert not list(value.paths['config'].glob('.consumer-drift-*.context.json'))
 
 
@@ -140,6 +141,14 @@ def test_healthy_current_context_allows_new_git_policy_without_namespace_or_dige
     assert restore(value) == {'status': 'unchanged', 'operationId': None}
     assert not any(call[0] == '/usr/bin/unshare' for call in value.calls)
     assert not list(value.paths['config'].glob('consumer-drift-before-*'))
+
+
+def test_drift_recovery_supplies_the_selected_source_to_the_installed_retention_check(context):
+    value = context
+    value.target_source = str(value.paths['install'] / 'releases' / ('.stage-' + OPERATION) / 'release/reviewed-source')
+    assert restore(value) == {'status': 'restored', 'operationId': OPERATION}
+    commands = [call[15:] for call in value.calls if call[0] == '/usr/bin/unshare']
+    assert commands == [['quiesce', '--operation', OPERATION, '--target', TARGET, '--target-source', value.target_source]]
 
 
 def test_future_policy_plus_unknown_drift_does_not_invent_original_context(context):
@@ -331,13 +340,11 @@ def test_prepare_transports_only_selected_bounded_source_and_same_operation(cont
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize('failure', ['status', 'quiesce', 'unknown', 'prior-operation', 'resource', 'alias'])
+@pytest.mark.parametrize('failure', ['quiesce', 'prior-operation', 'resource', 'alias'])
 def test_unknown_or_failed_context_preserves_host_consumer_and_original_records(context, failure):
     value = context
-    if failure in ['status', 'quiesce']:
+    if failure == 'quiesce':
         value.fail = failure
-    elif failure == 'unknown':
-        value.unknown = [17]
     elif failure == 'prior-operation':
         value.gate['phase'], value.gate['operationId'], value.gate['target'] = 'quiesced', OPERATION, TARGET
         value.gate_path.write_text(json.dumps(value.gate))

@@ -98,7 +98,7 @@ test('early generic refusal requires its exact native body seal when the outcome
   }
 });
 
-test('rejected admission compatibility cannot hide a handoff, submitted result or uncertain effect', async t => {
+test('rejected admission result validation stays strict while maintenance checks worker evidence', async t => {
   const f = await setup(t); const gate = join(f.root, 'admission-v1.json'); const before = await readFile(gate);
   const mutations = [r => { r.envelope.admissionBlock = { code: 'DIFFERENT_REFUSAL' }; },
     r => { r.admissionBlock.code = 'unsafe/path'; }, r => { r.envelope.request = { schema_version: '4.0' }; },
@@ -115,8 +115,10 @@ test('rejected admission compatibility cannot hide a handoff, submitted result o
     const record = rejectedManual(); mutate(record);
     assert.equal(manualAdmissionComplete(record), false, `rejection mutation ${index}`);
     await f.store.put(33, record); const records = JSON.stringify(await f.store.all());
-    await assert.rejects(f.old.checkConsumerTransition({ operationId, target }), { code: 'ADMISSION_NOT_DRAINED' });
-    await assert.rejects(f.next.transitionConsumer({ operationId, target, previousDigest: oldDigest }), { code: 'ADMISSION_NOT_DRAINED' });
+    if (record.controllerLifecycle) {
+      await assert.rejects(f.old.checkConsumerTransition({ operationId, target }), { code: 'ADMISSION_NOT_DRAINED' });
+      await assert.rejects(f.next.transitionConsumer({ operationId, target, previousDigest: oldDigest }), { code: 'ADMISSION_NOT_DRAINED' });
+    } else await f.old.checkConsumerTransition({ operationId, target });
     assert.deepEqual(await readFile(gate), before);
     assert.equal(JSON.stringify(await f.store.all()), records);
     assert.deepEqual(await f.journal.all(), []);
@@ -181,23 +183,24 @@ test('drained same-operation change preserves original automatic and manual rece
   await f.next.resume({ operationId }); assert.equal((await f.next.reserve()).status, 'active');
 });
 
-test('pending manual handoff and any unpublished/uncertain original effect block BEFORE consumer rewrite', async t => {
+test('manual result and handoff history does not impact the locked precheck', async t => {
   const f = await setup(t);
   for (const mutate of [r => { delete r.outcome; }, r => { r.commentIntent = { key: 'outcome' }; },
     r => { r.lifecycleIntent = { draft: false }; }, r => { r.manualSubmission.publishedResult.admission.sha256 = 'f'.repeat(64); }]) {
     const record = manual(); mutate(record); await f.store.put(32, record);
-    await assert.rejects(f.old.checkConsumerTransition({ operationId, target }), { code: 'ADMISSION_NOT_DRAINED' });
+    await f.old.checkConsumerTransition({ operationId, target });
     assert.equal((await f.old.read()).consumerDigest, oldDigest);
   }
 });
 
-test('completed lifecycle history retains pending publication and handoff boundaries across consumer changes', async t => {
-  const f = await setup(t);
+test('completed controller with inert publication or handoff intent can transition', async t => {
   for (const mutate of [r => { r.publicationIntent = { previous: target }; }, r => { r.handoffComplete = false; }]) {
+    const f = await setup(t);
     const { record, saved } = automatic(); mutate(record, saved); await f.store.put(31, record); await f.journal.put(31, saved);
-    await assert.rejects(f.old.checkConsumerTransition({ operationId, target }), { code: 'ADMISSION_NOT_DRAINED' });
-    await assert.rejects(f.next.transitionConsumer({ operationId, target, previousDigest: oldDigest }), { code: 'ADMISSION_NOT_DRAINED' });
-    assert.equal((await f.old.read()).consumerDigest, oldDigest);
+    await f.old.checkConsumerTransition({ operationId, target });
+    await f.next.transitionConsumer({ operationId, target, previousDigest: oldDigest });
+    assert.deepEqual(await f.store.get(31), record);
+    assert.deepEqual(await f.journal.get(31), saved);
   }
 });
 
@@ -223,8 +226,8 @@ test('completed original prepublication recovery keeps its own exact journal and
   await f.next.transitionConsumer({ operationId, target, previousDigest: oldDigest });
   assert.deepEqual((await f.next.status()).unknown, []);
   record.prepublicationRecovery.handoffProven = false; await f.store.put(31, record);
-  assert.deepEqual((await f.next.status()).unknown, [31]);
-  await assert.rejects(f.next.checkConsumerTransition({ operationId, target }), { code: 'ADMISSION_NOT_DRAINED' });
+  assert.deepEqual((await f.next.status()).unknown, []);
+  await f.next.checkConsumerTransition({ operationId, target });
 });
 
 test('CLI transition arguments are bounded and retain the selected operation/revision/digest', () => {
@@ -248,7 +251,7 @@ test('completed lifecycle releases idle transition without rereading obsolete ex
 });
 
 
-test('completed old-digest automatic records cannot hide pending effects or unknown containment', async t => {
+test('completed old-digest automatic records require containment independent of prior effects', async t => {
   const f = await setup(t);
   for (const fields of [
     { relationshipIntent: { number: 42 } }, { readinessIntent: { draft: false } },
@@ -257,15 +260,17 @@ test('completed old-digest automatic records cannot hide pending effects or unkn
     { controllerLifecycle: { version: 1, status: 'complete', child: 'started', containment: 'unknown' } }
   ]) {
     const { record } = automatic(); Object.assign(record, fields); await f.store.put(31, record);
-    assert.deepEqual((await f.old.status()).unknown, [31]);
-    await assert.rejects(f.next.transitionConsumer({ operationId, target, previousDigest: oldDigest }),
-      { code: 'ADMISSION_NOT_DRAINED' });
+    assert.deepEqual((await f.old.status()).unknown, fields.controllerLifecycle ? [31] : []);
+    if (fields.controllerLifecycle) {
+      await assert.rejects(f.next.transitionConsumer({ operationId, target, previousDigest: oldDigest }),
+        { code: 'ADMISSION_NOT_DRAINED' });
+    } else await f.old.checkConsumerTransition({ operationId, target });
     assert.equal((await f.old.read()).consumerDigest, oldDigest);
   }
 });
 
 
-test('malformed lifecycle terminal receipts cannot release either current or old-digest work', async t => {
+test('malformed historical Outcomes do not change maintenance decisions', async t => {
   const f = await setup(t);
   for (const consumerDigest of [oldDigest, newDigest]) for (const mutate of [
     record => { record.outcome = {}; }, record => { record.outcome.status = 'unknown'; },
@@ -274,17 +279,16 @@ test('malformed lifecycle terminal receipts cannot release either current or old
   ]) {
     const { record } = automatic(); record.envelope.consumerDigest = consumerDigest; mutate(record);
     await f.store.put(31, record);
-    assert.deepEqual((await f.old.status()).unknown, [31]);
-    assert.equal((await f.old.preflightConsumerTransition({ desiredDigest: newDigest })).eligible, false);
-    await assert.rejects(f.next.transitionConsumer({ operationId, target, previousDigest: oldDigest }),
-      { code: 'ADMISSION_NOT_DRAINED' });
+    assert.deepEqual((await f.old.status()).unknown, []);
+    assert.equal((await f.old.preflightConsumerTransition({ desiredDigest: newDigest })).eligible, true);
+    await f.old.checkConsumerTransition({ operationId, target });
   }
   const { record } = automatic(); delete record.outcome.bodySha256; await f.store.put(31, record);
   await f.old.checkConsumerTransition({ operationId, target });
 });
 
 
-test('an exact pre-admission refusal remains idle without an Outcome while real effect progress still blocks', async t => {
+test('pre-admission refusal remains idle unless worker evidence contradicts it', async t => {
   const f = await setup(t), admissionBlock = { code: 'OWNER_DECISION_REQUIRED' };
   const refused = { envelope: { ...automatic().record.envelope, repository: 'example/sample', issueNumber: 42,
     target: 'issue', number: 42, request: null, branch: null, startHead: null, authorityDigest: null, admissionBlock },
@@ -298,9 +302,11 @@ test('an exact pre-admission refusal remains idle without an Outcome while real 
     { envelope: { ...refused.envelope, admissionBlock: { code: 'DIFFERENT_REFUSAL' } } }
   ]) {
     await f.store.put(31, { ...refused, ...fields });
-    assert.deepEqual((await f.old.status()).unknown, [31]);
-    await assert.rejects(f.next.transitionConsumer({ operationId, target, previousDigest: oldDigest }),
-      { code: 'ADMISSION_NOT_DRAINED' });
+    assert.deepEqual((await f.old.status()).unknown, fields.controllerLifecycle ? [31] : []);
+    if (fields.controllerLifecycle) {
+      await assert.rejects(f.next.transitionConsumer({ operationId, target, previousDigest: oldDigest }),
+        { code: 'ADMISSION_NOT_DRAINED' });
+    } else await f.old.checkConsumerTransition({ operationId, target });
   }
   await f.store.put(31, refused);
   await f.next.transitionConsumer({ operationId, target, previousDigest: oldDigest });

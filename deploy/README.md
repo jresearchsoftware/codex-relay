@@ -1647,8 +1647,9 @@ intake and drain. The SSH/Ansible progress transport carries the bounded inline
 pool helper with its diagnostic prefix in the original invocation. It reports
 the available controller and runner counts, elapsed
 wait, and configured pending attempt identities. Unobserved runner counts remain
-`UNAVAILABLE`. The existing admission classifier stops unresolved effects;
-settled attempts awaiting publication do not hold intake. The installer checks
+`UNAVAILABLE`. The admission classifier stops on unknown worker containment and allows a
+bounded wait for live controllers. Historical Task results and inert publication
+records do not hold intake. The installer checks
 before withdrawing pool eligibility and again at the existing mutation boundary.
 Same-run GitHub reservation jobs have already started by installer preflight.
 

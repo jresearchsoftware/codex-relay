@@ -151,7 +151,8 @@ test('operator finalizes only the original pre-dispatch reservation; no native m
   const gateRoot = await mkdtemp(join(tmpdir(), 'predispatch-gate-'));
   t.after(() => rm(gateRoot, { recursive: true, force: true }));
   const gate = createAdmissionControl({ root: gateRoot,
-    consumerDigest: record.envelope.consumerDigest, store: f.store, journal: f.journal, protectedRoot: false });
+    consumerDigest: record.envelope.consumerDigest, store: f.store, journal: f.journal, protectedRoot: false,
+    checkoutAbsent: async () => true });
   await gate.initialize();
   assert.deepEqual((await gate.status()).active, []);
   assert.deepEqual((await gate.status()).unknown, []);

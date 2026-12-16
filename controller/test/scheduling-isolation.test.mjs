@@ -174,7 +174,7 @@ for (const priorState of ['cancelled-unknown', 'interrupted-no-journal', 'recove
   });
 }
 
-test('drain observes every admitted Task and pending recovery even after one controller completes',
+test('drain waits for every admitted controller and preserves inert recovery records',
   { skip: process.platform === 'win32' && 'Filesystem gate proof runs on Linux' }, async t => {
     const root = await mkdtemp(join(tmpdir(), 'relay-scheduling-isolation-'));
     t.after(() => rm(root, { recursive: true, force: true }));
@@ -195,7 +195,8 @@ test('drain observes every admitted Task and pending recovery even after one con
     await finish(100);
     const record = await f.store.get(99); record.prepublicationRecovery = { complete: false };
     await f.store.put(99, record);
-    await assert.rejects(f.control.drained({ operationId }), { code: 'ADMISSION_DRAIN_UNKNOWN' });
-    assert.equal((await f.control.read()).phase, 'quiesced');
-    assert.deepEqual((await f.control.status({ operationId })).unknown, [99]);
+    assert.equal((await f.control.drained({ operationId })).drained, true);
+    assert.equal((await f.control.read()).phase, 'drained');
+    assert.deepEqual((await f.control.status({ operationId })).unknown, []);
+    await assert.rejects(f.control.assertTaskComplete(42), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
   });

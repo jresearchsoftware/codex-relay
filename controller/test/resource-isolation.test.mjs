@@ -29,7 +29,7 @@ test('known malformed unrelated records hold only their Task and physical slot',
   await f.store.put(99, old);
   await f.gate.assertOpen(); await f.gate.assertTaskComplete(141); await f.gate.assertSlotComplete('pool-2');
   await assert.rejects(f.gate.assertSlotComplete('primary'), { code: 'EXECUTION_SLOT_UNAVAILABLE' });
-  await assert.rejects(f.gate.status(), { code: 'ADMISSION_ATTEMPT_INVALID' });
+  assert.deepEqual((await f.gate.status()).unknown, [99]);
 });
 
 for (const clean of [true, false]) test(`contained preserved work releases its slot before publication (clean=${clean})`, async t => {
@@ -40,9 +40,9 @@ for (const clean of [true, false]) test(`contained preserved work releases its s
     execution: { reserved: true, returned: true, child: 'started', containment: 'reaped' },
     collection: { head, clean, preserved: true } });
   await f.gate.assertSlotComplete('primary'); await f.gate.assertSlotComplete('pool-2');
-  assert.deepEqual((await f.gate.status()).active, [99]);
+  assert.deepEqual((await f.gate.status()).active, []);
   await f.gate.quiesce({ operationId, target: head });
-  assert.equal((await f.gate.drained({ operationId })).drained, false);
+  assert.equal((await f.gate.drained({ operationId })).drained, true);
   assert.equal((await f.store.get(99)).outcome, undefined);
   assert.deepEqual((await f.store.get(99)).publicationIntent, old.publicationIntent);
 });
@@ -132,7 +132,7 @@ test('a corrupt other-repository namespace does not block a known independent Ta
 });
 
 
-test('a live controller keeps bounded drain while publication progresses, and a terminal pending effect stays unknown', async t => {
+test('a live reservation keeps bounded drain while a contained controller leaves publication recovery intact', async t => {
   const f = await fixture(t);
   for (const consumerDigest of [CONSUMER_DIGEST, 'f'.repeat(64)]) for (const fields of [
     { publicationIntent: { head } }, { relationshipIntent: { number: 42 } },
@@ -146,7 +146,7 @@ test('a live controller keeps bounded drain while publication progresses, and a 
     record.controllerLifecycle = { version: 1, status: 'complete', child: 'started', containment: 'reaped' };
     record.outcome = { status: 'BLOCKED', head: null, prNumber: null, outcomeId: 99 };
     await f.store.put(99, record);
-    assert.deepEqual((await f.gate.status()).active, []); assert.deepEqual((await f.gate.status()).unknown, [99]);
-    assert.equal((await f.gate.preflightConsumerTransition({ desiredDigest: 'e'.repeat(64) })).eligible, false);
+    assert.deepEqual((await f.gate.status()).active, []); assert.deepEqual((await f.gate.status()).unknown, []);
+    assert.equal((await f.gate.preflightConsumerTransition({ desiredDigest: 'e'.repeat(64) })).eligible, true);
   }
 });

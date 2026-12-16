@@ -515,6 +515,7 @@ def test_native_run_state_read_uses_no_runner_credential_and_requires_exact_iden
 
 def test_admission_observation_reads_each_validated_endpoint_once(monkeypatch):
     host = object.__new__(pool.Host)
+    host.maintenance_reader = None
     checked = []
     monkeypatch.setattr(pool, 'protected', checked.append)
     primary = '/opt/relay-primary/relay-admission'
@@ -539,6 +540,44 @@ def test_admission_observation_reads_each_validated_endpoint_once(monkeypatch):
     consumers['example/c']['admission'] = primary
     with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_BINDING_UNPROVEN'):
         host.attempts_idle(consumers)
+
+
+def test_staged_pool_reader_uses_each_original_consumer_and_cleans_private_views(tmp_path, monkeypatch):
+    stage = tmp_path / '.stage-12345678-1234-1234-1234-123456789abc'
+    reader = stage / 'release/reviewed-source/controller/src/consumer-preflight-cli.mjs'
+    reader.parent.mkdir(parents=True)
+    reader.touch()
+    protected = []
+    monkeypatch.setattr(pool, 'protected', protected.append)
+    monkeypatch.setattr(pool, 'protected_parents', protected.append)
+    host = object.__new__(pool.Host)
+    desired = 'a' * 64
+    host.maintenance_reader = (str(stage), desired)
+    consumers = {
+        'example/a': {'namespace': 'relay-primary', 'admission': '/opt/relay-primary/relay-admission'},
+        'example/b': {'namespace': 'relay-peer', 'admission': '/opt/relay-peer/relay-admission'},
+    }
+    observed = {}
+
+    def command(argv, *, text, timeout):
+        assert argv[:2] == ['/usr/bin/node', str(reader)] and text and timeout == 210
+        args = dict(zip(argv[2::2], argv[3::2], strict=True))
+        repo = args['--repository']
+        namespace = consumers[repo]['namespace']
+        assert args['--config'] == f'/etc/{namespace}/consumer.json'
+        assert args['--install-root'] == f'/opt/{namespace}'
+        assert args['--desired-digest'] == desired
+        scratch = Path(args['--stage-root'])
+        assert scratch.parent == stage
+        (scratch / 'consumer.json').touch()
+        observed[repo] = scratch
+        return '{"phase":"open","active":[],"unknown":[]}'
+
+    host.command = command
+    assert host.attempts_idle(consumers)
+    assert set(observed) == consumers.keys()
+    assert all(not scratch.exists() for scratch in observed.values())
+    assert protected.count(reader) == 2
 
 
 def test_admission_disposition_controls_pool_wait_before_runner_changes():

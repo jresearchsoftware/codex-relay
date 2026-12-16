@@ -35,7 +35,8 @@ test('durable pre-dispatch marker releases only proven non-execution and retains
   assert.ok(pendingPredispatchRecord(deleting));
   await f.store.put(record.envelope.runId, deleting);
   await gate.assertSlotComplete('primary');
-  assert.deepEqual((await gate.status()).unknown, [record.envelope.runId]);
+  assert.deepEqual((await gate.status()).unknown, []);
+  await assert.rejects(gate.assertTaskComplete(record.envelope.issueNumber), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
   await assert.rejects(replay.dispatch(f.admissionRequest), { code: 'PREDISPATCH_ATTEMPT_FINALIZED' });
   assert.deepEqual(await f.store.get(record.envelope.runId), deleting);
   deleting.readyConsumed = true;
@@ -129,7 +130,8 @@ for (const outcomeFailure of ['before-intent', 'post-uncertain']) {
       journal, protectedRoot: false, checkoutAbsent: async () => true });
     await gate.initialize();
     await gate.assertSlotComplete('primary');
-    assert.deepEqual((await gate.status()).unknown, [record.envelope.runId]);
+    assert.deepEqual((await gate.status()).unknown, []);
+    await assert.rejects(gate.assertTaskComplete(record.envelope.issueNumber), { code: 'PRIOR_EXECUTION_UNRESOLVED' });
     const broker = createPublicationBroker({ api: f.api, store: f.store, publisher: {}, journal, checkoutAbsent: async () => true });
     await assert.rejects(broker.dispatch(f.admissionRequest), { code: 'READY_CONSUMPTION_UNCERTAIN' });
   });

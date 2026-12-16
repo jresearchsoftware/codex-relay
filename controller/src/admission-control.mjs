@@ -365,7 +365,55 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
   async function noPredispatchResource(e) {
     return journal && !await journal.get(e.runId, e.repository) && checkoutAbsent && await checkoutAbsent(e);
   }
-  async function currentInventory({ task, slot, resourceOnly, requireTerminalOutcome, appServerAdmission = false, describePending }) {
+  async function maintenanceActivity(record) {
+    const e = record.envelope;
+    const lifecycle = record.controllerLifecycle;
+    if (e.attemptId !== `run-${e.runId}` && e.attemptId !== `event-${e.runId}`) return 'unknown';
+    // The Writer lock covers all trusted sends. A controller can also work
+    // between Writer calls (including collection or handoff after the turn).
+    // A held controller lock proves that this attempt can still make progress.
+    if (journal.withExistingControllerLock) {
+      try { await journal.withExistingControllerLock(e, () => {}); }
+      catch (error) {
+        if (error.code === 'ATTEMPT_CONTROLLER_BUSY') return 'active';
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
+    const ended = value => ['started', 'not_started'].includes(value?.child) && executionEnded(e, value);
+    // The protected Writer receipt binds the original terminal observation
+    // to this envelope. A stopped controller's old journal is recovery input.
+    if (e.route === 'auto' && !record.admissionBlock && lifecycle?.version === 1 && lifecycle.status === 'complete'
+      && (!record.predispatchPending || consumedPredispatchMarker(record))) return ended(lifecycle) ? null : 'unknown';
+    const saved = await journal.get(e.runId, e.repository);
+    if (saved && (saved.version !== VERSION || digest(saved.envelope) !== digest(e))) return 'unknown';
+    if (e.route === 'manual') {
+      // Offline manual work has no installation-owned worker. A worker
+      // journal or controller receipt on this route contradicts its admission.
+      return saved || lifecycle || record.execution ? 'unknown' : null;
+    }
+    if (record.admissionBlock) return saved || lifecycle ? 'unknown' : null;
+    if (record.predispatchPending && !consumedPredispatchMarker(record)
+      || record.predispatchRecovery && lifecycle?.status !== 'complete') {
+      // The durable predispatch fence proves that the envelope could not
+      // launch. A journal or checkout would contradict that boundary.
+      const { predispatchRecovery, ...original } = record;
+      return (predispatchNoWorkerRecord(original) || Boolean(predispatchRecovery) && completedPredispatchRecovery(record))
+        && !saved && checkoutAbsent && await checkoutAbsent(e) ? null : 'unknown';
+    }
+    const execution = saved?.execution;
+    const returned = execution?.reserved === true && execution.returned === true && ended(execution);
+    if (lifecycle?.version === 1 && lifecycle.status === 'active') {
+      // Writer may already have returned an envelope to a controller that
+      // has not created its journal. The reservation must be allowed to drain.
+      if (!saved) return 'active';
+      return returned ? null : 'unknown';
+    }
+    if (lifecycle) return 'unknown';
+    // Older automatic receipts predate the Writer lifecycle marker.
+    return execution === null || returned ? null : 'unknown';
+  }
+  async function currentInventory({ task, slot, resourceOnly, requireTerminalOutcome, appServerAdmission = false,
+    describePending, maintenance = false }) {
     const active = []; const unknown = [];
     const records = describePending ? new Map() : null;
     const rows = store.scan ? await store.scan()
@@ -389,6 +437,17 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
       if (resourceOnly && identity.route === 'manual') continue;
       const e = validRecord(record);
       records?.set(e, record);
+      if (maintenance) {
+        let activity;
+        try { activity = await readResourceEvidence(e, slot, () => maintenanceActivity(record)); }
+        catch (error) {
+          error.details.inventory = { active: [], unknown: [e.runId] };
+          throw error;
+        }
+        if (activity === 'active') active.push(e);
+        else if (activity === 'unknown') unknown.push(e);
+        continue;
+      }
       // Historical identity remains immutable. Resource/effect eligibility is
       // independent of the current consumer digest or the old Task's status.
       if (e.route === 'manual') {
@@ -516,18 +575,28 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
       state: active.length ? 'active' : 'unknown' } : undefined;
     return { active: runIds(active), unknown: runIds(unknown), pending, ...(slotConflict ? { slotConflict } : {}) };
   }
-  async function inventory({ task = null, slot = null, resourceOnly = false, requireTerminalOutcome = task !== null, describePending = false } = {}) {
-    const current = await currentInventory({ task, slot, resourceOnly, requireTerminalOutcome, describePending });
+  async function inventory({ task = null, slot = null, resourceOnly = false, requireTerminalOutcome = task !== null,
+    describePending = false, maintenance = task === null && slot === null && !resourceOnly } = {}) {
+    const current = await currentInventory({ task, slot, resourceOnly, requireTerminalOutcome, describePending, maintenance });
     if (!supplementalInventory) return { ...current,
       unknown: [...new Set(current.unknown)].sort((a, b) => a - b) };
-    const supplemental = await supplementalInventory({ task, slot, resourceOnly });
+    const supplemental = await supplementalInventory({ task, slot, resourceOnly, maintenance });
     if (!supplemental || !['active', 'unknown'].every(key => Array.isArray(supplemental[key])
       && supplemental[key].every(positive))) fail('ADMISSION_ATTEMPT_INVALID');
-    return { ...current, ...(!current.slotConflict && supplemental.slotConflict ? { slotConflict: supplemental.slotConflict } : {}),
+    return { ...current, pending: [...current.pending, ...(supplemental.pending ?? [])],
+      ...(!current.slotConflict && supplemental.slotConflict ? { slotConflict: supplemental.slotConflict } : {}),
       ...Object.fromEntries(['active', 'unknown'].map(key =>
       [key, [...new Set([...current[key], ...supplemental[key]])].sort((a, b) => a - b)])) };
   }
+  async function requireIdle() {
+    const pending = await inventory();
+    if (pending.active.length || pending.unknown.length) throw Object.assign(new Error('ADMISSION_NOT_DRAINED'), {
+      code: 'ADMISSION_NOT_DRAINED', details: { inventory: pending } });
+  }
   return {
+    // The retained SERIAL reader has already authenticated its sealed gate
+    // and envelope set with the original source before invoking this read.
+    async inspectMaintenance() { return inventory({ describePending: true }); },
     async initialize() {
       const existing = await read({ missing: true });
       return existing ?? write({ version: 1, consumerDigest, phase: 'open', operationId: null, target: null, previousActive: null, verifiedRevision: null });
@@ -572,16 +641,12 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
       if (!configDigest(desiredDigest)) fail('ADMISSION_CONFIG_INVALID');
       const state = await read();
       const consumerChange = desiredDigest !== state.consumerDigest;
-      // This observation runs before quiesce and never changes the gate. Valid
-      // active controllers may finish during the later bounded drain. Unknown
-      // execution and pending external effects remain blockers; an absent old
-      // manual Outcome does not reserve an execution resource or publication.
-      const pending = await inventory({ requireTerminalOutcome: consumerChange });
+      const pending = await inventory({ describePending: true });
       const active = [...new Set(pending.active)].sort((a, b) => a - b);
       const unknown = [...new Set(pending.unknown)].sort((a, b) => a - b);
       return { currentDigest: state.consumerDigest, desiredDigest, consumerChange,
         phase: state.phase, operationId: state.operationId, target: state.target,
-        active, unknown, eligible: unknown.length === 0 };
+        active, unknown, ...(pending.pending.length ? { pending: pending.pending.slice(0, 20) } : {}), eligible: unknown.length === 0 };
     },
     async drained({ operationId }) {
       const state = bound(await read(), operationId);
@@ -596,8 +661,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
       const state = bound(await read(), operationId);
       if (!exactSha(target) || state.target !== target) fail('ADMISSION_TARGET_MISMATCH');
       if (!['drained', 'applying'].includes(state.phase)) fail('ADMISSION_PHASE_INVALID');
-      const pending = await inventory({ requireTerminalOutcome: true });
-      if (pending.active.length || pending.unknown.length) fail('ADMISSION_NOT_DRAINED');
+      await requireIdle();
       return { operationId, target, previousDigest: state.consumerDigest };
     },
     async transitionConsumer({ operationId, previousDigest, target }) {
@@ -605,8 +669,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
       const state = bound(await read({ previousDigest }), operationId);
       if (!exactSha(target) || state.target !== target) fail('ADMISSION_TARGET_MISMATCH');
       if (!['drained', 'applying'].includes(state.phase)) fail('ADMISSION_PHASE_INVALID');
-      const pending = await inventory({ requireTerminalOutcome: true });
-      if (pending.active.length || pending.unknown.length) fail('ADMISSION_NOT_DRAINED');
+      await requireIdle();
       // The caller holds the existing Writer mutex continuously from the old
       // precheck through consumer publication. Attempts and journals stay intact.
       return state.consumerDigest === consumerDigest ? state : write({ ...state, consumerDigest });
@@ -638,8 +701,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
       const state = bound(await read(), operationId);
       if (state.phase !== 'recovery-required') fail('ADMISSION_PHASE_INVALID');
       if (!exactSha(target)) fail('ADMISSION_OPERATION_INVALID');
-      const pending = await inventory();
-      if (pending.active.length || pending.unknown.length) fail('ADMISSION_NOT_DRAINED');
+      await requireIdle();
       // Only an explicitly authorized root recovery may select an accepted
       // rollback revision. Preserve the operation's original activity intent.
       return state.target === target ? state : write({ ...state, target });
@@ -647,8 +709,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
     async resume({ operationId }) {
       const state = bound(await read(), operationId);
       if (state.phase !== 'verified') fail('ADMISSION_VERIFICATION_REQUIRED');
-      const pending = await inventory();
-      if (pending.active.length || pending.unknown.length) fail('ADMISSION_NOT_DRAINED');
+      await requireIdle();
       return write({ ...state, phase: 'open', operationId: null, target: null, previousActive: null, verifiedRevision: null });
     },
     async reconcileAppServer({ runId, task, step, settle, checkRun, inspect }) {

@@ -135,7 +135,7 @@ test('prelaunch replacement Outcome is sealed and a later admitted Step retires 
     corrupt.predispatchRecovery.binding[field] = value;
     assert.equal(completedPredispatchRecovery(corrupt), false);
     await f.store.put(99, corrupt);
-    assert.deepEqual((await f.control.status()).unknown, [99]);
+    assert.deepEqual((await f.control.status()).unknown, []);
     await f.store.put(99, saved);
   }
   assert.equal(f.deletes(), 2); assert.equal(f.comments.length, 1);
@@ -307,7 +307,7 @@ for (const [name, mutate] of [
     assert.equal(next.envelope.step, 2);
     assert.ok(await f.store.get(100));
     assert.equal((await f.store.get(99)).predispatchRecovery, undefined);
-    assert.deepEqual((await f.control.status()).unknown, [99]);
+    assert.deepEqual((await f.control.status()).unknown, []);
     assert.equal(f.deletes(), 2);
   });
 }

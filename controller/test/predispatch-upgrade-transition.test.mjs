@@ -43,7 +43,7 @@ test('installed 0aff reader blocks finalized receipt while staged candidate drai
   await broker.dispatch({...inspect,operation:'finalize-predispatch',authorizationId:10000});
   const record=await f.store.get(99);
   const gateRoot=await mkdtemp(join(tmpdir(),'relay-230-transition-')); t.after(()=>rm(gateRoot,{recursive:true,force:true}));
-  const params={root:gateRoot,consumerDigest:record.envelope.consumerDigest,store:f.store,journal,protectedRoot:false};
+  const params={root:gateRoot,consumerDigest:record.envelope.consumerDigest,store:f.store,journal,protectedRoot:false,checkoutAbsent:async()=>true};
   const old=oldControl(params), candidate=createAdmissionControl(params);
   const operationId='12345678-1234-4234-8234-123456789abc', target='b'.repeat(40);
   await old.initialize(); await old.quiesce({operationId,target});

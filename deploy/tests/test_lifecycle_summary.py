@@ -448,7 +448,7 @@ with pytest.MonkeyPatch.context() as patch:
     patch.setattr(install, 'prepare_target', lambda *_a: False)
     patch.setattr(install_preflight, 'PreparedInstall', Preparation)
     patch.setattr(source_stage, 'prepare', lambda *_a: False)
-    patch.setattr(consumer_drift, 'prepare', lambda *_a: {{'status': 'unchanged'}})
+    patch.setattr(consumer_drift, 'prepare', lambda *_a, **_kw: {{'status': 'unchanged'}})
     patch.setattr(managed_pool_transport, 'preflight_pool', lambda *_a, **_kw: 'fixture-pool-policy')
     patch.setattr(managed_pool_transport, 'maintain_pool', lambda *_a, **_kw:
                   dict.fromkeys(['paused', 'stopped', 'preserved', 'ready', 'busy'], []))
