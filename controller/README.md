@@ -377,6 +377,18 @@ typed Outcome is the completion signal: automation verifies Writer identity,
 authority/admission or compatibility Request, attempt and immutable result before acting. No additional label,
 receipt comment, Check or parallel completion ledger is needed.
 
+### Retained automatic CLI attempts
+
+The current router starts automatic work through App Server. An old workflow
+projection cannot admit fresh CLI work. An exact older run can reconcile its
+already recorded result or contained publication through its existing evidence
+and recovery path. When an old reservation has no worker receipt, the installed
+Writer returns `LEGACY_CLI_EXECUTION_RETIRED` before advancing the reservation
+or consuming its command. Keep the original runtime and use the applicable
+original-attempt recovery or [pre-dispatch finalization](#pre-dispatch-admission-finalization)
+procedure. Keep the separate operator smoke and installed CLI qualification
+available during this transition.
+
 ### Automatic Outcome size and worker claims
 
 The legacy CLI launcher accepts up to 16,384 Unicode code points in a worker

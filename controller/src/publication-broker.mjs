@@ -708,6 +708,14 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
             || (e.transport !== 'label' && e.issueNumber !== request.issueNumber)
             || e.transport !== request.transport
             || (e.executionSlot ?? null) !== (request.executionSlot ?? null)) fail('RUN_BINDING_CHANGED');
+          if (retireLegacyCli && e.route === 'auto' && e.backend !== 'app-server'
+            && !existing.outcome && !existing.admissionBlock) {
+            const saved = await journal?.get(e.runId, e.repository);
+            // Keep the original reservation and ready event intact. A retired
+            // invocation cannot take the first execution step on replay.
+            if (!saved || saved.version !== VERSION || digest(saved.envelope) !== digest(e)
+              || saved.execution?.reserved !== true) fail('LEGACY_CLI_EXECUTION_RETIRED');
+          }
           const replacementPredecessorReplayCandidates = mayRecoverUnreturnedAdmission
             ? (await publicationRecords({ repository: e.repository, issueNumber: e.issueNumber }))
               .filter(record => record.envelope?.issueNumber === e.issueNumber

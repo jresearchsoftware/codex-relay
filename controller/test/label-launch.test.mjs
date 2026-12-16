@@ -156,6 +156,19 @@ test('the installed CLI cutover rejects stale launch commands without changing a
   assert.equal(f.pushes(), 0);
 });
 
+test('the installed CLI cutover leaves a retained unstarted CLI admission untouched', async t => {
+  const f = await fixture(t, { labelLaunch: true });
+  const retained = await f.store.get(f.envelope.runId);
+  const api = new Proxy(f.api, { get: () => assert.fail('A retired CLI replay contacted GitHub') });
+  const broker = createPublicationBroker({ api, store: f.store, publisher: f.publisher,
+    journal: f.journal, admission: f.admissionControl, retireLegacyCli: true });
+
+  await assert.rejects(broker.dispatch(f.admissionRequest), { code: 'LEGACY_CLI_EXECUTION_RETIRED' });
+  assert.deepEqual(await f.store.get(f.envelope.runId), retained);
+  assert.equal(await f.journal.get(f.envelope.runId), null);
+  assert.equal(f.pushes(), 0);
+});
+
 test('partial ready-label consumption is an uncertain native effect and never executes on replay', async t => {
   const f = await fixture(t, { labelLaunch: true });
   const record = await f.store.get(99); record.readyConsumed = false; await f.store.put(99, record);

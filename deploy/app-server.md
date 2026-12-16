@@ -157,8 +157,14 @@ Before enabling the mode in another installation, qualify its credential
 provisioning and renewal, CI visibility, exact-result attribution and recovery.
 Targets keep the publication mode selected by their installed configuration.
 Fresh automatic launches use App Server. An old CLI projection cannot start a
-new CLI attempt against the updated Writer. Keep retained attempt state and
-its original runtime available for recovery during rollout.
+new CLI attempt against the updated Writer. Before switching releases, use the
+installed admission inventory to reconcile active or unknown CLI attempts.
+The current routing release preserves a retained unstarted CLI reservation and
+reports `LEGACY_CLI_EXECUTION_RETIRED` on replay. Resolve that reservation
+under its original runtime or the documented [pre-dispatch finalization
+procedure](../controller/README.md#pre-dispatch-admission-finalization).
+Already-contained attempts retain their exact publication recovery. Keep
+the original attempt state and runtime available until reconciliation is complete.
 
 Relay uses Bubblewrap for the named restricted profile because native legacy
 Landlock cannot enforce its socket isolation. The adapter declines interactive

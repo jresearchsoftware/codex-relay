@@ -90,6 +90,9 @@ async function runContainedAttempt({ envelope, broker, journal, prepare, execute
     }
     return record.outcome;
   }
+  // The installed router may reconcile a contained CLI attempt using its
+  // original journal, but this release cannot start a CLI worker.
+  if (!execute && !record?.execution) fail('LEGACY_CLI_EXECUTION_RETIRED');
   if (!record) {
     record = { version: VERSION, envelope: e, execution: null, progress: null, outcome: null, diagnostic: null };
     if (journal.reserve) {
