@@ -719,6 +719,19 @@ class PreparedInstall:
         print('RELAY_DEPLOYMENT_PROGRESS=staging;dependency=protected-operation-stage;state=started', flush=True)
         return self.action('create')
 
+    @staticmethod
+    def check_consumer_activity(receipt, *, allow_active=False):
+        unknown = receipt['unknown']
+        active = [] if allow_active else receipt['active']
+        if receipt['eligible'] and not active and not unknown:
+            return
+        runs = sorted(set(active + unknown))[:20]
+        error = RuntimeError('INSTALL_PREFLIGHT_CONSUMER_ACTIVITY_UNPROVEN')
+        error.next_action = ('Keep the existing installation. Inspect controller and containment evidence for '
+                             + ', '.join('run-' + str(run) for run in runs)
+                             + '; wait for live work or use the exact original attempt settlement procedure.')
+        raise error
+
     def consumer(self, *, final=False):
         argv = ['/usr/bin/node', self.source + '/controller/src/consumer-preflight-cli.mjs',
                 '--config', self.values['relay_consumer_config_path'], '--install-root', self.values['relay_install_root'],
@@ -727,13 +740,7 @@ class PreparedInstall:
         if self.holder:
             argv += ['--writer-lock-lease', self.lease_path]
         receipt = self.execute(argv)
-        if not receipt['eligible'] or final and receipt['active']:
-            runs = sorted(set(receipt['active'] + receipt['unknown'] if final else receipt['unknown']))[:20]
-            error = RuntimeError('INSTALL_PREFLIGHT_CONSUMER_ACTIVITY_UNPROVEN')
-            error.next_action = ('Keep the existing installation. Inspect controller and containment evidence for '
-                                 + ', '.join('run-' + str(run) for run in runs)
-                                 + '; wait for live work or use the exact original attempt settlement procedure.')
-            raise error
+        self.check_consumer_activity(receipt, allow_active=not final)
         if final:
             require(not receipt['consumerRestoreRequired'] and receipt['baselineDigest'] == self.initial['baselineDigest']
                     and receipt['claimRoot'] == self.initial['claimRoot'] and not receipt['active'] and not receipt['unknown'],
@@ -819,12 +826,15 @@ try {
         receipt = self.execute(['/usr/bin/node', '--input-type=module', '-e', program, self.source,
             self.values['relay_consumer_config_path'], self.values['relay_github_repository'],
             self.desired_digest, self.lease_path if self.holder else '-'], timeout=210)
-        require(isinstance(receipt, dict) and receipt.get('eligible') is True
+        require(isinstance(receipt, dict) and type(receipt.get('eligible')) is bool
+                and all(isinstance(receipt.get(key), list) and all(type(run) is int and 0 < run <= 9007199254740991
+                        for run in receipt[key]) for key in ['active', 'unknown'])
                 and receipt.get('consumerChange') is False
                 and receipt.get('currentDigest') == receipt.get('desiredDigest') == self.desired_digest
                 and receipt.get('phase') in ['applying', 'recovery-required', 'verified']
-                and receipt.get('operationId') == self.operation and receipt.get('target') == self.identity['revision']
-                and receipt.get('active') == [] and receipt.get('unknown') == [], 'RETAINED_REPLACEMENT_STATE_UNPROVEN')
+                and receipt.get('operationId') == self.operation and receipt.get('target') == self.identity['revision'],
+                'RETAINED_REPLACEMENT_STATE_UNPROVEN')
+        self.check_consumer_activity(receipt)
         if retained is None:
             self.initial, self.retained_proof = receipt, json.loads(encoded(proof))
         else:
@@ -1100,9 +1110,9 @@ try {
         require(self.desired_digest == self.initial['baselineDigest'], 'REINSTALL_CONSUMER_REBIND_UNSUPPORTED')
         receipt = self.execute([*self.admission_prefix(), 'consumer-transition-preflight',
                                 '--desired-digest', self.desired_digest])
-        require(receipt.get('eligible') is True and receipt.get('consumerChange') is False
-                and receipt.get('currentDigest') == self.initial['baselineDigest']
-                and not receipt.get('active') and not receipt.get('unknown'), 'RETIRED_CONSUMER_STATE_CHANGED')
+        require(receipt.get('consumerChange') is False
+                and receipt.get('currentDigest') == self.initial['baselineDigest'], 'RETIRED_CONSUMER_STATE_CHANGED')
+        self.check_consumer_activity(receipt)
         self.host()
         self.verify_stage()
 

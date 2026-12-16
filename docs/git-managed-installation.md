@@ -601,7 +601,9 @@ The installer checks whether controllers can still use the components being
 replaced. The sealed candidate runs preflight, drain and the final locked
 checks against the authenticated installed consumer until publication. The
 installed helper continues to own the quiesce command and its target
-compatibility check. Managed pool intake and drain can use the staged reader
+compatibility check. If the installer restores drifted configuration, quiesce
+uses the same selected source against the private original consumer view.
+Managed pool intake and drain can use the staged reader
 against the pool's bound installations, alongside native assignment and unit
 checks. The activation and admission resume verify the selected revision and
 its operational inventory.

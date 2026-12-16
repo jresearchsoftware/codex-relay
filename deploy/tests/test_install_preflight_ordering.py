@@ -82,7 +82,7 @@ def invocation(tmp_path, monkeypatch):
     # including when the same suite is exercised by root and an ordinary UID.
     monkeypatch.setattr(backend.tempfile, 'gettempdir', lambda: str(tmp_path))
     monkeypatch.setattr(ansible_transport, 'qualify_target', lambda *_: None)
-    monkeypatch.setattr(consumer_drift, 'prepare', lambda *_: {'status': 'unchanged'})
+    monkeypatch.setattr(consumer_drift, 'prepare', lambda *_, **_options: {'status': 'unchanged'})
     monkeypatch.setattr(inventory, 'remote_inventory', lambda *_args, **_kwargs:
         {'blockers': [], 'installed': {'status': 'present', 'revision': state['installed']}
          if state['installed'] is not None else {'status': 'missing'}})
@@ -429,6 +429,10 @@ def test_capable_installed_gate_receives_sealed_target_source_before_quiesce(inv
         report['installed']['deploymentContract'] = {'capabilities': ['predispatch-retention-v1']}
         return report
     observed = []
+    def checked_drift(*_, target_source):
+        assert target_source == state['preparation'].source
+        observed.append('drift-check')
+        return {'status': 'unchanged'}
     def checked_admission(target, key, namespace, command, *options):
         if command == 'quiesce':
             assert options[-2:] == ('--target-source', state['preparation'].source)
@@ -436,8 +440,9 @@ def test_capable_installed_gate_receives_sealed_target_source_before_quiesce(inv
         return admission(target, key, namespace, command, *options)
     monkeypatch.setattr(inventory, 'remote_inventory', compatible_inventory)
     monkeypatch.setattr(backend, 'remote_admission', checked_admission)
+    monkeypatch.setattr(consumer_drift, 'prepare', checked_drift)
     backend.run(args)
-    assert observed == ['quiesce']
+    assert observed == ['drift-check', 'quiesce']
     assert gate['phase'] == 'open'
 
 

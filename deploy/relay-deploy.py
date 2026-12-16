@@ -1012,6 +1012,12 @@ def run(args, *, reservation_token=None):
                         return ({'maintenance_reader': (preparation.stage, preparation.desired_digest)}
                                 if preparation is not None and preparation.initial is not None else {})
 
+                    def predispatch_target_source():
+                        if preparation is not None and 'predispatch-retention-v1' in locked_inventory.get(
+                                'installed', {}).get('deploymentContract', {}).get('capabilities', []):
+                            return preparation.source
+                        return None
+
                     def pool_maintenance(action):
                         # The pool's installed helper can predate the selected
                         # maintenance reader. Use the already protected stage
@@ -1355,8 +1361,10 @@ def run(args, *, reservation_token=None):
                         # The helper may quiesce before a transport failure. Keep
                         # that SAME UUID for diagnosis and normal continuation.
                         lifecycle_operation = admission_operation_id
+                        target_source = predispatch_target_source()
                         restored = restore_consumer_drift(target, key, config, revision,
-                            admission_operation_id, guard, pool_guard)
+                            admission_operation_id, guard, pool_guard,
+                            **({'target_source': target_source} if target_source else {}))
                         if restored['status'] == 'restored':
                             require(restored['operationId'] == admission_operation_id,
                                     'consumer-drift-operation-mismatch')
@@ -1413,9 +1421,8 @@ def run(args, *, reservation_token=None):
                             args._intent_mutation_started = True
                         if not args.authorize_lifecycle_recovery:
                             progress('QUIESCE', revision)
-                            target_source_arguments = (['--target-source', preparation.source]
-                                if preparation is not None and 'predispatch-retention-v1' in
-                                locked_inventory.get('installed', {}).get('deploymentContract', {}).get('capabilities', []) else [])
+                            target_source = predispatch_target_source()
+                            target_source_arguments = ['--target-source', target_source] if target_source else []
                             remote_admission(target, key, values['relay_namespace'], 'quiesce',
                                              '--operation', lifecycle_operation, '--target', revision, *target_source_arguments)
                         progress('DRAIN', revision)
