@@ -59,9 +59,10 @@ async function gitCredential(action) {
   process.stdout.write(`username=x-access-token\npassword=${token}\n\n`);
 }
 
-async function run(file, args, { cwd, env, quiet = false, capture = false, renewAt }) {
+async function run(file, args, { cwd, env, quiet = false, capture = 0, input, renewAt }) {
   return new Promise((resolve, reject) => {
-    const child = spawn(file, args, { cwd, env, stdio: capture ? ['ignore', 'pipe', 'ignore'] : quiet ? 'ignore' : 'inherit' });
+    const child = spawn(file, args, { cwd, env,
+      stdio: capture ? [input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore'] : quiet ? 'ignore' : 'inherit' });
     let output = '';
     let renewal = false;
     let kill;
@@ -73,8 +74,10 @@ async function run(file, args, { cwd, env, quiet = false, capture = false, renew
     child.stdout?.setEncoding('utf8');
     child.stdout?.on('data', chunk => {
       output += chunk;
-      if (output.length > 256) child.kill();
+      if (output.length > capture) child.kill();
     });
+    child.stdin?.on('error', () => {});
+    child.stdin?.end(input);
     child.once('error', () => {
       clearTimeout(timer);
       reject(fail(file === GH ? 'DEVELOPER_GITHUB_CLI_UNAVAILABLE' : 'DEVELOPER_GITHUB_GIT_UNAVAILABLE'));
@@ -83,7 +86,7 @@ async function run(file, args, { cwd, env, quiet = false, capture = false, renew
       clearTimeout(timer);
       clearTimeout(kill);
       if (renewal && signal) resolve(null);
-      else if (capture) resolve(code === 0 && !signal && output.length <= 256 ? output : '');
+      else if (capture) resolve(code === 0 && !signal && output.length <= capture ? output : '');
       else resolve(signal ? 1 : code);
     });
   });
@@ -104,7 +107,13 @@ async function cli(args) {
 async function probe() {
   const root = `repos/${repository}`;
   const cwd = process.cwd();
-  const ref = await run(GIT, ['ls-remote', '--exit-code', `https://github.com/${repository}.git`, 'HEAD'], { cwd, capture: true });
+  // A public remote can serve refs anonymously. Independently prove Git's
+  // effective helper obtained this lease without forwarding its stdout.
+  const { token } = await credential();
+  const filled = await run(GIT, ['credential', 'fill'], { cwd, capture: 2048,
+    input: `protocol=https\nhost=github.com\npath=${repository}.git\n\n` });
+  if (!filled.split('\n').includes(`password=${token}`)) throw fail('DEVELOPER_GITHUB_GIT_ACCESS_UNVERIFIED');
+  const ref = await run(GIT, ['ls-remote', '--exit-code', `https://github.com/${repository}.git`, 'HEAD'], { cwd, capture: 256 });
   const head = /^([a-f0-9]{40})\s+HEAD\s*$/.exec(ref)?.[1];
   if (!head)
     throw fail('DEVELOPER_GITHUB_GIT_ACCESS_UNVERIFIED');
