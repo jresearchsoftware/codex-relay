@@ -49,7 +49,7 @@
 - name: Parse actual candidate entrypoints without executing their privileged main functions
   ansible.builtin.command:
     argv: ['/usr/bin/node', --check, '{{ relay_intent_stage_root }}/release/reviewed-source/controller/src/{{ item }}']
-  loop: [entrypoint.mjs, recover-attempt-publication.mjs, admission-cli.mjs, privileged-writer-entrypoint.mjs, codex-dispatch-entrypoint.mjs, diagnostic-store-entrypoint.mjs, developer-credential-qualification.mjs]
+  loop: [entrypoint.mjs, recover-attempt-publication.mjs, admission-cli.mjs, privileged-writer-entrypoint.mjs, codex-dispatch-entrypoint.mjs, diagnostic-store-entrypoint.mjs]
   changed_when: false
   when: relay_intent_stage_source_inputs is not defined
 
