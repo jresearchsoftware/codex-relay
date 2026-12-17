@@ -274,6 +274,8 @@ export function recordHostFailure(){log('unexpected-failure-recorder');throw Err
         'controller/src/admission-cli.mjs': 'export const installedAdmissionControl=()=>({});',
         'controller/src/predispatch-target-compatibility.mjs': 'export const assertCompatibleInstalledWriter=()=>{throw Error("NO_FINALIZATION");};',
         'controller/src/slot-journal.mjs': 'export const createSlotJournal=()=>({});',
+        'controller/src/developer-credential-operations.mjs': '''import {log} from './fixture-state.mjs';
+export const developerCredentialOperation=()=>{log('unexpected-developer-credential');throw Error('UNEXPECTED_DEVELOPER_CREDENTIAL');};''',
         'controller/src/serial-pool-program.mjs': 'export const historicalProgram=()=>{throw Error("UNEXPECTED_MAIN_ROUTING");};',
         'controller/src/serial-pool-compatibility.mjs': '''export const loadSerialPoolCompatibility=async()=>null;
 export const createCompatibilityStore=()=>({});export const createSerialPrLifecycleStore=()=>({});''',
