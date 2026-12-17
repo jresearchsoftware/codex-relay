@@ -5,6 +5,15 @@ import { developerCredential, revokeDeveloperCredential } from './writer-auth.mj
 const LEASE_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const RENEW_BEFORE_MS = 5 * 60 * 1000;
 
+export async function retireDeveloperCredentialLease(e, leases, revoke = revokeDeveloperCredential) {
+  const current = await leases.get(e.runId);
+  if (!current) return;
+  if (current.attemptId !== e.attemptId) fail('DEVELOPER_GITHUB_LEASE_INVALID');
+  if (!current.leaseId && current.credentials.length === 0) return;
+  for (const credential of current.credentials) await revoke(credential);
+  await leases.put(e.runId, { attemptId: e.attemptId, leaseId: null, credentials: [] });
+}
+
 export async function developerCredentialOperation(request, { store, journal, leases,
   issue = developerCredential, revoke = revokeDeveloperCredential, signal, now = Date.now }) {
   const { operation, runId, attemptId, leaseId } = request;
@@ -17,10 +26,7 @@ export async function developerCredentialOperation(request, { store, journal, le
   const current = await leases.get(runId);
   if (current && current.attemptId !== attemptId) fail('DEVELOPER_GITHUB_LEASE_INVALID');
 
-  async function revokeAll() {
-    for (const credential of current?.credentials ?? []) await revoke(credential);
-    await leases.put(runId, { attemptId, leaseId: null, credentials: [] });
-  }
+  const revokeAll = () => retireDeveloperCredentialLease(e, leases, revoke);
 
   if (operation === 'developer-credential-release') {
     if (current?.leaseId === leaseId) await revokeAll();

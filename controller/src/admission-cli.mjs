@@ -19,6 +19,8 @@ import { inspectAppServerSettlement } from './app-server.mjs';
 import { createGithubApi } from './github-api.mjs';
 import { withStoreLock } from './store-lock.mjs';
 import { assertPredispatchTargetCompatible } from './predispatch-target-compatibility.mjs';
+import { retireDeveloperCredentialLease } from './developer-credential-operations.mjs';
+import { developerPublication } from './execution-completion.mjs';
 
 const exec = promisify(execFile);
 // Inventory receives protected store records. Their original repository and
@@ -285,7 +287,9 @@ export async function main(args = process.argv.slice(2)) {
     return withStoreLock(join(CONSUMER.paths.claimRoot, 'publication-v2.lock'), () =>
       admission.reconcileAppServer({ runId: options.run, task: options.task, step: options.step,
         settle: command === 'settle-app-server', checkRun: assertOriginalWorkflowCompleted,
-        inspect: (e, checkpoint) => inspectAppServerSettlement(validateEnvelope(e), checkpoint) }),
+        inspect: (e, checkpoint) => inspectAppServerSettlement(validateEnvelope(e), checkpoint),
+        beforeSettle: e => developerPublication(e) && retireDeveloperCredentialLease(e,
+          createAttemptStore(join(CONSUMER.paths.claimRoot, 'developer-credentials', e.repository))) }),
     { protectedWriter: true, busyCode: 'APP_SERVER_SETTLEMENT_WRITER_BUSY' });
   }
   // Preserve the existing one-envelope stderr contract for ordinary helper
