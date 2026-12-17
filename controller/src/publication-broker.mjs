@@ -529,8 +529,11 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
     const matches = await api.get(`/git/matching-refs/heads/${e.branch}`);
     if (!Array.isArray(matches)) fail('DEVELOPER_REMOTE_HEAD_MISMATCH');
     const exact = matches.filter(value => value.ref === `refs/heads/${e.branch}`);
-    if (!pr && allowNoArtifact && !r.prNumber && !e.continuation?.pullRequest
-      && !e.request?.existing_pr && e.target === 'issue' && exact.length === 0) return null;
+    if (!pr && allowNoArtifact && head === e.startHead && !r.prNumber && !e.continuation?.pullRequest
+      && !e.request?.existing_pr && e.target === 'issue') {
+      if (!e.continuation && exact.length === 0) return null;
+      if (e.continuation && exact.length === 1 && exact[0].object?.sha === head) return null;
+    }
     if (!pr) fail('DEVELOPER_PR_NOT_OBSERVED');
     if (pr.head.ref !== e.branch || linkedIssue(pr.body) !== e.issueNumber) fail('PR_AUTHORITY_CHANGED');
     if (pr.head.sha !== head || exact.length !== 1 || exact[0].object?.sha !== head)

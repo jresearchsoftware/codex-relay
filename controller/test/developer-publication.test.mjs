@@ -2,30 +2,45 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { after, before } from 'node:test';
 import { NATIVE_REPORT_HANDOFF, TEAM_WORKFLOW } from '../src/execution-completion.mjs';
 
-test('a contained native report observes a Developer push and PR without importing or republishing', async t => {
+const target = { socketPath: '/run/fixture/control.sock', workspaceRoot: '/srv/fixture/work',
+  teamWorkflow: TEAM_WORKFLOW, developerPublication: 'github-native-v1' };
+let fixture, runAttempt;
+before(async () => {
   const root = await mkdtemp(join(tmpdir(), 'relay-developer-publication-'));
-  t.after(() => rm(root, { force: true, recursive: true }));
+  after(() => rm(root, { force: true, recursive: true }));
   const config = JSON.parse(await readFile(new URL('../../consumer/fixtures/example.json', import.meta.url), 'utf8'));
-  const target = { socketPath: '/run/fixture/control.sock', workspaceRoot: '/srv/fixture/work',
-    teamWorkflow: TEAM_WORKFLOW, developerPublication: 'github-native-v1' };
   const path = join(root, 'consumer.json');
   config.repositoryAppServerTargets = { [config.repository]: target };
   await writeFile(path, JSON.stringify(config), { mode: 0o600 });
   process.env.RELAY_CONSUMER_CONFIG = path;
-  const { fixture } = await import('./fixture.mjs');
-  const { runAttempt } = await import('../src/attempt.mjs');
+  ({ fixture } = await import('./fixture.mjs'));
+  ({ runAttempt } = await import('../src/attempt.mjs'));
+});
+
+function settledCheckpoint(e, nativeReport) {
+  const turnId = '12345678-1234-1234-1234-123456789abd';
+  return { attemptId: e.attemptId, phase: 'terminal', status: 'completed', containment: 'turn_completed',
+    teamWorkflow: TEAM_WORKFLOW, handoffContract: NATIVE_REPORT_HANDOFF, socketPath: target.socketPath,
+    cwd: join(target.workspaceRoot, e.attemptId), threadId: '12345678-1234-1234-1234-123456789abc',
+    turnId, nativeReportTurnId: turnId, nativeReport };
+}
+
+async function preparePublicationFixture(f) {
+  // Publication tests exercise real local Git. Managed workspace qualification
+  // is covered separately by the App Server admission tests.
+  await f.command(f.root, ['clone', '-q', f.remote, f.cwd]);
+  await f.command(f.cwd, ['switch', '-c', f.envelope.branch, f.envelope.startHead]);
+}
+
+test('a contained native report observes a Developer push and PR without importing or republishing', async t => {
   const f = await fixture(t, { route: 'app-server', labelLaunch: true, writerCollect: true });
   const e = f.envelope;
   const remoteRef = `refs/heads/${e.branch}`;
   const nativeReport = 'The Developer published the fixture and verified its exact PR head.';
-  const turnId = '12345678-1234-1234-1234-123456789abd';
-  const checkpoint = { attemptId: e.attemptId, phase: 'terminal', status: 'completed', containment: 'turn_completed',
-    teamWorkflow: TEAM_WORKFLOW, handoffContract: NATIVE_REPORT_HANDOFF, socketPath: target.socketPath,
-    cwd: join(target.workspaceRoot, e.attemptId), threadId: '12345678-1234-1234-1234-123456789abc',
-    turnId, nativeReportTurnId: turnId, nativeReport };
+  const checkpoint = settledCheckpoint(e, nativeReport);
   const nativePost = f.api.post;
   const nativeGet = f.api.get;
   let head;
@@ -37,7 +52,7 @@ test('a contained native report observes a Developer push and PR without importi
     if (staleRef && request.operation === 'observe-developer-publication') refAdvanced = true;
     return receipt;
   } };
-  const options = { ...f, broker, collect: async () => {
+  const options = { ...f, broker, prepare: () => preparePublicationFixture(f), collect: async () => {
     const progress = await f.broker.invoke({ operation: 'collect-progress', runId: e.runId, attemptId: e.attemptId });
     assert.equal(progress.bundle, null);
     return progress;
@@ -97,3 +112,48 @@ test('a contained native report observes a Developer push and PR without importi
   refAdvanced = true;
   await assert.rejects(f.broker.invoke(observation), { code: 'DEVELOPER_REMOTE_HEAD_MISMATCH' });
 });
+
+for (const [scenario, expected] of [
+  ['verified unchanged branch', null],
+  ['missing exact ref', 'DEVELOPER_PR_NOT_OBSERVED'],
+  ['advanced exact ref', 'DEVELOPER_PR_NOT_OBSERVED'],
+  ['ambiguous open PR', 'PR_AMBIGUOUS']
+]) {
+  test(`Developer branch-only continuation: ${scenario}`, async t => {
+    const f = await fixture(t, { route: 'app-server', labelLaunch: true, writerCollect: true,
+      continuation: true, continuationPr: false });
+    const e = f.envelope;
+    assert.equal(e.continuation.pullRequest, null);
+    const nativeReport = 'The Developer verified the admitted branch and left its source unchanged.';
+    const options = { ...f, prepare: () => preparePublicationFixture(f), execute: async (_, { saveCheckpoint }) => {
+      await saveCheckpoint(settledCheckpoint(e, nativeReport));
+      const get = f.api.get.bind(f.api);
+      const list = f.api.list.bind(f.api);
+      const ref = `refs/heads/${e.branch}`;
+      if (scenario === 'missing exact ref') {
+        f.api.get = (path, ...args) => path === `/git/matching-refs/heads/${e.branch}`
+          ? [{ ref: `${ref}-other`, object: { sha: e.startHead } }] : get(path, ...args);
+      } else if (scenario === 'advanced exact ref') {
+        f.api.get = (path, ...args) => path === `/git/matching-refs/heads/${e.branch}`
+          ? [{ ref, object: { sha: 'a'.repeat(40) } }] : get(path, ...args);
+      } else if (scenario === 'ambiguous open PR') {
+        f.api.list = (path, ...args) => path.startsWith('/pulls?')
+          ? [{ number: 44 }, { number: 45 }] : list(path, ...args);
+      }
+      return { version: e.version, attemptId: e.attemptId, child: 'started', containment: 'turn_completed', nativeReport };
+    } };
+    if (expected) {
+      await assert.rejects(runAttempt(options), { code: expected });
+      assert.equal(f.comments.length, 0);
+    } else {
+      const result = await runAttempt(options);
+      assert.equal(result.noChange, true);
+      assert.equal(result.prNumber, null);
+      assert.equal(result.head, e.startHead);
+      assert.equal(f.comments.length, 1);
+      assert.match(f.comments[0].body, /Artifact: No PR; unchanged source/);
+    }
+    assert.equal(await f.remoteHead(), e.startHead);
+    assert.equal(f.pushes(), 0);
+  });
+}
