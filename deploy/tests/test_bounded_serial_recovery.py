@@ -227,23 +227,31 @@ console.log(JSON.stringify({source:await protectedSourceTreeSha256(source),
         assert consumer.read_bytes() == desired.read_bytes()
         assert json.loads(pool_gate.read_bytes())['consumerDigest'] == current_digest
         assert incident.history() == historical
-        # A pending current publication, unlike remote Task status, remains a
-        # real transition boundary even after the consumer bytes were renamed.
+        # A worker journal on a manual route blocks maintenance even after
+        # the consumer bytes were renamed. The offline publication remains
+        # recoverable across the transition.
         pending = incident.claims / 'publication-pool-v1' / '401.json'
-        original_pending = pending.read_bytes()
-        value = json.loads(original_pending)
+        value = json.loads(pending.read_bytes())
         value['commentIntent'] = {'pending': True}
         write(pending, value)
+        pending_before = pending.read_bytes()
+        worker_journal = incident.journals / '401.json'
+        assert not worker_journal.exists()
+        write(worker_journal, {'version': 2, 'envelope': value['envelope'],
+            'execution': {'reserved': True, 'returned': False, 'child': 'started', 'containment': 'unknown'}})
         with pytest.raises(publisher.ConsumerPublicationError, match='TRANSITION_REQUIRES_RECOVERY'):
             publisher.publish(incident.controller, consumer.parent, desired, incident.claims,
                 original['repository'], OPERATION, incident.revision, execute=execute)
         assert json.loads(pool_gate.read_bytes())['consumerDigest'] == current_digest
-        write(pending, original_pending)
+        assert pending.read_bytes() == pending_before
+        worker_journal.unlink()
         assert incident.history() == historical
 
     result = publisher.publish(incident.controller, consumer.parent, desired, incident.claims,
         original['repository'], OPERATION, incident.revision, execute=execute)
     assert result['status'] == 'PUBLISHED' and result['consumerDigest'] == desired_digest
+    if mixed:
+        assert pending.read_bytes() == pending_before
     assert backup.read_bytes() == target_snapshot.read_bytes() == pool_bytes
     assert node(incident.controller, target_snapshot, digest_program) == current_digest
     after = command(['consumer-transition-preflight', '--desired-digest', desired_digest])
