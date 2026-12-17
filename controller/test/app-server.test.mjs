@@ -333,8 +333,8 @@ test('Developer credential probe gates native turn dispatch and revokes on failu
   assert.equal(probe.env.GH_TOKEN, null);
 });
 
-test('a fresh direct run binds the verified helper in its native shell and revokes on settlement', async t => {
-  const f = await fixture(t);
+test('a direct run rebinds the verified helper on original-turn reconciliation and revokes on settlement', async t => {
+  const f = await fixture(t, { pauseAfterDispatch: true });
   f.args.target.developerPublication = 'github-native-v1';
   f.args.repository = 'example-org/example';
   const operations = [];
@@ -342,13 +342,31 @@ test('a fresh direct run binds the verified helper in its native shell and revok
     operations.push(operation);
     return { token: 'fixture_not_a_live_credential', expiresAt: Date.now() + 3_600_000 };
   };
-  await f.run();
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  await f.run({ checkpoint: f.checkpoints.at(-1), mode: 'reconcile' });
   const [, start] = f.requests.find(([method]) => method === 'thread/start');
   const env = start.config.shell_environment_policy.set;
   assert.equal(env.RELAY_DEVELOPER_GITHUB_REPOSITORY, f.args.repository);
   assert.equal(env.GH_TOKEN, undefined);
   assert.equal(env.GIT_CONFIG_KEY_3, 'credential.useHttpPath');
   assert.equal(f.checkpoints.at(-1).developerCredentialBinding, 1);
+  assert.equal(f.count('turn/start'), 1);
+  assert.deepEqual(operations, ['developer-credential-open', 'developer-credential-release',
+    'developer-credential-open', 'developer-credential-release']);
+});
+
+test('native cancellation interrupts the original turn and releases the Developer lease', async t => {
+  const cancel = new AbortController();
+  const operations = [];
+  const f = await fixture(t, { active: true, onTurnStart: () => cancel.abort() });
+  f.args.target.developerPublication = 'github-native-v1';
+  f.args.repository = 'example-org/example';
+  f.args.credentialOperation = async operation => {
+    operations.push(operation);
+    return { token: 'fixture_not_a_live_credential', expiresAt: Date.now() + 3_600_000 };
+  };
+  await assert.rejects(f.run({ signal: cancel.signal }), { code: 'APP_SERVER_TURN_INTERRUPTED' });
+  assert.equal(f.count('turn/interrupt'), 1);
   assert.deepEqual(operations, ['developer-credential-open', 'developer-credential-release']);
 });
 
