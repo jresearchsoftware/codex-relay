@@ -35,29 +35,43 @@ test('protected credential operations bind renewal and revocation to one origina
   const leases = memoryStore();
   await f.journal.put(e.runId, { envelope: e, execution: { reserved: true, returned: false } });
   const revoked = [];
+  let loseRevocation = true;
   let time = Date.now(), mints = 0;
   const invoke = (suffix, leaseId, attemptId = e.attemptId) => developerCredentialOperation({
     operation: `developer-credential-${suffix}`, runId: e.runId, attemptId, leaseId
   }, { store: f.store, journal: f.journal, leases, now: () => time,
     issue: async () => ({ token: `synthetic_value_${++mints}`, expiresAt: time + 3_600_000 }),
-    revoke: async value => revoked.push(value.token) });
+    revoke: async value => {
+      if (value.token === 'synthetic_value_3' && loseRevocation) {
+        loseRevocation = false;
+        throw Object.assign(new Error('Fixture DELETE response lost'), { code: 'DEVELOPER_GITHUB_REVOCATION_FAILED' });
+      }
+      revoked.push(value.token);
+    } });
   const first = '12345678-1234-1234-1234-123456789abc';
   const second = '12345678-1234-1234-1234-123456789abd';
   await assert.rejects(invoke('open', first, 'run-other'), { code: 'DEVELOPER_GITHUB_LEASE_NOT_ADMITTED' });
-  assert.equal((await invoke('open', first)).token, 'synthetic_value_1');
+  await invoke('open', first);
+  assert.equal(mints, 0);
   assert.equal((await invoke('renew', first)).token, 'synthetic_value_1');
   time += 3_400_000;
   assert.equal((await invoke('renew', first)).token, 'synthetic_value_2');
   assert.deepEqual(revoked, [], 'an in-flight credential remains valid until natural expiry or settlement');
-  assert.equal((await invoke('open', second)).token, 'synthetic_value_3');
+  await invoke('open', second);
+  assert.equal((await invoke('renew', second)).token, 'synthetic_value_3');
   assert.deepEqual(revoked, ['synthetic_value_1', 'synthetic_value_2']);
   await assert.rejects(invoke('renew', first), { code: 'DEVELOPER_GITHUB_LEASE_NOT_ADMITTED' });
   await invoke('release', first);
   assert.deepEqual(revoked, ['synthetic_value_1', 'synthetic_value_2']);
   await f.journal.put(e.runId, { envelope: e, execution: { reserved: true, returned: false,
-    appServer: settledCheckpoint(e, 'fixture settlement') } });
+    appServer: { phase: 'turn-started', cancellationRequested: true } } });
+  await assert.rejects(invoke('open', first), { code: 'DEVELOPER_GITHUB_LEASE_NOT_ADMITTED' });
   await assert.rejects(invoke('renew', second), { code: 'DEVELOPER_GITHUB_LEASE_NOT_ADMITTED' });
+  await assert.rejects(invoke('settle'), { code: 'DEVELOPER_GITHUB_REVOCATION_FAILED' });
+  assert.equal((await leases.get(e.runId)).credentials.length, 1);
   await invoke('settle');
+  await invoke('settle');
+  assert.equal(mints, 3);
   assert.deepEqual(revoked, ['synthetic_value_1', 'synthetic_value_2', 'synthetic_value_3']);
   assert.deepEqual((await leases.get(e.runId)).credentials, []);
 });

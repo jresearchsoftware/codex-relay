@@ -1,17 +1,19 @@
+import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createConnection } from 'node:net';
-import { dirname } from 'node:path';
 
 const GH = '/usr/bin/gh';
 const GIT = '/usr/bin/git';
+const MAX_RECEIPT_BYTES = 8192;
 const RENEW_BEFORE_MS = 5 * 60 * 1000;
-const helper = process.env.RELAY_DEVELOPER_GITHUB_HELPER;
+const scratch = process.env.RELAY_DEVELOPER_GITHUB_RUNTIME;
 const repository = process.env.RELAY_DEVELOPER_GITHUB_REPOSITORY;
 const fail = code => Object.assign(new Error(code), { code });
 
 async function credential() {
   const cwd = process.cwd();
-  process.chdir(dirname(helper));
+  try { process.chdir(scratch); }
+  catch { throw fail('DEVELOPER_GITHUB_BINDING_UNREACHABLE'); }
   // connect resolves a relative Unix socket pathname synchronously. Restore
   // the caller's directory before exposing the credential to any tool.
   const socket = createConnection({ path: 'github-access.sock' });
@@ -20,15 +22,19 @@ async function credential() {
     let response = '';
     socket.setEncoding('utf8');
     socket.setTimeout(60_000, () => socket.destroy(fail('DEVELOPER_GITHUB_ISSUER_UNAVAILABLE')));
-    socket.on('error', () => reject(fail('DEVELOPER_GITHUB_ISSUER_UNAVAILABLE')));
+    socket.on('error', error => reject(fail(
+      ['EACCES', 'EPERM', 'ENOENT'].includes(error.code) ? 'DEVELOPER_GITHUB_BINDING_UNREACHABLE'
+        : 'DEVELOPER_GITHUB_ISSUER_UNAVAILABLE')));
     socket.on('data', chunk => {
       response += chunk;
-      if (response.length > 4096) socket.destroy(fail('DEVELOPER_GITHUB_ISSUER_UNAVAILABLE'));
+      if (response.length > MAX_RECEIPT_BYTES) socket.destroy(fail('DEVELOPER_GITHUB_ISSUER_UNAVAILABLE'));
     });
     socket.on('end', () => {
       let value;
       try { value = JSON.parse(response); } catch { /* use the stable denial below */ }
-      if (/^[A-Za-z0-9_]{8,512}$/.test(value?.token ?? '') && Number.isSafeInteger(value.expiresAt)) resolve(value);
+      // App credentials are opaque. Reject bytes that could break Git's
+      // line protocol without assuming a provider-specific token format.
+      if (/^[\x21-\x7e]{1,4096}$/.test(value?.token ?? '') && Number.isSafeInteger(value.expiresAt)) resolve(value);
       else reject(fail(/^DEVELOPER_GITHUB_[A-Z_]{1,60}$/.test(value?.code ?? '')
         ? value.code : 'DEVELOPER_GITHUB_ISSUER_UNAVAILABLE'));
     });
@@ -48,6 +54,9 @@ async function gitCredential(action) {
     const separator = row.indexOf('=');
     if (separator <= 0) return;
     const name = row.slice(0, separator);
+    // Git can send several capability[], state[] and wwwauth[] rows.
+    // Only the three destination fields decide whether to contact the issuer.
+    if (!['protocol', 'host', 'path'].includes(name)) continue;
     if (rows.has(name)) return;
     rows.set(name, row.slice(separator + 1));
   }
@@ -104,19 +113,32 @@ async function cli(args) {
   }
 }
 
-async function probe() {
+async function probe(checkPush) {
   const root = `repos/${repository}`;
   const cwd = process.cwd();
   // A public remote can serve refs anonymously. Independently prove Git's
   // effective helper obtained this lease without forwarding its stdout.
   const { token } = await credential();
-  const filled = await run(GIT, ['credential', 'fill'], { cwd, capture: 2048,
+  const filled = await run(GIT, ['credential', 'fill'], { cwd, capture: MAX_RECEIPT_BYTES,
     input: `protocol=https\nhost=github.com\npath=${repository}.git\n\n` });
   if (!filled.split('\n').includes(`password=${token}`)) throw fail('DEVELOPER_GITHUB_GIT_ACCESS_UNVERIFIED');
-  const ref = await run(GIT, ['ls-remote', '--exit-code', `https://github.com/${repository}.git`, 'HEAD'], { cwd, capture: 256 });
+  const remote = `https://github.com/${repository}.git`;
+  const ref = await run(GIT, ['ls-remote', '--exit-code', remote, 'HEAD'], { cwd, capture: 256 });
   const head = /^([a-f0-9]{40})\s+HEAD\s*$/.exec(ref)?.[1];
   if (!head)
     throw fail('DEVELOPER_GITHUB_GIT_ACCESS_UNVERIFIED');
+  if (checkPush) {
+    // receive-pack challenges even for a public repository. Dry-run exercises
+    // normal transport and write authorization without creating a remote ref.
+    for (const args of [
+      ['init', '--quiet'],
+      ['fetch', '--depth=1', '--no-tags', remote, 'HEAD'],
+      ['push', '--dry-run', remote, `FETCH_HEAD:refs/heads/relay-qualification-${randomUUID()}`]
+    ]) {
+      if (await run(GIT, args, { cwd, quiet: true }) !== 0)
+        throw fail('DEVELOPER_GITHUB_GIT_TRANSPORT_UNVERIFIED');
+    }
+  }
   const endpoints = ['/pulls?per_page=1', '/actions/runs?per_page=1',
     `/commits/${head}/check-runs?per_page=1`, `/commits/${head}/status`];
   const statuses = await Promise.all(endpoints.map(endpoint =>
@@ -125,12 +147,12 @@ async function probe() {
 }
 
 try {
-  if (typeof helper !== 'string' || !helper.startsWith('/') ||
+  if (typeof scratch !== 'string' || !scratch.startsWith('/') ||
       !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository ?? '')) throw fail('DEVELOPER_GITHUB_BINDING_INVALID');
   const [mode, ...args] = process.argv.slice(2);
   if (mode === 'git') await gitCredential(args[0]);
   else if (mode === 'cli') process.exitCode = await cli(args);
-  else if (mode === 'probe') await probe();
+  else if (mode === 'probe') await probe(args[0] === '--push-dry-run');
   else throw fail('DEVELOPER_GITHUB_BINDING_INVALID');
 } catch (error) {
   process.stderr.write((/^DEVELOPER_GITHUB_[A-Z_]{1,60}$/.test(error?.code ?? '')

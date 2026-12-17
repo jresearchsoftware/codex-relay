@@ -6,6 +6,7 @@
       - '{{ (relay_intent_stage_root ~ "/release" if staged else relay_install_root ~ "/current")
         ~ "/reviewed-source/controller/src/developer-credential-qualification.mjs" }}'
       - '{{ item.value | to_json }}'
+      - '{{ "verify" if relay_developer_github_qualify_installed | default(false) | bool else "install" }}'
   environment:
     RELAY_CONSUMER_CONFIG: '{{ relay_intent_stage_root ~ "/consumer.json" if staged
       else relay_consumer_config_path }}'

@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
-import { chmod, lstat, mkdir, open, readFile, realpath, unlink, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { constants, readFileSync } from 'node:fs';
+import { chmod, lstat, mkdir, mkdtemp, open, readFile, realpath, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 
@@ -8,24 +8,58 @@ const SOCKET = 'github-access.sock';
 const RENEW_BEFORE_MS = 5 * 60 * 1000;
 const failure = code => Object.assign(new Error(code), { code });
 
-export async function installDeveloperCredentialClient(scratch) {
-  const helper = join(scratch, 'github-access.mjs');
-  await writeFile(helper, await readFile(new URL('./developer-credential-client.mjs', import.meta.url)), { flag: 'wx', mode: 0o640 });
-  await chmod(helper, 0o640);
-  const bin = join(scratch, 'bin');
-  await mkdir(bin, { mode: 0o750 });
-  await chmod(bin, 0o2750);
-  await writeFile(join(bin, 'gh'), '#!/bin/sh\nexec /usr/bin/node "${RELAY_DEVELOPER_GITHUB_HELPER:?}" cli "$@"\n', {
-    flag: 'wx', mode: 0o750
-  });
-  await chmod(join(bin, 'gh'), 0o750);
+const CLIENT = readFileSync(new URL('./developer-credential-client.mjs', import.meta.url));
+const GH = Buffer.from('#!/bin/sh\nexec /usr/bin/node "${RELAY_DEVELOPER_GITHUB_HELPER:?}" cli "$@"\n');
+const CLIENT_REVISION = createHash('sha256').update(CLIENT).update(GH).digest('hex');
+const CLIENT_BASE = '/usr/local/lib/codex-relay-github';
+const CLIENT_ROOT = join(CLIENT_BASE, CLIENT_REVISION);
+const CLIENT_FILES = [['credential.mjs', CLIENT, 0o644], ['gh', GH, 0o755]];
+
+async function verifyClientDirectory(path) {
+  const info = await lstat(path);
+  if (!info.isDirectory() || info.uid !== 0 || (info.mode & 0o777) !== 0o755)
+    throw failure('DEVELOPER_GITHUB_CLIENT_UNAVAILABLE');
 }
 
-export function developerCredentialEnvironment(scratch, repository, environment) {
+export async function installDeveloperCredentialClient() {
+  if (process.getuid() !== 0) throw failure('DEVELOPER_GITHUB_CLIENT_UNAVAILABLE');
+  const created = await mkdir(CLIENT_BASE, { mode: 0o755 }).then(() => true, error => {
+    if (error.code !== 'EEXIST') throw error;
+    return false;
+  });
+  if (created) await chmod(CLIENT_BASE, 0o755);
+  await verifyClientDirectory(CLIENT_BASE);
+  if (!await lstat(CLIENT_ROOT).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  })) {
+    const staging = await mkdtemp(join(CLIENT_BASE, '.staging-'));
+    try {
+      for (const [file, contents, mode] of CLIENT_FILES) {
+        const path = join(staging, file);
+        await writeFile(path, contents, { flag: 'wx', mode });
+        await chmod(path, mode);
+      }
+      await chmod(staging, 0o755);
+      await rename(staging, CLIENT_ROOT).catch(error => {
+        if (error.code !== 'ENOTEMPTY' && error.code !== 'EEXIST') throw error;
+      });
+    } finally { await rm(staging, { recursive: true, force: true }); }
+  }
+  await verifyClientDirectory(CLIENT_ROOT);
+  for (const [file, contents, mode] of CLIENT_FILES) {
+    const path = join(CLIENT_ROOT, file);
+    const info = await lstat(path);
+    if (!info.isFile() || info.uid !== 0 || (info.mode & 0o777) !== mode || !(await readFile(path)).equals(contents))
+      throw failure('DEVELOPER_GITHUB_CLIENT_UNAVAILABLE');
+  }
+}
+
+export function developerCredentialEnvironment(scratch, repository, environment, clientRoot = CLIENT_ROOT) {
   return {
     ...environment,
-    PATH: `${join(scratch, 'bin')}:${environment.PATH}`,
-    RELAY_DEVELOPER_GITHUB_HELPER: join(scratch, 'github-access.mjs'),
+    PATH: `${clientRoot}:${environment.PATH}`,
+    RELAY_DEVELOPER_GITHUB_HELPER: join(clientRoot, 'credential.mjs'),
+    RELAY_DEVELOPER_GITHUB_RUNTIME: scratch,
     RELAY_DEVELOPER_GITHUB_REPOSITORY: repository,
     GIT_CONFIG_COUNT: '4',
     GIT_CONFIG_KEY_1: 'credential.helper', GIT_CONFIG_VALUE_1: '',
@@ -35,10 +69,11 @@ export function developerCredentialEnvironment(scratch, repository, environment)
   };
 }
 
-export async function verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile }) {
+export async function verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile, checkPush = false }) {
   const response = await connection.request('command/exec', {
     cwd, env: { ...env, GH_TOKEN: null, GITHUB_TOKEN: null }, permissionProfile, timeoutMs: 17_000,
-    outputBytesCap: 512, command: ['/usr/bin/node', env.RELAY_DEVELOPER_GITHUB_HELPER, 'probe']
+    outputBytesCap: 512, command: ['/usr/bin/node', env.RELAY_DEVELOPER_GITHUB_HELPER, 'probe',
+      ...(checkPush ? ['--push-dry-run'] : [])]
   }).catch(() => { throw failure('DEVELOPER_GITHUB_SERVICE_CONTEXT_UNVERIFIED'); });
   if (response?.exitCode !== 0 || response.stdout || response.stderr) {
     const code = response?.stderr?.trim();
@@ -92,7 +127,7 @@ export async function bindDeveloperCredential({ scratch, invoke, now = Date.now 
       await unlink(socketPath);
     }
     opened = true;
-    credential = await call('open');
+    await call('open');
     server = createServer(socket => {
       sockets.add(socket);
       socket.on('error', () => {});

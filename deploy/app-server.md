@@ -133,12 +133,16 @@ administration path.
 Before installing the desired publication mode, Apply tests each enabled
 target through its actual managed App Server with the `relay-developer`
 permissions profile. The check issues credentials through the protected
-Writer App, exercises HTTPS Git and GitHub CLI access to PRs and CI, forces
+Writer App, exercises HTTPS Git (including an authenticated dry-run push)
+and GitHub CLI access to PRs and CI, forces
 a fresh credential request, checks a neighboring sandbox cannot connect
 to the binding, and revokes the probe credentials. A failure reports a
 `DEVELOPER_GITHUB_*` diagnostic before the publication mode changes.
 
-Each fresh admitted execution starts its own credential binding. Ordinary
+Apply installs one root-owned Git and gh client per client revision. The
+service proof and admitted commands use those same installed bytes. The client
+has no credentials or login state. Each attempt receives the location of its
+own socket and the authorized repository. Ordinary
 `git fetch`, non-force `git push` and `gh` commands use it automatically.
 Writer verifies the exact repository and permissions and keeps the private key
 in its protected issuer. The native shell carries the helper location and
@@ -148,8 +152,11 @@ New commands obtain current credentials, and `gh run watch` and
 `gh pr checks --watch` can reconnect before their credentials expire.
 The controller closes the binding on cancellation and settlement and Writer
 revokes its issued credentials. If the controller reconnects to an active
-bound attempt, Writer retires the previous lease before issuing a new one.
-The original admission remains in force. A host failure that prevents
+bound attempt, Writer retires the previous lease. The next Git or gh request
+gets credentials on demand under the original admission. If cancellation was
+already recorded, recovery revokes the outstanding lease and settles the
+original turn without reopening access. An uncertain revocation can be retried
+from the protected record. A host failure that prevents
 revocation leaves the GitHub expiry as the outer validity limit until
 protected reconciliation can resume.
 

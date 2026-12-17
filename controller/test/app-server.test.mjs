@@ -370,6 +370,30 @@ test('native cancellation interrupts the original turn and releases the Develope
   assert.deepEqual(operations, ['developer-credential-open', 'developer-credential-release']);
 });
 
+test('restart after persisted cancellation settles the original turn without reopening the lease', async t => {
+  const f = await fixture(t, { active: true, pauseAfterDispatch: true });
+  f.args.target.developerPublication = 'github-native-v1';
+  f.args.repository = 'example-org/example';
+  const operations = [];
+  let unsettled = true;
+  f.args.credentialOperation = async operation => {
+    operations.push(operation);
+    if (operation === 'developer-credential-settle' && unsettled) {
+      unsettled = false;
+      throw new Error('fixture lost revocation receipt');
+    }
+  };
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  operations.length = 0;
+  await assert.rejects(f.run({ checkpoint: { ...f.checkpoints.at(-1), cancellationRequested: true }, mode: 'reconcile' }),
+    { code: 'APP_SERVER_TURN_INTERRUPTED' });
+  await assert.rejects(f.run({ checkpoint: f.checkpoints.at(-1), mode: 'reconcile' }),
+    { code: 'APP_SERVER_TURN_INTERRUPTED' });
+  assert.equal(f.count('turn/start'), 1);
+  assert.equal(f.count('turn/interrupt'), 1);
+  assert.deepEqual(operations, ['developer-credential-settle', 'developer-credential-settle', 'developer-credential-settle']);
+});
+
 test('team launch waits through Developer work and idle wake, then returns one original-attempt result', async t => {
   const team = {};
   const seen = [];

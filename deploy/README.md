@@ -122,9 +122,10 @@ host. This example uses synthetic repository and host paths.
   describes the role and settlement evidence.
 - Optional `developerPublication: "github-native-v1"` selects ordinary,
   authenticated Developer Git/GitHub publication for a Coordinator–Developer
-  target with Subagents On. Apply checks the existing managed App Server,
-  scoped automatic issuance, renewal, GitHub access and workspace isolation
-  for each selected target before changing the publication mode. See
+  target with Subagents On. Apply installs the versioned Git and gh client
+  and checks it through the existing managed App Server. Each selected target
+  must prove scoped issuance, renewal, Git transport, PR and CI access, and
+  workspace isolation before Apply changes publication mode. See
   [Developer publication](app-server.md#developer-publication-in-disposable-test).
 
 Use the accepted product revision containing this contract with the reviewed

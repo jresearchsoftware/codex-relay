@@ -36,7 +36,8 @@ export async function developerCredentialOperation(request, { store, journal, le
   const saved = await journal.get(runId, e.repository);
   if (settle) {
     if (!saved?.envelope || digest(saved.envelope) !== digest(e) ||
-        saved.execution?.appServer?.phase !== 'terminal') fail('DEVELOPER_GITHUB_LEASE_NOT_ADMITTED');
+        (saved.execution?.appServer?.phase !== 'terminal' &&
+          saved.execution?.appServer?.cancellationRequested !== true)) fail('DEVELOPER_GITHUB_LEASE_NOT_ADMITTED');
     await revokeAll();
     return { repository: e.repository };
   }
@@ -49,11 +50,16 @@ export async function developerCredentialOperation(request, { store, journal, le
   if (operation === 'developer-credential-open') {
     // The attempt lock permits one controller to open a lease. Restart retires
     // credentials from the prior holder before exposing a new generation.
-    if (current?.leaseId !== leaseId) await revokeAll();
-  } else if (operation !== 'developer-credential-renew' || current?.leaseId !== leaseId) {
+    if (current?.leaseId !== leaseId) {
+      await revokeAll();
+      await leases.put(runId, { attemptId, leaseId, credentials: [] });
+    }
+    return { repository: e.repository };
+  }
+  if (operation !== 'developer-credential-renew' || current?.leaseId !== leaseId) {
     fail('DEVELOPER_GITHUB_LEASE_NOT_ADMITTED');
   }
-  const active = (current?.leaseId === leaseId ? current.credentials : []).filter(value => value.expiresAt > now());
+  const active = current.credentials.filter(value => value.expiresAt > now());
   const latest = active.at(-1);
   if (latest?.expiresAt > now() + RENEW_BEFORE_MS) return { repository: e.repository, ...latest };
   const credential = await issue({ signal });

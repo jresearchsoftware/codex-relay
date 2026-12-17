@@ -10,7 +10,7 @@ import { developerCredential, revokeDeveloperCredential } from './writer-auth.mj
 const fail = code => { throw Object.assign(new Error(code), { code }); };
 
 async function prove() {
-  if (process.getuid() !== 0 || process.argv.length !== 3) fail('DEVELOPER_GITHUB_QUALIFICATION_UNAVAILABLE');
+  if (process.getuid() !== 0 || process.argv.length !== 4 || !['install', 'verify'].includes(process.argv[3])) fail('DEVELOPER_GITHUB_QUALIFICATION_UNAVAILABLE');
   assertRootConsumer(process.env.RELAY_CONSUMER_CONFIG);
   const target = CONSUMER.repositoryAppServerTargets?.[CONSUMER.repository];
   const desired = JSON.parse(process.argv[2]);
@@ -38,12 +38,13 @@ async function prove() {
       if (dir === metadata || dir === scratch) await mkdir(dir, { mode: 0o700 });
       await chmod(dir, 0o2770);
     }
-    await installDeveloperCredentialClient(scratch);
+    if (process.argv[3] === 'install') await installDeveloperCredentialClient();
     binding = await bindDeveloperCredential({ scratch, now: () => Date.now() + expiryShift, invoke: async operation => {
       if (operation === 'developer-credential-release') {
         for (const value of credentials) await revokeDeveloperCredential(value);
         return;
       }
+      if (operation === 'developer-credential-open') return;
       const credential = await developerCredential();
       credentials.push(credential);
       if (credentials.length === 2) expiryShift = 0;
@@ -56,7 +57,7 @@ async function prove() {
       GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: cwd
     });
     const permissionProfile = 'relay-developer';
-    await verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile });
+    await verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile, checkPush: true });
     expiryShift = credentials[0].expiresAt - Date.now() + 1;
     await verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile });
     if (credentials.length !== 2 || credentials[0].token === credentials[1].token)

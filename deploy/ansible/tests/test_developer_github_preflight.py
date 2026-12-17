@@ -23,7 +23,7 @@ def test_effective_developer_capability_gates_activation(tmp_path, direct, usabl
     script.write_text(
         'if (!process.env.RELAY_CONSUMER_CONFIG.endsWith("/stage/consumer.json") || '
         'process.env.RELAY_REPOSITORY !== "example-org/example" || '
-        'JSON.parse(process.argv[2]).developerPublication !== "github-native-v1") process.exit(2);\n'
+        'JSON.parse(process.argv[2]).developerPublication !== "github-native-v1" || process.argv[3] !== "install") process.exit(2);\n'
         + ('console.log("DEVELOPER_GITHUB_SERVICE_QUALIFIED");\n' if usable else
            'console.error("DEVELOPER_GITHUB_ISSUANCE_FAILED"); process.exitCode = 1;\n')
     )

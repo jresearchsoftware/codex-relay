@@ -11,7 +11,7 @@ import { COORDINATOR_PROFILE, coordinatorInstructions } from './app-server-team.
 import { APP_SERVER_NATIVE_ID as NATIVE_ID, APP_SERVER_USAGE_SOURCE, normalizeAppServerCodexProfile, normalizeCodexUsage } from './codex-usage.mjs';
 import { inspectNativeReport, NATIVE_REPORT_BYTES, NATIVE_REPORT_TRUNCATED } from './app-server-report.mjs';
 import { appServerTeamEnabled, NATIVE_REPORT_HANDOFF } from './execution-completion.mjs';
-import { bindDeveloperCredential, developerCredentialEnvironment, installDeveloperCredentialClient,
+import { bindDeveloperCredential, developerCredentialEnvironment,
   verifyDeveloperCredentialAccess } from './developer-credential-binding.mjs';
 
 const TERMINAL = new Set(['completed', 'interrupted', 'failed']);
@@ -526,6 +526,7 @@ export async function executeAppServer(
   let connection;
   let credentialBinding;
   let executionError;
+  let cancellationLeaseRetired = false;
   const cancelCredentialBinding = () => credentialBinding?.close().catch(() => {});
   let executionCache;
   let reportedDeveloperActivity = false;
@@ -613,7 +614,6 @@ export async function executeAppServer(
       if (target.developerPublication === 'github-native-v1') {
         if (!credentialOperation) throw failure('DEVELOPER_GITHUB_ISSUER_UNAVAILABLE');
         const scratch = runtimeDirectory(cwd);
-        await installDeveloperCredentialClient(scratch);
         credentialBinding = await bindDeveloperCredential({ scratch, invoke: credentialOperation });
         if (signal?.aborted) throw failure('APP_SERVER_TURN_NOT_DISPATCHED');
         const env = developerCredentialEnvironment(scratch, repository,
@@ -688,7 +688,8 @@ export async function executeAppServer(
           `Native Codex does not advertise priority for the admitted Developer model ${profile.cliModelId}`);
       }
     }
-    if (!credentialBinding && state.developerCredentialBinding === 1 && mode !== 'interrupt' && !signal?.aborted) {
+    if (!credentialBinding && state.developerCredentialBinding === 1 && !state.cancellationRequested &&
+        mode !== 'interrupt' && !signal?.aborted) {
       credentialBinding = await bindDeveloperCredential({ scratch: runtimeDirectory(cwd), invoke: credentialOperation });
     }
     signal?.addEventListener('abort', cancelCredentialBinding, { once: true });
@@ -767,7 +768,16 @@ export async function executeAppServer(
       if ((mode === 'interrupt' || signal?.aborted) && !state.cancellationRequested) {
         await makeCheckpoint({ cancellationRequested: true });
       }
-      if (state.cancellationRequested) stopUntil ??= Date.now() + recoveryMs;
+      if (state.cancellationRequested && stopUntil === undefined) {
+        stopUntil = Date.now() + recoveryMs;
+        if (state.developerCredentialBinding === 1) {
+          // Revoke the original lease before observing native settlement. An
+          // uncertain deletion must not prevent interrupting the original turn.
+          cancellationLeaseRetired = await (credentialBinding
+            ? credentialBinding.close() : credentialOperation('developer-credential-settle', {}))
+            .then(() => true, () => false);
+        }
+      }
       if (Date.now() > (stopUntil ?? unavailableUntil)) {
         throw failure('APP_SERVER_TURN_UNCERTAIN', 'App Server did not settle the original turn within the reconciliation window');
       }
@@ -919,7 +929,16 @@ export async function executeAppServer(
   } finally {
     connection?.close();
     signal?.removeEventListener('abort', cancelCredentialBinding);
-    try { await credentialBinding?.close(); }
+    try {
+      if (checkpoint?.phase !== 'terminal' && state?.developerCredentialBinding === 1 &&
+          state.cancellationRequested && state.phase === 'terminal' && !cancellationLeaseRetired) {
+        // Retry any uncertain deletion against protected state. The original
+        // close promise deliberately remains idempotent and can still reject.
+        await credentialOperation('developer-credential-settle', {});
+      } else {
+        await credentialBinding?.close();
+      }
+    }
     catch {
       const error = failure('DEVELOPER_GITHUB_REVOCATION_FAILED');
       error.details = { ...executionError?.details, executionId: attemptId, appServer: state,
