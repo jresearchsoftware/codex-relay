@@ -79,6 +79,8 @@ async function fixture(t, options = {}) {
         requests.push([method, params]);
         options.onRequest?.(method, params, onNotification, history);
         switch (method) {
+          case 'command/exec':
+            return options.credentialProbe ?? { exitCode: 0, stdout: '', stderr: '' };
           case 'configRequirements/read':
             assert.deepEqual(params, {});
             return { requirements: Object.hasOwn(options, 'requirements') ? options.requirements : {
@@ -311,6 +313,44 @@ async function fixture(t, options = {}) {
     })
   };
 }
+
+test('Developer credential probe gates native turn dispatch and revokes on failure', async t => {
+  const f = await fixture(t, { credentialProbe: { exitCode: 1, stdout: '', stderr: 'DEVELOPER_GITHUB_CLI_UNAVAILABLE\n' } });
+  f.args.target.developerPublication = 'github-native-v1';
+  f.args.repository = 'example-org/example';
+  const operations = [];
+  f.args.credentialOperation = async operation => {
+    operations.push(operation);
+    return { token: 'fixture_not_a_live_credential', expiresAt: Date.now() + 3_600_000 };
+  };
+  await assert.rejects(f.run(), { code: 'DEVELOPER_GITHUB_CLI_UNAVAILABLE' });
+  assert.equal(f.count('thread/start'), 0);
+  assert.equal(f.count('turn/start'), 0);
+  assert.deepEqual(operations, ['developer-credential-open', 'developer-credential-release']);
+  const [, probe] = f.requests.find(([method]) => method === 'command/exec');
+  assert.equal(probe.permissionProfile, 'relay-developer');
+  assert.equal(probe.cwd, f.args.cwd);
+  assert.equal(probe.env.GH_TOKEN, null);
+});
+
+test('a fresh direct run binds the verified helper in its native shell and revokes on settlement', async t => {
+  const f = await fixture(t);
+  f.args.target.developerPublication = 'github-native-v1';
+  f.args.repository = 'example-org/example';
+  const operations = [];
+  f.args.credentialOperation = async operation => {
+    operations.push(operation);
+    return { token: 'fixture_not_a_live_credential', expiresAt: Date.now() + 3_600_000 };
+  };
+  await f.run();
+  const [, start] = f.requests.find(([method]) => method === 'thread/start');
+  const env = start.config.shell_environment_policy.set;
+  assert.equal(env.RELAY_DEVELOPER_GITHUB_REPOSITORY, f.args.repository);
+  assert.equal(env.GH_TOKEN, undefined);
+  assert.equal(env.GIT_CONFIG_KEY_3, 'credential.useHttpPath');
+  assert.equal(f.checkpoints.at(-1).developerCredentialBinding, 1);
+  assert.deepEqual(operations, ['developer-credential-open', 'developer-credential-release']);
+});
 
 test('team launch waits through Developer work and idle wake, then returns one original-attempt result', async t => {
   const team = {};

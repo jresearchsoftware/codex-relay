@@ -1,6 +1,7 @@
 import { CONSUMER } from '../../consumer/consumer.mjs';
 import { createSign } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
+import { setTimeout as delay } from 'node:timers/promises';
 import { boundedDiagnosticText } from './diagnostic-redaction.mjs';
 import { githubEndpoint, networkCode } from './failure-report.mjs';
 import { responseFailure } from './github-api.mjs';
@@ -20,6 +21,10 @@ export const WRITER_TOKEN_PERMISSIONS = Object.freeze({
 });
 export const TASK_READ_TOKEN_PERMISSIONS = Object.freeze({
   metadata: 'read', issues: 'read', pull_requests: 'read'
+});
+export const DEVELOPER_TOKEN_PERMISSIONS = Object.freeze({
+  metadata: 'read', contents: 'write', workflows: 'write', pull_requests: 'write',
+  issues: 'read', actions: 'read', checks: 'read', statuses: 'read'
 });
 export function parseEnv(text, expectedKeyFile) {
   const values = {};
@@ -112,10 +117,10 @@ export async function taskReadToken(repository) {
   return installationToken(repository, TASK_READ_TOKEN_PERMISSIONS);
 }
 
-async function installationToken(repository, permissions, { signal } = {}) {
-  const payload = await http(`/app/installations/${INSTALLATION_ID}/access_tokens`, {
+async function installationCredential(repository, permissions, { signal, request = http, jwt = appJwt } = {}) {
+  const payload = await request(`/app/installations/${INSTALLATION_ID}/access_tokens`, {
     method: "POST",
-    jwt: await appJwt(), signal,
+    jwt: await jwt(), signal,
     body: { repositories: [repository.split('/')[1]], permissions }
   });
   if (typeof payload?.token !== "string" || !payload.token || typeof payload.expires_at !== "string") throw blocked("WRITER_TOKEN_INVALID", "GitHub did not return a bounded installation token", { check: 'writer-token.fields', expected: 'nonempty token and expiry string',
@@ -123,7 +128,46 @@ async function installationToken(repository, permissions, { signal } = {}) {
   const expiry = Date.parse(payload.expires_at);
   if (!Number.isFinite(expiry) || expiry <= Date.now() || expiry > Date.now() + 70 * 60 * 1000) throw blocked("WRITER_TOKEN_INVALID", "Writer installation token lifetime is outside the bounded contract", { check: 'writer-token.expiry',
     expected: 'future expiry within 70 minutes', observed: payload.expires_at });
-  return payload.token;
+  return { token: payload.token, expiresAt: expiry, permissions: payload.permissions };
+}
+
+async function installationToken(repository, permissions, options) {
+  return (await installationCredential(repository, permissions, options)).token;
+}
+
+export async function revokeDeveloperCredential({ token, expiresAt }, { request = http } = {}) {
+  for (const waitMs of [0, 250, 1000]) {
+    if (expiresAt <= Date.now()) return;
+    if (waitMs) await delay(waitMs);
+    try { await request('/installation/token', { method: 'DELETE', token }); return; }
+    catch (error) {
+      // Repeating the revocation after loss of its response is safe.
+      if (error?.details?.githubFailure?.status === 401) return;
+    }
+  }
+  throw blocked('DEVELOPER_GITHUB_REVOCATION_FAILED');
+}
+
+export async function developerCredential({ request = http, jwt = appJwt, signal } = {}) {
+  const repository = CONSUMER.repository;
+  const credential = await installationCredential(repository, DEVELOPER_TOKEN_PERMISSIONS, { request, jwt, signal })
+    .catch(() => { throw blocked('DEVELOPER_GITHUB_ISSUANCE_FAILED'); });
+  try {
+    if (Object.keys(credential.permissions ?? {}).length !== Object.keys(DEVELOPER_TOKEN_PERMISSIONS).length ||
+        Object.entries(DEVELOPER_TOKEN_PERMISSIONS).some(([permission, access]) => credential.permissions?.[permission] !== access))
+      throw blocked('DEVELOPER_GITHUB_PERMISSIONS_UNVERIFIED');
+    const membership = await request('/installation/repositories?per_page=2', { token: credential.token, signal })
+      .catch(() => { throw blocked('DEVELOPER_GITHUB_REPOSITORY_UNVERIFIED'); });
+    const observed = membership?.repositories?.[0]?.full_name;
+    if (membership?.total_count !== 1 || !Array.isArray(membership.repositories) ||
+        membership.repositories.length !== 1 || typeof observed !== 'string' ||
+        observed.toLowerCase() !== repository.toLowerCase())
+      throw blocked('DEVELOPER_GITHUB_REPOSITORY_UNVERIFIED');
+    return { token: credential.token, expiresAt: credential.expiresAt };
+  } catch (error) {
+    await revokeDeveloperCredential(credential, { request });
+    throw error;
+  }
 }
 
 export async function token(options) {

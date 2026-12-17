@@ -57,6 +57,14 @@
         - relay_deployment_profile == 'production'
         - relay_production_recovery_check_classified | default(false) | bool
 
+    - name: Qualify Developer GitHub access before installing the desired publication mode
+      ansible.builtin.include_tasks: tasks/preflight-developer-github.yml
+      when:
+        - not ansible_check_mode | bool
+        - not relay_consumer_publication_continuation | default(false) | bool
+        - (relay_repository_app_server_targets | default({}) | dict2items
+          | selectattr('value.developerPublication', 'defined') | list | length) > 0
+
     # relay_runtime renders the Reviewer config, so the shared artifact
     # identity must exist before that role runs. Independent role callers
     # resolve it once when it has not already been established in this play.

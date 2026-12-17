@@ -7,7 +7,7 @@ import { NATIVE_REPORT_HANDOFF, TEAM_WORKFLOW } from '../src/execution-completio
 
 const target = { socketPath: '/run/fixture/control.sock', workspaceRoot: '/srv/fixture/work',
   teamWorkflow: TEAM_WORKFLOW, developerPublication: 'github-native-v1' };
-let fixture, runAttempt;
+let fixture, memoryStore, runAttempt, developerCredentialOperation;
 before(async () => {
   const root = await mkdtemp(join(tmpdir(), 'relay-developer-publication-'));
   after(() => rm(root, { force: true, recursive: true }));
@@ -16,8 +16,9 @@ before(async () => {
   config.repositoryAppServerTargets = { [config.repository]: target };
   await writeFile(path, JSON.stringify(config), { mode: 0o600 });
   process.env.RELAY_CONSUMER_CONFIG = path;
-  ({ fixture } = await import('./fixture.mjs'));
+  ({ fixture, memoryStore } = await import('./fixture.mjs'));
   ({ runAttempt } = await import('../src/attempt.mjs'));
+  ({ developerCredentialOperation } = await import('../src/developer-credential-operations.mjs'));
 });
 
 function settledCheckpoint(e, nativeReport) {
@@ -27,6 +28,39 @@ function settledCheckpoint(e, nativeReport) {
     cwd: join(target.workspaceRoot, e.attemptId), threadId: '12345678-1234-1234-1234-123456789abc',
     turnId, nativeReportTurnId: turnId, nativeReport };
 }
+
+test('protected credential operations bind renewal and revocation to one original attempt', async t => {
+  const f = await fixture(t, { route: 'app-server', labelLaunch: true });
+  const e = f.envelope;
+  const leases = memoryStore();
+  await f.journal.put(e.runId, { envelope: e, execution: { reserved: true, returned: false } });
+  const revoked = [];
+  let time = Date.now(), mints = 0;
+  const invoke = (suffix, leaseId, attemptId = e.attemptId) => developerCredentialOperation({
+    operation: `developer-credential-${suffix}`, runId: e.runId, attemptId, leaseId
+  }, { store: f.store, journal: f.journal, leases, now: () => time,
+    issue: async () => ({ token: `synthetic_value_${++mints}`, expiresAt: time + 3_600_000 }),
+    revoke: async value => revoked.push(value.token) });
+  const first = '12345678-1234-1234-1234-123456789abc';
+  const second = '12345678-1234-1234-1234-123456789abd';
+  await assert.rejects(invoke('open', first, 'run-other'), { code: 'DEVELOPER_GITHUB_LEASE_NOT_ADMITTED' });
+  assert.equal((await invoke('open', first)).token, 'synthetic_value_1');
+  assert.equal((await invoke('renew', first)).token, 'synthetic_value_1');
+  time += 3_400_000;
+  assert.equal((await invoke('renew', first)).token, 'synthetic_value_2');
+  assert.deepEqual(revoked, [], 'an in-flight credential remains valid until natural expiry or settlement');
+  assert.equal((await invoke('open', second)).token, 'synthetic_value_3');
+  assert.deepEqual(revoked, ['synthetic_value_1', 'synthetic_value_2']);
+  await assert.rejects(invoke('renew', first), { code: 'DEVELOPER_GITHUB_LEASE_NOT_ADMITTED' });
+  await invoke('release', first);
+  assert.deepEqual(revoked, ['synthetic_value_1', 'synthetic_value_2']);
+  await f.journal.put(e.runId, { envelope: e, execution: { reserved: true, returned: false,
+    appServer: settledCheckpoint(e, 'fixture settlement') } });
+  await assert.rejects(invoke('renew', second), { code: 'DEVELOPER_GITHUB_LEASE_NOT_ADMITTED' });
+  await invoke('settle');
+  assert.deepEqual(revoked, ['synthetic_value_1', 'synthetic_value_2', 'synthetic_value_3']);
+  assert.deepEqual((await leases.get(e.runId)).credentials, []);
+});
 
 async function preparePublicationFixture(f) {
   // Publication tests exercise real local Git. Managed workspace qualification

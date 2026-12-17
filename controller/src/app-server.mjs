@@ -11,6 +11,8 @@ import { COORDINATOR_PROFILE, coordinatorInstructions } from './app-server-team.
 import { APP_SERVER_NATIVE_ID as NATIVE_ID, APP_SERVER_USAGE_SOURCE, normalizeAppServerCodexProfile, normalizeCodexUsage } from './codex-usage.mjs';
 import { inspectNativeReport, NATIVE_REPORT_BYTES, NATIVE_REPORT_TRUNCATED } from './app-server-report.mjs';
 import { appServerTeamEnabled, NATIVE_REPORT_HANDOFF } from './execution-completion.mjs';
+import { bindDeveloperCredential, developerCredentialEnvironment, installDeveloperCredentialClient,
+  verifyDeveloperCredentialAccess } from './developer-credential-binding.mjs';
 
 const TERMINAL = new Set(['completed', 'interrupted', 'failed']);
 // Provisioned by the dedicated Relay App Server, never injected into a personal server.
@@ -516,12 +518,15 @@ function resultFromCheckpoint(state) {
 // The caller binds this operation to the protected attempt lock and synchronously
 // persists every checkpoint before we send its corresponding write to the server.
 export async function executeAppServer(
-  { attemptId, target, cwd, taskTitle, profile, subagentsAllowed, inputText, toolchainRoot },
+  { attemptId, target, cwd, taskTitle, profile, subagentsAllowed, inputText, toolchainRoot, repository, credentialOperation },
   { checkpoint, saveCheckpoint, signal, onDeveloperActivity, mode = 'execute', connect = connectAppServer,
     pollMs = POLL_MS, recoveryMs = RECOVERY_MS } = {}
 ) {
   let state = checkpoint;
   let connection;
+  let credentialBinding;
+  let executionError;
+  const cancelCredentialBinding = () => credentialBinding?.close().catch(() => {});
   let executionCache;
   let reportedDeveloperActivity = false;
   const telemetry = appServerTelemetry();
@@ -560,6 +565,8 @@ export async function executeAppServer(
         state.speed !== profile.speed ||
         state.subagentsAllowed !== subagentsAllowed ||
         state.teamWorkflow !== teamWorkflow || state.handoffContract !== handoffContract ||
+        (state.developerCredentialBinding !== undefined && (state.developerCredentialBinding !== 1 ||
+          target.developerPublication !== 'github-native-v1' || !credentialOperation)) ||
         state.inputSha256 !== hash(inputText) || !NATIVE_ID.test(state.messageId ?? '') ||
         typeof state.serverHome !== 'string' || !state.serverHome.startsWith('/') ||
         (state.latestTurnId !== undefined && !NATIVE_ID.test(state.latestTurnId)) ||
@@ -571,6 +578,7 @@ export async function executeAppServer(
     }
     if (state?.phase === 'terminal') {
       if (!TERMINAL.has(state.status) || state.containment !== `turn_${state.status}`) throw failure('APP_SERVER_CHECKPOINT_INVALID');
+      if (state.developerCredentialBinding === 1) await credentialOperation?.('developer-credential-settle', {});
       return resultFromCheckpoint(state);
     }
     if (state?.phase === 'thread-starting') {
@@ -602,6 +610,17 @@ export async function executeAppServer(
       const messageId = randomUUID();
       const permissionId = DEVELOPER_PERMISSIONS;
       const config = await threadConfiguration(cwd, rootProfile, subagentsAllowed, toolchainRoot);
+      if (target.developerPublication === 'github-native-v1') {
+        if (!credentialOperation) throw failure('DEVELOPER_GITHUB_ISSUER_UNAVAILABLE');
+        const scratch = runtimeDirectory(cwd);
+        await installDeveloperCredentialClient(scratch);
+        credentialBinding = await bindDeveloperCredential({ scratch, invoke: credentialOperation });
+        if (signal?.aborted) throw failure('APP_SERVER_TURN_NOT_DISPATCHED');
+        const env = developerCredentialEnvironment(scratch, repository,
+          config.shell_environment_policy.set);
+        config.shell_environment_policy.set = env;
+        await verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile: permissionId });
+      }
       if (teamWorkflow) Object.assign(config, {
         'features.wake_on_agent_messages': true,
         'agents.default_subagent_model': profile.cliModelId,
@@ -612,6 +631,7 @@ export async function executeAppServer(
         ...(target.projectRoot ? { projectRoot: target.projectRoot } : {}), messageId, inputSha256: hash(inputText), phase: 'thread-starting', taskTitle,
         model: profile.cliModelId, effort: profile.effort, ...(teamWorkflow ? { teamWorkflow } : {}),
         ...(handoffContract ? { handoffContract } : {}),
+        ...(credentialBinding ? { developerCredentialBinding: 1 } : {}),
         ...(profile.speed === undefined ? {} : { speed: profile.speed }), subagentsAllowed });
       // Start inside the checkout so Codex loads its project configuration and
       // trust. A startup cwd distinct from the workspace root also preserves
@@ -668,6 +688,11 @@ export async function executeAppServer(
           `Native Codex does not advertise priority for the admitted Developer model ${profile.cliModelId}`);
       }
     }
+    if (!credentialBinding && state.developerCredentialBinding === 1 && mode !== 'interrupt' && !signal?.aborted) {
+      credentialBinding = await bindDeveloperCredential({ scratch: runtimeDirectory(cwd), invoke: credentialOperation });
+    }
+    signal?.addEventListener('abort', cancelCredentialBinding, { once: true });
+    if (signal?.aborted) cancelCredentialBinding();
     if (state.phase === 'thread-created') {
       if (state.policyVerified !== true) throw failure('APP_SERVER_THREAD_POLICY_UNVERIFIED');
       if (signal?.aborted) throw failure('APP_SERVER_TURN_NOT_DISPATCHED');
@@ -862,7 +887,7 @@ export async function executeAppServer(
             return resultFromCheckpoint(state);
           }
           if (dispositionFailure) throw failure(dispositionFailure, 'Native settlement could not be verified');
-          if (mode === 'reconcile' && !state.cancellationRequested && !report?.nativeReportPartial) {
+          if (mode === 'reconcile' && !credentialBinding && !state.cancellationRequested && !report?.nativeReportPartial) {
             throw failure('APP_SERVER_TURN_ACTIVE', 'The admitted native execution has continuing work or settlement is still unverified');
           }
         }
@@ -874,6 +899,7 @@ export async function executeAppServer(
       await delay(pollMs);
     }
   } catch (error) {
+    executionError = error;
     let containment = 'not_required';
     if (error.code === 'APP_SERVER_CHECKPOINT_INVALID' || ['turn-starting', 'turn-started'].includes(state?.phase)) {
       containment = 'unknown';
@@ -892,5 +918,14 @@ export async function executeAppServer(
     throw error;
   } finally {
     connection?.close();
+    signal?.removeEventListener('abort', cancelCredentialBinding);
+    try { await credentialBinding?.close(); }
+    catch {
+      const error = failure('DEVELOPER_GITHUB_REVOCATION_FAILED');
+      error.details = { ...executionError?.details, executionId: attemptId, appServer: state,
+        childState: state?.turnId ? 'started' : 'not_started',
+        containment: state?.phase === 'terminal' ? state.containment : state?.turnId ? 'unknown' : 'not_required' };
+      throw error;
+    }
   }
 }
