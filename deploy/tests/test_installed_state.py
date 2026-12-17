@@ -157,7 +157,7 @@ def test_new_mutating_owner_in_existing_task_file_cannot_escape_coverage(tmp_pat
         state.build_catalogue(root, {})
 
 
-@pytest.mark.parametrize('change', ['profile', 'routes', 'managed-ingress', 'extra-runtime', 'app-server'])
+@pytest.mark.parametrize('change', ['profile', 'routes', 'managed-ingress', 'extra-runtime', 'app-server', 'developer-github'])
 def test_unsupported_active_profile_refuses_before_proof(change):
     values = config.compile_inputs(json.loads((SOURCE / 'deploy/example.json').read_text()))
     values['relay_deployment_profile'] = 'production'
@@ -165,6 +165,10 @@ def test_unsupported_active_profile_refuses_before_proof(change):
     elif change == 'routes': values['relay_additional_execution_slots'].pop()
     elif change == 'managed-ingress': values['relay_nginx_manage'] = True
     elif change == 'extra-runtime': values['relay_additional_runtime_users'] = ['unsupported-additional-user']
+    elif change == 'developer-github':
+        values['relay_repository_app_server_targets'] = {
+            values['relay_github_repository']: {'developerPublication': 'github-native-v1'}
+        }
     else: values['relay_app_server_manage'] = True
     with pytest.raises(state.NotEligible, match='INSTALLED_PROFILE_NOT_SUPPORTED'):
         state.build_catalogue(SOURCE, values)
