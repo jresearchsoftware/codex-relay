@@ -425,22 +425,9 @@ class GitConsumerHistoryRecoveryTests(unittest.TestCase):
         self.assertEqual(report['consumerDigest'], self.expected_new_digest)
         self.assertEqual(self.history_snapshot(), before)
 
-    def test_full_history_blocks_ten_unknown_handoffs_but_code_only_apply_preserves_them(self):
+    def test_consumer_changes_and_code_only_apply_preserve_ten_offline_manual_handoffs(self):
         self.seed('full')
         before, gate = self.history_snapshot(), self.gate.read_bytes()
-        with self.assertRaises(publication.ConsumerPublicationError) as caught:
-            self.publish()
-        self.assertEqual(str(caught.exception), 'CONSUMER_PUBLICATION_CONTROLLER_FAILED')
-        diagnostic = dict(caught.exception.controller_diagnostic)
-        # Current effect inventory is local and does not consult the retired
-        # historical Task-disposition adapter or depend on GitHub availability.
-        self.assertEqual(diagnostic.pop('timing')['nativeCalls'], 0)
-        self.assertEqual(diagnostic, {'action': 'consumer-transition-check',
-            'failure': 'nonzero_exit', 'exit_code': 1, 'code': 'ADMISSION_NOT_DRAINED'})
-        self.assertEqual(self.consumer.read_bytes(), self.old)
-        self.assertFalse(self.backup.exists())
-        self.assertEqual(self.gate.read_bytes(), gate)
-        self.assertFalse(any('consumer-transition' in call for call in self.calls))
         self.desired.write_bytes(json.dumps(json.loads(self.old), indent=2).encode() + b'\n')
         self.calls.clear()
         result = self.publish()
@@ -451,7 +438,20 @@ class GitConsumerHistoryRecoveryTests(unittest.TestCase):
         self.assertEqual(self.consumer.read_bytes(), self.old)
         self.assertFalse(self.backup.exists())
         self.assertEqual(self.gate.read_bytes(), gate)
+        self.assertEqual(self.history_snapshot(), before)
+
+        # The maintenance inventory tracks installation-owned workers.
+        # Offline handoffs remain recoverable after the consumer changes.
+        self.desired.write_bytes(self.new)
+        published = self.publish()
+        self.assertEqual(published['status'], 'PUBLISHED')
+        self.assertEqual(published['consumerDigest'], self.expected_new_digest)
+        self.assertEqual(self.consumer.read_bytes(), self.new)
+        self.assertEqual(self.backup.read_bytes(), self.old)
         self.assertEqual(self.node(HISTORY, 'inventory')['unknown'], list(range(401, 411)))
+        status = self.admission('status')
+        self.assertEqual((status['consumerDigest'], status['active'], status['unknown']),
+                         (published['consumerDigest'], [], []))
         self.assertEqual(self.history_snapshot(), before)
 
     def test_real_same_uuid_recovery_after_rename_preserves_backup_and_original_history(self):
