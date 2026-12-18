@@ -98,6 +98,23 @@
         name: relay_runner
         tasks_from: production-local-apply.yml
       when: relay_deployment_profile == 'production' and not relay_consumer_publication_continuation | default(false) | bool
+    - name: Converge the selected owner App Server transport
+      ansible.builtin.include_role:
+        name: relay_codex_runtime
+        tasks_from: owner-app-server-proxy.yml
+      when:
+        - relay_owner_app_server_proxy_configured | default(false) | bool
+        - not relay_consumer_publication_continuation | default(false) | bool
+
+    - name: Qualify Developer GitHub access for the provisioned owner App Server proxy
+      ansible.builtin.include_tasks: tasks/preflight-developer-github.yml
+      vars:
+        relay_developer_github_qualify_proxy: true
+      when:
+        - not ansible_check_mode | bool
+        - not relay_consumer_publication_continuation | default(false) | bool
+        - relay_owner_app_server_proxy_manage | default(false) | bool
+
   roles:
     - role: relay_base
       when: not relay_consumer_publication_continuation | default(false) | bool

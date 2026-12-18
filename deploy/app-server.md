@@ -370,20 +370,33 @@ admitted. The existing managed publication preflight checks each target
 configured for native Developer publication. Owner-created chats and explicit
 manual delivery are available under the existing route and session authority.
 
-Relay connects directly to the configured existing control socket for the
-privileged target. Launch and automatic reconnect use the routing runner's
-Controller identity. Install and Verify preflight and protected settlement
-inspection connect as the deployment or recovery helper's root identity. Each
-uses the selected socket path and verifies the configured Codex home. The
-Controller's existing connection diagnostics report an unavailable socket in
-the selected environment. The standard target keeps its managed profile. Relay
+Launch and automatic reconnect connect to the configured socket as the routing
+runner's Controller identity. Install and Verify preflight and protected
+settlement inspection connect as the deployment or recovery helper's root
+identity. Each verifies the selected server's configured Codex home. Relay
 leaves permission selection to the privileged server's native configuration.
 Governed turns use noninteractive approval on both targets.
 
-Access to an unrestricted root App Server's socket can confer root-level
-execution on that target. Limit access to the authorized Controller and
-existing authorized host principals. The owner command and admitted configuration
-select the endpoint. Host socket permissions govern which identities can connect.
+The reviewed deployment configuration can provision the local socket for the
+existing owner-operated Debian App Server. Set `environment.ownerAppServerProxy`
+to `true` and set the privileged target's `socketPath` to
+`/run/<namespace>-owner-app-server/control.sock`. Apply starts the namespaced
+socket before running any Developer GitHub preflight that needs it. The listener
+forwards to the owner's stable
+`/root/.codex/app-server-control/app-server-control.sock` via
+`systemd-socket-proxyd`. It follows native socket rotation without a daemon
+restart. The supported owner socket is an existing root-owned private socket.
+This provisioning is independent of the dedicated standard App Server.
+
+The socket is root-owned, mode `0660`, and grants access to the configured
+General Runner's existing Unix group. **Every process using that identity can
+reach the owner App Server.** A shared runner pool grants that capability to all
+workflows using its Unix identity, potentially including root-level access
+across the host. Review the identities and workflow access for each environment
+before enabling this grant. Explicit owner target selection still governs Relay
+admission. To revoke access, use `environment.ownerAppServerProxy: false` and
+remove or replace its privileged socket binding in the same reviewed configuration.
+An omitted option leaves external sockets and an already provisioned proxy alone.
 
 ### Project Root refresh
 
@@ -401,8 +414,10 @@ existing revisions and see no checkout transition. An active Task worktree
 stays at its own revision.
 
 After refresh, use a fresh chat to qualify the effective team roles on each
-instance. Existing conversations retain their assigned roles and attempt
-bindings. A file refresh does not establish that an already loaded session
+instance. Role discovery also depends on the selected server's native project
+trust. For a routed thread, verify that the role is available from the admitted
+checkout where the thread starts. Existing conversations retain their assigned
+roles and attempt bindings. A file refresh does not establish that an already loaded session
 has reloaded instructions or enabled native roles.
 
 ### Codex Relay Deployment handoff

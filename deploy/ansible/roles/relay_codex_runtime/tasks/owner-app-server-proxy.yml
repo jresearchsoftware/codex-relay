@@ -1,0 +1,106 @@
+---
+- name: Inspect the owner App Server proxy units
+  ansible.builtin.stat:
+    path: '/etc/systemd/system/{{ relay_namespace }}-owner-app-server-proxy.{{ item }}'
+    follow: false
+  loop: [socket, service]
+  register: owner_proxy_units
+
+- name: Refuse unsafe existing owner App Server proxy units
+  ansible.builtin.assert:
+    that:
+      - not item.stat.exists or (item.stat.isreg and item.stat.uid == 0 and item.stat.mode == '0644')
+    fail_msg: OWNER_APP_SERVER_PROXY_UNIT_UNSAFE
+  loop: '{{ owner_proxy_units.results }}'
+  loop_control:
+    label: '{{ item.item }}'
+
+- name: Provision access to the existing owner App Server
+  when: relay_owner_app_server_proxy_manage | bool
+  block:
+    - name: Check that the selected General Runner group belongs only to its existing Unix identity
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -I
+          - -c
+          - |
+            import grp
+            import pwd
+            import sys
+
+            name = sys.argv[1]
+            group = grp.getgrnam(name)
+            runner = pwd.getpwnam(name)
+            primary_members = {user.pw_name for user in pwd.getpwall()
+                               if user.pw_gid == group.gr_gid}
+            if (not runner.pw_uid or not group.gr_gid or runner.pw_gid != group.gr_gid
+                    or primary_members | set(group.gr_mem) != {name}):
+                raise SystemExit('OWNER_APP_SERVER_PROXY_GROUP_CONFLICT')
+          - '{{ relay_general_runner_user }}'
+      check_mode: false
+      changed_when: false
+
+    - name: Inspect the stable owner App Server socket without changing private paths
+      ansible.builtin.stat:
+        path: /root/.codex/app-server-control/app-server-control.sock
+        follow: true
+      register: owner_app_server_socket
+
+    - name: Require an existing root-owned private socket
+      ansible.builtin.assert:
+        that:
+          - owner_app_server_socket.stat.issock | default(false)
+          - owner_app_server_socket.stat.uid == 0
+          - owner_app_server_socket.stat.mode == '0600'
+        fail_msg: OWNER_APP_SERVER_PROXY_UPSTREAM_UNAVAILABLE
+
+    - name: Reconcile the environment-specific owner proxy units
+      ansible.builtin.template:
+        src: 'relay-owner-app-server-proxy.{{ item }}.j2'
+        dest: '/etc/systemd/system/{{ relay_namespace }}-owner-app-server-proxy.{{ item }}'
+        owner: root
+        group: root
+        mode: '0644'
+      loop: [socket, service]
+      register: owner_proxy_templates
+
+    - name: Start the owner proxy listener and reload a changed unit
+      ansible.builtin.systemd:
+        name: '{{ relay_namespace }}-owner-app-server-proxy.socket'
+        daemon_reload: '{{ owner_proxy_templates.changed }}'
+        enabled: true
+        state: '{{ "restarted" if owner_proxy_templates.changed else "started" }}'
+      when: not ansible_check_mode | bool
+
+- name: Revoke access to the owner App Server on explicit disable
+  when: not relay_owner_app_server_proxy_manage | bool
+  block:
+    - name: Stop and disable the namespaced listener
+      ansible.builtin.systemd:
+        name: '{{ relay_namespace }}-owner-app-server-proxy.socket'
+        enabled: false
+        state: stopped
+      when: owner_proxy_units.results[0].stat.exists
+
+    - name: Stop any active namespaced proxy connections
+      ansible.builtin.systemd:
+        name: '{{ relay_namespace }}-owner-app-server-proxy.service'
+        state: stopped
+      when: owner_proxy_units.results[1].stat.exists
+
+    - name: Remove the namespaced owner proxy units
+      ansible.builtin.file:
+        path: '/etc/systemd/system/{{ relay_namespace }}-owner-app-server-proxy.{{ item.item }}'
+        state: absent
+      loop: '{{ owner_proxy_units.results }}'
+      loop_control:
+        label: '{{ item.item }}'
+      register: owner_proxy_removed
+
+    - name: Forget the removed owner proxy units
+      ansible.builtin.systemd:
+        daemon_reload: true
+      when:
+        - owner_proxy_removed.changed
+        - not ansible_check_mode | bool

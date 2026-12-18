@@ -101,7 +101,9 @@ def unit_names(config):
     # Physical pool services have a separate owner and serve other namespaces.
     # Their registrations and unit lifecycle are never namespace retirement.
     extra_slots = [] if 'generalRunnerPool' in config['consumer'] else config['consumer'].get('executionSlots', [])[1:]
-    return names + [namespace + '-slot-' + slot['id'] + '-runner.service'
+    owner_proxy = [namespace + '-owner-app-server-proxy.' + kind for kind in ('socket', 'service')
+                   if config['environment'].get('ownerAppServerProxy')]
+    return names + owner_proxy + [namespace + '-slot-' + slot['id'] + '-runner.service'
                     for slot in extra_slots] + [
         names[2].removesuffix('.service') + '.socket',
         namespace + '-relay-manual-outcome.socket', namespace + '-relay-manual-outcome@.service']

@@ -55,6 +55,47 @@ def test_second_server_is_opt_in_and_keeps_existing_repository_bindings():
             config.validate(value, ROOT)
 
 
+@pytest.mark.parametrize('namespace', ['example-relay', 'example-relay-test'])
+def test_owner_proxy_uses_only_the_selected_privileged_binding(namespace):
+    value = inputs(namespace=namespace)
+    socket_path = f'/run/{namespace}-owner-app-server/control.sock'
+    target = {'socketPath': '/run/example-standard/control.sock',
+              'workspaceRoot': '/srv/standard/work', 'projectRoot': '/srv/standard/project',
+              'codexHome': '/srv/standard/codex', 'teamWorkflow': 'coordinator-developer-v1'}
+    privileged = {'socketPath': socket_path,
+                  'workspaceRoot': '/srv/privileged/work', 'projectRoot': '/srv/privileged/project',
+                  'codexHome': '/root/.codex', 'teamWorkflow': target['teamWorkflow']}
+    value['consumer']['repositoryAppServerTargets'] = {
+        value['consumer']['repository']: {**target, 'privileged': privileged}}
+    with pytest.raises(config.InvalidConfig, match='ownerAppServerProxy.binding'):
+        config.validate(value, ROOT)
+
+    value['environment']['ownerAppServerProxy'] = True
+    config.validate(value, ROOT)
+    compiled = variables(value)
+    assert compiled['relay_owner_app_server_proxy_configured']
+    assert compiled['relay_owner_app_server_proxy_manage']
+    assert not compiled['relay_app_server_manage']
+    assert compiled['relay_owner_app_server_proxy_socket'] == socket_path
+    listener = render('relay-owner-app-server-proxy.socket.j2', compiled)
+    service = render('relay-owner-app-server-proxy.service.j2', compiled)
+    assert 'ListenStream=' + socket_path in listener
+    assert 'SocketGroup=' + value['environment']['generalRunner']['user'] in listener
+    assert 'SocketMode=0660' in listener
+    assert f'PartOf={namespace}-owner-app-server-proxy.socket' in service
+    assert 'ExecStart=/lib/systemd/systemd-socket-proxyd /root/.codex/app-server-control/app-server-control.sock' in service
+
+    privileged['socketPath'] = '/run/external-owner/control.sock'
+    value['environment']['ownerAppServerProxy'] = False
+    config.validate(value, ROOT)
+    assert variables(value)['relay_owner_app_server_proxy_configured']
+    assert not variables(value)['relay_owner_app_server_proxy_manage']
+    entry = value['consumer']['repositoryAppServerTargets'][value['consumer']['repository']]
+    entry['socketPath'] = socket_path
+    with pytest.raises(config.InvalidConfig, match='ownerAppServerProxy.privileged-only'):
+        config.validate(value, ROOT)
+
+
 def test_app_server_uses_a_distinct_bounded_namespaced_system_identity():
     for namespace in ['example-relay', 'a' * 31]:
         value = inputs(namespace=namespace)
