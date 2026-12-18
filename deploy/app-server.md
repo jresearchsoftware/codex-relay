@@ -362,8 +362,9 @@ target and attempts can be reconciled in the original environment.
 
 The optional nested `privileged` entry in
 `consumer.repositoryAppServerTargets[repository]` has the same connection,
-workspace, Project Root and workflow fields as the standard entry. With both
-entries, use disjoint paths and configure the native
+workspace, Codex home, Project Root and workflow fields as the standard entry. With both
+entries, configure distinct Codex homes and disjoint paths. Relay verifies
+the reported server home before starting a thread. Configure the native
 `coordinator-developer-v1` workflow on both. Both require Subagents to be
 admitted. The existing managed publication preflight checks each target
 configured for native Developer publication. Owner-created chats and explicit
@@ -380,8 +381,8 @@ Relay config and use of the owner label grant no new host permissions.
 
 ### Project Root refresh
 
-The reviewed routing workflow projection for a repository with a registered
-Project Root on shared `main` refreshes its roots when `main` advances,
+The reviewed routing workflow projection for a repository with a configured
+standard and privileged pair on shared `main` refreshes its roots when `main` advances,
 including merges by any actor. The existing primary runner calls the
 protected host helper with the repository binding. Each root must be a
 separate Git checkout at its configured path, tracking the canonical GitHub

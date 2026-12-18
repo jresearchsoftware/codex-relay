@@ -224,7 +224,7 @@ def test_plural_pool_conditions_preserve_owner_ref_event_and_fork_boundaries():
         for name, workflow in workflows(value, repository).items():
             job, = workflow['jobs'].values()
             if name == value['consumer']['routingWorkflow']:
-                assert workflow[True]['workflow_dispatch']['inputs']['route']['options'] == ['manual', 'app-server']
+                assert workflow[True]['workflow_dispatch']['inputs']['route']['options'] == ['manual', 'app-server', 'app-server-privileged']
             projected.append({'repository': repository, 'condition': job['if'],
                               'lifecycle': name == workflow_projection.PRODUCTION,
                               'routing': name == value['consumer']['routingWorkflow']})

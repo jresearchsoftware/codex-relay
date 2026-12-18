@@ -150,7 +150,7 @@ def render(config, revision, source_root, repository=None, *, deployment=False, 
     values['PROJECT_ROOT_REFRESH_EVENT'] = ''
     values['PROJECT_ROOT_REFRESH_JOB'] = ''
     project_target = consumer.get('repositoryAppServerTargets', {}).get(repository, {})
-    if not deployment and consumer['baseBranch'] == 'main' and project_target.get('projectRoot'):
+    if not deployment and consumer['baseBranch'] == 'main' and project_target.get('privileged'):
         primary = next(slot for slot in slots if slot['id'] == 'primary')
         refresh_runs_on = json.dumps({'group': general['group'], 'labels': [
             *general_labels, execution_slot_label(config, primary)]})

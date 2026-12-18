@@ -67,7 +67,7 @@ class ConsumerWorkflowTests(unittest.TestCase):
         self.assertEqual(set(self.routing['on']), {'issues', 'pull_request_target', 'workflow_dispatch'})
         self.assertEqual(self.routing['on']['issues'], {'types': ['labeled']})
         self.assertEqual(self.routing['on']['pull_request_target'], {'types': ['labeled'], 'branches': ['main']})
-        self.assertEqual(self.routing['on']['workflow_dispatch']['inputs']['route']['options'], ['manual', 'app-server'])
+        self.assertEqual(self.routing['on']['workflow_dispatch']['inputs']['route']['options'], ['manual', 'app-server', 'app-server-privileged'])
         self.assertEqual(set(self.recovery['on']), {'workflow_dispatch'})
         permissions = {'actions': 'read', 'contents': 'read', 'issues': 'read', 'pull-requests': 'read'}
         for value in (self.routing, self.recovery):

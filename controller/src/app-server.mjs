@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { CODEX_RESULT_SCHEMA, normalizeCodexSemanticResult } from '../../runtime/src/codex-result-schema.mjs';
 import { OUTCOME_REPORTING_GUIDANCE, PREVIOUS_OUTCOME_REPORTING_GUIDANCE } from '../../runtime/src/execution-policy.mjs';
 import { nativeServiceTier } from '../../runtime/src/codex-profile.mjs';
-import { connectAppServer, verifyManagedTarget } from './app-server-connection.mjs';
+import { connectAppServer, verifyManagedTarget, verifyTargetIdentity } from './app-server-connection.mjs';
 import { appServerTelemetry } from './app-server-telemetry.mjs';
 import { COORDINATOR_PROFILE, coordinatorInstructions } from './app-server-team.mjs';
 import { APP_SERVER_NATIVE_ID as NATIVE_ID, APP_SERVER_USAGE_SOURCE, normalizeAppServerCodexProfile, normalizeCodexUsage } from './codex-usage.mjs';
@@ -444,6 +444,7 @@ export async function inspectAppServerSettlement(envelope, checkpoint, { connect
   try {
     if (deadline.aborted) throw failure('APP_SERVER_SETTLEMENT_TIMEOUT');
     if (connection.codexHome !== checkpoint.serverHome) throw failure('APP_SERVER_INSTANCE_MISMATCH');
+    verifyTargetIdentity(connection, target);
     await verifyManagedTarget(connection);
     const root = await readThread(connection, checkpoint);
     const execution = await readExecution(connection, checkpoint, { terminal: new Map(), teamStarts: new Map() });
@@ -593,6 +594,12 @@ export async function executeAppServer(
         onNotification: (method, params) => telemetry.receive(state, method, params),
         ownsRequest: params => !!state?.threadId && params?.threadId === state.threadId
       });
+      try {
+        verifyTargetIdentity(client, target);
+      } catch (error) {
+        client.close();
+        throw error;
+      }
       if (state && client.codexHome !== state.serverHome) {
         client.close();
         throw failure('APP_SERVER_INSTANCE_MISMATCH', 'App Server did not return the original protected server identity');

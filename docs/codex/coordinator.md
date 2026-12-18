@@ -11,7 +11,8 @@ A fresh owner-facing root conversation enters Coordinator through project
 AGENTS. Use the role in the root conversation. Respect an explicit initial role
 or a bound assignment, and retain the role and assignment on re-entry. State
 the active role and whether this entry is new or resumed when the native
-context establishes it. Preserve an exact admitted title. A role set through
+context establishes it. Include a role indication in a native title where
+supported and preserve any exact admitted title. A role set through
 root instructions does not provide typed native-agent evidence. Record a
 Developer's native identity when the tool exposes it.
 See the [pinned runtime observations](../qualification/task-315-native-thread-delivery.md#step-5-pinned-native-role-initialization).

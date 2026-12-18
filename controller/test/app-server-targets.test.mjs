@@ -12,14 +12,18 @@ test('owner ready event selects one configured target and seals it to the common
   const config = JSON.parse(await readFile(new URL('../../consumer/fixtures/example.json', import.meta.url), 'utf8'));
   const teamWorkflow = 'coordinator-developer-v1';
   const standard = { socketPath: '/run/standard-relay/control.sock', workspaceRoot: '/srv/standard-relay/work',
-    projectRoot: '/srv/standard-relay/project', teamWorkflow };
+    projectRoot: '/srv/standard-relay/project', codexHome: '/srv/standard-relay/home', teamWorkflow };
   const privileged = { socketPath: '/run/owner-relay/control.sock', workspaceRoot: '/srv/owner-relay/work',
-    projectRoot: '/srv/owner-relay/project', teamWorkflow };
+    projectRoot: '/srv/owner-relay/project', codexHome: '/srv/owner-relay/home', teamWorkflow };
   config.repositoryAppServerTargets = { [config.repository]: { ...standard, privileged } };
   assert.deepEqual(resolveAppServerTarget(validateConsumer(config)), standard);
   assert.throws(() => validateConsumer({ ...config, repositoryAppServerTargets: {
     [config.repository]: { ...standard, privileged: { ...privileged, projectRoot: standard.projectRoot } }
   } }), { code: 'CONSUMER_CONFIG_INVALID' });
+  const { verifyTargetIdentity } = await import('../src/app-server-connection.mjs');
+  assert.doesNotThrow(() => verifyTargetIdentity({ codexHome: privileged.codexHome }, privileged));
+  assert.throws(() => verifyTargetIdentity({ codexHome: standard.codexHome }, privileged),
+    { code: 'APP_SERVER_INSTANCE_MISMATCH' });
   const configPath = join(root, 'consumer.json');
   await writeFile(configPath, JSON.stringify(config), { mode: 0o600 });
   process.env.RELAY_CONSUMER_CONFIG = configPath;

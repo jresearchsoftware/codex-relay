@@ -80,12 +80,12 @@ def refresh_registered_roots(config, repository):
     branch = config.get('baseBranch')
     repositories = config.get('repositories', [config.get('repository')])
     check(repository in repositories and branch == 'main', 'PROJECT_ROOT_REPOSITORY_NOT_CONFIGURED')
+    privileged = targets.get('privileged', {})
+    check(targets.get('projectRoot') and privileged.get('projectRoot'), 'PROJECT_ROOT_PAIR_NOT_CONFIGURED')
     remote = f'https://github.com/{repository}.git'
     results = {}
-    for environment, target in [('standard', targets), ('privileged', targets.get('privileged', {}))]:
+    for environment, target in [('standard', targets), ('privileged', privileged)]:
         root = target.get('projectRoot')
-        if not root:
-            continue
         try:
             results[environment] = refresh_project_root(root, branch, remote, privileged=environment == 'privileged')
         except RefreshError as error:
@@ -103,8 +103,10 @@ def main():
     try:
         config = json.loads(read_protected(Path(sys.argv[1]), {0o640, 0o600})[0])
         results = refresh_registered_roots(config, sys.argv[2])
+    except RefreshError as error:
+        raise SystemExit(str(error)) from None
     except (ValueError, OSError):
-        raise SystemExit('PROJECT_ROOT_REFRESH_CONFIGURATION_UNAVAILABLE')
+        raise SystemExit('PROJECT_ROOT_REFRESH_CONFIGURATION_UNAVAILABLE') from None
     print(json.dumps(results, sort_keys=True))
     return any(result['status'] == 'failed' for result in results.values())
 

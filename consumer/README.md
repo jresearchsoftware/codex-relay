@@ -98,7 +98,8 @@ admissions that permit subagents. The full installation
 digest binds every configured target. A repository view retains only its own
 entry. The App Server route requires an entry for the selected repository.
 A repository may add a nested `privileged` entry with the same fields.
-Paired targets each need a separate saved Project Root and attempt workspace,
+Paired targets each need a separate saved Project Root, attempt workspace and
+expected native `codexHome`,
 disjoint from the other target's paths, and both use
 `coordinator-developer-v1`. Standard selection retains the original entry.
 The owner selects the privileged binding explicitly. A missing binding

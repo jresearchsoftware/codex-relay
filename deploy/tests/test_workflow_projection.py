@@ -77,7 +77,16 @@ class ProjectionTests(unittest.TestCase):
         consumer['repositoryAppServerTargets'] = {repository: {
             'socketPath': '/run/example-relay/control.sock',
             'workspaceRoot': '/srv/example-relay/work',
+            'codexHome': '/srv/example-relay/home',
             'projectRoot': '/srv/example-relay/project',
+            'teamWorkflow': 'coordinator-developer-v1',
+            'privileged': {
+                'socketPath': '/run/owner-relay/control.sock',
+                'workspaceRoot': '/srv/owner-relay/work',
+                'codexHome': '/srv/owner-relay/home',
+                'projectRoot': '/srv/owner-relay/project',
+                'teamWorkflow': 'coordinator-developer-v1',
+            }
         }}
         validate(json.loads(json.dumps(self.config)), ROOT)
         routing = yaml.safe_load(projection.render(self.config, HEAD, ROOT)[consumer['routingWorkflow']])

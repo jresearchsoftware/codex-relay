@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { assertRootConsumer, resolveAppServerTarget } from '../../consumer/consumer-config.mjs';
 import { CONSUMER } from '../../consumer/consumer.mjs';
-import { connectAppServer, verifyManagedTarget } from './app-server-connection.mjs';
+import { connectAppServer, verifyManagedTarget, verifyTargetIdentity } from './app-server-connection.mjs';
 import { bindDeveloperCredential, developerCredentialEnvironment, installDeveloperCredentialClient,
   verifyDeveloperCredentialAccess } from './developer-credential-binding.mjs';
 import { developerCredential, revokeDeveloperCredential } from './writer-auth.mjs';
@@ -30,6 +30,7 @@ async function prove() {
   try {
     connection = await connectAppServer(socketPath, { onNotification() {}, ownsRequest: () => false })
       .catch(() => fail('DEVELOPER_GITHUB_SERVICE_CONTEXT_UNVERIFIED'));
+    verifyTargetIdentity(connection, target);
     await verifyManagedTarget(connection)
       .catch(() => fail('DEVELOPER_GITHUB_SERVICE_CONTEXT_UNVERIFIED'));
     try { await lstat('/usr/bin/gh'); }

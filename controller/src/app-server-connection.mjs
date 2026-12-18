@@ -255,6 +255,13 @@ export async function connectAppServer(socketPath, { onNotification, ownsRequest
   }
 }
 
+export function verifyTargetIdentity(connection, target) {
+  if (target?.codexHome && target.codexHome !== connection.codexHome) {
+    throw Object.assign(new Error('The App Server did not report the configured Codex home'),
+      { code: 'APP_SERVER_INSTANCE_MISMATCH' });
+  }
+}
+
 export async function verifyManagedTarget(connection) {
   const requirements = (await connection.request('configRequirements/read', {}))?.requirements;
   // These markers identify the service-managed Developer profile. The native
