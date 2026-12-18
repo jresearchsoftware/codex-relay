@@ -109,10 +109,12 @@ installed endpoint.
 
 See the [deployment configuration example](../deploy/README.md#app-server-execution-targets)
 for provisioning and installation. The supported persistent second-server
-setup uses `/run/<namespace>-app-server/control.sock`; a standard systemd proxy
-keeps the native private socket and independent authentication home inaccessible
-to the runner. The target supplies the native `relay-developer` permission
-profile. See [setup and Remote Control pairing](../deploy/app-server.md).
+setup uses `/run/<namespace>-app-server/control.sock` for the standard managed
+target. Its systemd proxy keeps the native private socket and independent
+authentication home inaccessible to the runner. The standard target supplies
+the native `relay-developer` permission profile. An owner-operated privileged
+target uses its configured socket and existing native permissions.
+See [setup and Remote Control pairing](../deploy/app-server.md).
 For disposable TEST, the Coordinator–Developer target also accepts
 `developerPublication: "github-native-v1"`. See
 [Developer publication in TEST](../deploy/app-server.md#developer-publication-in-disposable-test)
