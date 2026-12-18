@@ -110,7 +110,7 @@ Read back the exact remote ref and PR before retrying an ambiguous or rejected m
   };
 }
 
-export async function executeCodex(e, { signal, checkpoint, saveCheckpoint, mode, onDeveloperActivity } = {}) {
+export async function executeCodex(e, { signal, checkpoint, saveCheckpoint, mode, onDeveloperActivity, credentialOperation } = {}) {
   if (e.backend !== 'app-server') fail('LEGACY_CLI_EXECUTION_RETIRED');
   const { executeAppServer } = await import('./app-server.mjs');
   const options = appServerAssignment(e);
@@ -123,7 +123,7 @@ export async function executeCodex(e, { signal, checkpoint, saveCheckpoint, mode
   const toolchainRoot = !checkpoint && !signal?.aborted && (mode === undefined || mode === 'execute')
     ? await readLauncherToolchainRoot(executionConsumer(e.executionSlot).paths.launcher) : undefined;
   const returned = await executeAppServer({ ...options, target: e.appServerTarget,
-    subagentsAllowed: e.subagentsAllowed, toolchainRoot },
+    subagentsAllowed: e.subagentsAllowed, toolchainRoot, repository: e.repository, credentialOperation },
     { checkpoint, saveCheckpoint, mode, signal, onDeveloperActivity });
   return { version: e.version, attemptId: e.attemptId, ...returned, child: 'started' };
 }

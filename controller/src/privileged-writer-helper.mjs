@@ -21,6 +21,7 @@ import { REPOSITORY, VERSION } from './execution-contract.mjs';
 import { createSlotJournal } from './slot-journal.mjs';
 import { historicalProgram } from './serial-pool-program.mjs';
 import { loadSerialPoolCompatibility, createCompatibilityStore, createSerialPrLifecycleStore } from './serial-pool-compatibility.mjs';
+import { developerCredentialOperation } from './developer-credential-operations.mjs';
 
 export function callerExecutionSlot({ uid, slotId, uidForUser = unixUserId } = {}) {
   if (!CONSUMER.executionSlots) return undefined;
@@ -95,7 +96,23 @@ export async function main(selectedRequest, { signal } = {}) {
   if (historical.handled) return historical.value;
   await assertWriterSlot(request);
   const admission = installedAdmissionControl();
-  if (request?.operation === 'complete-execution') {
+  const credentialOperation = ['developer-credential-open', 'developer-credential-renew', 'developer-credential-release',
+    'developer-credential-settle'].includes(request.operation);
+  if (credentialOperation || request.operation === 'complete-execution') {
+    // This uses the same fixed caller and repository gate as ordinary Writer
+    // requests. Only the trusted runner sees the private lease receipt.
+    const compatibility = await loadSerialPoolCompatibility({ consumer: CONSUMER });
+    const store = createPublicationStore(compatibility?.current.storeRoot ?? `${deployment.claimRoot}/publication-v2`);
+    const leases = createAttemptStore(`${deployment.claimRoot}/developer-credentials/${REPOSITORY}`);
+    const journal = createSlotJournal(store);
+    if (credentialOperation) return developerCredentialOperation(request, { store, leases, journal, signal });
+    // Keep an incomplete revocation recoverable through the normal completion
+    // entrypoint. A run with continuing native work still belongs to admission.
+    const lease = await leases.get(request.runId);
+    if (lease?.attemptId === request.attemptId && lease.leaseId &&
+        (await journal.get(request.runId))?.execution?.appServer?.phase === 'terminal') {
+      await developerCredentialOperation({ ...request, operation: 'developer-credential-settle' }, { store, leases, journal, signal });
+    }
     return { version: VERSION, repository: REPOSITORY, ...await admission.complete(request) };
   }
   return (await protectedWriterBroker({ deployment, runToken: request.workflowReadToken, admission, signal })).dispatch(request);

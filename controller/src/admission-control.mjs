@@ -712,7 +712,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
       await requireIdle();
       return write({ ...state, phase: 'open', operationId: null, target: null, previousActive: null, verifiedRevision: null });
     },
-    async reconcileAppServer({ runId, task, step, settle, checkRun, inspect }) {
+    async reconcileAppServer({ runId, task, step, settle, checkRun, inspect, beforeSettle }) {
       if (supplementalVerify) await supplementalVerify();
       await protect();
       const record = await store.get(runId);
@@ -747,6 +747,7 @@ export function createAdmissionControl({ root, consumerDigest, store, journal, p
         await checkRun(e);
         const evidence = terminalObservation(e, execution);
         if (settle) {
+          await beforeSettle?.(e);
           record.controllerLifecycle = { version: 1, status: 'complete', ...evidence, recoveredFrom: 'native-inspection' };
           delete record.predispatchPending;
           await store.put(runId, record);

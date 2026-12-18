@@ -122,16 +122,43 @@ alongside `teamWorkflow: "coordinator-developer-v1"` in
 Subagents so the Coordinator can assign the work and oversee the Developer.
 The target and publication mode are bound at admission.
 
-Provision ordinary Git and GitHub CLI access for that TEST service and assigned
-repository before enabling the mode. Use the existing TEST Writer App identity
-with a repository-scoped installation token. Keep its private key in the
-operator-controlled credential issuer. Supply short-lived tokens through a
-credential helper or approved native environment integration that can renew them
-through the work window. Verify both tools from the actual Developer shell.
-The Relay routing input, checkout, remote URL and report carry no credential.
-Verify access to the repository's actual CI evidence as well. GitHub App
-permissions for Git and PR operations do not imply Actions, Checks or commit
-status read access.
+Enable this mode on an already running managed App Server using the reviewed
+Git-backed deployment configuration. The managed host prerequisites install
+`gh`. The existing protected Writer App installation needs access to each
+selected repository. Developer tokens request Contents, Workflows and Pull
+requests write and Metadata, Issues, Actions, Checks and Commit statuses read.
+An App permission change uses the installation owner's ordinary GitHub
+administration path.
+
+Before installing the desired publication mode, Apply tests each enabled
+target through its actual managed App Server with the `relay-developer`
+permissions profile. The check issues credentials through the protected
+Writer App, exercises HTTPS Git (including an authenticated dry-run push)
+and GitHub CLI access to PRs and CI, forces
+a fresh credential request, checks a neighboring sandbox cannot connect
+to the binding, and revokes the probe credentials. A failure reports a
+`DEVELOPER_GITHUB_*` diagnostic before the publication mode changes.
+
+Apply installs one root-owned Git and gh client per client revision. The
+service proof and admitted commands use those same installed bytes. The client
+has no credentials or login state. Each attempt receives the location of its
+own socket and the authorized repository. Ordinary
+`git fetch`, non-force `git push` and `gh` commands use it automatically.
+Writer verifies the exact repository and permissions and keeps the private key
+in its protected issuer. The native shell carries the helper location and
+repository identity. Short-lived tokens travel through the attempt socket
+to Git's credential protocol or the individual GitHub CLI process.
+New commands obtain current credentials, and `gh run watch` and
+`gh pr checks --watch` can reconnect before their credentials expire.
+The controller closes the binding on cancellation and settlement and Writer
+revokes its issued credentials. If the controller reconnects to an active
+bound attempt, Writer retires the previous lease. The next Git or gh request
+gets credentials on demand under the original admission. If cancellation was
+already recorded, recovery revokes the outstanding lease and settles the
+original turn without reopening access. An uncertain revocation can be retried
+from the protected record. A host failure that prevents
+revocation leaves the GitHub expiry as the outer validity limit until
+protected reconciliation can resume.
 
 The Developer uses normal non-force pushes for durable progress and creates or
 updates the admitted PR. A new PR starts in Draft, links the Task using
@@ -147,13 +174,15 @@ At handoff, Writer reads the checkout's admitted branch ref and compares it
 with the GitHub ref and PR head. It validates the already-published history
 from the repository and delivers the attributable Coordinator report through
 the existing Outcome path. An unpublished local commit remains local. A
-divergent ref, missing PR or competing publication leaves the original
+divergent ref, missing PR for changed source or competing publication leaves the original
 attempt available for reconciliation without publishing an Issue Outcome for
 the unresolved artifact. Writer checks the branch ref and PR head again for
 delivery and readiness. It does not import worker Git objects or push/create
 the PR in this mode. Use the protected execution receipt and exact PR/head to
 attribute the result when the Developer and Writer share an App actor. The
-public comment's author alone supplies insufficient provenance.
+public comment's author alone supplies insufficient provenance. If a
+branch-only continuation leaves its exact admitted remote ref unchanged and
+has no open PR, Writer can deliver the unchanged-source report on the Issue.
 
 Before enabling the mode in another installation, qualify its credential
 provisioning and renewal, CI visibility, exact-result attribution and recovery.

@@ -86,7 +86,8 @@ async function runRouting({ env = process.env, readEvent = path => readFile(path
   const dispatcher = createDispatcher?.({ signal });
   const journal = createJournal();
   const broker = { invoke: request => traceRuntimeOperation(request.operation,
-    () => local.invoke({ ...request, ...(executionSlot ? { executionSlot } : {}), workflowReadToken: env.GITHUB_TOKEN })) };
+    () => local.invoke({ ...request, ...(executionSlot ? { executionSlot } : {}),
+      ...(!request.operation.startsWith('developer-credential-') ? { workflowReadToken: env.GITHUB_TOKEN } : {}) })) };
   let admitted;
   progress.lastSuccessfulBoundary = 'adapters-ready';
   try {
@@ -134,6 +135,7 @@ async function runRouting({ env = process.env, readEvent = path => readFile(path
       prepare: e => traceRuntimeOperation('checkout-prepare', () => prepare(e)),
       execute: envelope.backend === 'app-server'
         ? (e, lifecycle) => traceRuntimeOperation('governed-runtime', () => executeCodex(e, { ...lifecycle, signal,
+          credentialOperation: (operation, fields) => broker.invoke({ operation, runId: e.runId, attemptId: e.attemptId, ...fields }),
           onDeveloperActivity: activity => reportLifecycle('Relay Developer activity', activity) }))
         : dispatcher && (e => traceRuntimeOperation('governed-runtime', () => dispatcher.dispatch(e))),
       collect: collect ? e => traceRuntimeOperation('collect-progress', () => collect(e)) : (e => broker.invoke({

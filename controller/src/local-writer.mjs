@@ -13,6 +13,14 @@ const DEFAULT_HELPER = CONSUMER.paths.writerHelper;
 const INVOCATION_TIMEOUT_MS = 450000;
 
 function requestError(error, operation) {
+  if (operation?.startsWith('developer-credential-')) {
+    // A failed private receipt may contain a partial installation token. Keep
+    // all output and nested exceptions out of the diagnostic boundary.
+    let code;
+    try { code = JSON.parse(String(error.stderr ?? '')).code; } catch { /* use the stable lease error */ }
+    return new WriterBlockedError(/^DEVELOPER_GITHUB_[A-Z_]{1,60}$/.test(code ?? '') ? code
+      : 'DEVELOPER_GITHUB_ISSUER_UNAVAILABLE', 'The protected Developer credential operation failed');
+  }
   let payload;
   try { payload = JSON.parse(String(error.stderr ?? "")); }
   catch {

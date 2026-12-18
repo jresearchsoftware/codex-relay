@@ -214,6 +214,15 @@ Developer publication, Writer observes the exact remote ref and PR before
 delivering the canonical Outcome. On an App Server configuration that
 delegates Git publication to Writer, Writer uses its bounded Git importer.
 
+For Developer publication, the protected Writer issuer owns repository scope,
+token lifetime and revocation. The controller owns the Unix socket in the
+admitted checkout and binds its helper locations to the native thread. Each
+lease is checked against the protected admission and original runner journal.
+This keeps credential renewal available during long turns without holding the
+Writer invocation lock for the lifetime of the attempt. Apply verifies the
+managed permission profile using the same Git and GitHub CLI helpers before
+installing the desired publication mode.
+
 After containment, the routing controller asks the fixed root Writer to collect
 the admission-derived checkout. Writer independently reads the matching runner
 journal before source access. This grants bounded reads of task-owned private-mode

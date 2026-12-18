@@ -79,6 +79,8 @@ async function fixture(t, options = {}) {
         requests.push([method, params]);
         options.onRequest?.(method, params, onNotification, history);
         switch (method) {
+          case 'command/exec':
+            return options.credentialProbe ?? { exitCode: 0, stdout: '', stderr: '' };
           case 'configRequirements/read':
             assert.deepEqual(params, {});
             return { requirements: Object.hasOwn(options, 'requirements') ? options.requirements : {
@@ -311,6 +313,86 @@ async function fixture(t, options = {}) {
     })
   };
 }
+
+test('Developer credential probe gates native turn dispatch and revokes on failure', async t => {
+  const f = await fixture(t, { credentialProbe: { exitCode: 1, stdout: '', stderr: 'DEVELOPER_GITHUB_CLI_UNAVAILABLE\n' } });
+  f.args.target.developerPublication = 'github-native-v1';
+  f.args.repository = 'example-org/example';
+  const operations = [];
+  f.args.credentialOperation = async operation => {
+    operations.push(operation);
+    return { token: 'fixture_not_a_live_credential', expiresAt: Date.now() + 3_600_000 };
+  };
+  await assert.rejects(f.run(), { code: 'DEVELOPER_GITHUB_CLI_UNAVAILABLE' });
+  assert.equal(f.count('thread/start'), 0);
+  assert.equal(f.count('turn/start'), 0);
+  assert.deepEqual(operations, ['developer-credential-open', 'developer-credential-release']);
+  const [, probe] = f.requests.find(([method]) => method === 'command/exec');
+  assert.equal(probe.permissionProfile, 'relay-developer');
+  assert.equal(probe.cwd, f.args.cwd);
+  assert.equal(probe.env.GH_TOKEN, null);
+});
+
+test('a direct run rebinds the verified helper on original-turn reconciliation and revokes on settlement', async t => {
+  const f = await fixture(t, { pauseAfterDispatch: true });
+  f.args.target.developerPublication = 'github-native-v1';
+  f.args.repository = 'example-org/example';
+  const operations = [];
+  f.args.credentialOperation = async operation => {
+    operations.push(operation);
+    return { token: 'fixture_not_a_live_credential', expiresAt: Date.now() + 3_600_000 };
+  };
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  await f.run({ checkpoint: f.checkpoints.at(-1), mode: 'reconcile' });
+  const [, start] = f.requests.find(([method]) => method === 'thread/start');
+  const env = start.config.shell_environment_policy.set;
+  assert.equal(env.RELAY_DEVELOPER_GITHUB_REPOSITORY, f.args.repository);
+  assert.equal(env.GH_TOKEN, undefined);
+  assert.equal(env.GIT_CONFIG_KEY_3, 'credential.useHttpPath');
+  assert.equal(f.checkpoints.at(-1).developerCredentialBinding, 1);
+  assert.equal(f.count('turn/start'), 1);
+  assert.deepEqual(operations, ['developer-credential-open', 'developer-credential-release',
+    'developer-credential-open', 'developer-credential-release']);
+});
+
+test('native cancellation interrupts the original turn and releases the Developer lease', async t => {
+  const cancel = new AbortController();
+  const operations = [];
+  const f = await fixture(t, { active: true, onTurnStart: () => cancel.abort() });
+  f.args.target.developerPublication = 'github-native-v1';
+  f.args.repository = 'example-org/example';
+  f.args.credentialOperation = async operation => {
+    operations.push(operation);
+    return { token: 'fixture_not_a_live_credential', expiresAt: Date.now() + 3_600_000 };
+  };
+  await assert.rejects(f.run({ signal: cancel.signal }), { code: 'APP_SERVER_TURN_INTERRUPTED' });
+  assert.equal(f.count('turn/interrupt'), 1);
+  assert.deepEqual(operations, ['developer-credential-open', 'developer-credential-release']);
+});
+
+test('restart after persisted cancellation settles the original turn without reopening the lease', async t => {
+  const f = await fixture(t, { active: true, pauseAfterDispatch: true });
+  f.args.target.developerPublication = 'github-native-v1';
+  f.args.repository = 'example-org/example';
+  const operations = [];
+  let unsettled = true;
+  f.args.credentialOperation = async operation => {
+    operations.push(operation);
+    if (operation === 'developer-credential-settle' && unsettled) {
+      unsettled = false;
+      throw new Error('fixture lost revocation receipt');
+    }
+  };
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  operations.length = 0;
+  await assert.rejects(f.run({ checkpoint: { ...f.checkpoints.at(-1), cancellationRequested: true }, mode: 'reconcile' }),
+    { code: 'APP_SERVER_TURN_INTERRUPTED' });
+  await assert.rejects(f.run({ checkpoint: f.checkpoints.at(-1), mode: 'reconcile' }),
+    { code: 'APP_SERVER_TURN_INTERRUPTED' });
+  assert.equal(f.count('turn/start'), 1);
+  assert.equal(f.count('turn/interrupt'), 1);
+  assert.deepEqual(operations, ['developer-credential-settle', 'developer-credential-settle', 'developer-credential-settle']);
+});
 
 test('team launch waits through Developer work and idle wake, then returns one original-attempt result', async t => {
   const team = {};

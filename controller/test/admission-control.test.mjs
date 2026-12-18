@@ -507,6 +507,7 @@ test('historical App Server inspection and settlement retain the original journa
   };
   const request = { runId: binding.runId, task: saved.envelope.issueNumber, step: saved.envelope.step,
     checkRun: async e => { assert.deepEqual(e, saved.envelope); calls.push('terminal-run'); },
+    beforeSettle: async e => { assert.deepEqual(e, saved.envelope); calls.push('retire-credentials'); },
     inspect: async (e, native) => {
       assert.deepEqual(e, saved.envelope);
       assert.deepEqual(native, checkpoint);
@@ -531,8 +532,8 @@ test('historical App Server inspection and settlement retain the original journa
   await admission.quiesce({ operationId, target });
   assert.equal((await admission.drained({ operationId })).drained, true);
   assert.deepEqual(await admission.reconcileAppServer({ ...request, settle: true }), { ...expected, settled: true });
-  const pass = ['lock', 'terminal-run', 'inspect', 'terminal-run', 'unlock'];
-  assert.deepEqual(calls, [...pass, ...pass, 'lock', 'unlock']);
+  const pass = ['lock', 'terminal-run', 'inspect', 'terminal-run'];
+  assert.deepEqual(calls, [...pass, 'unlock', ...pass, 'retire-credentials', 'unlock', 'lock', 'unlock']);
 });
 
 test('historical App Server reconciliation leaves the reservation intact without terminal native proof', async t => {

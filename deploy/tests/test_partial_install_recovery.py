@@ -288,11 +288,14 @@ def test_same_operation_apply_uses_live_writer_lease_and_current_native_admissio
         for path in (incident.claims / 'publication-v2').rglob('*.json'):
             record = json.loads(path.read_bytes())
             if record.get('envelope', {}).get('route') == 'manual':
-                record['publicationIntent'] = True
-                write(path, record)
+                envelope = record['envelope']
+                write(incident.journals / f"{envelope['runId']}.json", {
+                    'version': envelope['version'], 'envelope': envelope,
+                    'execution': {'reserved': True, 'returned': False, 'containment': 'unknown'},
+                })
                 break
         else:
-            pytest.fail('missing fixture manual publication record')
+            pytest.fail('missing fixture manual handoff record')
     gate_before = incident.gate.read_bytes()
     original, history = incident.receipt.read_bytes(), incident.history()
     lease = incident.root / 'config-adoption-writer.json'

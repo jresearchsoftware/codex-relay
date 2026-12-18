@@ -339,6 +339,7 @@ relay_base_packages:
   - ca-certificates
   - curl
   - git
+  - gh
   - iproute2
   - nodejs
   - openssl

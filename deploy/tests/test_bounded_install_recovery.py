@@ -357,7 +357,7 @@ def test_original_git_snapshot_does_not_replace_the_authentic_live_consumer_cont
 
 
 @pytest.mark.parametrize('effect', ['journal', 'publication', 'submission'])
-def test_real_preflight_rejects_conflicting_execution_or_publication_effects(incident, effect):
+def test_real_preflight_distinguishes_worker_activity_from_offline_publication(incident, effect):
     record_path = incident.claims / 'publication-v2/401.json'
     record = json.loads(record_path.read_bytes())
     if effect == 'journal':
@@ -368,7 +368,10 @@ def test_real_preflight_rejects_conflicting_execution_or_publication_effects(inc
         write(record_path, record)
     before, history = incident.snapshot(), incident.history()
     observed = incident.probe({'operationId': OPERATION, 'target': BASELINE})
-    assert observed['eligible'] is False and 401 in observed['unknown']
+    if effect == 'journal':
+        assert not observed['eligible'] and 401 in observed['unknown']
+    else:
+        assert observed['eligible'] and observed['unknown'] == []
     assert incident.snapshot() == before and incident.history() == history
     assert not incident.backup.exists()
 
@@ -563,7 +566,7 @@ def test_reserved_bridge_rejects_changed_protected_evidence_without_repair(incid
 
 
 @pytest.mark.parametrize('effect', ['journal', 'publication'])
-def test_reserved_bridge_rechecks_live_effects_under_real_current_controller(incident, effect):
+def test_reserved_bridge_rechecks_worker_activity_and_retains_pending_publication(incident, effect):
     reserved = incident.helper('begin', incident.helper('inspect'))
     path = incident.claims / 'publication-v2/401.json'
     record = json.loads(path.read_bytes())
@@ -574,8 +577,11 @@ def test_reserved_bridge_rechecks_live_effects_under_real_current_controller(inc
         record['commentIntent'] = {'key': 'outcome'}
         write(path, record)
     before, history, receipt = incident.snapshot(), incident.history(), incident.receipt.read_bytes()
-    with pytest.raises(ValueError, match='CURRENT_CONTROLLER_PROOF_UNPROVEN'):
-        incident.helper('revalidate', reserved)
+    if effect == 'journal':
+        with pytest.raises(ValueError, match='CURRENT_CONTROLLER_PROOF_UNPROVEN'):
+            incident.helper('revalidate', reserved)
+    else:
+        assert incident.helper('revalidate', reserved) == reserved
     assert incident.snapshot() == before and incident.history() == history
     assert incident.receipt.read_bytes() == receipt
 

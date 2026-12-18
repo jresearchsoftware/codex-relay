@@ -41,10 +41,9 @@ def recipe_digest(source_root):
 
 
 # Frozen against the reviewed recipe surface, not an observed installation.
-# Includes the Reviewer listener and maintenance control owned below. Opt-in
-# App Server setup has host-composed native requirements and separate units;
-# it uses the ordinary full install/check path, outside this catalogue.
-RECIPE_SHA256 = '24f1b5be8400c3217610f21567f50860a472a6bc5d3c7c82dfa19e4b0f21f669'
+# Includes the Reviewer listener and maintenance control owned below. Managed
+# App Server setup and Developer GitHub qualification use the full Apply path.
+RECIPE_SHA256 = '6537413e2d831297511fa990143077ddcd845c9bd43b55b20fe5ce32a491614c'
 OWNERS = {
     "roles/relay_codex_runtime/tasks/runtime-namespace.yml": [
         "Reconcile the Codex temporary roots for the runtime identity",
@@ -276,7 +275,10 @@ def build_catalogue(source_root, values):
             and isinstance(v.get('relay_general_runner_pool'), dict)
             and len(v.get('relay_additional_execution_slots', [])) == 31,
             'INSTALLED_PROFILE_NOT_SUPPORTED')
-    require(not render('{{ relay_app_server_manage | bool }}', v),
+    targets = v.get('relay_repository_app_server_targets', {})
+    require(not render('{{ relay_app_server_manage | bool }}', v)
+            and isinstance(targets, dict)
+            and all(isinstance(target, dict) and 'developerPublication' not in target for target in targets.values()),
             'INSTALLED_PROFILE_NOT_SUPPORTED')
     require(not render('{{ relay_nginx_manage | bool }}', v)
             and not render('{{ relay_docker_nginx_manage | bool }}', v)
