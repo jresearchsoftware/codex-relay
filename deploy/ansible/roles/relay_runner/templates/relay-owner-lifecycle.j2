@@ -58,7 +58,7 @@ if [[ "$1" == refresh-project-roots:* ]]; then
   exec /usr/bin/nsenter --mount=/proc/1/ns/mnt -- /usr/bin/env -i \
     HOME=/root PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
     /usr/bin/python3 "$PRODUCT_ROOT/deploy/project_root_refresh.py" \
-    '/etc/{{ relay_namespace }}/consumer.json' "${1#refresh-project-roots:}"
+    '/etc/{{ relay_install_root.rsplit("/", 1)[-1] }}/consumer.json' "${1#refresh-project-roots:}"
 fi
 {% if relay_owner_lifecycle_recovery_root | default('') %}
 if [[ "$1" == git:recover:* ]]; then
