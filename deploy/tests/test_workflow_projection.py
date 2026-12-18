@@ -89,13 +89,20 @@ class ProjectionTests(unittest.TestCase):
             }
         }}
         validate(json.loads(json.dumps(self.config)), ROOT)
-        routing = yaml.safe_load(projection.render(self.config, HEAD, ROOT)[consumer['routingWorkflow']])
+        routing_bytes = projection.render(self.config, HEAD, ROOT)[consumer['routingWorkflow']]
+        self.assertFalse(routing_bytes.endswith(b'\n\n'))
+        routing = yaml.safe_load(routing_bytes)
         self.assertEqual(routing[True]['push']['branches'], ['main'])
         refresh = routing['jobs']['refresh_project_roots']
         self.assertIn("github.event_name == 'push'", refresh['if'])
         self.assertNotIn('github.actor', refresh['if'])
-        self.assertIn(f'-owner-lifecycle refresh-project-roots:{repository}', refresh['steps'][0]['run'])
-        self.assertIn('test "$RELAY_EXECUTION_SLOT" = primary', refresh['steps'][0]['run'])
+        self.assertEqual(refresh['permissions'], {'contents': 'read'})
+        step, = refresh['steps']
+        self.assertEqual(step['env'], {'GITHUB_TOKEN': '${{ github.token }}'})
+        self.assertIn('test "$RELAY_EXECUTION_SLOT" = primary', step['run'])
+        self.assertIn('unset GITHUB_TOKEN', step['run'])
+        self.assertIn('printf "%s\\n" "$refresh_token" | /usr/bin/sudo -n', step['run'])
+        self.assertIn(f'-owner-lifecycle refresh-project-roots:{repository}', step['run'])
         self.assertIn('app-server-privileged', routing[True]['workflow_dispatch']['inputs']['route']['options'])
 
     def test_owner_lifecycle_uses_configured_general_runner_and_fixed_namespace_helper(self):

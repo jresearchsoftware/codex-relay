@@ -1,5 +1,6 @@
 """Fast-forward registered Project Roots using their existing Unix identities."""
 
+import base64
 import fcntl
 import json
 import os
@@ -22,7 +23,7 @@ def check(condition, code):
         raise RefreshError(code)
 
 
-def refresh_project_root(root, branch, remote, *, privileged):
+def refresh_project_root(root, branch, remote, *, privileged, token):
     root = Path(root)
     check(root.is_absolute() and root.resolve() == root and root.is_dir(), 'PROJECT_ROOT_UNAVAILABLE')
     owner = root.stat()
@@ -36,12 +37,26 @@ def refresh_project_root(root, branch, remote, *, privileged):
           'PROJECT_ROOT_METADATA_UNSAFE')
     user = pwd.getpwuid(owner.st_uid)
 
-    def git(*args, expected=(0,)):
+    def git(*args, expected=(0,), fetch=False):
+        env = {'PATH': '/usr/bin:/bin', 'HOME': user.pw_dir, 'GIT_TERMINAL_PROMPT': '0',
+               'GIT_NO_REPLACE_OBJECTS': '1', 'LC_ALL': 'C'}
+        options = []
+        if fetch:
+            header = f'http.{remote}.extraHeader'
+            options = ['-c', f'{header}=', f'--config-env={header}=RELAY_REFRESH_AUTHORIZATION',
+                       '-c', f'http.{remote}.followRedirects=false',
+                       '-c', f'http.{remote}.sslVerify=true', '-c', 'credential.helper=',
+                       '-c', f'credential.{remote}.helper=']
+            encoded = base64.b64encode(b'x-access-token:' + token).decode('ascii')
+            # Git reads the header value from the fetch environment, including
+            # when it invokes its HTTPS transport.
+            env.update(GIT_ALLOW_PROTOCOL='https', GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/null',
+                       RELAY_REFRESH_AUTHORIZATION='Authorization: Basic ' + encoded)
         result = subprocess.run(
             ['/usr/bin/git', '-C', str(root), '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false',
-             '-c', 'submodule.recurse=false', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', *args],
-            env={'PATH': '/usr/bin:/bin', 'HOME': user.pw_dir, 'GIT_TERMINAL_PROMPT': '0',
-                 'GIT_NO_REPLACE_OBJECTS': '1', 'LC_ALL': 'C'},
+             '-c', 'submodule.recurse=false', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0',
+             *options, *args],
+            env=env,
             user=user.pw_uid, group=user.pw_gid, extra_groups=[], stdin=subprocess.DEVNULL,
             capture_output=True, text=True, timeout=120)
         check(result.returncode in expected, 'PROJECT_ROOT_GIT_' + args[0].upper().replace('-', '_') + '_FAILED')
@@ -62,8 +77,8 @@ def refresh_project_root(root, branch, remote, *, privileged):
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         verify()
         previous = git('rev-parse', 'HEAD')
-        git('fetch', '--no-tags', '--no-write-fetch-head', '--no-recurse-submodules', 'origin',
-            f'refs/heads/{branch}:refs/remotes/origin/{branch}')
+        git('fetch', '--no-tags', '--no-write-fetch-head', '--no-recurse-submodules', '--refmap=',
+            remote, f'refs/heads/{branch}:refs/remotes/origin/{branch}', fetch=True)
         current = git('rev-parse', f'refs/remotes/origin/{branch}')
         verify()
         check(git('rev-parse', 'HEAD') == previous, 'PROJECT_ROOT_HEAD_CHANGED')
@@ -75,19 +90,21 @@ def refresh_project_root(root, branch, remote, *, privileged):
         os.close(fd)
 
 
-def refresh_registered_roots(config, repository):
+def refresh_registered_roots(config, repository, token):
     targets = config.get('repositoryAppServerTargets', {}).get(repository, {})
     branch = config.get('baseBranch')
     repositories = config.get('repositories', [config.get('repository')])
     check(repository in repositories and branch == 'main', 'PROJECT_ROOT_REPOSITORY_NOT_CONFIGURED')
     privileged = targets.get('privileged', {})
     check(targets.get('projectRoot') and privileged.get('projectRoot'), 'PROJECT_ROOT_PAIR_NOT_CONFIGURED')
+    check(re.fullmatch(rb'[!-~]{1,4096}', token), 'PROJECT_ROOT_REFRESH_TOKEN_INVALID')
     remote = f'https://github.com/{repository}.git'
     results = {}
     for environment, target in [('standard', targets), ('privileged', privileged)]:
         root = target.get('projectRoot')
         try:
-            results[environment] = refresh_project_root(root, branch, remote, privileged=environment == 'privileged')
+            results[environment] = refresh_project_root(
+                root, branch, remote, privileged=environment == 'privileged', token=token)
         except RefreshError as error:
             results[environment] = {'status': 'failed', 'code': str(error)}
         except BlockingIOError:
@@ -101,8 +118,10 @@ def main():
     if os.geteuid() != 0 or len(sys.argv) != 3 or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+', sys.argv[2]):
         raise SystemExit('PROJECT_ROOT_REFRESH_ARGUMENTS_INVALID')
     try:
-        config = json.loads(read_protected(Path(sys.argv[1]), {0o640, 0o600})[0])
-        results = refresh_registered_roots(config, sys.argv[2])
+        config = json.loads(read_protected(Path(sys.argv[1]), {0o644, 0o640, 0o600}, group=0)[0])
+        token = sys.stdin.buffer.readline(4098)
+        check(token.endswith(b'\n'), 'PROJECT_ROOT_REFRESH_TOKEN_INVALID')
+        results = refresh_registered_roots(config, sys.argv[2], token[:-1])
     except RefreshError as error:
         raise SystemExit(str(error)) from None
     except (ValueError, OSError):

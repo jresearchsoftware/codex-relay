@@ -414,11 +414,14 @@ standard and privileged pair on shared `main` refreshes its roots when `main` ad
 including merges by any actor. The existing primary runner calls the
 protected host helper with the repository binding. Each root must be a
 separate Git checkout at its configured path, tracking the canonical GitHub
-repository, with clean `main` and an owner-readable remote. The helper uses
-the standard checkout's non-root owner or the privileged checkout's root
-owner and only fast-forwards to the current remote `main`. It reports a
+repository, with clean `main`. The workflow passes its ephemeral
+`GITHUB_TOKEN` over standard input to the protected helper. The job grants only
+`contents: read`. Each fetch uses that token for the bound repository's
+`main` over HTTPS under the standard checkout's non-root owner or the
+privileged checkout's root owner. The helper fast-forwards to the fetched
+revision and reports a
 revision or diagnostic separately for each root. After resolving a failed
-root, restore the same refresh operation. Up-to-date roots report their
+root, rerun the failed refresh job to use a fresh workflow token. Up-to-date roots report their
 existing revisions and see no checkout transition. An active Task worktree
 stays at its own revision.
 

@@ -161,14 +161,20 @@ def render(config, revision, source_root, repository=None, *, deployment=False, 
             + "' && github.ref == 'refs/heads/main'\n"
             '    runs-on: ' + refresh_runs_on + '\n'
             '    timeout-minutes: 10\n'
+            '    permissions:\n'
+            '      contents: read\n'
             '    steps:\n'
             '      - name: Fast-forward registered Project Roots to current main\n'
             '        shell: bash --noprofile --norc -euo pipefail {0}\n'
+            '        env:\n'
+            '          GITHUB_TOKEN: ${{ github.token }}\n'
             '        run: |\n'
             '          ' + values['GENERAL_RUNNER_GUARD'] + '\n'
             '          test "$RELAY_EXECUTION_SLOT" = primary\n'
-            '          exec /usr/bin/sudo -n /usr/local/sbin/' + environment['namespace']
-            + '-owner-lifecycle refresh-project-roots:' + repository + '\n')
+            '          refresh_token=${GITHUB_TOKEN:?}\n'
+            '          unset GITHUB_TOKEN\n'
+            '          printf "%s\\n" "$refresh_token" | /usr/bin/sudo -n /usr/local/sbin/' + environment['namespace']
+            + '-owner-lifecycle refresh-project-roots:' + repository)
     templates = {consumer['routingWorkflow']: 'routing', consumer['recoveryWorkflow']: 'recovery'}
     pool_reservation = deployment and environment['localApply'].get('poolReservation') == 'same-run-v1'
     holders = []

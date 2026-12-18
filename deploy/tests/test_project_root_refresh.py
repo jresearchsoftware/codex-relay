@@ -59,29 +59,59 @@ def test_two_roots_follow_remote_main_and_recover_one_dirty_root(monkeypatch):
         newest = git(source, 'rev-parse', 'HEAD')
         local_edit = privileged / 'local-owner-note'
         local_edit.write_text('retain this edit\n')
-        operation = refresh.refresh_project_root
+        remote_url = 'https://github.com/example-org/sample-project.git'
+        run_git = subprocess.run
+        fetch_users = []
 
-        def local_remote(path, branch, url, *, privileged):
-            assert url == 'https://github.com/example-org/sample-project.git'
-            return operation(path, branch, str(remote if privileged else standard_remote), privileged=privileged)
+        def local_transport(args, **kwargs):
+            if 'env' not in kwargs:
+                return run_git(args, **kwargs)
+            credentials = kwargs['env'].get('RELAY_REFRESH_AUTHORIZATION')
+            assert all('fixture_token' not in arg for arg in args)
+            if 'fetch' in args:
+                assert remote_url in args
+                assert kwargs['env'].pop('GIT_ALLOW_PROTOCOL') == 'https'
+                assert credentials == 'Authorization: Basic eC1hY2Nlc3MtdG9rZW46Zml4dHVyZV90b2tlbg=='
+                assert f'--config-env=http.{remote_url}.extraHeader=RELAY_REFRESH_AUTHORIZATION' in args
+                assert f'http.{remote_url}.followRedirects=false' in args
+                fetch_users.append(kwargs['user'])
+                local_remote = standard_remote if kwargs['user'] == unprivileged.pw_uid else remote
+                args = [str(local_remote) if arg == remote_url else arg for arg in args]
+            else:
+                assert credentials is None
+            result = run_git(args, **kwargs)
+            if args[-4:] == ['remote', 'get-url', '--all', 'origin']:
+                result.stdout = remote_url
+            return result
 
-        monkeypatch.setattr(refresh, 'refresh_project_root', local_remote)
+        monkeypatch.setattr(refresh.subprocess, 'run', local_transport)
         repository = 'example-org/sample-project'
         config = {'repository': repository, 'baseBranch': 'main', 'repositoryAppServerTargets': {
             repository: {'projectRoot': str(standard), 'privileged': {'projectRoot': str(privileged)}},
         }}
-        assert refresh.refresh_registered_roots(config, repository) == {
+        assert refresh.refresh_registered_roots(config, repository, b'fixture_token') == {
             'standard': {'status': 'updated', 'revision': newest},
             'privileged': {'status': 'failed', 'code': 'PROJECT_ROOT_DIRTY'},
         }
         assert git(privileged, 'rev-parse', 'HEAD') == stale
         assert local_edit.read_text() == 'retain this edit\n'
         local_edit.unlink()
-        assert refresh.refresh_registered_roots(config, repository) == {
+        assert refresh.refresh_registered_roots(config, repository, b'fixture_token') == {
             'standard': {'status': 'unchanged', 'revision': newest},
             'privileged': {'status': 'updated', 'revision': newest},
         }
         for target in [standard, privileged]:
             assert (target / '.codex' / 'agents' / 'developer.toml').exists()
+        assert fetch_users == [unprivileged.pw_uid, unprivileged.pw_uid, 0]
         assert git(task, 'rev-parse', 'HEAD') == stale
         assert (task / 'ongoing').read_text() == 'uncommitted work\n'
+
+
+@pytest.mark.parametrize('token', [b'', b'bad token', b'injected\r\n', b'x' * 4097])
+def test_refresh_rejects_malformed_workflow_token_before_fetch(token):
+    repository = 'example-org/sample-project'
+    config = {'repository': repository, 'baseBranch': 'main', 'repositoryAppServerTargets': {
+        repository: {'projectRoot': '/standard', 'privileged': {'projectRoot': '/privileged'}},
+    }}
+    with pytest.raises(refresh.RefreshError, match='^PROJECT_ROOT_REFRESH_TOKEN_INVALID$'):
+        refresh.refresh_registered_roots(config, repository, token)
