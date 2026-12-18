@@ -16,14 +16,15 @@
     staged: '{{ relay_intent_stage_root is defined and not relay_developer_github_qualify_installed | default(false) | bool }}'
     target: '{{ item.0.value.privileged | default({}) if item.1 == "privileged"
       else item.0.value | dict2items | rejectattr("key", "equalto", "privileged") | items2dict }}'
-  loop: '{{ relay_repository_app_server_targets | default({}) | dict2items | product(["standard", "privileged"]) | list }}'
     uses_provisioned_proxy: >-
       {{ item.1 == 'privileged' and relay_owner_app_server_proxy_manage | default(false) | bool
          and target.socketPath | default('') == relay_owner_app_server_proxy_socket | default('') }}
+  loop: '{{ relay_repository_app_server_targets | default({}) | dict2items | product(["standard", "privileged"]) | list }}'
   when:
     - target.developerPublication is defined
-    - relay_developer_github_qualify_installed | default(false) | bool or
-      uses_provisioned_proxy | bool == relay_developer_github_qualify_proxy | default(false) | bool
+    - >-
+      (relay_developer_github_qualify_installed | default(false) | bool) or
+      (uses_provisioned_proxy | bool) == (relay_developer_github_qualify_proxy | default(false) | bool)
   loop_control:
     label: '{{ item.0.key }} / {{ item.1 }}'
   register: relay_developer_github_qualification
