@@ -3,12 +3,22 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { assertRootConsumer, resolveAppServerTarget } from '../../consumer/consumer-config.mjs';
 import { CONSUMER } from '../../consumer/consumer.mjs';
-import { connectAppServer, selectAppServerPermissionProfile, verifyTargetIdentity } from './app-server-connection.mjs';
+import { appServerCommandPermissions, connectAppServer, selectAppServerPermissionProfile, verifyTargetIdentity } from './app-server-connection.mjs';
 import { bindDeveloperCredential, developerCredentialEnvironment, installDeveloperCredentialClient,
   verifyDeveloperCredentialAccess } from './developer-credential-binding.mjs';
 import { developerCredential, revokeDeveloperCredential } from './writer-auth.mjs';
 
 const fail = code => { throw Object.assign(new Error(code), { code }); };
+
+async function verifyNoCredentialSocket(connection, { cwd, scratch, permissions, code }) {
+  const response = await connection.request('command/exec', {
+    cwd, ...permissions, timeoutMs: 5_000, outputBytesCap: 128,
+    command: ['/usr/bin/node', '-e',
+      'const denied = err => ["EACCES", "ENOENT", "EPERM"].includes(err.code) ? 0 : 2; try { process.chdir(process.argv[1]); const s = require("node:net").createConnection("github-access.sock"); s.on("connect", () => { s.destroy(); process.exitCode = 1; }); s.on("error", err => { process.exitCode = denied(err); }); } catch (err) { process.exitCode = denied(err); }',
+      scratch]
+  }).catch(() => fail(code));
+  if (response?.exitCode !== 0 || response.stdout || response.stderr) fail(code);
+}
 
 async function prove() {
   const [, , serializedTarget, action, environment = 'standard'] = process.argv;
@@ -39,9 +49,14 @@ async function prove() {
     unrelated = await mkdtemp(join(workspaceRoot, '.relay-developer-isolation-'));
     const metadata = join(cwd, '.git');
     const scratch = join(metadata, 'relay-runtime');
-    for (const dir of [cwd, unrelated, metadata, scratch]) {
-      if (dir === metadata || dir === scratch) await mkdir(dir, { mode: 0o700 });
-      await chmod(dir, 0o2770);
+    for (const root of [cwd, unrelated]) {
+      const gitDir = join(root, '.git');
+      const runtime = join(gitDir, 'relay-runtime');
+      await chmod(root, 0o2770);
+      for (const dir of [gitDir, runtime]) {
+        await mkdir(dir, { mode: 0o700 });
+        await chmod(dir, 0o2770);
+      }
     }
     if (action === 'install') await installDeveloperCredentialClient();
     binding = await bindDeveloperCredential({ scratch, now: () => Date.now() + expiryShift, invoke: async operation => {
@@ -66,14 +81,20 @@ async function prove() {
     await verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile });
     if (credentials.length !== 2 || credentials[0].token === credentials[1].token)
       fail('DEVELOPER_GITHUB_RENEWAL_UNVERIFIED');
-    const isolated = await connection.request('command/exec', {
-      cwd: unrelated, permissionProfile, timeoutMs: 5_000, outputBytesCap: 128,
-      command: ['/usr/bin/node', '-e',
-        'const denied = err => ["EACCES", "ENOENT", "EPERM"].includes(err.code) ? 0 : 2; try { process.chdir(process.argv[1]); const s = require("node:net").createConnection("github-access.sock"); s.on("connect", () => { s.destroy(); process.exitCode = 1; }); s.on("error", err => { process.exitCode = denied(err); }); } catch (err) { process.exitCode = denied(err); }',
-        scratch]
-    }).catch(() => fail('DEVELOPER_GITHUB_TARGET_ISOLATION_UNVERIFIED'));
-    if (isolated?.exitCode !== 0 || isolated.stdout || isolated.stderr) fail('DEVELOPER_GITHUB_TARGET_ISOLATION_UNVERIFIED');
+    const permissions = appServerCommandPermissions(permissionProfile);
+    // Privileged runs can traverse the host. Check that the unrelated attempt
+    // has no binding of its own, then prove the original endpoint is retired.
+    await verifyNoCredentialSocket(connection, {
+      cwd: unrelated,
+      scratch: environment === 'privileged' ? join(unrelated, '.git', 'relay-runtime') : scratch,
+      permissions, code: 'DEVELOPER_GITHUB_TARGET_ISOLATION_UNVERIFIED'
+    });
     await binding.close();
+    if (environment === 'privileged') {
+      await verifyNoCredentialSocket(connection, {
+        cwd, scratch, permissions, code: 'DEVELOPER_GITHUB_REVOCATION_UNVERIFIED'
+      });
+    }
     process.stdout.write('DEVELOPER_GITHUB_SERVICE_QUALIFIED\n');
   } finally {
     connection?.close();

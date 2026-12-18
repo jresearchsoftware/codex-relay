@@ -71,7 +71,7 @@ function hasAttemptEnvironment(environments, cwd) {
     local.cwd === cwd && local.runtimeWorkspaceRoots?.length === 1 && local.runtimeWorkspaceRoots[0] === cwd;
 }
 
-function verifyStart(started, cwd, threadCwd, profile, permissionId) {
+function verifyStart(started, cwd, threadCwd, profile, permissionId, privileged) {
   const t = started?.thread;
   const s = started?.sandbox;
   const metadataRoots = ['.git', '.agents', '.codex', '.aws'].map(name => join(cwd, name));
@@ -86,7 +86,8 @@ function verifyStart(started, cwd, threadCwd, profile, permissionId) {
       started.cwd !== threadCwd || started.runtimeWorkspaceRoots?.join('\0') !== cwd ||
       !hasAttemptEnvironment(t.environments, cwd) ||
       started.model !== profile.cliModelId || started.reasoningEffort !== profile.effort ||
-      started.approvalPolicy !== 'never' || standardPolicyMismatch) {
+      started.approvalPolicy !== 'never' || standardPolicyMismatch ||
+      (privileged && s?.type !== 'dangerFullAccess')) {
     throw failure('APP_SERVER_THREAD_POLICY_UNVERIFIED', 'App Server did not confirm the admitted local workspace, profile and permissions');
   }
 }
@@ -614,6 +615,7 @@ export async function executeAppServer(
       if (await realpath(cwd) !== cwd || resolve(cwd) !== cwd) throw failure('APP_SERVER_WORKSPACE_UNQUALIFIED');
       connection = await open();
       const permissionId = await selectAppServerPermissionProfile(connection, target);
+      const privileged = target.environment === 'privileged';
       const messageId = randomUUID();
       const config = await threadConfiguration(cwd, rootProfile, subagentsAllowed, toolchainRoot);
       if (target.developerPublication === 'github-native-v1') {
@@ -626,6 +628,7 @@ export async function executeAppServer(
         config.shell_environment_policy.set = env;
         await verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile: permissionId });
       }
+      if (privileged) config.projects = { [cwd]: { trust_level: 'trusted' } };
       if (teamWorkflow) Object.assign(config, {
         'features.wake_on_agent_messages': true,
         'agents.default_subagent_model': profile.cliModelId,
@@ -646,13 +649,14 @@ export async function executeAppServer(
         environments, ...tierSelection,
         ...(teamWorkflow ? { developerInstructions: coordinatorInstructions({ attemptId, cwd, profile, nativeReport: !!handoffContract,
           directPublication: target.developerPublication === 'github-native-v1', environment: target.environment ?? 'standard', projectRoot: target.projectRoot }) } : {}),
-        permissions: permissionId, approvalPolicy: 'never', config, ephemeral: false, historyMode: 'paginated',
+        ...(privileged ? { sandbox: 'danger-full-access' } : { permissions: permissionId }),
+        approvalPolicy: 'never', config, ephemeral: false, historyMode: 'paginated',
         daybreakEnabled: false, daybreakProgramPropagationEnrolled: false
       });
       if (NATIVE_ID.test(started?.thread?.id ?? '')) {
         await makeCheckpoint({ phase: 'thread-created', threadId: started.thread.id, ...(permissionId === undefined ? {} : { permissionId }) });
       }
-      verifyStart(started, cwd, startupCwd, rootProfile, permissionId);
+      verifyStart(started, cwd, startupCwd, rootProfile, permissionId, privileged);
       if (teamWorkflow) {
         const enabled = new Set();
         for await (const features of pages(connection, 'experimentalFeature/list', {

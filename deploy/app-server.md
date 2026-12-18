@@ -87,7 +87,7 @@ implementation](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-
 
 | Capability | Behavior in an admitted App Server thread |
 | --- | --- |
-| Shell, network and workspace | Commands run under the standard target's named checkout profile or the privileged target's native permissions. Relay starts them with a clean environment, task-local homes, temporary directories and caches, a development PATH and the CLI's noninteractive Git and OpenSSL settings. Native configuration can supply additional shell variables. Login shells and shell snapshots follow native settings. Snapshot capture uses the thread's filesystem policy. |
+| Shell, network and workspace | Commands run under the standard target's named checkout profile or the privileged target's request-scoped native full access. Relay starts them with a clean environment, task-local homes, temporary directories and caches, a development PATH and the CLI's noninteractive Git and OpenSSL settings. Native configuration can supply additional shell variables. Login shells and shell snapshots follow native settings. Snapshot capture uses the thread's filesystem policy. |
 | Browser and computer tools | Relay leaves the native feature switches alone. Tool availability depends on the selected Linux target, integrations and client. The Relay client supplies no interactive tools or approvals. |
 | Image generation | Native model, provider and account support determine availability. Input files go through the selected environment filesystem. Codex stores generated output under a thread-specific directory in the service's Codex home. The checkout profile does not grant shell access to that home. |
 | Skill MCP dependencies | Codex applies its own eligibility check. The managed filesystem profile with noninteractive approval does not authorize unattended installation of a missing MCP dependency. |
@@ -132,11 +132,15 @@ administration path.
 
 Before installing the desired publication mode, Apply tests each enabled
 target through its selected App Server. The standard target uses the
-`relay-developer` profile and the privileged target uses its native permissions. The check issues credentials through the protected
-Writer App, exercises HTTPS Git (including an authenticated dry-run push)
-and GitHub CLI access to PRs and CI, forces
-a fresh credential request, checks a neighboring sandbox cannot connect
-to the binding, and revokes the probe credentials. A failure reports a
+`relay-developer` profile and the privileged target uses native
+`danger-full-access` for the qualification commands. The check issues credentials
+through the protected Writer App, exercises HTTPS Git (including an
+authenticated dry-run push) and GitHub CLI access to PRs and CI, forces a fresh
+credential request, and revokes both probe credentials. The standard check
+verifies denial from a neighboring sandbox while the original lease is live.
+The privileged check verifies that a separate attempt directory has no lease
+and the original endpoint becomes inaccessible after retirement. Root retains
+host-wide access to live leases. A failure reports a
 `DEVELOPER_GITHUB_*` diagnostic before the publication mode changes.
 
 Apply installs one root-owned Git and gh client per client revision. The
@@ -373,9 +377,14 @@ manual delivery are available under the existing route and session authority.
 Launch and automatic reconnect connect to the configured socket as the routing
 runner's Controller identity. Install and Verify preflight and protected
 settlement inspection connect as the deployment or recovery helper's root
-identity. Each verifies the selected server's configured Codex home. Relay
-leaves permission selection to the privileged server's native configuration.
-Governed turns use noninteractive approval on both targets.
+identity. Each verifies the selected server's configured Codex home. On explicit
+privileged selection, Relay requests native `danger-full-access` for the attempt
+and verifies the startup readback before dispatch. The Coordinator and Developer
+use the same native thread policy and follow-up stays on the original team.
+This can grant host-wide root access. Relay supplies request-local trust for
+the admitted workspace so native role discovery can load the project guidance
+without writing trust entries or changing daemon defaults. Governed turns use
+noninteractive approval on both targets.
 
 The reviewed deployment configuration can provision the local socket for the
 existing owner-operated Debian App Server. Set `environment.ownerAppServerProxy`

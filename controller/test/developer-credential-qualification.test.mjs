@@ -37,9 +37,9 @@ registerHooks({
           '; export function assertRootConsumer() {}';
         break;
       case './app-server-connection.mjs':
-        source = 'export { selectAppServerPermissionProfile, verifyTargetIdentity } from ' + JSON.stringify(original) + ';' + \`
+        source = 'export { appServerCommandPermissions, selectAppServerPermissionProfile, verifyTargetIdentity } from ' + JSON.stringify(original) + ';' + \`
           import assert from 'node:assert/strict';
-          import { appendFileSync } from 'node:fs';
+          import { appendFileSync, existsSync } from 'node:fs';
           import { createConnection } from 'node:net';
           import { join } from 'node:path';
           const trace = value => appendFileSync(process.env.QUALIFICATION_TRACE, value + '\\\\n');
@@ -58,9 +58,16 @@ registerHooks({
                   } };
                 }
                 assert.equal(method, 'command/exec');
-                assert.equal(params.permissionProfile, process.argv[4] === 'privileged' ? undefined : 'relay-developer');
+                const privileged = process.argv[4] === 'privileged';
+                assert.equal(params.permissionProfile, privileged ? undefined : 'relay-developer');
+                assert.deepEqual(params.sandboxPolicy, privileged ? { type: 'dangerFullAccess' } : undefined);
                 if (params.command[2] !== 'probe') {
-                  trace('isolation');
+                  const probe = params.command[3];
+                  if (privileged) {
+                    assert.equal(probe, join(params.cwd, '.git', 'relay-runtime'));
+                    assert.equal(existsSync(join(probe, 'github-access.sock')), false);
+                  }
+                  trace(params.cwd.includes('.relay-developer-isolation-') ? 'isolation' : 'retired');
                 } else {
                   trace(params.command[3] === '--push-dry-run' ? 'push' : 'read');
                   const path = join(params.env.RELAY_DEVELOPER_GITHUB_RUNTIME, 'github-access.sock');
@@ -137,7 +144,7 @@ test('Developer GitHub qualification entrypoint installs and verifies each selec
       assert.equal(stdout, 'DEVELOPER_GITHUB_SERVICE_QUALIFIED\n');
       assert.deepEqual((await readFile(trace, 'utf8')).trimEnd().split('\n'), [
         'connect', ...(environment === 'standard' ? ['managed'] : []), ...(action === 'install' ? ['install'] : []),
-        'push', 'mint', 'read', 'mint', 'isolation', 'revoke', 'revoke', 'disconnect'
+        'push', 'mint', 'read', 'mint', 'isolation', 'revoke', 'revoke', ...(environment === 'privileged' ? ['retired'] : []), 'disconnect'
       ]);
       assert.deepEqual(await readdir(target.workspaceRoot), []);
     }

@@ -1141,13 +1141,17 @@ for (const requirements of [
   await assert.rejects(stat(join(f.args.cwd, '.git', 'relay-runtime')), { code: 'ENOENT' });
 });
 
-test('privileged App Server keeps native permissions across launch and original-turn recovery', async t => {
+test('privileged App Server requests full access and scoped trust across original-turn recovery', async t => {
   const f = await fixture(t, { requirements: null, disconnectTurn: true, sandbox: { type: 'dangerFullAccess' },
     returnedPermissionProfile: 'owner-selected', subagentsAllowed: true, team: { completed: true, wake: true } });
   f.args.target.environment = 'privileged';
   const receipt = await f.run();
   for (const [method, request] of f.requests) {
     if (method === 'thread/start' || method === 'turn/start') assert.equal(request.permissions, undefined);
+    if (method === 'thread/start') {
+      assert.equal(request.sandbox, 'danger-full-access');
+      assert.deepEqual(request.config.projects, { [f.args.cwd]: { trust_level: 'trusted' } });
+    }
   }
   assert.equal(f.count('configRequirements/read'), 0);
   assert.equal(f.count('thread/start'), 1);
@@ -1162,6 +1166,14 @@ test('privileged App Server keeps native permissions across launch and original-
   assert.equal(settlement.containment, 'turn_completed');
   assert.equal(f.count('configRequirements/read'), 0);
   assertSettlementOnlyReads(f, firstRead, checkpointCount);
+});
+
+test('privileged App Server stops before dispatch if native full access is not confirmed', async t => {
+  const f = await fixture(t, { requirements: null, sandbox: { type: 'readOnly' } });
+  f.args.target.environment = 'privileged';
+  await assert.rejects(f.run(), { code: 'APP_SERVER_THREAD_POLICY_UNVERIFIED' });
+  assert.equal(f.count('thread/start'), 1);
+  assert.equal(f.count('turn/start'), 0);
 });
 
 test('App Server relies on its provisioned native profile without widening an old target', async t => {

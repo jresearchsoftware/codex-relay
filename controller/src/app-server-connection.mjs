@@ -275,9 +275,15 @@ export async function verifyManagedTarget(connection) {
   return requirements;
 }
 
-// The managed standard service retains its qualified profile. The owner-operated
-// endpoint supplies its native effective permissions when no override is sent.
+// The managed standard service retains its qualified profile. The explicitly
+// selected owner endpoint uses the native full-access sandbox for this attempt.
 export async function selectAppServerPermissionProfile(connection, target) {
   if (target.environment === 'privileged') return undefined;
   return (await verifyManagedTarget(connection)).defaultPermissions;
+}
+
+export function appServerCommandPermissions(permissionProfile) {
+  return permissionProfile === undefined
+    ? { sandboxPolicy: { type: 'dangerFullAccess' } }
+    : { permissionProfile };
 }
