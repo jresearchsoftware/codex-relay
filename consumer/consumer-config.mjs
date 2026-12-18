@@ -75,6 +75,15 @@ function validateAppServerTarget(target, field) {
     'absolute path with safe nonempty components', target.workspaceRoot);
   requireConfig(!overlaps(target.socketPath, target.workspaceRoot), field, 'socket-outside-workspace',
     'nonoverlapping socket and workspace paths', true);
+  if (hasCodexHome) {
+    requireConfig(!overlaps(target.codexHome, target.workspaceRoot) &&
+        (!hasProjectRoot || !overlaps(target.codexHome, target.projectRoot)),
+      field, 'codex-home-outside-checkouts', 'Codex home separate from repository checkouts', true);
+    if (hasProjectRoot) {
+      requireConfig(!overlaps(target.socketPath, target.projectRoot),
+        field, 'socket-outside-project-root', 'control socket separate from the saved checkout', true);
+    }
+  }
 }
 
 export function validateConsumer(c) {

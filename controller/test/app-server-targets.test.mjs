@@ -20,6 +20,9 @@ test('owner ready event selects one configured target and seals it to the common
   assert.throws(() => validateConsumer({ ...config, repositoryAppServerTargets: {
     [config.repository]: { ...standard, privileged: { ...privileged, projectRoot: standard.projectRoot } }
   } }), { code: 'CONSUMER_CONFIG_INVALID' });
+  assert.throws(() => validateConsumer({ ...config, repositoryAppServerTargets: {
+    [config.repository]: { ...standard, privileged: { ...privileged, codexHome: `${privileged.workspaceRoot}/home` } }
+  } }), { code: 'CONSUMER_CONFIG_INVALID' });
   const { verifyTargetIdentity } = await import('../src/app-server-connection.mjs');
   assert.doesNotThrow(() => verifyTargetIdentity({ codexHome: privileged.codexHome }, privileged));
   assert.throws(() => verifyTargetIdentity({ codexHome: standard.codexHome }, privileged),
