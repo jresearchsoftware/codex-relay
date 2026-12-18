@@ -255,6 +255,13 @@ export async function connectAppServer(socketPath, { onNotification, ownsRequest
   }
 }
 
+export function verifyTargetIdentity(connection, target) {
+  if (target?.codexHome && target.codexHome !== connection.codexHome) {
+    throw Object.assign(new Error('The App Server did not report the configured Codex home'),
+      { code: 'APP_SERVER_INSTANCE_MISMATCH' });
+  }
+}
+
 export async function verifyManagedTarget(connection) {
   const requirements = (await connection.request('configRequirements/read', {}))?.requirements;
   // These markers identify the service-managed Developer profile. The native
@@ -266,4 +273,17 @@ export async function verifyManagedTarget(connection) {
       { code: 'APP_SERVER_TARGET_UNQUALIFIED' });
   }
   return requirements;
+}
+
+// The managed standard service retains its qualified profile. The explicitly
+// selected owner endpoint uses the native full-access sandbox for this attempt.
+export async function selectAppServerPermissionProfile(connection, target) {
+  if (target.environment === 'privileged') return undefined;
+  return (await verifyManagedTarget(connection)).defaultPermissions;
+}
+
+export function appServerCommandPermissions(permissionProfile) {
+  return permissionProfile === undefined
+    ? { sandboxPolicy: { type: 'dangerFullAccess' } }
+    : { permissionProfile };
 }

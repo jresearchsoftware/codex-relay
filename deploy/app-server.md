@@ -59,9 +59,9 @@ to the verified complete Codex payload and Rust toolchain, network access and
 task-owned workspace writes including `.git`, `.agents`, `.codex` and `.aws`.
 Those grants apply only inside the admitted checkout, not host credentials.
 Relay selects this
-named native profile with noninteractive approval behavior; a target without
-that profile fails through the native API rather than changing a personal
-server's configuration.
+named native profile with noninteractive approval behavior for the standard
+target. The explicitly selected privileged target uses its existing native
+permissions.
 Native service requirements protect the named profile from project overrides.
 The installer preserves host approval rules and allowed-profile constraints.
 It reports a conflict if the host disallows `relay-developer` or already
@@ -87,7 +87,7 @@ implementation](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-
 
 | Capability | Behavior in an admitted App Server thread |
 | --- | --- |
-| Shell, network and workspace | Commands run under the named checkout profile. Relay starts them with a clean environment, task-local homes, temporary directories and caches, a development PATH and the CLI's noninteractive Git and OpenSSL settings. Native configuration can supply additional shell variables. Login shells and shell snapshots follow native settings. Snapshot capture uses the thread's filesystem policy. |
+| Shell, network and workspace | Commands run under the standard target's named checkout profile or the privileged target's request-scoped native full access. Relay starts them with a clean environment, task-local homes, temporary directories and caches, a development PATH and the CLI's noninteractive Git and OpenSSL settings. Native configuration can supply additional shell variables. Login shells and shell snapshots follow native settings. Snapshot capture uses the thread's filesystem policy. |
 | Browser and computer tools | Relay leaves the native feature switches alone. Tool availability depends on the selected Linux target, integrations and client. The Relay client supplies no interactive tools or approvals. |
 | Image generation | Native model, provider and account support determine availability. Input files go through the selected environment filesystem. Codex stores generated output under a thread-specific directory in the service's Codex home. The checkout profile does not grant shell access to that home. |
 | Skill MCP dependencies | Codex applies its own eligibility check. The managed filesystem profile with noninteractive approval does not authorize unattended installation of a missing MCP dependency. |
@@ -131,12 +131,16 @@ An App permission change uses the installation owner's ordinary GitHub
 administration path.
 
 Before installing the desired publication mode, Apply tests each enabled
-target through its actual managed App Server with the `relay-developer`
-permissions profile. The check issues credentials through the protected
-Writer App, exercises HTTPS Git (including an authenticated dry-run push)
-and GitHub CLI access to PRs and CI, forces
-a fresh credential request, checks a neighboring sandbox cannot connect
-to the binding, and revokes the probe credentials. A failure reports a
+target through its selected App Server. The standard target uses the
+`relay-developer` profile and the privileged target uses native
+`danger-full-access` for the qualification commands. The check issues credentials
+through the protected Writer App, exercises HTTPS Git (including an
+authenticated dry-run push) and GitHub CLI access to PRs and CI, forces a fresh
+credential request, and revokes both probe credentials. The standard check
+verifies denial from a neighboring sandbox while the original lease is live.
+The privileged check verifies that a separate attempt directory has no lease
+and the original endpoint becomes inaccessible after retirement. Root retains
+host-wide access to live leases. A failure reports a
 `DEVELOPER_GITHUB_*` diagnostic before the publication mode changes.
 
 Apply installs one root-owned Git and gh client per client revision. The
@@ -347,9 +351,90 @@ Project object, native Project ID or linked Git worktree is required. Historical
 threads retain their original location. On the qualified 0.172.0 instance,
 Desktop could group a chat under a saved folder while `project/list` was empty.
 
+### Standard and privileged environment selection
+
+The `codex-ready-app-server` owner command and `app-server` dispatch
+select the standard target. Reserve `codex-ready-app-server-privileged` or
+the `app-server-privileged` dispatch choice for work whose admitted scope
+requires the owner-operated environment's capabilities. Writer binds the
+explicit native owner event or run and seals the selected configuration in
+the admission. Both environments use the same App Server protocol, team
+workflow and attempt lifecycle. The routing admission and Developer activity
+annotations name the selected environment. A missing target fails before
+execution. An unavailable or incompatible socket fails against its original
+target and attempts can be reconciled in the original environment.
+
+The optional nested `privileged` entry in
+`consumer.repositoryAppServerTargets[repository]` has the same connection,
+workspace, Codex home, Project Root and workflow fields as the standard entry. With both
+entries, configure distinct Codex homes and disjoint paths. Relay verifies
+the reported server home before starting a thread. Configure the native
+`coordinator-developer-v1` workflow on both. Both require Subagents to be
+admitted. The existing managed publication preflight checks each target
+configured for native Developer publication. Owner-created chats and explicit
+manual delivery are available under the existing route and session authority.
+
+Launch and automatic reconnect connect to the configured socket as the routing
+runner's Controller identity. Install and Verify preflight and protected
+settlement inspection connect as the deployment or recovery helper's root
+identity. Each verifies the selected server's configured Codex home. On explicit
+privileged selection, Relay requests native `danger-full-access` for the attempt
+and verifies the startup readback before dispatch. The Coordinator and Developer
+use the same native thread policy and follow-up stays on the original team.
+This can grant host-wide root access. Relay supplies request-local trust for
+the admitted workspace so native role discovery can load the project guidance
+without writing trust entries or changing daemon defaults. Governed turns use
+noninteractive approval on both targets.
+
+The reviewed deployment configuration can provision the local socket for the
+existing owner-operated Debian App Server. Set `environment.ownerAppServerProxy`
+to `true` and set the privileged target's `socketPath` to
+`/run/<namespace>-owner-app-server/control.sock`. Apply starts the namespaced
+socket before running any Developer GitHub preflight that needs it. The listener
+forwards to the owner's stable
+`/root/.codex/app-server-control/app-server-control.sock` via
+`systemd-socket-proxyd`. It follows native socket rotation without a daemon
+restart. The supported owner socket is an existing root-owned private socket.
+This provisioning is independent of the dedicated standard App Server.
+
+The socket is root-owned, mode `0660`, and grants access to the configured
+General Runner's existing Unix group. **Every process using that identity can
+reach the owner App Server.** A shared runner pool grants that capability to all
+workflows using its Unix identity, potentially including root-level access
+across the host. Review the identities and workflow access for each environment
+before enabling this grant. Explicit owner target selection still governs Relay
+admission. To revoke access, use `environment.ownerAppServerProxy: false` and
+remove or replace its privileged socket binding in the same reviewed configuration.
+An omitted option leaves external sockets and an already provisioned proxy alone.
+
+### Project Root refresh
+
+The reviewed routing workflow projection for a repository with a configured
+standard and privileged pair on shared `main` refreshes its roots when `main` advances,
+including merges by any actor. The existing primary runner calls the
+protected host helper with the repository binding. Each root must be a
+separate Git checkout at its configured path, tracking the canonical GitHub
+repository, with clean `main`. The workflow passes its ephemeral
+`GITHUB_TOKEN` over standard input to the protected helper. The job grants only
+`contents: read`. Each fetch uses that token for the bound repository's
+`main` over HTTPS under the standard checkout's non-root owner or the
+privileged checkout's root owner. The helper fast-forwards to the fetched
+revision and reports a
+revision or diagnostic separately for each root. After resolving a failed
+root, rerun the failed refresh job to use a fresh workflow token. Up-to-date roots report their
+existing revisions and see no checkout transition. An active Task worktree
+stays at its own revision.
+
+After refresh, use a fresh chat to qualify the effective team roles on each
+instance. Role discovery also depends on the selected server's native project
+trust. For a routed thread, verify that the role is available from the admitted
+checkout where the thread starts. Existing conversations retain their assigned
+roles and attempt bindings. A file refresh does not establish that an already loaded session
+has reloaded instructions or enabled native roles.
+
 ### Codex Relay Deployment handoff
 
-The Relay repository's ordinary owner-facing chat can use the
+The Relay repository's new ordinary owner-facing chats use the
 [Coordinator guide](../docs/codex/coordinator.md) from an accepted Git folder
 registered in Desktop. Native `coordinator` and `developer` types are
 selected on spawn from a trusted project with the accepted `.codex/agents/`

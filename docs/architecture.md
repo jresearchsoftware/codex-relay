@@ -185,6 +185,16 @@ Writer reservations. A repeated observation can return the same Writer
 comment without repeating any effect. Owner-requested same-chat scheduling,
 where available, supplies interim readback.
 
+The standard target remains the default. A deployment can register a
+privileged target with a distinct socket, checkout parent and Project Root.
+An explicit owner command selects it; the same App Server adapter and
+Coordinator–Developer workflow run against either selected target. The
+admission seals its configuration. The privileged target supplies its effective
+native permissions, and the authorized Controller uses its configured existing
+control socket. The protected Project Root operation
+fast-forwards every registered root after an update to shared `main`
+and operates independently of admitted attempt checkouts and sessions.
+
 Relay’s dedicated persistent App Server runs under a non-root identity with
 its own authentication and session history. Its native permissions bind each
 Developer’s filesystem access to the admitted workspace and public system
@@ -194,7 +204,7 @@ activation intent under the existing admission snapshot. After drain it adopts
 the selected shared Codex release and service inputs, and verifies the running
 instance before resuming admission. The personal App Server has its own lifecycle.
 
-The trusted controller connects to the configured Relay App Server, gives the
+The trusted controller connects to the selected App Server, gives the
 new root thread a best-effort Task/Step title and sends the admitted assignment
 once. A participating repository with Subagents On gets native Coordinator
 instructions in the root. The Coordinator delegates within that same attempt,

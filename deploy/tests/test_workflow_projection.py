@@ -71,6 +71,40 @@ class ProjectionTests(unittest.TestCase):
             'group': 'general-only', 'labels': ['self-hosted', 'Linux', 'X64', projection.general_pool_label(self.config)]})
         self.assertIn("github.ref == 'refs/heads/stable/release'", routing['jobs']['route']['if'])
 
+    def test_project_root_refresh_uses_existing_primary_runner_and_fixed_protected_operation(self):
+        consumer = self.config['consumer']
+        repository = consumer['repository']
+        consumer['repositoryAppServerTargets'] = {repository: {
+            'socketPath': '/run/example-relay/control.sock',
+            'workspaceRoot': '/srv/example-relay/work',
+            'codexHome': '/srv/example-relay/home',
+            'projectRoot': '/srv/example-relay/project',
+            'teamWorkflow': 'coordinator-developer-v1',
+            'privileged': {
+                'socketPath': '/run/owner-relay/control.sock',
+                'workspaceRoot': '/srv/owner-relay/work',
+                'codexHome': '/srv/owner-relay/home',
+                'projectRoot': '/srv/owner-relay/project',
+                'teamWorkflow': 'coordinator-developer-v1',
+            }
+        }}
+        validate(json.loads(json.dumps(self.config)), ROOT)
+        routing_bytes = projection.render(self.config, HEAD, ROOT)[consumer['routingWorkflow']]
+        self.assertFalse(routing_bytes.endswith(b'\n\n'))
+        routing = yaml.safe_load(routing_bytes)
+        self.assertEqual(routing[True]['push']['branches'], ['main'])
+        refresh = routing['jobs']['refresh_project_roots']
+        self.assertIn("github.event_name == 'push'", refresh['if'])
+        self.assertNotIn('github.actor', refresh['if'])
+        self.assertEqual(refresh['permissions'], {'contents': 'read'})
+        step, = refresh['steps']
+        self.assertEqual(step['env'], {'GITHUB_TOKEN': '${{ github.token }}'})
+        self.assertIn('test "$RELAY_EXECUTION_SLOT" = primary', step['run'])
+        self.assertIn('unset GITHUB_TOKEN', step['run'])
+        self.assertIn('printf "%s\\n" "$refresh_token" | /usr/bin/sudo -n', step['run'])
+        self.assertIn(f'-owner-lifecycle refresh-project-roots:{repository}', step['run'])
+        self.assertIn('app-server-privileged', routing[True]['workflow_dispatch']['inputs']['route']['options'])
+
     def test_owner_lifecycle_uses_configured_general_runner_and_fixed_namespace_helper(self):
         self.config = self_config()
         self.config['environment']['generalRunner'].update(scope='organization', group='general-only')

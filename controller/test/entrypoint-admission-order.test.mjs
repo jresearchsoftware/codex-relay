@@ -31,12 +31,14 @@ test('dispatcher construction failure precedes automatic admission', async () =>
 test('admission and confirmed native activity carry the same original command and attempt', () => {
   const e = { runId: 99, attemptId: 'event-45', issueNumber: 42, step: 7,
     target: 'issue', number: 42, route: 'auto', backend: 'app-server', readyEventId: 45 };
-  const binding = 'run=99 attempt=event-45 task=42 step=7 target=issue/42 route=app-server ready-event=45';
+  const binding = 'run=99 attempt=event-45 task=42 step=7 target=issue/42 route=app-server ready-event=45 environment=standard';
   const threadId = '01a21300-1234-7000-8000-123456789ab0';
   const turnId = '01a21300-1234-7000-8000-123456789ab1';
   assert.equal(routingLifecycleNotice(e, 'Relay admission'), `::notice title=Relay admission::${binding}\n`);
   assert.equal(routingLifecycleNotice(e, 'Relay Developer activity', { threadId, turnId }),
     `::notice title=Relay Developer activity::${binding} thread=${threadId} turn=${turnId}\n`);
+  assert.equal(routingLifecycleNotice({ ...e, appServerTarget: { environment: 'privileged' } }, 'Relay admission'),
+    `::notice title=Relay admission::${binding.replace('environment=standard', 'environment=privileged')}\n`);
   assert.equal(routingLifecycleNotice({ ...e, route: 'manual', backend: undefined }, 'Relay Developer activity', { threadId, turnId }), undefined);
   assert.equal(routingLifecycleNotice(e, 'Relay Developer activity', { threadId }), undefined);
 });

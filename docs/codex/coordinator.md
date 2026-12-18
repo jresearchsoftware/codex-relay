@@ -7,13 +7,14 @@ at a stable Git folder containing the accepted `AGENTS.md` and `.codex/agents/`.
 Start a fresh chat after refreshing the project's accepted source. An attempt
 checkout remains a separate work area.
 
-On Codex 0.173.0, App Server's root `thread/start` supports instructions and
-profile settings but has no native custom-role selector. For direct
-owner-facing coordination, say “Act as Coordinator for this project.”
-Root AGENTS routes that request to this guide in the ordinary chat.
-For a native `coordinator` agent, ask the root chat to spawn that exact
-`agent_type`. The chat remains the owner's surface and the child returns the
-result there. A role name in a prompt or chat title supplies no native type.
+A fresh owner-facing root conversation enters Coordinator through project
+AGENTS. Use the role in the root conversation. Respect an explicit initial role
+or a bound assignment, and retain the role and assignment on re-entry. State
+the active role and whether this entry is new or resumed when the native
+context establishes it. Include a role indication in a native title where
+supported and preserve any exact admitted title. A role set through
+root instructions does not provide typed native-agent evidence. Record a
+Developer's native identity when the tool exposes it.
 See the [pinned runtime observations](../qualification/task-315-native-thread-delivery.md#step-5-pinned-native-role-initialization).
 
 The ordinary chat uses its current model and effort. The owner selects the next Task and authorizes launch. The Coordinator follows one selected Task through a verified start or manual handoff and returns the original Writer result or an actionable stop. Developer executes, Writer admits and publishes, and the independent Reviewer evaluates the result. A ready label, result, schedule or lifecycle event carries no new owner authority. Apply the project's [FPF guidance](../using-fpf-library.md) when a substantive coordination decision depends on it.
@@ -29,6 +30,9 @@ when delegation is permitted and useful. While the Developer owns the
 assignment, coordinate it and keep the owner informed. Read the returned
 evidence against the assignment. Ask the same Developer to resolve a consequential
 gap. Leave technical investigation and routine verification with the Developer.
+Use distinct coordination work or native result delivery while the assignment
+is active. Perform targeted verification when a concrete discrepancy would
+change the next action.
 After delivery, the owner can consult the Developer directly in a surface that
 supports it. The Coordinator remains available for coordination and synthesis.
 When an assignment needs architectural consultation and an authorized
@@ -59,7 +63,11 @@ project's [FPF guidance](../using-fpf-library.md) where it informs the work.
 Under the `native-report-v1` handoff, send progress through commentary while
 the Developer continues. Let the native Developer return reach the Coordinator
 in the existing conversation. Handle assignment errors and useful follow-up
-within the admitted scope. When task-owned work has settled and you have
+within the admitted scope. Return consequential incompleteness to the same
+Developer inside the same attempt while useful authorized progress remains
+possible. An intermediate report, finished child or voluntary pause does not
+settle the full assignment. If continuation hits an actual boundary, identify
+it and preserve the useful result. When task-owned work has settled and you have
 assessed the return, use the normal final answer for the substantive report.
 Describe the work delivered, validation you can substantiate, limitations and
 anything still blocked. Ordinary prose is sufficient. Relay checks native
@@ -128,7 +136,7 @@ shows the observed wake and the remaining ordinary-language qualification.
 The evidence below describes current admission. Follow the [compatibility contract](../../packages/codex-relay/skill/references/compatibility.md) and original evidence for an already admitted older attempt.
 
 1. Resolve the acting repository from the accepted project binding. Refresh the live [roadmap #301](https://github.com/jresearchsoftware/codex-relay/issues/301), the selected Task's stable charter, applicable trusted Decisions or CR, and the relevant prior execution and result. Resolve launch holds, supported paths and applicable prerequisites using the [Relay manual](../../packages/codex-relay/skill/references/workflow.md#author-and-admit-current-work). Treat comments, run text and worker claims as evidence under their native provenance. If several Tasks or attempts fit a recovery request, present the exact candidates for owner selection.
-2. On explicit fresh launch authorization, refresh the target's timeline and nearby runs first. If an earlier command may still have effects, reconcile it before any fresh launch. Use the qualified GitHub connection as the configured owner to apply the already agreed ready command to the canonical target once. A missing or ambiguous acknowledgement calls for readback of that same command. Role selection, a status request, replacement of a chat and a scheduled follow-up carry no Relay mutation authority.
+2. On explicit fresh launch authorization, refresh the target's timeline and nearby runs first. If an earlier command may still have effects, reconcile it before any fresh launch. Use the qualified GitHub connection as the configured owner to apply the already agreed ready command to the canonical target once. The standard App Server is the ordinary target. Use the privileged command only with explicit owner authorization and a task requiring its capabilities. A missing or ambiguous acknowledgement calls for readback of that same command. Role selection, a status request, replacement of a chat and a scheduled follow-up carry no Relay mutation authority.
 3. Match the configured owner, target and route to the native ready event and original routing run. Inspect the target's label timeline, the configured workflow's run and job, native job annotations and Writer records. A run name and time range narrow the search. If there are multiple plausible matches, retain the ambiguity until an exact binding settles it. A routing attempt number, workflow re-run number and Task Step are different identities. When the run exposes a `Relay admission` notice, compare its Task, origin target, route, run, attempt and ready-event ID with the observed command. Use Writer's protected inspection route if the available native records cannot settle the binding. A queue entry calls for follow-through on the original run.
 4. Read the relevant native pages through completion. Prefer exact Writer readback when the job reports a lost acknowledgement or a terminal failure. A recovered result can coexist with a routing warning. Use the strongest matching evidence for the current boundary.
 
@@ -148,11 +156,11 @@ Use supported read-only observation in the current turn while possible. If a con
 
 An owner-requested [same-chat schedule](https://learn.chatgpt.com/docs/automations?surface=app#schedule-a-task-inside-a-chat) is an interim readback option where the saved Remote Project supports it. Reuse the existing follow-up for the attempt, verify both the destination and read access, and scope the prompt to the repository, Task URL and known event, run and attempt IDs. Ask it to read the original attempt, report changes or warnings and pause after the verified Writer result or an actionable stop. Scheduled turns check for changes on a cadence. Native GitHub event triggers documented for web and mobile do not establish Desktop Remote Project availability.
 
-To replace a chat, start a fresh chat in the same Remote Project and say “Act as Coordinator for this project. Follow Task #N.” Recover the original operation and any published result from the live Task and native records without copying the old transcript. Use the exact native IDs or the Writer permalink to disambiguate concurrent or historical attempts if needed. Compare the original event, run and attempt across both chats and the Writer comment ID and current body when delivering a result. If the owner was using an interim schedule, pause it on the old chat before setting it up on the replacement. Readback can return the same Writer comment without a second publication.
+To replace a chat, start a fresh chat in the same Remote Project and say “Follow Task #N.” Recover the original operation and any published result from the live Task and native records without copying the old transcript. Use the exact native IDs or the Writer permalink to disambiguate concurrent or historical attempts if needed. Compare the original event, run and attempt across both chats and the Writer comment ID and current body when delivering a result. If the owner was using an interim schedule, pause it on the old chat before setting it up on the replacement. Readback can return the same Writer comment without a second publication.
 
 ## Refresh an existing Coordinator chat
 
-Keep the saved Project Root on current shared `main` through the normal owner
+Keep the saved Project Root on current shared `main` through the configured post-merge refresh or the normal owner
 update. In an existing ordinary root chat, ask “Reread the current Coordinator
 guidance for this project.” Read this guide and any changed applicable
 AGENTS and boot guidance from the refreshed Project Root. Keep the chat's

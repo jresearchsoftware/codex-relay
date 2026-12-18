@@ -70,9 +70,13 @@ no additional instruction sources or exceptions to required project reading.
 
 # Developing Codex Relay
 
-When the owner asks an ordinary Codex project chat to act as Coordinator, use
-the [Coordinator role](docs/codex/coordinator.md).
-This selects instructions for that conversation. The [Developer role](docs/codex/developer.md)
+For a new owner-facing Codex root conversation in this project, use the
+[Coordinator role](docs/codex/coordinator.md) by default. An explicit initial
+role or bound assignment takes precedence. A resumed conversation retains its
+existing role and assignment. Native children follow the role assigned by their
+caller. Start directly in the applicable role and use the exact admitted Task
+title where one exists. A conversation role grants no execution or host authority.
+The [Developer role](docs/codex/developer.md)
 describes bounded repository work. An admitted Developer takes authority,
 profile and result requirements from its own handoff.
 

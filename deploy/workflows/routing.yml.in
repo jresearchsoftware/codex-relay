@@ -2,16 +2,16 @@
 # Workflow contract: @@WORKFLOW_CONTRACT@@; consumer review/merge remains required.
 name: Relay routing
 run-name: >-
-  ${{ github.event_name == 'workflow_dispatch' && (inputs.route == 'manual' || inputs.route == 'app-server') &&
-      format('{0} · Task {1}{2}{3}', inputs.route == 'manual' && 'Manual handoff' || inputs.pull_request != '' && 'App Server remediation' || 'App Server implementation', inputs.task, inputs.step != '' && format(' · Step {0}', inputs.step) || '', inputs.pull_request != '' && format(' · PR #{0}', inputs.pull_request) || '') ||
-      github.event_name == 'issues' && (github.event.label.name == 'codex-ready-manual' || github.event.label.name == 'codex-ready-app-server') &&
-      format('{0} · Task {1} · {2}', github.event.label.name == 'codex-ready-manual' && 'Manual handoff' || 'App Server implementation', github.event.issue.number, github.event.label.name) ||
-      github.event_name == 'pull_request_target' && (github.event.label.name == 'codex-ready-manual' || github.event.label.name == 'codex-ready-app-server') &&
-      format('{0} · PR #{1} · {2}', github.event.label.name == 'codex-ready-manual' && 'Manual handoff' || 'App Server remediation', github.event.pull_request.number, github.event.pull_request.title) ||
+  ${{ github.event_name == 'workflow_dispatch' && (inputs.route == 'manual' || inputs.route == 'app-server' || inputs.route == 'app-server-privileged') &&
+      format('{0} · Task {1}{2}{3}', inputs.route == 'manual' && 'Manual handoff' || inputs.route == 'app-server-privileged' && (inputs.pull_request != '' && 'Privileged App Server remediation' || 'Privileged App Server implementation') || inputs.pull_request != '' && 'App Server remediation' || 'App Server implementation', inputs.task, inputs.step != '' && format(' · Step {0}', inputs.step) || '', inputs.pull_request != '' && format(' · PR #{0}', inputs.pull_request) || '') ||
+      github.event_name == 'issues' && (github.event.label.name == 'codex-ready-manual' || github.event.label.name == 'codex-ready-app-server' || github.event.label.name == 'codex-ready-app-server-privileged') &&
+      format('{0} · Task {1} · {2}', github.event.label.name == 'codex-ready-manual' && 'Manual handoff' || github.event.label.name == 'codex-ready-app-server-privileged' && 'Privileged App Server implementation' || 'App Server implementation', github.event.issue.number, github.event.label.name) ||
+      github.event_name == 'pull_request_target' && (github.event.label.name == 'codex-ready-manual' || github.event.label.name == 'codex-ready-app-server' || github.event.label.name == 'codex-ready-app-server-privileged') &&
+      format('{0} · PR #{1} · {2}', github.event.label.name == 'codex-ready-manual' && 'Manual handoff' || github.event.label.name == 'codex-ready-app-server-privileged' && 'Privileged App Server remediation' || 'App Server remediation', github.event.pull_request.number, github.event.pull_request.title) ||
       'Relay routing' }}
 
 on:
-  issues:
+@@PROJECT_ROOT_REFRESH_EVENT@@  issues:
     types: [labeled]
   pull_request_target:
     types: [labeled]
@@ -31,7 +31,7 @@ on:
         description: Admitted execution route
         required: true
         type: choice
-        options: [manual, app-server]
+        options: [manual, app-server, app-server-privileged]
       pull_request:
         description: Existing remediation PR number, if applicable
         required: false
@@ -56,9 +56,9 @@ jobs:
           github.actor == '@@OWNER@@' && github.triggering_actor == '@@OWNER@@' &&
           github.ref == 'refs/heads/@@BASE_BRANCH@@' &&
           (github.event_name == 'workflow_dispatch' &&
-           (inputs.route == 'manual' || inputs.route == 'app-server') ||
+           (inputs.route == 'manual' || inputs.route == 'app-server' || inputs.route == 'app-server-privileged') ||
            github.event.action == 'labeled' &&
-           (github.event.label.name == 'codex-ready-manual' || github.event.label.name == 'codex-ready-app-server')) &&
+           (github.event.label.name == 'codex-ready-manual' || github.event.label.name == 'codex-ready-app-server' || github.event.label.name == 'codex-ready-app-server-privileged')) &&
           (github.event_name != 'pull_request_target' ||
            github.event.pull_request.head.repo.full_name == github.repository) }}
     # Labels/if/identity checks are not the external runner scheduling boundary.
@@ -116,3 +116,4 @@ jobs:
             process.exitCode = 1;
           }
           NODE
+@@PROJECT_ROOT_REFRESH_JOB@@

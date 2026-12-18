@@ -151,9 +151,10 @@ drain active attempts, apply changed inputs to the running managed server and
 verify the native endpoint before resuming admission.
 Follow the complete [second-server setup and pairing procedure](app-server.md).
 
-Existing external bindings remain configurable. Their daemon must provide the
-native `relay-developer` permission profile and preserve the protected execution
-boundaries; a personal or older daemon is not silently reconfigured by launch.
+External standard bindings need the native `relay-developer` profile.
+An explicitly selected owner-operated privileged binding uses its existing
+native permissions. The Controller must be able to connect to the configured
+socket as its routing identity. Launch preserves the daemon's configuration.
 See the [runtime contract](../runtime/README.md#app-server-execution).
 
 Task/Step naming is best effort; a harmless failure or mismatch does not stop

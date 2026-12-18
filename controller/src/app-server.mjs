@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { CODEX_RESULT_SCHEMA, normalizeCodexSemanticResult } from '../../runtime/src/codex-result-schema.mjs';
 import { OUTCOME_REPORTING_GUIDANCE, PREVIOUS_OUTCOME_REPORTING_GUIDANCE } from '../../runtime/src/execution-policy.mjs';
 import { nativeServiceTier } from '../../runtime/src/codex-profile.mjs';
-import { connectAppServer, verifyManagedTarget } from './app-server-connection.mjs';
+import { connectAppServer, selectAppServerPermissionProfile, verifyTargetIdentity } from './app-server-connection.mjs';
 import { appServerTelemetry } from './app-server-telemetry.mjs';
 import { COORDINATOR_PROFILE, coordinatorInstructions } from './app-server-team.mjs';
 import { APP_SERVER_NATIVE_ID as NATIVE_ID, APP_SERVER_USAGE_SOURCE, normalizeAppServerCodexProfile, normalizeCodexUsage } from './codex-usage.mjs';
@@ -15,8 +15,6 @@ import { bindDeveloperCredential, developerCredentialEnvironment,
   verifyDeveloperCredentialAccess } from './developer-credential-binding.mjs';
 
 const TERMINAL = new Set(['completed', 'interrupted', 'failed']);
-// Provisioned by the dedicated Relay App Server, never injected into a personal server.
-const DEVELOPER_PERMISSIONS = 'relay-developer';
 const POLL_MS = 2000;
 const RECOVERY_MS = 60_000;
 const GOAL_STATUSES = new Set(['active', 'paused', 'blocked', 'usageLimited', 'budgetLimited', 'complete']);
@@ -73,21 +71,23 @@ function hasAttemptEnvironment(environments, cwd) {
     local.cwd === cwd && local.runtimeWorkspaceRoots?.length === 1 && local.runtimeWorkspaceRoots[0] === cwd;
 }
 
-function verifyStart(started, cwd, threadCwd, profile, permissionId) {
+function verifyStart(started, cwd, threadCwd, profile, permissionId, privileged) {
   const t = started?.thread;
   const s = started?.sandbox;
   const metadataRoots = ['.git', '.agents', '.codex', '.aws'].map(name => join(cwd, name));
+  const standardPolicyMismatch = permissionId !== undefined && (
+    started?.activePermissionProfile?.id !== permissionId || started.activePermissionProfile.extends !== null ||
+    s?.type !== 'workspaceWrite' || s.excludeSlashTmp !== true ||
+    s.excludeTmpdirEnvVar !== true || !Array.isArray(s.writableRoots) ||
+    metadataRoots.some(path => !s.writableRoots.includes(path)) ||
+    s.writableRoots.some(path => path !== cwd && !metadataRoots.includes(path)));
   if (!NATIVE_ID.test(t?.id ?? '') || t.ephemeral !== false || t.historyMode !== 'paginated' ||
       t.parentThreadId !== null || t.sessionId !== t.id || t.status?.type !== 'idle' || t.cwd !== threadCwd ||
       started.cwd !== threadCwd || started.runtimeWorkspaceRoots?.join('\0') !== cwd ||
       !hasAttemptEnvironment(t.environments, cwd) ||
       started.model !== profile.cliModelId || started.reasoningEffort !== profile.effort ||
-      started.approvalPolicy !== 'never' || started.activePermissionProfile?.id !== permissionId ||
-      started.activePermissionProfile?.extends !== null ||
-      s?.type !== 'workspaceWrite' || s.excludeSlashTmp !== true ||
-      s.excludeTmpdirEnvVar !== true || !Array.isArray(s.writableRoots) ||
-      metadataRoots.some(path => !s.writableRoots.includes(path)) ||
-      s.writableRoots.some(path => path !== cwd && !metadataRoots.includes(path))) {
+      started.approvalPolicy !== 'never' || standardPolicyMismatch ||
+      (privileged && s?.type !== 'dangerFullAccess')) {
     throw failure('APP_SERVER_THREAD_POLICY_UNVERIFIED', 'App Server did not confirm the admitted local workspace, profile and permissions');
   }
 }
@@ -444,7 +444,8 @@ export async function inspectAppServerSettlement(envelope, checkpoint, { connect
   try {
     if (deadline.aborted) throw failure('APP_SERVER_SETTLEMENT_TIMEOUT');
     if (connection.codexHome !== checkpoint.serverHome) throw failure('APP_SERVER_INSTANCE_MISMATCH');
-    await verifyManagedTarget(connection);
+    verifyTargetIdentity(connection, target);
+    await selectAppServerPermissionProfile(connection, target);
     const root = await readThread(connection, checkpoint);
     const execution = await readExecution(connection, checkpoint, { terminal: new Map(), teamStarts: new Map() });
     const tail = execution.turns.at(-1);
@@ -593,6 +594,12 @@ export async function executeAppServer(
         onNotification: (method, params) => telemetry.receive(state, method, params),
         ownsRequest: params => !!state?.threadId && params?.threadId === state.threadId
       });
+      try {
+        verifyTargetIdentity(client, target);
+      } catch (error) {
+        client.close();
+        throw error;
+      }
       if (state && client.codexHome !== state.serverHome) {
         client.close();
         throw failure('APP_SERVER_INSTANCE_MISMATCH', 'App Server did not return the original protected server identity');
@@ -607,9 +614,9 @@ export async function executeAppServer(
       if (signal?.aborted) throw failure('APP_SERVER_TURN_NOT_DISPATCHED');
       if (await realpath(cwd) !== cwd || resolve(cwd) !== cwd) throw failure('APP_SERVER_WORKSPACE_UNQUALIFIED');
       connection = await open();
-      await verifyManagedTarget(connection);
+      const permissionId = await selectAppServerPermissionProfile(connection, target);
+      const privileged = target.environment === 'privileged';
       const messageId = randomUUID();
-      const permissionId = DEVELOPER_PERMISSIONS;
       const config = await threadConfiguration(cwd, rootProfile, subagentsAllowed, toolchainRoot);
       if (target.developerPublication === 'github-native-v1') {
         if (!credentialOperation) throw failure('DEVELOPER_GITHUB_ISSUER_UNAVAILABLE');
@@ -621,6 +628,7 @@ export async function executeAppServer(
         config.shell_environment_policy.set = env;
         await verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile: permissionId });
       }
+      if (privileged) config.projects = { [cwd]: { trust_level: 'trusted' } };
       if (teamWorkflow) Object.assign(config, {
         'features.wake_on_agent_messages': true,
         'agents.default_subagent_model': profile.cliModelId,
@@ -640,14 +648,15 @@ export async function executeAppServer(
         cwd: startupCwd, model: rootProfile.cliModelId, allowProviderModelFallback: false, runtimeWorkspaceRoots: [cwd],
         environments, ...tierSelection,
         ...(teamWorkflow ? { developerInstructions: coordinatorInstructions({ attemptId, cwd, profile, nativeReport: !!handoffContract,
-          directPublication: target.developerPublication === 'github-native-v1' }) } : {}),
-        permissions: permissionId, approvalPolicy: 'never', config, ephemeral: false, historyMode: 'paginated',
+          directPublication: target.developerPublication === 'github-native-v1', environment: target.environment ?? 'standard', projectRoot: target.projectRoot }) } : {}),
+        ...(privileged ? { sandbox: 'danger-full-access' } : { permissions: permissionId }),
+        approvalPolicy: 'never', config, ephemeral: false, historyMode: 'paginated',
         daybreakEnabled: false, daybreakProgramPropagationEnrolled: false
       });
       if (NATIVE_ID.test(started?.thread?.id ?? '')) {
-        await makeCheckpoint({ phase: 'thread-created', threadId: started.thread.id, permissionId });
+        await makeCheckpoint({ phase: 'thread-created', threadId: started.thread.id, ...(permissionId === undefined ? {} : { permissionId }) });
       }
-      verifyStart(started, cwd, startupCwd, rootProfile, permissionId);
+      verifyStart(started, cwd, startupCwd, rootProfile, permissionId, privileged);
       if (teamWorkflow) {
         const enabled = new Set();
         for await (const features of pages(connection, 'experimentalFeature/list', {

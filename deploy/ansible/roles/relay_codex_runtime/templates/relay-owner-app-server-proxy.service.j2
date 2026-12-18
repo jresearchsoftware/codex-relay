@@ -1,0 +1,8 @@
+[Unit]
+Description=Relay proxy to the existing owner App Server control socket
+PartOf={{ relay_namespace }}-owner-app-server-proxy.socket
+
+[Service]
+User=root
+UMask=0077
+ExecStart=/lib/systemd/systemd-socket-proxyd /root/.codex/app-server-control/app-server-control.sock

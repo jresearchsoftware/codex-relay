@@ -5,17 +5,28 @@
       - /usr/bin/node
       - '{{ (relay_intent_stage_root ~ "/release" if staged else relay_install_root ~ "/current")
         ~ "/reviewed-source/controller/src/developer-credential-qualification.mjs" }}'
-      - '{{ item.value | to_json }}'
+      - '{{ target | to_json }}'
       - '{{ "verify" if relay_developer_github_qualify_installed | default(false) | bool else "install" }}'
+      - '{{ item.1 }}'
   environment:
     RELAY_CONSUMER_CONFIG: '{{ relay_intent_stage_root ~ "/consumer.json" if staged
       else relay_consumer_config_path }}'
-    RELAY_REPOSITORY: '{{ item.key }}'
+    RELAY_REPOSITORY: '{{ item.0.key }}'
   vars:
     staged: '{{ relay_intent_stage_root is defined and not relay_developer_github_qualify_installed | default(false) | bool }}'
-  loop: '{{ relay_repository_app_server_targets | dict2items | selectattr("value.developerPublication", "defined") | list }}'
+    target: '{{ item.0.value.privileged | default({}) if item.1 == "privileged"
+      else item.0.value | dict2items | rejectattr("key", "equalto", "privileged") | items2dict }}'
+    uses_provisioned_proxy: >-
+      {{ item.1 == 'privileged' and relay_owner_app_server_proxy_manage | default(false) | bool
+         and target.socketPath | default('') == relay_owner_app_server_proxy_socket | default('') }}
+  loop: '{{ relay_repository_app_server_targets | default({}) | dict2items | product(["standard", "privileged"]) | list }}'
+  when:
+    - target.developerPublication is defined
+    - >-
+      (relay_developer_github_qualify_installed | default(false) | bool) or
+      (uses_provisioned_proxy | bool) == (relay_developer_github_qualify_proxy | default(false) | bool)
   loop_control:
-    label: '{{ item.key }}'
+    label: '{{ item.0.key }} / {{ item.1 }}'
   register: relay_developer_github_qualification
   changed_when: false
   failed_when: false
@@ -32,5 +43,6 @@
   vars:
     result: '{{ relay_developer_github_qualification.results[item] }}'
   loop: '{{ range(relay_developer_github_qualification.results | length) | list }}'
+  when: not result.skipped | default(false) | bool
   loop_control:
-    label: '{{ result.item.key }}'
+    label: '{{ result.item.0.key }} / {{ result.item.1 }}'

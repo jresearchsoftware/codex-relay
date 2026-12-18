@@ -252,13 +252,15 @@ Use a qualified Relay installation and routing workflow that support
 `codex-ready-app-server`. The deployment owner can enable the route for an
 individual configured repository with
 [`consumer.repositoryAppServerTargets`](https://github.com/jresearchsoftware/codex-relay/blob/main/deploy/README.md#app-server-execution-targets).
-The binding supplies the dedicated Relay App Server’s private control socket
-and the parent directory for task checkouts. The persistent service runs
-under a non-root identity with its own Codex home, login and Remote Control
-pairing. Relay creates one checkout and one Developer thread per attempt. The launch uses the exact admitted repository. If its
-target is absent, `APP_SERVER_TARGET_NOT_CONFIGURED` stops the launch
-before model execution. Install the target binding before submitting a new
-App Server launch. Use App Server for fresh automatic work and
+The binding supplies the selected App Server's private control endpoint and
+the parent directory for Task checkouts. The ordinary App Server command selects
+the standard service-account environment. When actual capability needs and
+owner authority support the privileged environment, use the explicit
+`codex-ready-app-server-privileged` command with a qualified binding.
+The same native adapter and governed team workflow use the admitted target.
+An absent binding returns `APP_SERVER_TARGET_NOT_CONFIGURED` before model
+execution. Reconcile an unavailable target in its original attempt.
+Use App Server for fresh automatic work and
 `codex-ready-manual` for a manual handoff. The separate owner smoke remains an
 operator check. Use the original attempt binding and the documented
 [compatibility path](compatibility.md) to recover an exact retained CLI attempt.

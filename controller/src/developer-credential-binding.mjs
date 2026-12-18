@@ -3,6 +3,7 @@ import { constants, readFileSync } from 'node:fs';
 import { chmod, lstat, mkdir, mkdtemp, open, readFile, realpath, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
+import { appServerCommandPermissions } from './app-server-connection.mjs';
 
 const SOCKET = 'github-access.sock';
 const RENEW_BEFORE_MS = 5 * 60 * 1000;
@@ -71,7 +72,7 @@ export function developerCredentialEnvironment(scratch, repository, environment,
 
 export async function verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile, checkPush = false }) {
   const response = await connection.request('command/exec', {
-    cwd, env: { ...env, GH_TOKEN: null, GITHUB_TOKEN: null }, permissionProfile, timeoutMs: 17_000,
+    cwd, env: { ...env, GH_TOKEN: null, GITHUB_TOKEN: null }, ...appServerCommandPermissions(permissionProfile), timeoutMs: 17_000,
     outputBytesCap: 512, command: ['/usr/bin/node', env.RELAY_DEVELOPER_GITHUB_HELPER, 'probe',
       ...(checkPush ? ['--push-dry-run'] : [])]
   }).catch(() => { throw failure('DEVELOPER_GITHUB_SERVICE_CONTEXT_UNVERIFIED'); });

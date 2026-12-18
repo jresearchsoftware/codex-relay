@@ -35,6 +35,10 @@ def app_server_identity(namespace):
     return namespace[:16] + '-as-' + suffix
 
 
+def owner_app_server_proxy_socket(namespace):
+    return f'/run/{namespace}-owner-app-server/control.sock'
+
+
 def relative(value):
     return text(value, r'[A-Za-z0-9_./-]+') and all(p not in ('', '.', '..') for p in value.split('/'))
 
@@ -147,7 +151,7 @@ def validate(c, product_root):
             'consumer.workGroup')
     require(object_keys(e, ['namespace', 'serviceUser', 'reviewerUser', 'codexWorkGroup', 'runner',
         'generalRunner', 'reviewerBind', 'ingress', 'localApply', 'codexTokenRequired', 'compatibilityLinks'],
-        ['repository', 'reviewCheckName', 'reviewerRepositories', 'instance', 'tls', 'reviewerCredential', 'writerCredential', 'codexCredential', 'appServer']), 'environment')
+        ['repository', 'reviewCheckName', 'reviewerRepositories', 'instance', 'tls', 'reviewerCredential', 'writerCredential', 'codexCredential', 'appServer', 'ownerAppServerProxy']), 'environment')
     if 'appServer' in e:
         require(type(e['appServer']) is bool, 'environment.appServer')
     repository = deployment_repository(c)
@@ -160,6 +164,16 @@ def validate(c, product_root):
                         for v in repositories), 'reviewerRepositories')
     for key in ['namespace', 'serviceUser', 'reviewerUser', 'codexWorkGroup']:
         require(text(e[key], r'[a-z][a-z0-9-]{0,30}') and e[key] != 'root', key)
+    if 'ownerAppServerProxy' in e:
+        require(type(e['ownerAppServerProxy']) is bool, 'environment.ownerAppServerProxy')
+    proxy_socket = owner_app_server_proxy_socket(e['namespace'])
+    # The runtime validator above has already checked the complete target map.
+    targets = c['consumer'].get('repositoryAppServerTargets', {}).values()
+    require(all(t['socketPath'] != proxy_socket for t in targets),
+            'ownerAppServerProxy.privileged-only')
+    require(e.get('ownerAppServerProxy', False) == any(
+        t.get('privileged', {}).get('socketPath') == proxy_socket for t in targets),
+        'ownerAppServerProxy.binding')
     r, g = e['runner'], e['generalRunner']
     require(object_keys(r, ['user', 'name', 'scope', 'group', 'labels']), 'runner')
     require(object_keys(g, ['user', 'name'], ['scope', 'group', 'poolApp']), 'generalRunner')
@@ -410,6 +424,9 @@ def compile_inputs(c):
         'relay_codex_user': consumer['runtimeUser'], 'relay_codex_group': consumer['runtimeUser'],
         'relay_codex_work_group': e['codexWorkGroup'], 'relay_codex_token_required': e['codexTokenRequired'],
         'relay_app_server_manage': e.get('appServer', False),
+        'relay_owner_app_server_proxy_configured': 'ownerAppServerProxy' in e,
+        'relay_owner_app_server_proxy_manage': e.get('ownerAppServerProxy', False),
+        'relay_owner_app_server_proxy_socket': owner_app_server_proxy_socket(ns),
         'relay_app_server_user': app_server_user, 'relay_app_server_group': app_server_user,
         'relay_production_local_apply_checkout_root': state + '/runner/work/' + '/'.join([repository.split('/')[1]] * 2),
         'relay_production_local_apply_stage_root': state + '/production-apply',

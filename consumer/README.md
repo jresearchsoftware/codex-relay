@@ -97,12 +97,24 @@ required `socketPath` and `workspaceRoot` and optional `projectRoot`, all absolu
 admissions that permit subagents. The full installation
 digest binds every configured target. A repository view retains only its own
 entry. The App Server route requires an entry for the selected repository.
+A repository may add a nested `privileged` entry with the same fields.
+Paired targets each need a separate saved Project Root, attempt workspace and
+expected native `codexHome`,
+disjoint from the other target's paths, and both use
+`coordinator-developer-v1`. Standard selection retains the original entry.
+The owner selects the privileged binding explicitly. A missing binding
+returns a diagnostic, with the original attempt remaining on its selected
+route. Host permissions and effective capabilities depend on the qualified
+installed endpoint.
+
 See the [deployment configuration example](../deploy/README.md#app-server-execution-targets)
 for provisioning and installation. The supported persistent second-server
-setup uses `/run/<namespace>-app-server/control.sock`; a standard systemd proxy
-keeps the native private socket and independent authentication home inaccessible
-to the runner. The target supplies the native `relay-developer` permission
-profile. See [setup and Remote Control pairing](../deploy/app-server.md).
+setup uses `/run/<namespace>-app-server/control.sock` for the standard managed
+target. Its systemd proxy keeps the native private socket and independent
+authentication home inaccessible to the runner. The standard target supplies
+the native `relay-developer` permission profile. An owner-operated privileged
+target uses its configured socket and existing native permissions.
+See [setup and Remote Control pairing](../deploy/app-server.md).
 For disposable TEST, the Coordinator–Developer target also accepts
 `developerPublication: "github-native-v1"`. See
 [Developer publication in TEST](../deploy/app-server.md#developer-publication-in-disposable-test)

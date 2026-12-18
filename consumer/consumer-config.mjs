@@ -42,6 +42,50 @@ const keys = (v, names) => v && typeof v === 'object' && !Array.isArray(v)
   && Object.keys(v).length === names.length && names.every(k => Object.hasOwn(v, k));
 function freeze(v) { if (v && typeof v === 'object') { Object.values(v).forEach(freeze); Object.freeze(v); } return v; }
 
+function validateAppServerTarget(target, field) {
+  const hasCodexHome = target != null && Object.hasOwn(target, 'codexHome');
+  const hasProjectRoot = target != null && Object.hasOwn(target, 'projectRoot');
+  const hasTeamWorkflow = target != null && Object.hasOwn(target, 'teamWorkflow');
+  const hasDeveloperPublication = target != null && Object.hasOwn(target, 'developerPublication');
+  requireConfig(keys(target, ['socketPath', 'workspaceRoot', ...(hasCodexHome ? ['codexHome'] : []), ...(hasProjectRoot ? ['projectRoot'] : []),
+    ...(hasTeamWorkflow ? ['teamWorkflow'] : []), ...(hasDeveloperPublication ? ['developerPublication'] : [])]),
+    field, 'exact-target-fields', 'socketPath and workspaceRoot with optional codexHome, projectRoot, teamWorkflow and developerPublication', target);
+  if (hasTeamWorkflow) {
+    requireConfig(target.teamWorkflow === 'coordinator-developer-v1', `${field}.teamWorkflow`,
+      'supported-team-workflow', 'coordinator-developer-v1', target.teamWorkflow);
+  }
+  if (hasDeveloperPublication) {
+    requireConfig(target.developerPublication === 'github-native-v1' && target.teamWorkflow === 'coordinator-developer-v1', `${field}.developerPublication`,
+      'supported-developer-publication', 'github-native-v1 with coordinator-developer-v1', target.developerPublication);
+  }
+  if (hasCodexHome) {
+    requireConfig(path(target.codexHome), `${field}.codexHome`, 'safe-absolute-path',
+      'absolute Codex home reported by the selected App Server', target.codexHome);
+  }
+  if (hasProjectRoot) {
+    const root = target.projectRoot;
+    requireConfig(typeof root === 'string' && root.startsWith('/') && !/[\x00-\x1f\x7f]/.test(root) &&
+      root.slice(1).split('/').every(part => part && part !== '.' && part !== '..'),
+      `${field}.projectRoot`, 'safe-absolute-path',
+      'absolute path of the saved Desktop project folder', target.projectRoot);
+  }
+  requireConfig(path(target.socketPath) && target.socketPath.length <= 107, `${field}.socketPath`,
+    'absolute-unix-socket-path', 'safe absolute path of at most 107 ASCII bytes', target.socketPath);
+  requireConfig(path(target.workspaceRoot), `${field}.workspaceRoot`, 'safe-absolute-path',
+    'absolute path with safe nonempty components', target.workspaceRoot);
+  requireConfig(!overlaps(target.socketPath, target.workspaceRoot), field, 'socket-outside-workspace',
+    'nonoverlapping socket and workspace paths', true);
+  if (hasCodexHome) {
+    requireConfig(!overlaps(target.codexHome, target.workspaceRoot) &&
+        (!hasProjectRoot || !overlaps(target.codexHome, target.projectRoot)),
+      field, 'codex-home-outside-checkouts', 'Codex home separate from repository checkouts', true);
+    if (hasProjectRoot) {
+      requireConfig(!overlaps(target.socketPath, target.projectRoot),
+        field, 'socket-outside-project-root', 'control socket separate from the saved checkout', true);
+    }
+  }
+}
+
 export function validateConsumer(c) {
   const { validationNames, executionSlots, generalRunnerPool, repositories, repositoryRuntimeUsers,
     repositoryAppServerTargets, workGroup, ...required } = c ?? {};
@@ -66,33 +110,17 @@ export function validateConsumer(c) {
     for (const [repository, target] of Object.entries(repositoryAppServerTargets)) {
       requireConfig(configuredRepositories(c).includes(repository), field, 'configured-repository',
         'exact configured repository name', repository);
-      const hasProjectRoot = target != null && Object.hasOwn(target, 'projectRoot');
-      const hasTeamWorkflow = target != null && Object.hasOwn(target, 'teamWorkflow');
-      const hasDeveloperPublication = target != null && Object.hasOwn(target, 'developerPublication');
-      requireConfig(keys(target, ['socketPath', 'workspaceRoot', ...(hasProjectRoot ? ['projectRoot'] : []),
-        ...(hasTeamWorkflow ? ['teamWorkflow'] : []), ...(hasDeveloperPublication ? ['developerPublication'] : [])]),
-        field, 'exact-target-fields', 'socketPath and workspaceRoot with optional projectRoot, teamWorkflow and developerPublication', target);
-      if (hasTeamWorkflow) {
-        requireConfig(target.teamWorkflow === 'coordinator-developer-v1', `${field}.teamWorkflow`,
-          'supported-team-workflow', 'coordinator-developer-v1', target.teamWorkflow);
+      const { privileged, ...standard } = target ?? {};
+      validateAppServerTarget(standard, field);
+      if (Object.hasOwn(target, 'privileged')) {
+        validateAppServerTarget(privileged, `${field}.privileged`);
+        requireConfig([standard, privileged].every(value =>
+          value.codexHome && value.projectRoot && !overlaps(value.projectRoot, value.workspaceRoot) && value.teamWorkflow === 'coordinator-developer-v1'),
+        field, 'paired-team-targets', 'two configured Project Roots with the same native team workflow', true);
+        const bindingPaths = value => [value.socketPath, value.workspaceRoot, value.projectRoot, value.codexHome];
+        requireConfig(bindingPaths(standard).every(left => bindingPaths(privileged).every(right => !overlaps(left, right))),
+          field, 'distinct-environment-paths', 'nonoverlapping standard and privileged environment paths', true);
       }
-      if (hasDeveloperPublication) {
-        requireConfig(target.developerPublication === 'github-native-v1' && target.teamWorkflow === 'coordinator-developer-v1', `${field}.developerPublication`,
-          'supported-developer-publication', 'github-native-v1 with coordinator-developer-v1', target.developerPublication);
-      }
-      if (hasProjectRoot) {
-        const root = target.projectRoot;
-        requireConfig(typeof root === 'string' && root.startsWith('/') && !/[\x00-\x1f\x7f]/.test(root) &&
-          root.slice(1).split('/').every(part => part && part !== '.' && part !== '..'),
-          `${field}.projectRoot`, 'safe-absolute-path',
-          'absolute path of the saved Desktop project folder', target.projectRoot);
-      }
-      requireConfig(path(target.socketPath) && target.socketPath.length <= 107, `${field}.socketPath`,
-        'absolute-unix-socket-path', 'safe absolute path of at most 107 ASCII bytes', target.socketPath);
-      requireConfig(path(target.workspaceRoot), `${field}.workspaceRoot`, 'safe-absolute-path',
-        'absolute path with safe nonempty components', target.workspaceRoot);
-      requireConfig(!overlaps(target.socketPath, target.workspaceRoot), field, 'socket-outside-workspace',
-        'nonoverlapping socket and workspace paths', true);
     }
   }
   if (Object.hasOwn(c, 'validationNames')) {
@@ -194,9 +222,9 @@ export function validateConsumer(c) {
     // installation is reconstructed. Keep target map digest ordering stable.
     resolved.repositoryAppServerTargets = Object.fromEntries(Object.keys(repositoryAppServerTargets).sort()
       .map(repository => {
-        const { socketPath, workspaceRoot, projectRoot, teamWorkflow, developerPublication } = repositoryAppServerTargets[repository];
-        return [repository, { socketPath, workspaceRoot, ...(projectRoot ? { projectRoot } : {}),
-          ...(teamWorkflow ? { teamWorkflow } : {}), ...(developerPublication ? { developerPublication } : {}) }];
+        const { privileged, ...standard } = repositoryAppServerTargets[repository];
+        return [repository, { ...orderedAppServerTarget(standard),
+          ...(privileged ? { privileged: orderedAppServerTarget(privileged) } : {}) }];
       }));
   }
   resolved.defaultProfile.effort = resolveExecutionDefaults(profile).effort;
@@ -300,9 +328,17 @@ export function verifyModelConsumer(current, desired, executionDigest) {
 }
 
 export const configuredRepositories = c => c.repositories ?? [c.repository];
-export function resolveAppServerTarget(c, repository = c.repository) {
+function orderedAppServerTarget({ socketPath, workspaceRoot, codexHome, projectRoot, teamWorkflow, developerPublication }) {
+  return { socketPath, workspaceRoot, ...(codexHome ? { codexHome } : {}), ...(projectRoot ? { projectRoot } : {}),
+    ...(teamWorkflow ? { teamWorkflow } : {}), ...(developerPublication ? { developerPublication } : {}) };
+}
+
+export function resolveAppServerTarget(c, repository = c.repository, environment = 'standard') {
   const targets = c.repositoryAppServerTargets;
-  return targets && Object.hasOwn(targets, repository) ? targets[repository] : undefined;
+  if (!targets || !Object.hasOwn(targets, repository)) return undefined;
+  const { privileged, ...standard } = targets[repository];
+  if (environment === 'standard') return freeze(standard);
+  if (environment === 'privileged' && privileged) return freeze({ ...privileged, environment });
 }
 
 // Repository selection changes only the process-local resource view. The
@@ -318,7 +354,7 @@ export function selectRepositoryConsumer(c, repository) {
   const pathsForRepository = paths => ({ ...paths, ...Object.fromEntries(REPOSITORY_PATH_NAMES
     .map(name => [name, `${paths[name]}/repositories/${repository}`])) });
   const selected = { ...shared, repository, runtimeUser, paths: pathsForRepository(c.paths) };
-  const target = resolveAppServerTarget(c, repository);
+  const target = c.repositoryAppServerTargets?.[repository];
   if (target) selected.repositoryAppServerTargets = { [repository]: target };
   if (c.executionSlots) selected.executionSlots = c.executionSlots.map(slot => ({ ...slot,
     runtimeUser: repositoryRuntimeUsers?.[repository] !== undefined && slot.runtimeUser === c.runtimeUser

@@ -11,14 +11,24 @@ function positiveDecimal(value, code) {
 
 export const launchStep = value => positiveDecimal(value, 'LAUNCH_STEP_INVALID');
 
+export function envelopeLaunchRoute(envelope) {
+  return envelope.appServerTarget?.environment === 'privileged' ||
+    envelope.readyLabel === 'codex-ready-app-server-privileged' ||
+    envelope.appServerEnvironment === 'privileged'
+    ? 'app-server-privileged'
+    : envelope.backend ?? envelope.route;
+}
+
 function launchPhase(route, target) {
   if (route === 'manual') return 'Manual handoff';
-  const backend = route === 'app-server' ? 'App Server' : 'Auto';
+  const backend = route === 'app-server-privileged' ? 'Privileged App Server'
+    : route === 'app-server' ? 'App Server' : 'Auto';
   return `${backend} ${target === 'pull_request' ? 'remediation' : 'implementation'}`;
 }
 
-export function dispatchRunName({ route, issueNumber, step, target, number }) {
-  const phase = launchPhase(route, target);
+export function dispatchRunName(launch) {
+  const { issueNumber, step, target, number } = launch;
+  const phase = launchPhase(envelopeLaunchRoute(launch), target);
   const title = `${phase} · Task ${issueNumber}${step ? ` · Step ${step}` : ''}${target === 'pull_request' ? ` · PR #${number}` : ''}`;
   if (Array.from(title).length > RUN_NAME_MAX_CHARS) fail('LAUNCH_METADATA_TOO_LONG');
   return title;

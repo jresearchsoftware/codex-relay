@@ -14,8 +14,7 @@
   vars:
     relay_developer_github_qualify_installed: true
   when:
-    - (relay_repository_app_server_targets | default({}) | dict2items
-      | selectattr('value.developerPublication', 'defined') | list | length) > 0
+    - relay_repository_app_server_targets | default({}) | length > 0
 
 - name: Reprove maintained runners and unchanged Reviewer before final acceptance
   ansible.builtin.include_tasks: upgrade-maintained-runners.yml

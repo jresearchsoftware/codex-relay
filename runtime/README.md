@@ -116,8 +116,8 @@ root, one completed turn or a quiet interval alone supplies insufficient
 evidence. The attempt remains reserved for original-attempt readback or
 interruption while the boundary is uncertain.
 
-One persistent non-root App Server serves the admitted Relay tasks. It has
-a separate home, native authentication, session history and private control
+The standard managed target uses a persistent non-root App Server with a
+separate home, native authentication, session history and private control
 socket. The deployment supplies its native `relay-developer` profile. Codex
 resolves that profile against the attempt’s checkout. The Developer can use
 the network, retrieve public packages and write task source, including
@@ -126,10 +126,12 @@ caches and temporary files. The service supplies public system configuration
 for DNS, TLS and build tools. When present, the installed launcher’s managed
 Rust toolchain is available on the Developer’s PATH.
 
-The adapter selects approval policy `never` and applies the admitted
-Subagents setting. Other checkouts, service authentication and control sockets
-are outside the Developer’s filesystem view. Writer owns authenticated
-source publication. The [deployment contract](../deploy/README.md#app-server-execution-targets)
+On the standard managed target, the Developer’s filesystem view excludes
+other checkouts, service authentication and control sockets. The same adapter
+uses the owner-operated privileged target’s existing native permissions when
+the owner explicitly selects it. On both targets the adapter selects approval
+policy `never` and applies the admitted Subagents setting. Writer owns durable
+result publication. The [deployment contract](../deploy/README.md#app-server-execution-targets)
 describes instance setup, pairing and repository binding.
 
 When speed is specified, the adapter sets native `serviceTier` on both

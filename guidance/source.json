@@ -1,11 +1,11 @@
 {
   "authority_schema": "4.0",
   "contract_repository": "https://github.com/jresearchsoftware/codex-relay",
-  "contract_revision": "851b8f1d4fdeef880584aef33870371664235562",
+  "contract_revision": "2aa2d348439bdf5330c45b36fde2ec654ffbcdf3",
   "contract_revision_role": "accepted-baseline",
   "contract_source": "source-tree",
   "name": "codex-relay",
-  "publication": "MAJOR 12.0.0 from independently accepted 11.4.0. Task 21 retires fresh automatic CLI admission. Use App Server or manual handoff and preserve original admitted recovery.",
+  "publication": "MINOR 12.1.0 from independently accepted 12.0.0. Task 351 adds optional paired App Server targets and Project Root refresh through the existing owner command and routing integration.",
   "retained_authority_schema": "3.0",
   "schema_version": 1,
   "serial_workflow_contract": "relay-workflows-v3",
@@ -15,6 +15,6 @@
   "shared_requirement": ">=12.1.0",
   "shared_source_revision": "e4b5b738ae0918014dd06b5616fe37a5dcb93290",
   "shared_version": "12.1.0",
-  "version": "12.0.0",
+  "version": "12.1.0",
   "workflow_contract": "relay-workflows-v4"
 }

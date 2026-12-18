@@ -1,3 +1,4 @@
+import { envelopeLaunchRoute } from './launch-metadata.mjs';
 import { deliveryStatus, executionEnded, nativeReportHandoff, developerPublication } from './execution-completion.mjs';
 import { attributableNativeReport, executionDeliverable } from './execution-delivery.mjs';
 import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
@@ -598,6 +599,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
     return { version: VERSION, repository: REPOSITORY, consumerDigest: CONSUMER_DIGEST, attemptId: admitted.attemptId, runId: admitted.runId,
       target: admitted.target, number: admitted.number, issueNumber: admitted.issueNumber, route: admitted.route, step: admitted.step,
       ...(admitted.backend ? { backend: admitted.backend } : {}),
+      ...(admitted.appServerEnvironment ? { appServerEnvironment: admitted.appServerEnvironment } : {}),
       ...(admitted.transport ? { transport: admitted.transport, readyEventId: admitted.readyEventId,
         readyEventAt: admitted.readyEventAt, readyLabel: admitted.readyLabel, runName: admitted.runName } : {}),
       branch: null, startHead: null, historicalBase: null,
@@ -610,7 +612,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
     return { ...safeFailureFacts(block), ...(block.diagnosticRecorderFailed ? { diagnosticRecorderFailed: true } : {}), observed: { child: 'not_started', exitCode: null }, executionState: 'known-not-executed', executionId: null,
       lastSuccessfulBoundary: 'admission', failureBoundary: 'authority', classification: { code: block.code, source: 'observed', stage: 'authority' },
       primaryCause: block.code, containment: 'not_required', terminal: 'blocked', durable: { publishedHead: null, diagnosticStore: block.diagnosticStore ?? null },
-      ...(block.code === 'APP_SERVER_TARGET_NOT_CONFIGURED' ? { admissionSummary: 'The selected repository has no App Server target. Configure its repositoryAppServerTargets entry in the deployment-owned consumer configuration before requesting a new App Server execution.' } : {}),
+      ...(block.code === 'APP_SERVER_TARGET_NOT_CONFIGURED' ? { admissionSummary: `The selected repository has no ${block.field === 'privileged' ? 'privileged ' : ''}App Server target. Configure its repositoryAppServerTargets entry in the deployment-owned consumer configuration before requesting a new App Server execution.` } : {}),
       nextAction: 'correct-authority-before-new-owner-attempt', orchestration: 'COMPLETED' };
   }
 
@@ -694,7 +696,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
       }
       if (!request || !positive(request.runId)) fail('BROKER_REQUEST_INVALID');
       if (request.operation === 'admit') {
-        const automatic = request.route === 'auto' || request.route === 'app-server';
+        const automatic = ['auto', 'app-server', 'app-server-privileged'].includes(request.route);
         if (CONSUMER.executionSlots && automatic) executionConsumer(request.executionSlot);
         if (!CONSUMER.executionSlots && Object.hasOwn(request, 'executionSlot')) fail('EXECUTION_SLOT_INVALID');
         const existing = await store.get(request.runId);
@@ -707,7 +709,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
           if (existing.predispatchRecovery) fail('PREDISPATCH_ATTEMPT_FINALIZED');
           if (existing.controllerLifecycle?.recoveredFrom === 'native-inspection')
             fail('APP_SERVER_EXECUTION_ALREADY_SETTLED');
-          if (e.target !== request.target || e.number !== request.number || (e.backend ?? e.route) !== request.route
+          if (e.target !== request.target || e.number !== request.number || envelopeLaunchRoute(e) !== request.route
             || (e.transport !== 'label' && e.issueNumber !== request.issueNumber)
             || e.transport !== request.transport
             || (e.executionSlot ?? null) !== (request.executionSlot ?? null)) fail('RUN_BINDING_CHANGED');

@@ -31,14 +31,14 @@ for migration, trust, supersession and selected context.
 
 Fresh Issue work, explicitly authorized Issue implementation continuation or
 applicable PR remediation starts when the configured owner applies a ready
-command to the canonical GitHub target. Use `codex-ready-app-server` for automatic
-execution through the configured App Server or `codex-ready-manual` for the
-copyable handoff. The
+command to the canonical GitHub target. Use `codex-ready-app-server` for the
+standard App Server, `codex-ready-app-server-privileged` for the explicitly
+authorized privileged target, or `codex-ready-manual` for the copyable handoff. The
 [admission workflow](../packages/codex-relay/skill/references/workflow.md#author-and-admit-current-work)
 describes direct owner and explicitly authorized orchestration client submission.
 Owner `workflow_dispatch` on the configured base branch remains an optional
-fallback with `task`, `step`, `route` (`manual` or `app-server`) and
-optional `pull_request`. It uses the same current authority and Step allocation.
+fallback with `task`, optional `step`, `route` (`manual`, `app-server` or
+`app-server-privileged`) and optional `pull_request`. It uses the same current authority and Step allocation.
 Exact old replay and recovery stay on their original route and runtime.
 Generated workflows skip the old CLI label and dispatch route. The installed
 Writer refuses a new CLI admission from a stale workflow before consuming the
@@ -331,7 +331,9 @@ stops admission. Writer pins the existing PR number in the attempt record and
 projects its newly admitted Step/title. Closure, disappearance or replacement
 cannot authorize another target or a replacement PR.
 
-Apply `codex-ready-app-server` or `codex-ready-manual` to the
+Apply `codex-ready-app-server` for standard App Server execution,
+`codex-ready-app-server-privileged` for explicitly authorized work on a configured privileged
+App Server, or `codex-ready-manual` to the
 canonical Issue for the intended route. This keeps the authenticated Writer publication identity and needs no Reviewer
 CR merely to continue authorized implementation. The executor chooses ordinary
 local Git methods, including task-owned commits, accepted-upstream integration,
@@ -693,7 +695,7 @@ observed native containment in the existing Writer lifecycle record. Both
 operations acquire the installation Writer mutex and try the original
 controller lock without waiting. They require the original first routing
 workflow to be terminal and readable through the public GitHub run API, and
-the original managed App Server instance, workspace, user message and native
+the original selected App Server instance, workspace, user message and native
 history to match. The observer checks descendant identity, root and descendant
 turns, goals, queues and background terminals. Unavailable, active or changed
 evidence stops settlement. Private or otherwise unreadable workflow evidence

@@ -67,7 +67,7 @@ export function safeFailurePredicate(value) {
   const categories = {
     event: ['workflow_dispatch', 'issues', 'pull_request_target'],
     'inputs.route': ['auto', 'manual', 'app-server'], 'event.action': ['labeled', 'unlabeled', 'opened', 'closed', 'edited', 'reopened'],
-    'event.label': ['codex-ready-auto', 'codex-ready-manual', 'codex-ready-app-server'], 'event.name': ['workflow_dispatch', 'issues', 'pull_request_target'],
+    'event.label': ['codex-ready-auto', 'codex-ready-manual', 'codex-ready-app-server', 'codex-ready-app-server-privileged'], 'event.name': ['workflow_dispatch', 'issues', 'pull_request_target'],
     'event.subject.kind': ['issue', 'pull_request'], 'issue.kind': ['issue', 'pull_request'],
     'issue.state': ['open', 'closed'], 'pr.state': ['open', 'closed']
   };
@@ -187,6 +187,7 @@ const otherObservations = {
   DEVELOPER_GITHUB_REVOCATION_FAILED: 'The protected issuer could not verify revocation of a Developer credential. Keep the original execution receipt for reconciliation.',
   DEVELOPER_REMOTE_HEAD_MISMATCH: 'The admitted checkout, GitHub branch and pull request do not establish the same published head.',
   APP_SERVER_TARGET_NOT_CONFIGURED: 'The selected repository has no App Server target binding.',
+  APP_SERVER_TARGET_REQUIRES_TEAM: 'Both configured App Server environments use the native team workflow and require admitted Subagents permission.',
   APP_SERVER_TARGET_BINDING_CHANGED: 'The installed App Server target or command does not match the admitted attempt.',
   APP_SERVER_TEAM_UNSUPPORTED: 'The App Server did not confirm native V2 delegation and idle wake for the Coordinator.',
   APP_SERVER_TEAM_FAST_UNSUPPORTED: 'The native catalog lacks Fast for the admitted Developer model.',
