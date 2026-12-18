@@ -274,3 +274,10 @@ export async function verifyManagedTarget(connection) {
   }
   return requirements;
 }
+
+// The managed standard service retains its qualified profile. The owner-operated
+// endpoint supplies its native effective permissions when no override is sent.
+export async function selectAppServerPermissionProfile(connection, target) {
+  if (target.environment === 'privileged') return undefined;
+  return (await verifyManagedTarget(connection)).defaultPermissions;
+}

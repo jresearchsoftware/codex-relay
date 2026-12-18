@@ -59,9 +59,9 @@ to the verified complete Codex payload and Rust toolchain, network access and
 task-owned workspace writes including `.git`, `.agents`, `.codex` and `.aws`.
 Those grants apply only inside the admitted checkout, not host credentials.
 Relay selects this
-named native profile with noninteractive approval behavior; a target without
-that profile fails through the native API rather than changing a personal
-server's configuration.
+named native profile with noninteractive approval behavior for the standard
+target. The explicitly selected privileged target uses its existing native
+permissions.
 Native service requirements protect the named profile from project overrides.
 The installer preserves host approval rules and allowed-profile constraints.
 It reports a conflict if the host disallows `relay-developer` or already
@@ -87,7 +87,7 @@ implementation](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-
 
 | Capability | Behavior in an admitted App Server thread |
 | --- | --- |
-| Shell, network and workspace | Commands run under the named checkout profile. Relay starts them with a clean environment, task-local homes, temporary directories and caches, a development PATH and the CLI's noninteractive Git and OpenSSL settings. Native configuration can supply additional shell variables. Login shells and shell snapshots follow native settings. Snapshot capture uses the thread's filesystem policy. |
+| Shell, network and workspace | Commands run under the standard target's named checkout profile or the privileged target's native permissions. Relay starts them with a clean environment, task-local homes, temporary directories and caches, a development PATH and the CLI's noninteractive Git and OpenSSL settings. Native configuration can supply additional shell variables. Login shells and shell snapshots follow native settings. Snapshot capture uses the thread's filesystem policy. |
 | Browser and computer tools | Relay leaves the native feature switches alone. Tool availability depends on the selected Linux target, integrations and client. The Relay client supplies no interactive tools or approvals. |
 | Image generation | Native model, provider and account support determine availability. Input files go through the selected environment filesystem. Codex stores generated output under a thread-specific directory in the service's Codex home. The checkout profile does not grant shell access to that home. |
 | Skill MCP dependencies | Codex applies its own eligibility check. The managed filesystem profile with noninteractive approval does not authorize unattended installation of a missing MCP dependency. |
@@ -131,8 +131,8 @@ An App permission change uses the installation owner's ordinary GitHub
 administration path.
 
 Before installing the desired publication mode, Apply tests each enabled
-target through its actual managed App Server with the `relay-developer`
-permissions profile. The check issues credentials through the protected
+target through its selected App Server. The standard target uses the
+`relay-developer` profile and the privileged target uses its native permissions. The check issues credentials through the protected
 Writer App, exercises HTTPS Git (including an authenticated dry-run push)
 and GitHub CLI access to PRs and CI, forces
 a fresh credential request, checks a neighboring sandbox cannot connect
@@ -370,14 +370,20 @@ admitted. The existing managed publication preflight checks each target
 configured for native Developer publication. Owner-created chats and explicit
 manual delivery are available under the existing route and session authority.
 
-The host operator provisions and qualifies the privileged transport separately.
-A raw control socket for an unrestricted root daemon conveys root-equivalent
-access. Keep that socket private, including from the general runner and
-standard App Server. A privileged binding requires an owner-controlled
-endpoint that enforces the intended tool and process boundary independently
-of model instructions. Confirm native permissions, effective identities,
-credential isolation and workspace controls before enabling that binding.
-Relay config and use of the owner label grant no new host permissions.
+Relay connects directly to the configured existing control socket for the
+privileged target. Launch and automatic reconnect use the routing runner's
+Controller identity. Install and Verify preflight and protected settlement
+inspection connect as the deployment or recovery helper's root identity. Each
+uses the selected socket path and verifies the configured Codex home. The
+Controller's existing connection diagnostics report an unavailable socket in
+the selected environment. The standard target keeps its managed profile. Relay
+leaves permission selection to the privileged server's native configuration.
+Governed turns use noninteractive approval on both targets.
+
+Access to an unrestricted root App Server's socket can confer root-level
+execution on that target. Limit access to the authorized Controller and
+existing authorized host principals. The owner command and admitted configuration
+select the endpoint. Host socket permissions govern which identities can connect.
 
 ### Project Root refresh
 

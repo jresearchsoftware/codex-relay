@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { assertRootConsumer, resolveAppServerTarget } from '../../consumer/consumer-config.mjs';
 import { CONSUMER } from '../../consumer/consumer.mjs';
-import { connectAppServer, verifyManagedTarget, verifyTargetIdentity } from './app-server-connection.mjs';
+import { connectAppServer, selectAppServerPermissionProfile, verifyTargetIdentity } from './app-server-connection.mjs';
 import { bindDeveloperCredential, developerCredentialEnvironment, installDeveloperCredentialClient,
   verifyDeveloperCredentialAccess } from './developer-credential-binding.mjs';
 import { developerCredential, revokeDeveloperCredential } from './writer-auth.mjs';
@@ -11,12 +11,12 @@ import { developerCredential, revokeDeveloperCredential } from './writer-auth.mj
 const fail = code => { throw Object.assign(new Error(code), { code }); };
 
 async function prove() {
-  const [, , binding, action, environment = 'standard'] = process.argv;
-  if (process.getuid() !== 0 || !binding || !['install', 'verify'].includes(action) ||
+  const [, , serializedTarget, action, environment = 'standard'] = process.argv;
+  if (process.getuid() !== 0 || !serializedTarget || !['install', 'verify'].includes(action) ||
       !['standard', 'privileged'].includes(environment)) fail('DEVELOPER_GITHUB_QUALIFICATION_UNAVAILABLE');
   assertRootConsumer(process.env.RELAY_CONSUMER_CONFIG);
   const target = resolveAppServerTarget(CONSUMER, CONSUMER.repository, environment);
-  const desired = JSON.parse(binding);
+  const desired = JSON.parse(serializedTarget);
   if (target?.developerPublication !== 'github-native-v1' ||
       !isDeepStrictEqual(target, environment === 'privileged' ? { ...desired, environment } : desired))
     fail('DEVELOPER_GITHUB_DESIRED_TARGET_UNAVAILABLE');
@@ -31,7 +31,7 @@ async function prove() {
     connection = await connectAppServer(socketPath, { onNotification() {}, ownsRequest: () => false })
       .catch(() => fail('DEVELOPER_GITHUB_SERVICE_CONTEXT_UNVERIFIED'));
     verifyTargetIdentity(connection, target);
-    await verifyManagedTarget(connection)
+    const permissionProfile = await selectAppServerPermissionProfile(connection, target)
       .catch(() => fail('DEVELOPER_GITHUB_SERVICE_CONTEXT_UNVERIFIED'));
     try { await lstat('/usr/bin/gh'); }
     catch { fail('DEVELOPER_GITHUB_CLI_UNAVAILABLE'); }
@@ -61,7 +61,6 @@ async function prove() {
       GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: cwd
     });
-    const permissionProfile = 'relay-developer';
     await verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile, checkPush: true });
     expiryShift = credentials[0].expiresAt - Date.now() + 1;
     await verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile });

@@ -95,7 +95,7 @@ async function fixture(t, options = {}) {
               ...(Object.hasOwn(options, 'returnedServiceTier') || params.serviceTier !== undefined
                 ? { serviceTier: Object.hasOwn(options, 'returnedServiceTier') ? options.returnedServiceTier : params.serviceTier } : {}),
               approvalPolicy: params.approvalPolicy, activePermissionProfile: { id: options.returnedPermissionProfile ?? params.permissions, extends: null },
-              sandbox: { type: 'workspaceWrite', writableRoots: options.writableRoots ?? [cwd, join(cwd, '.git'), join(cwd, '.agents'), join(cwd, '.codex'), join(cwd, '.aws')], networkAccess: options.networkAllowed ?? true,
+              sandbox: options.sandbox ?? { type: 'workspaceWrite', writableRoots: options.writableRoots ?? [cwd, join(cwd, '.git'), join(cwd, '.agents'), join(cwd, '.codex'), join(cwd, '.aws')], networkAccess: options.networkAllowed ?? true,
                 excludeSlashTmp: options.excludeSlashTmp ?? true, excludeTmpdirEnvVar: true },
               runtimeWorkspaceRoots: [cwd], thread: threadView()
             };
@@ -1139,6 +1139,29 @@ for (const requirements of [
   assert.equal(f.count('turn/start'), 0);
   assert.equal(f.checkpoints.length, 0);
   await assert.rejects(stat(join(f.args.cwd, '.git', 'relay-runtime')), { code: 'ENOENT' });
+});
+
+test('privileged App Server keeps native permissions across launch and original-turn recovery', async t => {
+  const f = await fixture(t, { requirements: null, disconnectTurn: true, sandbox: { type: 'dangerFullAccess' },
+    returnedPermissionProfile: 'owner-selected', subagentsAllowed: true, team: { completed: true, wake: true } });
+  f.args.target.environment = 'privileged';
+  const receipt = await f.run();
+  for (const [method, request] of f.requests) {
+    if (method === 'thread/start' || method === 'turn/start') assert.equal(request.permissions, undefined);
+  }
+  assert.equal(f.count('configRequirements/read'), 0);
+  assert.equal(f.count('thread/start'), 1);
+  assert.equal(f.count('turn/start'), 1);
+  assert.equal(f.connections, 2);
+  assert.equal(receipt.appServer.socketPath, f.args.target.socketPath);
+  assert.equal(receipt.appServer.permissionId, undefined);
+  assert.equal(receipt.appServer.containment, 'turn_completed');
+  const firstRead = f.requests.length;
+  const checkpointCount = f.checkpoints.length;
+  const settlement = await inspectAppServerSettlement(settlementEnvelope(f), receipt.appServer, { connect: f.connect });
+  assert.equal(settlement.containment, 'turn_completed');
+  assert.equal(f.count('configRequirements/read'), 0);
+  assertSettlementOnlyReads(f, firstRead, checkpointCount);
 });
 
 test('App Server relies on its provisioned native profile without widening an old target', async t => {
