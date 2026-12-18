@@ -331,7 +331,9 @@ stops admission. Writer pins the existing PR number in the attempt record and
 projects its newly admitted Step/title. Closure, disappearance or replacement
 cannot authorize another target or a replacement PR.
 
-Apply `codex-ready-app-server` or `codex-ready-manual` to the
+Apply `codex-ready-app-server` for standard App Server execution,
+`codex-ready-app-server-privileged` for explicitly authorized work on a configured privileged
+App Server, or `codex-ready-manual` to the
 canonical Issue for the intended route. This keeps the authenticated Writer publication identity and needs no Reviewer
 CR merely to continue authorized implementation. The executor chooses ordinary
 local Git methods, including task-owned commits, accepted-upstream integration,

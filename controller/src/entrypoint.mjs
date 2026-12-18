@@ -197,7 +197,8 @@ export function routingLifecycleNotice(envelope, title, activity) {
       !['Relay admission', 'Relay Developer activity'].includes(title)) return undefined;
   const launch = backend === 'app-server' ? backend : route;
   const event = positive(readyEventId) ? ` ready-event=${readyEventId}` : '';
-  const binding = `run=${runId} attempt=${attemptId} task=${issueNumber} step=${step} target=${target}/${number} route=${launch}${event}`;
+  const environment = backend === 'app-server' ? ` environment=${envelope.appServerTarget?.environment ?? 'standard'}` : '';
+  const binding = `run=${runId} attempt=${attemptId} task=${issueNumber} step=${step} target=${target}/${number} route=${launch}${event}${environment}`;
   if (title === 'Relay admission') return `::notice title=${title}::${binding}\n`;
   if (backend !== 'app-server' || !APP_SERVER_NATIVE_ID.test(activity?.threadId ?? '')
       || !APP_SERVER_NATIVE_ID.test(activity?.turnId ?? '')) return undefined;

@@ -1,6 +1,7 @@
 import { chmod, lstat, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { assertRootConsumer } from '../../consumer/consumer-config.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { assertRootConsumer, resolveAppServerTarget } from '../../consumer/consumer-config.mjs';
 import { CONSUMER } from '../../consumer/consumer.mjs';
 import { connectAppServer, verifyManagedTarget } from './app-server-connection.mjs';
 import { bindDeveloperCredential, developerCredentialEnvironment, installDeveloperCredentialClient,
@@ -10,12 +11,15 @@ import { developerCredential, revokeDeveloperCredential } from './writer-auth.mj
 const fail = code => { throw Object.assign(new Error(code), { code }); };
 
 async function prove() {
-  if (process.getuid() !== 0 || process.argv.length !== 4 || !['install', 'verify'].includes(process.argv[3])) fail('DEVELOPER_GITHUB_QUALIFICATION_UNAVAILABLE');
+  const [, , binding, action, environment = 'standard'] = process.argv;
+  if (process.getuid() !== 0 || !binding || !['install', 'verify'].includes(action) ||
+      !['standard', 'privileged'].includes(environment)) fail('DEVELOPER_GITHUB_QUALIFICATION_UNAVAILABLE');
   assertRootConsumer(process.env.RELAY_CONSUMER_CONFIG);
-  const target = CONSUMER.repositoryAppServerTargets?.[CONSUMER.repository];
-  const desired = JSON.parse(process.argv[2]);
-  if (target?.developerPublication !== 'github-native-v1' || Object.keys(target).length !== Object.keys(desired).length ||
-      Object.entries(target).some(([key, value]) => desired[key] !== value)) fail('DEVELOPER_GITHUB_DESIRED_TARGET_UNAVAILABLE');
+  const target = resolveAppServerTarget(CONSUMER, CONSUMER.repository, environment);
+  const desired = JSON.parse(binding);
+  if (target?.developerPublication !== 'github-native-v1' ||
+      !isDeepStrictEqual(target, environment === 'privileged' ? { ...desired, environment } : desired))
+    fail('DEVELOPER_GITHUB_DESIRED_TARGET_UNAVAILABLE');
   const { workspaceRoot, socketPath } = target;
   const workspace = await lstat(workspaceRoot).catch(() => null);
   if (!workspace?.isDirectory() || workspace.mode & 0o022 || !(workspace.mode & 0o2000) ||
@@ -38,7 +42,7 @@ async function prove() {
       if (dir === metadata || dir === scratch) await mkdir(dir, { mode: 0o700 });
       await chmod(dir, 0o2770);
     }
-    if (process.argv[3] === 'install') await installDeveloperCredentialClient();
+    if (action === 'install') await installDeveloperCredentialClient();
     binding = await bindDeveloperCredential({ scratch, now: () => Date.now() + expiryShift, invoke: async operation => {
       if (operation === 'developer-credential-release') {
         for (const value of credentials) await revokeDeveloperCredential(value);

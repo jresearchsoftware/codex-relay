@@ -13,7 +13,7 @@ fail() {
   exit 64
 }
 [[ "$#" -eq 1 ]] || fail ARGUMENT_CONTRACT_INVALID
-[[ "$1" =~ ^(apply|stop|resume):[0-9a-f]{40}:[0-9a-f]{40}$ || "$1" =~ ^git:(apply|stop|resume|recover):[0-9a-f]{40}:[0-9a-f]{40}:[1-9][0-9]{0,19}$ || "$1" =~ ^diagnose:[0-9a-f]{40}(:relay-[0-9a-f]{12}-[a-z-]{1,40}-[A-Za-z0-9_-]{6,32}\.log)?$ ]] || fail ARGUMENT_CONTRACT_INVALID
+[[ "$1" =~ ^refresh-project-roots:[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+$ || "$1" =~ ^(apply|stop|resume):[0-9a-f]{40}:[0-9a-f]{40}$ || "$1" =~ ^git:(apply|stop|resume|recover):[0-9a-f]{40}:[0-9a-f]{40}:[1-9][0-9]{0,19}$ || "$1" =~ ^diagnose:[0-9a-f]{40}(:relay-[0-9a-f]{12}-[a-z-]{1,40}-[A-Za-z0-9_-]{6,32}\.log)?$ ]] || fail ARGUMENT_CONTRACT_INVALID
 [[ "$(/usr/bin/id -u)" == 0 ]] || fail ROOT_REQUIRED
 # Never use runner-controlled Git, Python environment or executable paths.
 PRODUCT_ROOT="$(/usr/bin/python3 -I - '{{ relay_install_root }}' "$1" 2>/dev/null <<'PY'
@@ -30,6 +30,14 @@ roots = [root]
 recovery_root = '{{ relay_owner_lifecycle_recovery_root | default("") }}'
 if recovery_root and sys.argv[2].startswith('git:recover:'):
     roots.append(Path(recovery_root))
+if sys.argv[2].startswith('refresh-project-roots:'):
+    for path in [root / 'deploy' / 'project_root_refresh.py', root / 'deploy' / 'installed_config.py', root / 'deploy' / 'config.py']:
+        for entry in [path, *path.parents]:
+            info = entry.lstat()
+            assert info.st_uid == 0 and not info.st_mode & 0o022
+            assert (stat.S_ISREG(info.st_mode) and info.st_nlink == 1) if entry == path else stat.S_ISDIR(info.st_mode)
+    print(root)
+    sys.exit(0)
 for name in ['owner_lifecycle.py', 'lifecycle.py', 'lifecycle_process.py', 'timing.py', 'config.py', 'installed_config.py', 'deployment_lock.py', 'git_intent.py', 'repository_source.py']:
     for checked_root in roots:
         path = checked_root / 'deploy' / name
@@ -46,6 +54,12 @@ print(root)
 PY
 )" || fail INSTALLED_CODE_UNSAFE
 cd /
+if [[ "$1" == refresh-project-roots:* ]]; then
+  exec /usr/bin/nsenter --mount=/proc/1/ns/mnt -- /usr/bin/env -i \
+    HOME=/root PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
+    /usr/bin/python3 "$PRODUCT_ROOT/deploy/project_root_refresh.py" \
+    '/etc/{{ relay_namespace }}/consumer.json' "${1#refresh-project-roots:}"
+fi
 {% if relay_owner_lifecycle_recovery_root | default('') %}
 if [[ "$1" == git:recover:* ]]; then
   exec /usr/bin/nsenter --mount=/proc/1/ns/mnt -- /usr/bin/env -i \

@@ -1,13 +1,11 @@
 export const COORDINATOR_PROFILE = Object.freeze({ cliModelId: 'gpt-6-luna', effort: 'high' });
 
-export function coordinatorInstructions({ attemptId, cwd, profile, nativeReport, directPublication }) {
+export function coordinatorInstructions({ attemptId, cwd, profile, nativeReport, directPublication, environment, projectRoot }) {
   const handoff = nativeReport
-    ? `Send progress as commentary while active, and leave the final answer for the settled disposition.
-Let native returns and idle wake continue the original assignment when needed. A short assignment
-may return in the dispatch turn. Match the return to the Developer and original assignment.
-Once the work has settled, report what was accomplished, validation performed, limitations and
-remaining problems in your normal final answer. If delegation is refused, report the actual refusal.
-Do not wait for another owner message or add a machine result format.`
+    ? `Use the project's governed Coordinator guidance for native returns, follow-up and the final report.
+Confirm that the effective native collaboration tools offer the developer type before delegating.
+Report the affected Project Root, observed capability and recovery action if the type is unavailable.
+Use commentary for progress. Return a substantive final report after assessing and settling the work.`
     : `Use native return and idle wake for longer work. Report progress as commentary while active, or
 finish a dispatch turn with a plain-language progress response if the Developer is continuing.
 A short assignment may return in the dispatch turn. On native completion, respond meaningfully
@@ -15,7 +13,8 @@ without waiting for another owner message. Match the return to the Developer and
 Once its work is settled and you have dispositioned the return, emit the single canonical semantic
 result as plain JSON with status, summary, validation and blockedReason, even in an automatic turn.
 If native delegation is unavailable, emit a blocked result identifying the actual refusal.`;
-  return `You are the owner-facing Coordinator for this already admitted Relay execution (${attemptId}).
+  const binding = environment ? `\nThe selected execution environment is ${environment}. ${projectRoot ? ` Its saved Project Root is ${projectRoot}.` : ''}` : '';
+  return `You are the owner-facing Coordinator for this already admitted Relay execution (${attemptId}).${binding}
 Use the project's Coordinator and intellectual-work guidance (in Relay, docs/codex/coordinator.md
 and docs/using-fpf-library.md). Apply the governed Coordinator entry in that guide. This thread
 is already inside the Task, Step and attempt named in the original assignment. Do not apply

@@ -97,6 +97,15 @@ required `socketPath` and `workspaceRoot` and optional `projectRoot`, all absolu
 admissions that permit subagents. The full installation
 digest binds every configured target. A repository view retains only its own
 entry. The App Server route requires an entry for the selected repository.
+A repository may add a nested `privileged` entry with the same fields.
+Paired targets each need a separate saved Project Root and attempt workspace,
+disjoint from the other target's paths, and both use
+`coordinator-developer-v1`. Standard selection retains the original entry.
+The owner selects the privileged binding explicitly. A missing binding
+returns a diagnostic, with the original attempt remaining on its selected
+route. Host permissions and effective capabilities depend on the qualified
+installed endpoint.
+
 See the [deployment configuration example](../deploy/README.md#app-server-execution-targets)
 for provisioning and installation. The supported persistent second-server
 setup uses `/run/<namespace>-app-server/control.sock`; a standard systemd proxy

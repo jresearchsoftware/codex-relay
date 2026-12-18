@@ -62,8 +62,7 @@
       when:
         - not ansible_check_mode | bool
         - not relay_consumer_publication_continuation | default(false) | bool
-        - (relay_repository_app_server_targets | default({}) | dict2items
-          | selectattr('value.developerPublication', 'defined') | list | length) > 0
+        - relay_repository_app_server_targets | default({}) | length > 0
 
     # relay_runtime renders the Reviewer config, so the shared artifact
     # identity must exist before that role runs. Independent role callers

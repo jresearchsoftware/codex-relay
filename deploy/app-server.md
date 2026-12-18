@@ -347,9 +347,60 @@ Project object, native Project ID or linked Git worktree is required. Historical
 threads retain their original location. On the qualified 0.172.0 instance,
 Desktop could group a chat under a saved folder while `project/list` was empty.
 
+### Standard and privileged environment selection
+
+The `codex-ready-app-server` owner command and `app-server` dispatch
+select the standard target. Reserve `codex-ready-app-server-privileged` or
+the `app-server-privileged` dispatch choice for work whose admitted scope
+requires the owner-operated environment's capabilities. Writer binds the
+explicit native owner event or run and seals the selected configuration in
+the admission. Both environments use the same App Server protocol, team
+workflow and attempt lifecycle. The routing admission and Developer activity
+annotations name the selected environment. A missing target fails before
+execution. An unavailable or incompatible socket fails against its original
+target and attempts can be reconciled in the original environment.
+
+The optional nested `privileged` entry in
+`consumer.repositoryAppServerTargets[repository]` has the same connection,
+workspace, Project Root and workflow fields as the standard entry. With both
+entries, use disjoint paths and configure the native
+`coordinator-developer-v1` workflow on both. Both require Subagents to be
+admitted. The existing managed publication preflight checks each target
+configured for native Developer publication. Owner-created chats and explicit
+manual delivery are available under the existing route and session authority.
+
+The host operator provisions and qualifies the privileged transport separately.
+A raw control socket for an unrestricted root daemon conveys root-equivalent
+access. Keep that socket private, including from the general runner and
+standard App Server. A privileged binding requires an owner-controlled
+endpoint that enforces the intended tool and process boundary independently
+of model instructions. Confirm native permissions, effective identities,
+credential isolation and workspace controls before enabling that binding.
+Relay config and use of the owner label grant no new host permissions.
+
+### Project Root refresh
+
+The reviewed routing workflow projection for a repository with a registered
+Project Root on shared `main` refreshes its roots when `main` advances,
+including merges by any actor. The existing primary runner calls the
+protected host helper with the repository binding. Each root must be a
+separate Git checkout at its configured path, tracking the canonical GitHub
+repository, with clean `main` and an owner-readable remote. The helper uses
+the standard checkout's non-root owner or the privileged checkout's root
+owner and only fast-forwards to the current remote `main`. It reports a
+revision or diagnostic separately for each root. After resolving a failed
+root, restore the same refresh operation. Up-to-date roots report their
+existing revisions and see no checkout transition. An active Task worktree
+stays at its own revision.
+
+After refresh, use a fresh chat to qualify the effective team roles on each
+instance. Existing conversations retain their assigned roles and attempt
+bindings. A file refresh does not establish that an already loaded session
+has reloaded instructions or enabled native roles.
+
 ### Codex Relay Deployment handoff
 
-The Relay repository's ordinary owner-facing chat can use the
+The Relay repository's new ordinary owner-facing chats use the
 [Coordinator guide](../docs/codex/coordinator.md) from an accepted Git folder
 registered in Desktop. Native `coordinator` and `developer` types are
 selected on spawn from a trusted project with the accepted `.codex/agents/`

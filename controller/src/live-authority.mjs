@@ -5,7 +5,7 @@ import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
 import { NATIVE_REPORT_HANDOFF } from './execution-completion.mjs';
 import { resolveAppServerTarget } from '../../consumer/consumer-config.mjs';
 import { REPOSITORY, OWNER, REVIEWER, VERSION, fail, requireCurrentProtocol, branchName, exactSha, positive, isAdmissionDomainBlock, DEFAULT_NATIVE_VALIDATIONS, NATIVE_VALIDATIONS, validateEnvelope } from './execution-contract.mjs';
-import { dispatchRunName, labelRunCommandMatches, launchStep } from './launch-metadata.mjs';
+import { dispatchRunName, envelopeLaunchRoute, labelRunCommandMatches, launchStep } from './launch-metadata.mjs';
 import { labelNames, LAUNCH_ROUTES, READY_LABELS, readyLabel } from './step-metadata.mjs';
 import { findCurrentIssuePullRequest } from './publication-target.mjs';
 import { readTaskAuthority } from './task-authority.mjs';
@@ -205,7 +205,8 @@ async function resolveAuthority(api, { target, issueNumber, issue, pr }, { targe
 export async function admitEnvelope(api, { runId, target, number, route: launchRoute, issueNumber, step, transport }, { nextStep, lineage, previousRecord, recordFailure = async () => undefined } = {}) {
   if (!positive(number) || !positive(runId) || !['issue', 'pull_request'].includes(target)
     || !LAUNCH_ROUTES.includes(launchRoute)) fail('ROUTE_INVALID');
-  const backend = launchRoute === 'app-server' ? launchRoute : undefined;
+  const environment = launchRoute === 'app-server-privileged' ? 'privileged' : 'standard';
+  const backend = ['app-server', 'app-server-privileged'].includes(launchRoute) ? 'app-server' : undefined;
   const route = backend ? 'auto' : launchRoute;
   if (transport !== undefined && transport !== 'label') fail('ROUTE_INVALID');
   if (transport === 'label') {
@@ -284,13 +285,15 @@ export async function admitEnvelope(api, { runId, target, number, route: launchR
     if (!exactSha(targetBase)) fail('TARGET_BASE_INVALID');
     if (pr) assertPr(pr, number);
     assertIssue(issue);
-    const configuredTarget = backend ? resolveAppServerTarget(CONSUMER, REPOSITORY) : undefined;
-    if (backend && !configuredTarget) fail('APP_SERVER_TARGET_NOT_CONFIGURED');
+    const configuredTarget = backend ? resolveAppServerTarget(CONSUMER, REPOSITORY, environment) : undefined;
+    if (backend && !configuredTarget) fail('APP_SERVER_TARGET_NOT_CONFIGURED', { field: environment });
     const appServerTarget = configuredTarget && { ...configuredTarget, handoffContract: NATIVE_REPORT_HANDOFF };
     const a = await resolveAuthority(api, { target, issueNumber: canonicalIssueNumber, issue, pr },
       { targetBase, step: admittedStep, route, runId, lineage, previousRecord, appServerTarget, admitting: true });
     if (a.request && a.request.route !== route) fail('AUTHORITY_ROUTE_MISMATCH');
     if (appServerTarget?.developerPublication && !a.subagentsAllowed) fail('DEVELOPER_PUBLICATION_REQUIRES_TEAM');
+    if (backend && resolveAppServerTarget(CONSUMER, REPOSITORY, 'privileged') && !a.subagentsAllowed)
+      fail('APP_SERVER_TARGET_REQUIRES_TEAM');
     if (a.issueNumber !== issueNumber) fail('CANONICAL_ISSUE_AMBIGUOUS');
     if (!a.validation.length || a.validation.some(name => !NATIVE_VALIDATIONS.has(name))) fail('REQUIRED_VALIDATION_UNSUPPORTED');
     if (a.pr && a.pr.head.sha !== a.startHead) fail('STARTING_STATE_MISMATCH', { check: 'pr.starting-head', expected: a.startHead, observed: a.pr.head.sha });
@@ -317,6 +320,7 @@ export async function admitEnvelope(api, { runId, target, number, route: launchR
     return { blocked: true, version: VERSION, repository: REPOSITORY, consumerDigest: CONSUMER_DIGEST, attemptId, runId,
       target, number, issueNumber, route, step: null, targetBase, ...command,
       ...(backend ? { backend } : {}),
+      ...(environment === 'privileged' ? { appServerEnvironment: environment } : {}),
       block: { ...failureFacts(error), diagnosticStore, ...(diagnosticRecorderFailed ? { diagnosticRecorderFailed } : {}), code: /^[A-Z][A-Z0-9_]{0,79}$/.test(error.code ?? '') ? error.code : 'ADMISSION_BLOCKED',
         ...(typeof error.details?.field === 'string' ? { field: error.details.field } : {}) } };
   }
@@ -377,7 +381,7 @@ export async function revalidateReadyEvent(api, e) {
   // admission. Never remove a replacement command created during API reads.
   const subject = await api.get(`/issues/${e.number}`);
   if (subject?.number !== e.number) rejectOwnerRun('subject_number', e.number, subject?.number);
-  const label = readyLabel(e.backend ?? e.route);
+  const label = readyLabel(envelopeLaunchRoute(e));
   if (e.backend && e.readyLabel !== label) rejectReady('READY_EVENT_STALE', 'ready-event-label', label, e.readyLabel);
   const event = await readReadyEvent(api, { number: e.number, label,
     run: await api.getRun(e.runId), subject, rejectAmbiguous: true });

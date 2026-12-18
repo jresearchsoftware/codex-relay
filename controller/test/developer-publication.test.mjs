@@ -200,6 +200,10 @@ for (const [scenario, expected] of [
       assert.equal(result.head, e.startHead);
       assert.equal(f.comments.length, 1);
       assert.match(f.comments[0].body, /Artifact: No PR; unchanged source/);
+      const repeated = await runAttempt({ ...options, admissionResumed: true,
+        execute: () => assert.fail('repeat delivery must not execute Developer again') });
+      assert.equal(repeated.outcomeId, result.outcomeId);
+      assert.equal(f.comments.length, 1);
     }
     assert.equal(await f.remoteHead(), e.startHead);
     assert.equal(f.pushes(), 0);

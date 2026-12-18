@@ -640,7 +640,7 @@ export async function executeAppServer(
         cwd: startupCwd, model: rootProfile.cliModelId, allowProviderModelFallback: false, runtimeWorkspaceRoots: [cwd],
         environments, ...tierSelection,
         ...(teamWorkflow ? { developerInstructions: coordinatorInstructions({ attemptId, cwd, profile, nativeReport: !!handoffContract,
-          directPublication: target.developerPublication === 'github-native-v1' }) } : {}),
+          directPublication: target.developerPublication === 'github-native-v1', environment: target.environment ?? 'standard', projectRoot: target.projectRoot }) } : {}),
         permissions: permissionId, approvalPolicy: 'never', config, ephemeral: false, historyMode: 'paginated',
         daybreakEnabled: false, daybreakProgramPropagationEnrolled: false
       });

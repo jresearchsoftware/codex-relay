@@ -147,6 +147,28 @@ def render(config, revision, source_root, repository=None, *, deployment=False, 
     # Any active pool member transports recovery; Writer selects the
     # immutable original execution slot from its retained claim.
     values['RECOVERY_RUNNER_GUARD'] = values['GENERAL_RUNNER_GUARD']
+    values['PROJECT_ROOT_REFRESH_EVENT'] = ''
+    values['PROJECT_ROOT_REFRESH_JOB'] = ''
+    project_target = consumer.get('repositoryAppServerTargets', {}).get(repository, {})
+    if not deployment and consumer['baseBranch'] == 'main' and project_target.get('projectRoot'):
+        primary = next(slot for slot in slots if slot['id'] == 'primary')
+        refresh_runs_on = json.dumps({'group': general['group'], 'labels': [
+            *general_labels, execution_slot_label(config, primary)]})
+        values['PROJECT_ROOT_REFRESH_EVENT'] = '  push:\n    branches: [main]\n'
+        values['PROJECT_ROOT_REFRESH_JOB'] = (
+            '  refresh_project_roots:\n'
+            "    if: github.event_name == 'push' && github.repository == '" + repository
+            + "' && github.ref == 'refs/heads/main'\n"
+            '    runs-on: ' + refresh_runs_on + '\n'
+            '    timeout-minutes: 10\n'
+            '    steps:\n'
+            '      - name: Fast-forward registered Project Roots to current main\n'
+            '        shell: bash --noprofile --norc -euo pipefail {0}\n'
+            '        run: |\n'
+            '          ' + values['GENERAL_RUNNER_GUARD'] + '\n'
+            '          test "$RELAY_EXECUTION_SLOT" = primary\n'
+            '          exec /usr/bin/sudo -n /usr/local/sbin/' + environment['namespace']
+            + '-owner-lifecycle refresh-project-roots:' + repository + '\n')
     templates = {consumer['routingWorkflow']: 'routing', consumer['recoveryWorkflow']: 'recovery'}
     pool_reservation = deployment and environment['localApply'].get('poolReservation') == 'same-run-v1'
     holders = []

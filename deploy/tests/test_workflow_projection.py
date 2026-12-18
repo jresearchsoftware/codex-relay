@@ -71,6 +71,24 @@ class ProjectionTests(unittest.TestCase):
             'group': 'general-only', 'labels': ['self-hosted', 'Linux', 'X64', projection.general_pool_label(self.config)]})
         self.assertIn("github.ref == 'refs/heads/stable/release'", routing['jobs']['route']['if'])
 
+    def test_project_root_refresh_uses_existing_primary_runner_and_fixed_protected_operation(self):
+        consumer = self.config['consumer']
+        repository = consumer['repository']
+        consumer['repositoryAppServerTargets'] = {repository: {
+            'socketPath': '/run/example-relay/control.sock',
+            'workspaceRoot': '/srv/example-relay/work',
+            'projectRoot': '/srv/example-relay/project',
+        }}
+        validate(json.loads(json.dumps(self.config)), ROOT)
+        routing = yaml.safe_load(projection.render(self.config, HEAD, ROOT)[consumer['routingWorkflow']])
+        self.assertEqual(routing[True]['push']['branches'], ['main'])
+        refresh = routing['jobs']['refresh_project_roots']
+        self.assertIn("github.event_name == 'push'", refresh['if'])
+        self.assertNotIn('github.actor', refresh['if'])
+        self.assertIn(f'-owner-lifecycle refresh-project-roots:{repository}', refresh['steps'][0]['run'])
+        self.assertIn('test "$RELAY_EXECUTION_SLOT" = primary', refresh['steps'][0]['run'])
+        self.assertIn('app-server-privileged', routing[True]['workflow_dispatch']['inputs']['route']['options'])
+
     def test_owner_lifecycle_uses_configured_general_runner_and_fixed_namespace_helper(self):
         self.config = self_config()
         self.config['environment']['generalRunner'].update(scope='organization', group='general-only')
