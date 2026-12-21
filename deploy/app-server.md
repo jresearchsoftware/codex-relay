@@ -75,6 +75,10 @@ create the file, and upgrades preserve any existing file and its entries.
 
 ### Developer capabilities on this route
 
+If the routed Coordinator cannot select the native `developer` type, use
+[this temporary manual recovery guide](examples/consumer-roles/README.md) to
+check role loading in the admitted checkout.
+
 The retired automatic CLI ran each task in a fresh Codex home without passing
 `--trust`. The dedicated App Server shares one native
 installation and account across attempts. A writable `cwd` in its
