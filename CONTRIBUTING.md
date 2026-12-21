@@ -100,7 +100,7 @@ Cargo, qualification, candidate-scan and whitespace commands above for pull
 requests targeting `main` and pushes to `main`. The complete deployment pytest
 suite remains separate. The candidate job verifies the pinned VibeVM binary and governance/file-routing
 probes, frozen product regeneration and focused regression suites. It also runs the root synthetic sandbox
-cleanup qualification on its disposable hosted runner. Its stable
+cleanup and paired Project Root refresh qualification on its disposable hosted runner. Its stable
 check name is `Candidate checks`. PR runs check out the exact PR head; push runs
 check out the pushed commit. The whitespace step also checks the committed diff
 against the PR base or the previous `main` head.

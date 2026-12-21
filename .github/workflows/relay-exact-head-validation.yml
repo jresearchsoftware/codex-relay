@@ -86,6 +86,11 @@ jobs:
       - name: Test Reviewer
         run: cargo test --manifest-path reviewer/Cargo.toml --locked
 
+      - name: Qualify paired Project Root refresh across installed identities
+        run: |
+          python3 -m pip install ansible-core==2.17.14
+          sudo RELAY_TEST_DISPOSABLE_PROJECT_ROOTS=1 "$(command -v python3)" -m pytest -q -rs deploy/tests/test_project_root_refresh.py
+
       - name: Qualify three consumers
         run: python3 scripts/qualify.py
 
