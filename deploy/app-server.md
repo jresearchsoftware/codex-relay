@@ -418,7 +418,13 @@ repository, with clean `main`. The workflow passes its ephemeral
 `GITHUB_TOKEN` over standard input to the protected helper. The job grants only
 `contents: read`. Each fetch uses that token for the bound repository's
 `main` over HTTPS under the standard checkout's non-root owner or the
-privileged checkout's root owner. The helper fast-forwards to the fetched
+privileged checkout's root owner. Standard Git commands use the checkout
+owner's configured Unix groups for access through the shared work directories.
+The installed helper accepts the configured dispatch owner on the managed
+App Server work directory for standard checkouts, using the protected deployment
+snapshot from normal installation or update. The helper rejects ancestors writable
+by their group or by other users. Existing checkouts can stay in their configured paths.
+The helper fast-forwards to the fetched
 revision and reports a
 revision or diagnostic separately for each root. After resolving a failed
 root, rerun the failed refresh job to use a fresh workflow token. Up-to-date roots report their
