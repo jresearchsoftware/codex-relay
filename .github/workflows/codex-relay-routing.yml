@@ -11,6 +11,8 @@ run-name: >-
       'Relay routing' }}
 
 on:
+  push:
+    branches: [main]
   issues:
     types: [labeled]
   pull_request_target:
@@ -150,3 +152,54 @@ jobs:
             process.exitCode = 1;
           }
           NODE
+  refresh_project_roots:
+    if: github.event_name == 'push' && github.repository == 'jresearchsoftware/codex-relay' && github.ref == 'refs/heads/main'
+    runs-on: {"group": "codex-relay-general-runner", "labels": ["self-hosted", "Linux", "X64", "relay-pool-e6987beab0b057123d402738", "relay-slot-61d6d74128b91e176e1aeddd"]}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Fast-forward registered Project Roots to current main
+        shell: bash --noprofile --norc -euo pipefail {0}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          case "$RUNNER_NAME:$(/usr/bin/id -un)" in
+            codex-relay-general-runner-pool:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=primary ;;
+            codex-relay-general-runner-pool-2:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-2 ;;
+            codex-relay-general-runner-pool-3:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-3 ;;
+            codex-relay-general-runner-pool-4:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-4 ;;
+            codex-relay-general-runner-pool-5:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-5 ;;
+            codex-relay-general-runner-pool-6:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-6 ;;
+            codex-relay-general-runner-pool-7:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-7 ;;
+            codex-relay-general-runner-pool-8:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-8 ;;
+            codex-relay-general-runner-pool-9:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-9 ;;
+            codex-relay-general-runner-pool-10:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-10 ;;
+            codex-relay-general-runner-pool-11:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-11 ;;
+            codex-relay-general-runner-pool-12:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-12 ;;
+            codex-relay-general-runner-pool-13:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-13 ;;
+            codex-relay-general-runner-pool-14:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-14 ;;
+            codex-relay-general-runner-pool-15:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-15 ;;
+            codex-relay-general-runner-pool-16:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-16 ;;
+            codex-relay-general-runner-pool-17:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-17 ;;
+            codex-relay-general-runner-pool-18:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-18 ;;
+            codex-relay-general-runner-pool-19:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-19 ;;
+            codex-relay-general-runner-pool-20:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-20 ;;
+            codex-relay-general-runner-pool-21:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-21 ;;
+            codex-relay-general-runner-pool-22:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-22 ;;
+            codex-relay-general-runner-pool-23:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-23 ;;
+            codex-relay-general-runner-pool-24:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-24 ;;
+            codex-relay-general-runner-pool-25:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-25 ;;
+            codex-relay-general-runner-pool-26:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-26 ;;
+            codex-relay-general-runner-pool-27:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-27 ;;
+            codex-relay-general-runner-pool-28:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-28 ;;
+            codex-relay-general-runner-pool-29:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-29 ;;
+            codex-relay-general-runner-pool-30:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-30 ;;
+            codex-relay-general-runner-pool-31:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-31 ;;
+            codex-relay-general-runner-pool-32:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=pool-32 ;;
+            *) echo RELAY_RUNNER_SLOT_IDENTITY_MISMATCH >&2; exit 1 ;;
+          esac
+          test "$RELAY_EXECUTION_SLOT" = primary
+          refresh_token=${GITHUB_TOKEN:?}
+          unset GITHUB_TOKEN
+          printf "%s\n" "$refresh_token" | /usr/bin/sudo -n /usr/local/sbin/codex-relay-owner-lifecycle refresh-project-roots:jresearchsoftware/codex-relay
