@@ -156,7 +156,7 @@ def render(config, revision, source_root, repository=None, *, deployment=False, 
             *general_labels, execution_slot_label(config, primary)]})
         values['PROJECT_ROOT_REFRESH_EVENT'] = '  push:\n    branches: [main]\n'
         values['PROJECT_ROOT_REFRESH_JOB'] = (
-            '  refresh_project_roots:\n'
+            '\n  refresh_project_roots:\n'
             "    if: github.event_name == 'push' && github.repository == '" + repository
             + "' && github.ref == 'refs/heads/main'\n"
             '    runs-on: ' + refresh_runs_on + '\n'
