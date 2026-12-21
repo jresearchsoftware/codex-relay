@@ -71,6 +71,13 @@ class ProjectionTests(unittest.TestCase):
             'group': 'general-only', 'labels': ['self-hosted', 'Linux', 'X64', projection.general_pool_label(self.config)]})
         self.assertIn("github.ref == 'refs/heads/stable/release'", routing['jobs']['route']['if'])
 
+    def test_routing_without_project_root_refresh_ends_with_one_newline(self):
+        routing_bytes = self.rendered[self.config['consumer']['routingWorkflow']]
+        self.assertTrue(routing_bytes.endswith(b'          NODE\n'))
+        routing = yaml.safe_load(routing_bytes)
+        self.assertNotIn('push', routing[True])
+        self.assertEqual(list(routing['jobs']), ['route'])
+
     def test_project_root_refresh_uses_existing_primary_runner_and_fixed_protected_operation(self):
         consumer = self.config['consumer']
         repository = consumer['repository']
@@ -90,7 +97,7 @@ class ProjectionTests(unittest.TestCase):
         }}
         validate(json.loads(json.dumps(self.config)), ROOT)
         routing_bytes = projection.render(self.config, HEAD, ROOT)[consumer['routingWorkflow']]
-        self.assertFalse(routing_bytes.endswith(b'\n\n'))
+        self.assertTrue(routing_bytes.endswith(f'-owner-lifecycle refresh-project-roots:{repository}\n'.encode()))
         routing = yaml.safe_load(routing_bytes)
         self.assertEqual(routing[True]['push']['branches'], ['main'])
         refresh = routing['jobs']['refresh_project_roots']

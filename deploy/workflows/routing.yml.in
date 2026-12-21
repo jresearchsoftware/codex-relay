@@ -115,5 +115,4 @@ jobs:
             console.error(`::error title=Relay routing startup::Relay failed at ${boundary}${run}. ${code}. ${cause} No worker started in this invocation. Next action: ${action}`);
             process.exitCode = 1;
           }
-          NODE
-@@PROJECT_ROOT_REFRESH_JOB@@
+          NODE@@PROJECT_ROOT_REFRESH_JOB@@
