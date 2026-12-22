@@ -32,6 +32,16 @@ can instead use the exact head authorized by the Task or retained by Writer.
 A different branch tip or conflicting open PR needs reconciliation. See the
 [Writer branch contract](../controller/README.md#issue-authorized-implementation-continuation).
 
+After an automatic no-change Issue Outcome with no published Task branch or
+PR, apply the ordinary automatic ready command for a new Step. When Writer
+verifies the protected admission and publication history and confirms the ref
+is absent, execution starts from the current authorized base. This requires no
+manual branch creation, dummy commit or charter edit. If the branch lookup
+fails, verify GitHub read access and resolve the lookup failure before
+retrying. For `TASK_BRANCH_HISTORY_UNVERIFIED`, a missing previously published
+branch, or an unexpected ref, inspect the original Writer publication record
+and the exact native branch and PR before issuing another command.
+
 ### Governed App Server with a Coordinator
 
 After an owner adopts the [team target](../deploy/README.md#app-server-execution-targets),

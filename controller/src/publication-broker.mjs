@@ -854,7 +854,7 @@ export function createPublicationBroker({ api, store, publisher, admission, jour
         // isolation. An older Task Outcome is not a resource reservation.
         const allocation = nativeAdmission ? nextAdmissionStep(priorRecords, task, charter.labels) : {};
         const previousRecord = allocation.lineage ? priorRecords.find(record => record.envelope?.attemptId === allocation.lineage.attempt) : undefined;
-        const admitted = await admitEnvelope(api, request, { nextStep: allocation.step, lineage: allocation.lineage, previousRecord,
+        const admitted = await admitEnvelope(api, request, { nextStep: allocation.step, lineage: allocation.lineage, previousRecord, priorRecords,
           recordFailure: input => recordFailure({ ...input, secrets: { knownSecrets: diagnosticSecrets } }) });
         const slotBound = { ...admitted, ...(request.executionSlot ? { executionSlot: request.executionSlot } : {}) };
         const envelope = admitted.blocked ? { ...blockedAdmissionEnvelope(admitted), ...(request.executionSlot ? { executionSlot: request.executionSlot } : {}) }

@@ -10,9 +10,10 @@ import { fixture, memoryStore } from './fixture.mjs';
 import { createAdmissionControl } from '../src/admission-control.mjs';
 import { createPublicationBroker } from '../src/publication-broker.mjs';
 import { runAttempt } from '../src/attempt.mjs';
+import { labelRunName } from '../src/launch-metadata.mjs';
 import { revalidateAuthority } from '../src/live-authority.mjs';
 import { beginRemediation } from '../src/pr-lifecycle.mjs';
-import { validateEnvelope, REPOSITORY, REVIEWER } from '../src/execution-contract.mjs';
+import { validateEnvelope, REPOSITORY, REVIEWER, WRITER } from '../src/execution-contract.mjs';
 import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
 import { extractAuthorityRecord, canonicalAuthorityJson, nativeReference, sha256Body } from '../../contracts/src/github-authority.mjs';
 
@@ -96,6 +97,130 @@ test('a fresh native Step continues exact Writer-published progress from a conta
   assert.deepEqual(admitted.envelope.continuation, { head: prior.publishedHead, pullRequest: 43 });
   assert.deepEqual((await f.store.get(99)).envelope, original);
 });
+
+test('a same-base automatic Step can still follow a manual Issue Outcome with no PR', async t => {
+  const f = await fixture(t, { issueBody: charter, labelLaunch: true, route: 'manual', createAdmission: admissionControl });
+  const previous = await f.store.get(f.envelope.runId);
+  previous.outcome = { status: 'IMPLEMENTED_PENDING_FRESH_REVIEW', head: f.envelope.startHead,
+    prNumber: null, manual: true, outcomeId: 801, bodySha256: 'a'.repeat(64) };
+  await f.store.put(f.envelope.runId, previous);
+  const request = { ...nextReady(f), route: 'auto' };
+  const getRun = f.api.getRun;
+  f.api.getRun = async id => id === request.runId ? { ...await getRun(id), display_title: labelRunName(request, f.issue) }
+    : getRun(id);
+  const removeLabel = f.api.delete.bind(f.api);
+  f.api.delete = async path => {
+    if (path !== '/issues/42/labels/codex-ready-auto') return removeLabel(path);
+    f.issue.labels = f.issue.labels.filter(label => label.name !== 'codex-ready-auto');
+    f.events.push({ ...f.events.at(-1), id: 73, event: 'unlabeled', actor: { login: WRITER, type: 'Bot' } });
+  };
+  const { envelope } = await f.broker.invoke(request);
+  assert.equal(envelope.step, 2);
+  assert.equal(envelope.startHead, f.envelope.startHead);
+  assert.equal(envelope.continuation, undefined);
+  assert.deepEqual(await f.store.get(f.envelope.runId), previous);
+});
+
+for (const variant of ['unchanged base', 'advanced base', 'unexpected branch', 'lookup failed',
+  'malformed lookup', 'unresolved intent', 'ambiguous receipt', 'standalone Step gap',
+  'prior observed branch', 'historical PR', 'branch appeared after admission']) {
+  test(`retry after no-change first Step handles ${variant}`, async t => {
+    const f = await fixture(t, { issueBody: charter, labelLaunch: true, createAdmission: admissionControl,
+      beforeAdmission: async ({ source, remote, command, base }) => {
+        if (variant === 'prior observed branch')
+          await command(source, ['push', remote, `${base}:refs/heads/${CONSUMER.taskBranchPrefix}task-42`]);
+      } });
+    const e = f.envelope;
+    const success = envelope => ({ version: envelope.version, attemptId: envelope.attemptId,
+      child: 'started', containment: 'reaped', result: { status: 'success' } });
+    const outcome = await runAttempt({ ...f, execute: async () => success(e) });
+    assert.equal(outcome.noChange, true);
+    assert.equal(outcome.prNumber, null);
+    assert.equal(await f.remoteHead(), variant === 'prior observed branch' ? e.startHead : null);
+    await f.admissionControl.complete({ runId: e.runId, attemptId: e.attemptId });
+    const receipt = await f.store.get(e.runId);
+    const comment = copy(f.comments[0]);
+    const ref = `refs/heads/${e.branch}`;
+    const request = nextReady(f);
+    if (variant === 'prior observed branch')
+      await f.command(f.root, ['--git-dir=' + f.remote, 'update-ref', '-d', ref]);
+    if (variant === 'unexpected branch') await f.command(f.source, ['push', f.remote, `${e.startHead}:${ref}`]);
+    if (variant === 'advanced base') {
+      await writeFile(join(f.source, 'required-fix.md'), 'required fix\n');
+      await f.command(f.source, ['add', 'required-fix.md']);
+      await f.command(f.source, ['commit', '-m', 'Land required fix on main']);
+      await f.command(f.source, ['push', f.remote, CONSUMER.baseBranch]);
+    }
+    if (variant === 'unresolved intent') {
+      receipt.publicationIntent = { previous: null, head: 'a'.repeat(40) };
+      await f.store.put(e.runId, receipt);
+    }
+    if (variant === 'ambiguous receipt') {
+      delete receipt.outcome.noChange;
+      await f.store.put(e.runId, receipt);
+    }
+    if (variant === 'standalone Step gap') f.issue.labels[0].name = 'step-2';
+    const get = f.api.get.bind(f.api);
+    f.api.get = async path => {
+      if (path === `/git/matching-refs/heads/${e.branch}`) {
+        if (variant === 'lookup failed') throw Object.assign(new Error('lookup timed out'), { code: 'ETIMEDOUT' });
+        if (variant === 'malformed lookup') return {};
+      }
+      return get(path);
+    };
+    if (variant === 'historical PR') {
+      const list = f.api.list.bind(f.api);
+      f.api.list = path => path.startsWith('/pulls?state=all&') ? [{ number: 43, state: 'closed' }] : list(path);
+    }
+    if (variant === 'lookup failed') {
+      await assert.rejects(f.broker.invoke(request), { code: 'ETIMEDOUT' });
+      assert.equal(await f.store.get(100), null);
+      return;
+    }
+    const admitted = await f.broker.invoke(request);
+    assert.deepEqual(await f.store.get(e.runId), receipt);
+    assert.deepEqual(f.comments[0], comment);
+    const blocked = {
+      'unexpected branch': 'TASK_BRANCH_ALREADY_EXISTS', 'malformed lookup': 'TASK_BRANCH_LOOKUP_INVALID',
+      'unresolved intent': 'TASK_BRANCH_HISTORY_UNVERIFIED', 'ambiguous receipt': 'TASK_BRANCH_HISTORY_UNVERIFIED',
+      'standalone Step gap': 'TASK_BRANCH_HISTORY_UNVERIFIED', 'prior observed branch': 'STARTING_STATE_MISMATCH',
+      'historical PR': 'TASK_BRANCH_HISTORY_UNVERIFIED'
+    }[variant];
+    if (blocked) {
+      assert.equal(admitted.status, 'BLOCKED');
+      assert.equal(admitted.envelope.admissionBlock.code, blocked);
+      assert.equal(admitted.envelope.step, null);
+      assert.deepEqual(f.issue.labels.map(label => label.name), [variant === 'standalone Step gap' ? 'step-2' : 'step-1']);
+      assert.equal(f.pushes(), 0);
+      return;
+    }
+    const retry = admitted.envelope;
+    const main = await f.command(f.source, ['rev-parse', 'HEAD']);
+    assert.equal(retry.step, 2);
+    assert.equal(retry.request.lineage.attempt, e.attemptId);
+    assert.equal(retry.startHead, main);
+    assert.equal(retry.historicalBase, main);
+    assert.equal(retry.continuation, undefined);
+    let workers = 0;
+    if (variant === 'branch appeared after admission') {
+      await f.command(f.source, ['push', f.remote, `${main}:${ref}`]);
+      await assert.rejects(f.prepare(retry), { code: 'REMOTE_HEAD_CHANGED' });
+      assert.equal(await f.remoteHead(), main);
+      return;
+    }
+    const result = await runAttempt({ ...f, envelope: retry, execute: async () => {
+      workers++;
+      const checkout = join(f.root, 'work', retry.attemptId);
+      assert.equal(await f.command(checkout, ['rev-parse', 'HEAD']), main);
+      if (variant === 'advanced base') assert.equal(await readFile(join(checkout, 'required-fix.md'), 'utf8'), 'required fix\n');
+      return success(retry);
+    } });
+    assert.equal(result.noChange, true);
+    assert.equal(workers, 1);
+    assert.equal(f.pushes(), 0);
+    assert.equal(await f.remoteHead(), null);
+  });
+}
 
 for (const [description, { recreate = false, retain = false, merged = true, wrongBase = false }] of [
   ['after a verified squash merge and branch deletion', {}],

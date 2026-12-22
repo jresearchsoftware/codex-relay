@@ -60,9 +60,12 @@ export function safeFailurePredicate(value) {
     return { check: value.check, expected: value.expected,
       observed: Number.isSafeInteger(value.observed) && value.observed > 0 ? value.observed : value.observed == null ? 'missing' : 'unrecognized' };
   }
-  if (['pr.starting-head', 'task-branch-head'].includes(value?.check) && typeof value.expected === 'string' && /^[a-f0-9]{40}$/.test(value.expected)) {
+  if (value?.check === 'task-branch-head' && (value.expected === null || value.expected === 'absent')
+    || ['pr.starting-head', 'task-branch-head'].includes(value?.check) && typeof value.expected === 'string' && /^[a-f0-9]{40}$/.test(value.expected)) {
     const observed = Array.isArray(value.observed) && value.observed.length === 1 ? value.observed[0] : value.observed;
-    return { check: value.check, expected: value.expected, observed: /^[a-f0-9]{40}$/.test(observed ?? '') ? observed : 'unavailable' };
+    return { check: value.check, expected: value.expected ?? 'absent',
+      observed: /^[a-f0-9]{40}$/.test(observed ?? '') ? observed
+        : value.check === 'task-branch-head' && (observed === null || observed === 'absent') ? 'absent' : 'unavailable' };
   }
   const categories = {
     event: ['workflow_dispatch', 'issues', 'pull_request_target'],
@@ -169,6 +172,8 @@ const otherObservations = {
   CHECKOUT_ALREADY_EXISTS: 'The checkout path already contains retained state.',
   CHECKOUT_DIRTY: 'The checkout has changes requiring reconciliation.',
   STARTING_STATE_MISMATCH: 'The live starting state failed the admitted head or ancestry check.',
+  TASK_BRANCH_LOOKUP_INVALID: 'GitHub returned an invalid exact Task ref lookup. The ref absence could not be verified.',
+  TASK_BRANCH_HISTORY_UNVERIFIED: 'The prior Writer records and native PR history do not establish that the Task branch went unpublished.',
   AUTHORITY_CHANGED: 'Live Task authority differs from the admitted authority.',
   AUTHORITY_SOURCE_MISMATCH: 'A required native authority source could not be matched to its admitted reference.',
   ATTEMPT_CONTROLLER_BUSY: 'Another controller holds the attempt lock.',
@@ -386,6 +391,8 @@ export function failureExplanation(code, diagnostic = {}, { runId, reason, targe
     [github && [401, 403, 404].includes(github.status), next.access],
     [github?.reason === 'network' && github.stopped === 'non-transient', next.transport],
     [github && ['attempt-limit', 'deadline', 'provider-delay'].includes(github.stopped), next.wait],
+    [failureCode === 'TASK_BRANCH_LOOKUP_INVALID', next.wait],
+    [failureCode === 'TASK_BRANCH_HISTORY_UNVERIFIED' || predicate?.check === 'task-branch-head', next.inspectAttempt],
     [failureCode === 'ADMISSION_QUIESCED', next.gate],
     [failureCode === 'LEGACY_CLI_ROUTE_RETIRED', next.retiredCliRoute],
     [failureCode === 'LEGACY_CLI_EXECUTION_RETIRED', next.retiredCliExecution],
