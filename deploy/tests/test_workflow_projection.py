@@ -12,6 +12,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'deploy'))
+from actions_policy import proposal
 from config import InvalidConfig, validate
 import workflow_projection as projection
 from test_consumer_workflows import HEAD, self_config
@@ -72,10 +73,13 @@ class ProjectionTests(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/stable/release'", routing['jobs']['route']['if'])
 
     def test_routing_without_project_root_refresh_ends_with_one_newline(self):
-        routing_bytes = self.rendered[self.config['consumer']['routingWorkflow']]
+        consumer = self.config['consumer']
+        routing_bytes = self.rendered[consumer['routingWorkflow']]
         self.assertTrue(routing_bytes.endswith(b'          NODE\n'))
         routing = yaml.safe_load(routing_bytes)
         self.assertNotIn('push', routing[True])
+        event_policy = proposal(consumer['repository'], consumer['routingWorkflow'], with_project_root_refresh=False)
+        self.assertEqual(set(event_policy['rules'][0]['parameters']['allowed_events']), set(routing[True]))
         self.assertEqual(list(routing['jobs']), ['route'])
 
     def test_project_root_refresh_uses_existing_primary_runner_and_fixed_protected_operation(self):
@@ -99,6 +103,8 @@ class ProjectionTests(unittest.TestCase):
         routing_bytes = projection.render(self.config, HEAD, ROOT)[consumer['routingWorkflow']]
         self.assertTrue(routing_bytes.endswith(f'-owner-lifecycle refresh-project-roots:{repository}\n'.encode()))
         routing = yaml.safe_load(routing_bytes)
+        event_policy = proposal(repository, consumer['routingWorkflow'])
+        self.assertEqual(set(event_policy['rules'][0]['parameters']['allowed_events']), set(routing[True]))
         self.assertEqual(routing[True]['push']['branches'], ['main'])
         refresh = routing['jobs']['refresh_project_roots']
         self.assertIn("github.event_name == 'push'", refresh['if'])
