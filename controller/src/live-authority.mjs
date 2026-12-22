@@ -144,14 +144,9 @@ async function resolveAuthority(api, { target, issueNumber, issue, pr }, { targe
 ;
   if (!pr && !snapshot && semantic.branch !== null && !newStartingPin && previousRecord?.envelope?.branch === semantic.branch) {
     const previous = previousRecord.envelope;
-    const retainedHead = previousRecord.publishedHead ?? previousRecord.prepublicationRecovery?.publication?.publishedHead
-      ?? previousRecord.outcome?.head ?? previous.continuation?.head;
-    if (previousRecord.publicationIntent || previousRecord.prIntent && !previousRecord.prNumber
-      || previousRecord.prepublicationRecovery && previousRecord.prepublicationRecovery.complete !== true) {
-      fail('TASK_BRANCH_HISTORY_UNVERIFIED');
-    }
+    const retainedHead = previousRecord.publishedHead ?? previousRecord.outcome?.head ?? previous.continuation?.head;
     if (semantic.existing_pr === null && semantic.starting_head === semantic.base_sha
-      && !previous.continuation && !previousRecord.publishedHead && !previousRecord.prepublicationRecovery
+      && !previous.continuation && !previousRecord.publishedHead
       && !previousRecord.prNumber && !previousRecord.outcome?.prNumber
       && (previousRecord.outcome?.noChange || previousRecord.finalHead === previous.startHead
         || retainedHead === previous.startHead)) {
