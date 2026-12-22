@@ -14,6 +14,7 @@ import actions_policy as policy
 
 REPOSITORY = 'example-owner/example-repo'
 WORKFLOW = '.github/workflows/relay-routing.yml'
+ORIGINAL_EVENTS = ['issues', 'pull_request_target', 'workflow_dispatch']
 
 
 def reader(*details):
@@ -22,7 +23,8 @@ def reader(*details):
     for index, detail in enumerate(details, start=1):
         detail = copy.deepcopy(detail)
         source = detail.pop('test_source', f'repos/{REPOSITORY}')
-        detail.update(id=index, source_type='Repository' if source.startswith('repos/') else 'Organization', source='example-owner')
+        source_type = {'repos': 'Repository', 'orgs': 'Organization', 'enterprises': 'Enterprise'}[source.split('/')[0]]
+        detail.update(id=index, source_type=source_type, source='example-owner')
         path = f'{source}/actions/policies/{index}'
         rows.append({key: detail[key] for key in ['id', 'source_type', 'source', 'enforcement']})
         rows[-1]['_links'] = {'self': {'href': 'https://api.github.com/' + path}}
@@ -35,15 +37,52 @@ def reader(*details):
     return get, calls, responses
 
 
-def test_minimal_proposal_is_scoped_without_mutation_or_broader_events():
-    result = policy.proposal(REPOSITORY, WORKFLOW)
+@pytest.mark.parametrize('refresh', [True, False])
+def test_minimal_proposal_is_scoped_without_mutation_or_broader_events(refresh):
+    result = policy.proposal(REPOSITORY, WORKFLOW, with_project_root_refresh=refresh)
     assert result['enforcement'] == 'active'
     assert result['conditions'] == {'workflow_path': {'include': [WORKFLOW], 'exclude': []}}
-    assert result['rules'][0]['parameters']['allowed_events'] == ['issues', 'pull_request_target', 'workflow_dispatch']
+    assert result['rules'][0]['parameters']['allowed_events'] == ORIGINAL_EVENTS + (['push'] if refresh else [])
     assert policy.proposal(REPOSITORY, WORKFLOW, True)['conditions']['repository_name']['include'] == ['example-repo']
-    result = subprocess.run([sys.executable, str(ROOT / 'deploy/actions_policy.py'), '--repository', REPOSITORY,
-                             '--workflow', WORKFLOW, '--proposal'], capture_output=True, text=True, check=True)
-    assert json.loads(result.stdout) == policy.proposal(REPOSITORY, WORKFLOW)
+    command = [sys.executable, str(ROOT / 'deploy/actions_policy.py'), '--repository', REPOSITORY,
+               '--workflow', WORKFLOW, '--proposal']
+    if not refresh:
+        command.append('--without-project-root-refresh')
+    output = subprocess.run(command, capture_output=True, text=True, check=True)
+    assert json.loads(output.stdout) == result
+
+
+@pytest.mark.parametrize('source', [f'repos/{REPOSITORY}', 'orgs/example-owner', 'enterprises/example-owner'])
+def test_original_policy_blocks_refresh_until_push_is_allowed(source):
+    restriction = policy.proposal(REPOSITORY, WORKFLOW)
+    restriction['test_source'] = source
+    restriction['rules'][0]['parameters']['allowed_events'] = ORIGINAL_EVENTS.copy()
+    if source.startswith('repos/'):
+        index = 1
+        get, calls, _ = reader(restriction)
+    else:
+        index = 2
+        get, calls, _ = reader(policy.proposal(REPOSITORY, WORKFLOW), restriction)
+    path = f'{source}/actions/policies/{index}'
+    result = policy.read_back(REPOSITORY, WORKFLOW, get)
+    assert result['eventPolicy'] == 'BLOCKED'
+    assert result['blockingPolicies'] == [{'policy': path, 'missingEvents': ['push']}]
+    assert calls[0].endswith('has_parents=true&per_page=100&page=1')
+    assert calls[-1] == path
+
+    original_only, _, _ = reader(restriction)
+    assert policy.read_back(REPOSITORY, WORKFLOW, original_only,
+                            with_project_root_refresh=False)['eventPolicy'] == 'QUALIFIED'
+
+    restriction['rules'][0]['parameters']['allowed_events'].append('push')
+    corrected, _, _ = reader(restriction)
+    assert policy.read_back(REPOSITORY, WORKFLOW, corrected)['eventPolicy'] == 'QUALIFIED'
+
+
+def test_missing_push_on_a_different_workflow_does_not_block_refresh():
+    unrelated = policy.proposal(REPOSITORY, '.github/workflows/checks.yml', with_project_root_refresh=False)
+    get, _, _ = reader(policy.proposal(REPOSITORY, WORKFLOW), unrelated)
+    assert policy.read_back(REPOSITORY, WORKFLOW, get)['eventPolicy'] == 'QUALIFIED'
 
 
 def test_read_back_includes_inherited_rules_and_never_overrides_their_denial():

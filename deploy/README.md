@@ -598,8 +598,11 @@ workflow YAML cannot override an administrative denial.
 
 Use [Actions Policies](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution)
 at repository scope, or an organization policy restricted to the consumer
-repository and exact routing workflow. The minimal event allowance preserves
-`issues`, `pull_request_target` and `workflow_dispatch` for that workflow.
+repository and exact routing workflow. Allow `issues`, `pull_request_target`
+and `workflow_dispatch` for routing. When the workflow has a `push` trigger
+on `main` for paired App Server Project Root refresh, also allow `push`.
+Examine the reviewed projection for the receiving repository before choosing
+the event set.
 Generate a reviewable proposal without contacting GitHub:
 
 ```sh
@@ -607,13 +610,14 @@ python3 deploy/actions_policy.py --repository example-owner/example-repo \
   --workflow .github/workflows/relay-routing.yml --proposal
 ```
 
-`--organization` adds the exact repository-name condition. The repository
-administrator or organization owner separately authorizes and applies the
-proposal through Settings → Actions → Policies, or the documented
-[policy API](https://docs.github.com/en/rest/actions/policies). This source Task
-does not authorize a live administrative change. Do not use a repository-wide
-exception when an exact routing workflow suffices, or replace its existing
-actor and runner restrictions.
+`--organization` adds the exact repository-name condition. The proposal and
+read-back include `push` by default. Pass `--without-project-root-refresh` to
+both commands when the exact routing workflow has no `push` trigger.
+The repository administrator or organization owner separately authorizes and
+applies the proposal through Settings → Actions → Policies or the documented
+[policy API](https://docs.github.com/en/rest/actions/policies). Keep the
+exception scoped to the exact workflow and preserve existing actor and
+runner restrictions.
 
 After independent acceptance, the owner reads back effective event policy:
 
@@ -625,8 +629,10 @@ python3 deploy/actions_policy.py --repository example-owner/example-repo \
 This owner-local interface uses authenticated `gh api` **GET** requests only.
 It lists repository policies with `has_parents=true`, reads each policy at its
 native repository, organization or enterprise endpoint, and checks all active
-applicable event rules. An inherited denial remains blocking. Disabled or
-evaluate-only allowances do not establish active policy. Complex workflow
+applicable event rules. An inherited denial remains blocking even when a
+repository policy permits all required events. A policy missing `push` reports
+`BLOCKED` with `push` in `missingEvents` for a refresh-enabled workflow. Disabled
+or evaluate-only allowances do not establish active policy. Complex workflow
 patterns, denied APIs, changed/incomplete responses or unavailable credentials
 yield an explicit owner-admin verification handoff. GitHub currently documents
 Administration **write** permission even for these reads; do not grant it to
@@ -635,10 +641,10 @@ does not access a token file, modify policy, or persist credentials.
 
 The result qualifies only event allowances. The owner must also inspect any
 applicable actor policies and prove one representative, owner-applied PR ready
-label reaches the accepted installed routing workflow. Complete that live
-read-back and representative trigger before November 2, 2026 for affected
-public consumers. Local mocked read-back and projection tests cannot supply
-this live proof. Keep same-repository PR, owner and triggering-actor checks,
+label reaches the accepted installed routing workflow. For refresh-enabled
+workflows, verify that the next authorized push to `main` starts
+`refresh_project_roots` and that the job reports both roots at the expected
+current `main` tip. Keep same-repository PR, owner and triggering-actor checks,
 read-only workflow permissions, externally restricted installed runners and
 exact live Task/CR admission intact. The event exception supplies none of
 those boundaries and grants no execution, deployment, merge or closure authority.
@@ -1213,6 +1219,12 @@ shared General Runner group/pool selector. Current deployment input and projecti
 require the managed pool, including capacity 1; SERIAL and separate explicit-slot
 configurations are retained-history formats, not new installation options.
 
+For each receiving repository, check the exact routing projection against
+the [Actions event policy procedure](#actions-event-policy-for-public-repositories)
+before enabling the integration. A paired App Server target on `main` needs
+`push` as well as the three routing events in every applicable active event
+restriction.
+
 Separately authorized orchestration may still prepare target PRs. For the
 owner-selected four-repository rollout, those separate target PRs belong
 in `jresearchsoftware/codex-relay`, `jresearchsoftware/shared-governance`,
@@ -1507,6 +1519,14 @@ interrupted operation completed. Source selection remains governed by the
 canonical owner authority and is not granted by this recovery flag.
 
 ## Lifecycle, upgrade and rollback
+
+Before publishing a routing projection that adds the paired Project Root
+refresh, read back the [Actions event policy](#actions-event-policy-for-public-repositories)
+for that exact workflow path. Owners of existing three-event restrictions
+should update each applicable active restriction, including inherited ones,
+to allow `push`, preserving workflow scope, actor restrictions and runner
+restrictions. Verify the policy and the refresh on the next authorized push to
+`main`. Projections without a `push` trigger keep the three-event allowance.
 
 For a Git-managed installation, ordinary Apply can change only the default Codex
 model under the existing host, backend operation and Writer locks. The accepted

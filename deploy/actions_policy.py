@@ -9,7 +9,7 @@ import re
 import subprocess
 
 
-EVENTS = ['issues', 'pull_request_target', 'workflow_dispatch']
+ROUTING_EVENTS = ('issues', 'pull_request_target', 'workflow_dispatch')
 API_VERSION = '2026-03-10'
 
 
@@ -27,13 +27,18 @@ def target(repository, workflow):
     require(isinstance(workflow, str) and re.fullmatch(r'\.github/workflows/[A-Za-z0-9_-]+\.ya?ml', workflow), 'workflow-invalid')
 
 
-def proposal(repository, workflow, organization=False):
+def required_events(with_project_root_refresh):
+    return (*ROUTING_EVENTS, 'push') if with_project_root_refresh else ROUTING_EVENTS
+
+
+def proposal(repository, workflow, organization=False, *, with_project_root_refresh=True):
     target(repository, workflow)
     conditions = {'workflow_path': {'include': [workflow], 'exclude': []}}
     if organization:
         conditions['repository_name'] = {'include': [repository.split('/')[1]], 'exclude': []}
     return {'name': 'Relay routing events', 'enforcement': 'active', 'conditions': conditions,
-            'rules': [{'type': 'restrict_action_events', 'parameters': {'allowed_events': list(EVENTS)}}]}
+            'rules': [{'type': 'restrict_action_events', 'parameters': {
+                'allowed_events': list(required_events(with_project_root_refresh))}}]}
 
 
 def github_get(path):
@@ -71,8 +76,9 @@ def workflow_applies(policy, workflow):
     return workflow not in exclude and (not include or '~ALL' in include or workflow in include)
 
 
-def read_back(repository, workflow, get=github_get):
+def read_back(repository, workflow, get=github_get, *, with_project_root_refresh=True):
     target(repository, workflow)
+    required = set(required_events(with_project_root_refresh))
     prefix = f'repos/{repository}/actions/policies'
     rows = []; expected = None
     for page in range(1, 11):
@@ -115,10 +121,12 @@ def read_back(repository, workflow, get=github_get):
             require(isinstance(events, list) and all(isinstance(event, str) for event in events), 'policy-events-invalid')
             if detail['enforcement'] == 'evaluate':
                 evaluated.append(path)
-            elif set(EVENTS).issubset(events):
-                allowed.append(path)
             else:
-                blocked.append({'policy': path, 'missingEvents': sorted(set(EVENTS) - set(events))})
+                missing = sorted(required.difference(events))
+                if missing:
+                    blocked.append({'policy': path, 'missingEvents': missing})
+                else:
+                    allowed.append(path)
     return {'repository': repository, 'workflow': workflow,
             'eventPolicy': 'BLOCKED' if blocked else 'QUALIFIED' if allowed else 'UNVERIFIED',
             'activeAllowPolicies': allowed, 'blockingPolicies': blocked, 'evaluatePolicies': evaluated,
@@ -133,10 +141,17 @@ def main():
     parser.add_argument('--workflow', required=True)
     parser.add_argument('--proposal', action='store_true', help='Print proposal only; no GitHub request')
     parser.add_argument('--organization', action='store_true', help='Scope proposal to this organization repository')
+    parser.add_argument('--without-project-root-refresh', action='store_false',
+                        dest='with_project_root_refresh', help='Use only for a routing workflow with no push trigger')
     args = parser.parse_args()
     try:
         require(not args.organization or args.proposal, 'organization-is-proposal-only')
-        result = proposal(args.repository, args.workflow, args.organization) if args.proposal else read_back(args.repository, args.workflow)
+        if args.proposal:
+            result = proposal(args.repository, args.workflow, args.organization,
+                              with_project_root_refresh=args.with_project_root_refresh)
+        else:
+            result = read_back(args.repository, args.workflow,
+                               with_project_root_refresh=args.with_project_root_refresh)
         print(json.dumps(result, indent=2, sort_keys=True))
         return 0 if args.proposal or result['eventPolicy'] == 'QUALIFIED' else 1
     except PolicyEvidenceUnavailable as error:

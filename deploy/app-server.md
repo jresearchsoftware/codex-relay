@@ -415,7 +415,17 @@ An omitted option leaves external sockets and an already provisioned proxy alone
 
 The reviewed routing workflow projection for a repository with a configured
 standard and privileged pair on shared `main` refreshes its roots when `main` advances,
-including merges by any actor. The existing primary runner calls the
+including merges by any actor.
+
+Before enabling or upgrading to this
+projection, verify that all applicable active [Actions event restrictions](README.md#actions-event-policy-for-public-repositories)
+allow `push` on the exact routing workflow alongside the three routing
+events. If a push run has `startup_failure` and no jobs, inspect its run
+annotations for an event-policy denial. After the owner corrects any denial,
+verify that the next authorized push to `main` starts `refresh_project_roots`
+and that both reported revisions match the expected current `main` tip.
+
+The existing primary runner calls the
 protected host helper with the repository binding. Each root must be a
 separate Git checkout at its configured path, tracking the canonical GitHub
 repository, with clean `main`. The workflow passes its ephemeral
