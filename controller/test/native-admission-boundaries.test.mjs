@@ -10,9 +10,10 @@ import { fixture, memoryStore } from './fixture.mjs';
 import { createAdmissionControl } from '../src/admission-control.mjs';
 import { createPublicationBroker } from '../src/publication-broker.mjs';
 import { runAttempt } from '../src/attempt.mjs';
+import { labelRunName } from '../src/launch-metadata.mjs';
 import { revalidateAuthority } from '../src/live-authority.mjs';
 import { beginRemediation } from '../src/pr-lifecycle.mjs';
-import { validateEnvelope, REPOSITORY, REVIEWER } from '../src/execution-contract.mjs';
+import { validateEnvelope, REPOSITORY, REVIEWER, WRITER } from '../src/execution-contract.mjs';
 import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
 import { extractAuthorityRecord, canonicalAuthorityJson, nativeReference, sha256Body } from '../../contracts/src/github-authority.mjs';
 
@@ -95,6 +96,29 @@ test('a fresh native Step continues exact Writer-published progress from a conta
   assert.equal(admitted.envelope.startHead, prior.publishedHead);
   assert.deepEqual(admitted.envelope.continuation, { head: prior.publishedHead, pullRequest: 43 });
   assert.deepEqual((await f.store.get(99)).envelope, original);
+});
+
+test('a same-base automatic Step can still follow a manual Issue Outcome with no PR', async t => {
+  const f = await fixture(t, { issueBody: charter, labelLaunch: true, route: 'manual', createAdmission: admissionControl });
+  const previous = await f.store.get(f.envelope.runId);
+  previous.outcome = { status: 'IMPLEMENTED_PENDING_FRESH_REVIEW', head: f.envelope.startHead,
+    prNumber: null, manual: true, outcomeId: 801, bodySha256: 'a'.repeat(64) };
+  await f.store.put(f.envelope.runId, previous);
+  const request = { ...nextReady(f), route: 'auto' };
+  const getRun = f.api.getRun;
+  f.api.getRun = async id => id === request.runId ? { ...await getRun(id), display_title: labelRunName(request, f.issue) }
+    : getRun(id);
+  const removeLabel = f.api.delete.bind(f.api);
+  f.api.delete = async path => {
+    if (path !== '/issues/42/labels/codex-ready-auto') return removeLabel(path);
+    f.issue.labels = f.issue.labels.filter(label => label.name !== 'codex-ready-auto');
+    f.events.push({ ...f.events.at(-1), id: 73, event: 'unlabeled', actor: { login: WRITER, type: 'Bot' } });
+  };
+  const { envelope } = await f.broker.invoke(request);
+  assert.equal(envelope.step, 2);
+  assert.equal(envelope.startHead, f.envelope.startHead);
+  assert.equal(envelope.continuation, undefined);
+  assert.deepEqual(await f.store.get(f.envelope.runId), previous);
 });
 
 for (const variant of ['unchanged base', 'advanced base', 'unexpected branch', 'lookup failed',

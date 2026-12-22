@@ -145,9 +145,10 @@ async function resolveAuthority(api, { target, issueNumber, issue, pr }, { targe
   if (!pr && !snapshot && semantic.branch !== null && !newStartingPin && previousRecord?.envelope?.branch === semantic.branch) {
     const previous = previousRecord.envelope;
     const retainedHead = previousRecord.publishedHead ?? previousRecord.outcome?.head ?? previous.continuation?.head;
-    if (semantic.existing_pr === null && semantic.starting_head === semantic.base_sha
-      && !previous.continuation && !previousRecord.publishedHead
-      && !previousRecord.prNumber && !previousRecord.outcome?.prNumber
+    const hadPublishedBranch = previous.continuation || previousRecord.publishedHead
+      || previousRecord.prNumber || previousRecord.outcome?.prNumber;
+    if (route === 'auto' && previous.route === 'auto' && semantic.existing_pr === null
+      && semantic.starting_head === semantic.base_sha && !hadPublishedBranch
       && (previousRecord.outcome?.noChange || previousRecord.finalHead === previous.startHead
         || retainedHead === previous.startHead)) {
       if (!provesNoTaskPublication(priorRecords, previousRecord, step)) fail('TASK_BRANCH_HISTORY_UNVERIFIED');
@@ -157,7 +158,7 @@ async function resolveAuthority(api, { target, issueNumber, issue, pr }, { targe
       });
       const pulls = await api.list(`/pulls?state=all&head=${REPOSITORY.split('/')[0]}:${encodeURIComponent(semantic.branch)}`);
       if (!Array.isArray(pulls) || pulls.length) fail('TASK_BRANCH_HISTORY_UNVERIFIED');
-    } else if (exactSha(retainedHead)) {
+    } else if (exactSha(retainedHead) && (retainedHead !== semantic.base_sha || hadPublishedBranch)) {
       observedBranchHead = await observeTaskBranchHead(api, semantic.branch);
       if (observedBranchHead === retainedHead) {
         observedPullRequest = await findCurrentIssuePullRequest(api, { issueNumber, branch: semantic.branch,

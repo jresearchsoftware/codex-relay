@@ -78,7 +78,7 @@ A genuinely new execution after terminal BLOCKED needs new owner admission and
 receives a new v4 Step.
 
 After an automatic no-change Issue Outcome with no published Task branch or
-PR, apply the ordinary owner ready command for a new Step. When Writer verifies
+PR, apply the ordinary automatic ready command for a new Step. When Writer verifies
 the prior admission and publication history and confirms the ref is absent,
 execution starts from the current authorized base. This requires no manual
 branch creation, dummy commit or charter edit. If the branch lookup fails,

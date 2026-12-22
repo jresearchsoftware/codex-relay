@@ -315,7 +315,7 @@ movement cannot supply that provenance. See the
 
 For a fresh Issue Step, an absent task ref starts from the authorized base. A
 precreated ref at that same commit can be used directly. Writer records its
-observed head for the ordinary non-force publication. An ordinary retry after
+observed head for the ordinary non-force publication. An automatic retry after
 completed automatic no-change Steps can also start from the current authorized
 base. Writer requires a continuous protected admission history for those Steps
 with finalized Issue Outcomes, no admitted remote branch or PR, and no
