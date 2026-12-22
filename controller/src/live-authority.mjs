@@ -2,7 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 import { failureFacts } from './failure-report.mjs';
 import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
-import { NATIVE_REPORT_HANDOFF } from './execution-completion.mjs';
+import { deliveryStatus, NATIVE_REPORT_HANDOFF } from './execution-completion.mjs';
 import { resolveAppServerTarget } from '../../consumer/consumer-config.mjs';
 import { REPOSITORY, OWNER, REVIEWER, VERSION, fail, requireCurrentProtocol, branchName, exactSha, positive, isAdmissionDomainBlock, DEFAULT_NATIVE_VALIDATIONS, NATIVE_VALIDATIONS, validateEnvelope } from './execution-contract.mjs';
 import { dispatchRunName, envelopeLaunchRoute, labelRunCommandMatches, launchStep } from './launch-metadata.mjs';
@@ -46,12 +46,35 @@ export function assertPr(pr, number) {
 
 async function observeTaskBranchHead(api, branch) {
   const refs = await api.get(`/git/matching-refs/heads/${branchName(branch)}`);
-  if (!Array.isArray(refs)) fail('STARTING_STATE_MISMATCH');
+  if (!Array.isArray(refs) || refs.some(ref => typeof ref?.ref !== 'string')) fail('TASK_BRANCH_LOOKUP_INVALID');
   const matches = refs.filter(ref => ref?.ref === `refs/heads/${branch}`);
   if (!matches.length) return null;
-  if (matches.length !== 1 || !exactSha(matches[0].object?.sha)) fail('STARTING_STATE_MISMATCH');
+  if (matches.length !== 1 || !exactSha(matches[0].object?.sha)) fail('TASK_BRANCH_LOOKUP_INVALID');
   return matches[0].object.sha;
 }
+
+function provesNoTaskPublication(records, previous, step) {
+  const { issueNumber, branch } = previous.envelope;
+  const history = records.filter(record => !record.admissionBlock
+    && (record.envelope?.issueNumber === issueNumber || record.envelope?.branch === branch))
+    .sort((left, right) => left.envelope.step - right.envelope.step);
+  // A standalone Step, incomplete attempt or earlier use of the name leaves
+  // a gap in the proof. Only finalized Writer receipts establish no artifact.
+  return history.length === step - 1 && history.at(-1) === previous && history.every((r, index) => {
+    const e = r.envelope;
+    return e.repository === REPOSITORY && e.issueNumber === issueNumber && e.step === index + 1
+      && e.target === 'issue' && e.route === 'auto' && e.branch === branch && !e.continuation
+      && e.request?.kind === 'admission' && e.request.existing_pr === null
+      && exactSha(e.startHead) && e.startHead === e.historicalBase
+      && r.finalHead === e.startHead && r.outcome?.head === e.startHead
+      && r.outcome.status === deliveryStatus(e) && r.outcome.noChange === true
+      && r.outcome.prNumber === null && positive(r.outcome.outcomeId) && exactSha256(r.outcome.bodySha256)
+      && !r.prNumber && !r.publishedHead && !r.publicationIntent && !r.prIntent
+      && !r.prepublicationRecovery && !r.commentIntent && !r.successOutcomeIntent;
+  });
+}
+
+const exactSha256 = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 
 async function hasMergedPriorPullRequest(api, previousRecord, retainedHead) {
   const previous = previousRecord.envelope;
@@ -88,7 +111,7 @@ export async function readAuthority(api, target, number, options = {}) {
 }
 
 async function resolveAuthority(api, { target, issueNumber, issue, pr }, { targetBase, step, route, runId, lineage, snapshot,
-  previousRecord, resolution, publicationTarget, appServerTarget, admitting = false }) {
+  previousRecord, priorRecords = [], resolution, publicationTarget, appServerTarget, admitting = false }) {
   const typed = await readTaskAuthority(api, issue, pr, {
     route, purpose: resolution?.purpose ?? snapshot?.purpose ?? issue.title?.replace(/^Task\s+#?\d+\s*[-–—:·|]+\s*/i, '') ?? `Task ${issueNumber}`,
     projectDefaults: { model: CONSUMER.defaultProfile.cliModelId, effort: CONSUMER.defaultProfile.effort,
@@ -120,8 +143,26 @@ async function resolveAuthority(api, { target, issueNumber, issue, pr }, { targe
     && !priorAuthority?.decisions.some(reference => canonicalAuthorityJson(reference) === canonicalAuthorityJson(item.reference)))
 ;
   if (!pr && !snapshot && semantic.branch !== null && !newStartingPin && previousRecord?.envelope?.branch === semantic.branch) {
-    const retainedHead = previousRecord.publishedHead ?? previousRecord.outcome?.head;
-    if (exactSha(retainedHead) && retainedHead !== semantic.base_sha) {
+    const previous = previousRecord.envelope;
+    const retainedHead = previousRecord.publishedHead ?? previousRecord.prepublicationRecovery?.publication?.publishedHead
+      ?? previousRecord.outcome?.head ?? previous.continuation?.head;
+    if (previousRecord.publicationIntent || previousRecord.prIntent && !previousRecord.prNumber
+      || previousRecord.prepublicationRecovery && previousRecord.prepublicationRecovery.complete !== true) {
+      fail('TASK_BRANCH_HISTORY_UNVERIFIED');
+    }
+    if (semantic.existing_pr === null && semantic.starting_head === semantic.base_sha
+      && !previous.continuation && !previousRecord.publishedHead && !previousRecord.prepublicationRecovery
+      && !previousRecord.prNumber && !previousRecord.outcome?.prNumber
+      && (previousRecord.outcome?.noChange || previousRecord.finalHead === previous.startHead
+        || retainedHead === previous.startHead)) {
+      if (!provesNoTaskPublication(priorRecords, previousRecord, step)) fail('TASK_BRANCH_HISTORY_UNVERIFIED');
+      observedBranchHead = await observeTaskBranchHead(api, semantic.branch);
+      if (observedBranchHead !== null) fail('TASK_BRANCH_ALREADY_EXISTS', {
+        check: 'task-branch-head', expected: null, observed: observedBranchHead
+      });
+      const pulls = await api.list(`/pulls?state=all&head=${REPOSITORY.split('/')[0]}:${encodeURIComponent(semantic.branch)}`);
+      if (!Array.isArray(pulls) || pulls.length) fail('TASK_BRANCH_HISTORY_UNVERIFIED');
+    } else if (exactSha(retainedHead)) {
       observedBranchHead = await observeTaskBranchHead(api, semantic.branch);
       if (observedBranchHead === retainedHead) {
         observedPullRequest = await findCurrentIssuePullRequest(api, { issueNumber, branch: semantic.branch,
@@ -202,7 +243,7 @@ async function resolveAuthority(api, { target, issueNumber, issue, pr }, { targe
     && await findCurrentIssuePullRequest(api, execution)) fail('PR_AUTHORITY_CHANGED');
   return execution;
 }
-export async function admitEnvelope(api, { runId, target, number, route: launchRoute, issueNumber, step, transport }, { nextStep, lineage, previousRecord, recordFailure = async () => undefined } = {}) {
+export async function admitEnvelope(api, { runId, target, number, route: launchRoute, issueNumber, step, transport }, { nextStep, lineage, previousRecord, priorRecords, recordFailure = async () => undefined } = {}) {
   if (!positive(number) || !positive(runId) || !['issue', 'pull_request'].includes(target)
     || !LAUNCH_ROUTES.includes(launchRoute)) fail('ROUTE_INVALID');
   const environment = launchRoute === 'app-server-privileged' ? 'privileged' : 'standard';
@@ -289,7 +330,7 @@ export async function admitEnvelope(api, { runId, target, number, route: launchR
     if (backend && !configuredTarget) fail('APP_SERVER_TARGET_NOT_CONFIGURED', { field: environment });
     const appServerTarget = configuredTarget && { ...configuredTarget, handoffContract: NATIVE_REPORT_HANDOFF };
     const a = await resolveAuthority(api, { target, issueNumber: canonicalIssueNumber, issue, pr },
-      { targetBase, step: admittedStep, route, runId, lineage, previousRecord, appServerTarget, admitting: true });
+      { targetBase, step: admittedStep, route, runId, lineage, previousRecord, priorRecords, appServerTarget, admitting: true });
     if (a.request && a.request.route !== route) fail('AUTHORITY_ROUTE_MISMATCH');
     if (appServerTarget?.developerPublication && !a.subagentsAllowed) fail('DEVELOPER_PUBLICATION_REQUIRES_TEAM');
     if (backend && resolveAppServerTarget(CONSUMER, REPOSITORY, 'privileged') && !a.subagentsAllowed)

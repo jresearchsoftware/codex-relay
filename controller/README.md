@@ -315,7 +315,16 @@ movement cannot supply that provenance. See the
 
 For a fresh Issue Step, an absent task ref starts from the authorized base. A
 precreated ref at that same commit can be used directly. Writer records its
-observed head for the ordinary non-force publication. When the preceding PR
+observed head for the ordinary non-force publication. An ordinary retry after
+completed automatic no-change Steps can also start from the current authorized
+base. Writer requires a continuous protected admission history for those Steps
+with finalized Issue Outcomes, no admitted remote branch or PR, and no
+publication receipts or pending intents. It verifies the exact ref is absent
+and checks for native PR history on that branch. The prior source/result SHA
+remains in the original Outcome. A gap in the history, lost published ref,
+unexpected live head, or failed lookup stops automatic recovery.
+
+When the preceding PR
 merged the retained result into the configured base, deleting its branch or
 recreating it at the new authorized base permits a new Step on the same name.
 If the branch still points to Writer’s published head, a new Step can continue

@@ -2,7 +2,7 @@ import { sha256Body } from '../../contracts/src/github-authority.mjs';
 import { CONSUMER, EXECUTION_CONSUMER, executionConsumer } from '../../consumer/consumer.mjs';
 import { lstat, mkdir, readFile, realpath } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { git, collectProgress, REMOTE } from './trusted-git.mjs';
+import { git, collectProgress, observeBranchHead, REMOTE } from './trusted-git.mjs';
 import { fail, validateEnvelope } from './execution-contract.mjs';
 import { NATIVE_REPORT_HANDOFF, developerPublication } from './execution-completion.mjs';
 import { establishCanonicalCheckout } from './canonical-checkout.mjs';
@@ -60,6 +60,10 @@ export async function prepareCheckout(e, { root, remote = REMOTE, token = proces
   const freshIssue = e.target === 'issue' && !e.continuation;
   await establishCanonicalCheckout(cwd, { branch: e.branch, startHead: e.startHead, freshIssue,
     allowBaseAdvance: e.request?.kind === 'admission' }, { remote, token });
+  if (freshIssue && e.request?.kind === 'admission') {
+    const observed = await observeBranchHead(cwd, e.branch, { remote, token });
+    if (observed !== null) fail('REMOTE_HEAD_CHANGED', { check: 'task-branch-head', expected: null, observed });
+  }
   if (e.backend === 'app-server') {
     // Keep the ordinary remote and its verified tracking ref in the checkout.
     // The setup token is scoped to the trusted fetch process above.

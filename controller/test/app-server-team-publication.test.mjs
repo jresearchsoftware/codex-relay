@@ -134,6 +134,42 @@ test('one team admission holds Writer and drain until the original attempt settl
     assert.deepEqual(f.comments, [first]);
     assert.match(first.body, /blockedReason.*""/);
     assert.deepEqual(await f.admissionControl.complete(attempt), { complete: true });
+
+    await writeFile(join(f.source, 'required-adoption.md'), 'portable role instructions\n');
+    await f.command(f.source, ['add', 'required-adoption.md']);
+    await f.command(f.source, ['commit', '-m', 'Land the required adoption on main']);
+    await f.command(f.source, ['push', f.remote, config.baseBranch]);
+    const main = await f.command(f.source, ['rev-parse', 'HEAD']);
+    const originalReceipt = await f.store.get(e.runId);
+    f.issue.labels.push({ name: e.readyLabel });
+    f.events.push({ id: 80, event: 'labeled', actor: { login: config.owner, type: 'User' },
+      label: { name: e.readyLabel }, created_at: '2026-09-04T12:05:00Z' });
+    f.api.getRun = async id => id === e.runId ? { ...f.run, status: 'completed' }
+      : { ...f.run, id, created_at: '2026-09-04T12:05:01Z' };
+    const { envelope: retry } = await f.broker.invoke({ ...f.admissionRequest, runId: 100, step: null });
+    assert.equal(retry.step, 2);
+    assert.equal(retry.startHead, main);
+    assert.equal(retry.continuation, undefined);
+    const cwd = join(f.root, 'work', retry.attemptId);
+    let workers = 0;
+    const second = await runAttempt({ ...f, envelope: retry,
+      prepare: () => prepare({ ...f, envelope: retry, cwd }),
+      collect: () => f.broker.invoke({ operation: 'collect-progress', runId: retry.runId, attemptId: retry.attemptId }),
+      execute: async (_envelope, { saveCheckpoint }) => {
+        workers++;
+        assert.equal(await f.command(cwd, ['rev-parse', 'HEAD']), main);
+        assert.equal(await readFile(join(cwd, 'required-adoption.md'), 'utf8'), 'portable role instructions\n');
+        await saveCheckpoint(finalCheckpoint(report, { attemptId: retry.attemptId,
+          cwd: join(target.workspaceRoot, retry.attemptId) }));
+        return { ...returned(report), attemptId: retry.attemptId };
+      } });
+    assert.equal(workers, 1);
+    assert.equal(second.status, 'DELIVERED_PENDING_FRESH_REVIEW');
+    assert.equal(second.noChange, true);
+    assert.equal(second.prNumber, null);
+    assert.equal(f.pushes(), 0);
+    assert.equal(await f.remoteHead(), null);
+    assert.deepEqual(await f.store.get(e.runId), originalReceipt);
   });
 
   await t.test('a published candidate and frozen report resume the original handoff after readback loss', async sub => {

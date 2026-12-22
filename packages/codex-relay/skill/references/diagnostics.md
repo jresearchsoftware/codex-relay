@@ -77,6 +77,16 @@ missing response or re-execute Codex. A replay retains the attempt and Step.
 A genuinely new execution after terminal BLOCKED needs new owner admission and
 receives a new v4 Step.
 
+After an automatic no-change Issue Outcome with no published Task branch or
+PR, apply the ordinary owner ready command for a new Step. When Writer verifies
+the prior admission and publication history and confirms the ref is absent,
+execution starts from the current authorized base. This requires no manual
+branch creation, dummy commit or charter edit. If the branch lookup fails,
+verify GitHub read access and retry through the ordinary route after resolving
+the failure. For `TASK_BRANCH_HISTORY_UNVERIFIED`, a missing previously
+published branch, or an unexpected ref, inspect the original Writer publication
+record and the exact native branch and PR before issuing another command.
+
 Missing automation stops only the operation requiring that capability; any
 otherwise authorized standalone route still follows the
 [manual's route and continuation rules](workflow.md#owner-acceptance-and-execution-routes).
