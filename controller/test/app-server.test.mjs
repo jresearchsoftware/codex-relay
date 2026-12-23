@@ -15,6 +15,7 @@ const TURN = '01a21300-1234-7000-8000-123456789abd';
 const OTHER_TURN = '01a21300-1234-7000-8000-123456789abe';
 const CHILD = '01a21300-1234-7000-8000-123456789abf';
 const RECONCILIATION_TURN = '01a21301-1234-7000-8000-123456789abc';
+const PASSIVE_WAKES = ['01a21301-1234-7000-8000-123456789abd', '01a21301-1234-7000-8000-123456789abe'];
 const CHILD_TURN = '01a21300-1234-7000-8000-123456789ac0';
 const SEMANTIC = { status: 'success', summary: 'Completed fixture', validation: ['fixture-only'], blockedReason: '' };
 const page = (data = []) => ({ data, nextCursor: null });
@@ -173,6 +174,10 @@ async function fixture(t, options = {}) {
                 content: params.input, clientId: params.clientUserMessageId } };
               turn = { id: RECONCILIATION_TURN, rootTurnId: TURN, status: 'completed' };
               history.push(turn);
+              for (const id of team.postReconciliationWakes ?? []) {
+                turn = { id, rootTurnId: TURN, status: 'completed' };
+                history.push(turn);
+              }
               if (team.disconnectReconciliation) throw Object.assign(new Error('connection lost'), { reconnectable: true });
               return { turn };
             }
@@ -194,6 +199,15 @@ async function fixture(t, options = {}) {
             }
             assert.equal(params.threadId, THREAD);
             assert.ok(history.some(item => item.id === params.turnId));
+            if (PASSIVE_WAKES.includes(params.turnId)) {
+              const rows = [{ turnId: params.turnId, startedAtMs: 13000,
+                item: { type: 'agentMessage', phase: 'final_answer', text: '' } }];
+              if (team.postReconciliationDelivery && params.turnId === PASSIVE_WAKES.at(-1)) {
+                rows.push({ turnId: params.turnId, item: { type: 'agentMessage',
+                  delivery: 'async', text: team.postReconciliationDelivery } });
+              }
+              return page(rows);
+            }
             if (params.turnId === RECONCILIATION_TURN) {
               const rows = [reconciliationInput, { turnId: params.turnId, startedAtMs: 12000,
                 item: { type: 'agentMessage', phase: 'final_answer', text: team.reconciledReport } }];
@@ -538,16 +552,27 @@ for (const trailingDelivery of [undefined, 'The fixture head changed to B after 
       : 'The settled fixture is at A. The exact head and focused check were confirmed.';
     const f = await fixture(t, { nativeReport: true, subagentsAllowed: true,
       rootResult: 'Published fixture head A.', continuationResult: '',
-      team: { ...overlappingReport, trailingDelivery, reconciledReport, disconnectReconciliation: true } });
-    const result = await f.run();
+      team: { ...overlappingReport, trailingDelivery, reconciledReport, disconnectReconciliation: true,
+        postReconciliationWakes: trailingDelivery ? PASSIVE_WAKES : PASSIVE_WAKES.slice(0, 1) } });
+    const result = await f.run({ recoveryMs: 250 });
     assert.equal(result.nativeReport, reconciledReport);
     assert.equal(result.appServer.nativeReportTurnId, RECONCILIATION_TURN);
+    const settledTurn = trailingDelivery ? PASSIVE_WAKES.at(-1) : PASSIVE_WAKES[0];
+    assert.equal(result.appServer.latestTurnId, settledTurn);
+    assert.equal(result.appServer.nativeReportSettledTurnId, settledTurn);
     assert.equal(f.count('thread/start'), 1);
     assert.equal(f.count('turn/start'), 2);
     assert.equal(f.checkpoints.filter(value => value.phase === 'terminal').length, 1);
     const reserved = f.checkpoints.find(value => value.reportReconciliation);
     const recovered = await f.run({ checkpoint: reserved, mode: 'reconcile' });
     assert.equal(recovered.nativeReport, reconciledReport);
+    assert.equal(recovered.appServer.nativeReportTurnId, RECONCILIATION_TURN);
+    assert.equal(recovered.appServer.nativeReportSettledTurnId, settledTurn);
+    assert.deepEqual(await f.run({ checkpoint: recovered.appServer, mode: 'reconcile' }), recovered);
+    await assert.rejects(f.run({ checkpoint: { ...reserved, cancellationRequested: true }, mode: 'reconcile' }),
+      { code: 'APP_SERVER_EXECUTION_INTERRUPTED' });
+    assert.equal(f.checkpoints.at(-1).nativeReport, undefined);
+    assert.equal(f.count('thread/start'), 1);
     assert.equal(f.count('turn/start'), 2);
   });
 }
@@ -564,7 +589,8 @@ test('rejected reconciliation leaves bounded uncertainty and cannot replay its w
 
 test('a report begun before the reserved reconciliation input cannot revive a stale result', async t => {
   const f = await fixture(t, { nativeReport: true, subagentsAllowed: true, rootResult: 'Published A.', continuationResult: '',
-    team: { ...overlappingReport, reconciliationInputAt: 12500, reconciledReport: 'A is still the result.' } });
+    team: { ...overlappingReport, reconciliationInputAt: 12500, reconciledReport: 'A is still the result.',
+      postReconciliationWakes: PASSIVE_WAKES } });
   await assert.rejects(f.run({ recoveryMs: 75 }), { code: 'APP_SERVER_REPORT_UNVERIFIED' });
   assert.equal(f.checkpoints.at(-1).nativeReport, undefined);
   assert.equal(f.count('turn/start'), 2);
@@ -572,9 +598,19 @@ test('a report begun before the reserved reconciliation input cannot revive a st
 
 test('empty reconciliation cannot revive an overlapped report', async t => {
   const f = await fixture(t, { nativeReport: true, subagentsAllowed: true, rootResult: 'Published A.', continuationResult: '',
-    team: { ...overlappingReport, reconciledReport: '' } });
+    team: { ...overlappingReport, reconciledReport: '', postReconciliationWakes: PASSIVE_WAKES } });
   await assert.rejects(f.run({ recoveryMs: 75 }), { code: 'APP_SERVER_REPORT_UNVERIFIED' });
   assert.equal(f.checkpoints.at(-1).nativeReport, undefined);
+  assert.equal(f.count('turn/start'), 2);
+});
+
+test('material activity after the reconciliation report prevents successful delivery', async t => {
+  const f = await fixture(t, { nativeReport: true, subagentsAllowed: true, rootResult: 'Published A.', continuationResult: '',
+    team: { ...overlappingReport, reconciledReport: 'Published B.', postReconciliationWakes: PASSIVE_WAKES,
+      postReconciliationDelivery: 'The result changed again.' } });
+  await assert.rejects(f.run({ recoveryMs: 75 }), { code: 'APP_SERVER_REPORT_TIMING_UNVERIFIED' });
+  assert.equal(f.checkpoints.at(-1).nativeReport, 'Published B.');
+  assert.equal(f.checkpoints.at(-1).nativeReportPartial, true);
   assert.equal(f.count('turn/start'), 2);
 });
 

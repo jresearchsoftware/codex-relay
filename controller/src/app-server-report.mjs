@@ -69,9 +69,11 @@ export async function inspectNativeReport({ turns, descendants, team, rootId, it
     // a new assignment, and visible async delivery still require disposition.
     if ((!report && !passive) || laterAsyncDelivery) lateEvidence = true;
   }
-  if (!report || reconciliation && (report.nativeReportTurnId !== latest.id ||
-      reconciliation.turnId === latest.id && (!timestamp(reconciliationInputAt) ||
-        !timestamp(beforeReport) || reconciliationInputAt >= beforeReport))) return undefined;
+  // The reserved input binds the report to its own turn. Passive wakes can
+  // advance settlement without changing that binding.
+  if (!report || reconciliation && (report.nativeReportTurnId !== reconciliation.turnId ||
+      !timestamp(reconciliationInputAt) || !timestamp(beforeReport) ||
+      reconciliationInputAt >= beforeReport)) return undefined;
   for (const id of returns.keys()) {
     if (!returnedAt.has(id) || !timestamp(beforeReport)) return undefined;
     if (returnedAt.get(id) >= beforeReport) lateEvidence = true;

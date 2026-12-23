@@ -421,6 +421,10 @@ settlement. Native item history may omit inter-agent message payloads, so this
 ordering alone cannot verify the result. The protected checkpoint reserves the
 request and binds it to the original thread and causal root. Reconnect and
 recovery read that reservation and native history without sending it again.
+The reconciliation report must come from the turn containing the reserved
+input and begin after that input completed. Subsequent passive, completed
+wakes can advance the settled turn while preserving that report. Later
+material activity still requires verified disposition.
 If the continuation or its final report cannot be verified, Controller retains
 a bounded diagnostic and the existing Writer settlement rules apply.
 
