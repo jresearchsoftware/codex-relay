@@ -69,9 +69,8 @@ test('generated package staging and atomic replacement stay collectable across d
   const config = join(scratch, 'consumer.json');
   await writeFile(config, await readFile(fileURLToPath(new URL('../../consumer/fixtures/example.json', import.meta.url))));
   await chown(config, collectorUid, collectorPrivateGid); await chmod(config, 0o600);
-  const library = join(scratch, 'library');
-  await stageCollectionLibrary(library);
-  await ownFixture(library, collectorUid, collectorPrivateGid, 0o755, 0o644);
+  const library = join(f.root, 'library');
+  await stageCollectionLibrary(library, collectorPrivateGid);
   const observer = join(scratch, 'observe.mjs');
   await writeFile(observer, `import { collectProgress } from ${JSON.stringify(pathToFileURL(join(library, 'controller/src/trusted-git.mjs')).href)};
 const identity = { uid: process.geteuid(), gid: process.getegid(), groups: process.getgroups() };

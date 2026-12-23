@@ -184,9 +184,8 @@ test(`distinct Linux UIDs preserve private ${artifactName} while recording an ac
   const config = join(scratch, 'consumer.json');
   await writeFile(config, await readFile(fileURLToPath(new URL('../../consumer/fixtures/example.json', import.meta.url))), { mode: 0o600 });
   await chown(config, collectorUid, sharedGid);
-  const library = join(scratch, 'library');
-  await stageCollectionLibrary(library);
-  await ownTree(library, collectorUid);
+  const library = join(f.root, 'library');
+  await stageCollectionLibrary(library, sharedGid);
   const script = join(scratch, 'observe.mjs');
   await writeFile(script, `import { collectProgress } from ${JSON.stringify(pathToFileURL(join(library, 'controller/src/trusted-git.mjs')).href)};
 try { console.log(JSON.stringify({ progress: await collectProgress(${JSON.stringify(f.cwd)}, ${JSON.stringify(f.envelope)}, ${JSON.stringify({ root: scratch, remote })}) })); }
