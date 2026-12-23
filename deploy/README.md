@@ -2558,6 +2558,13 @@ python3 deploy/ansible/tests/installed_runtime_proof.py
 bash deploy/ansible/tests/qualify_codex_cli.sh
 ```
 
+Both `--disposable` and `--disposable -- -vv deploy/tests deploy/ansible/tests`
+select the full deployment qualification. They check the candidate Reviewer
+binary and Docker before collecting tests and enable the Runner upstream proof.
+Reporting options without paths also keep both trees. For focused execution,
+name a single tree, file, or case after `--`. `--collect-only` can inventory both
+trees without Docker or Reviewer preflight and supplies collection evidence.
+
 The retained Reviewer configuration integration uses a separate disposable
 systemd container and the actual candidate Reviewer binary. With Docker available,
 run it explicitly from a native Linux build checkout:

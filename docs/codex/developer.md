@@ -13,6 +13,9 @@ through [applicable validation](../../CONTRIBUTING.md#local-validation) and
 in-scope corrections. Choose the supported executor before running tests,
 resolve observed failures including inherited failures, and report which
 capability-dependent cases require complementary proof on the exact candidate.
+When the assignment requires both actual App Server environments, reconcile
+separate unit inventories and results from the same candidate SHA. Report any
+unavailable route and the coverage it leaves open.
 Preserve and hand back
 useful partial work when an execution boundary prevents completion. Report the
 result, evidence, and any material limits or unresolved behavior to the caller

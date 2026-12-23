@@ -12,10 +12,39 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
+SUITES = ('deploy/tests', 'deploy/ansible/tests')
+
+
+class DisposablePreflight:
+    def pytest_sessionstart(self, session):
+        import pytest
+
+        # Use pytest's parsed collection roots, excluding individual node IDs.
+        # Reporting options and their operands cannot change the path scope.
+        config = session.config
+        if config.getoption('collectonly'):
+            return
+        paths = [Path(arg).resolve() for arg in config.args if '::' not in arg]
+        if not all(any((ROOT / suite).is_relative_to(path) for path in paths) for suite in SUITES):
+            return
+
+        reviewer = os.environ.get('RELAY_TEST_REVIEWER_BINARY')
+        if not reviewer or not Path(reviewer).is_file() or not os.access(reviewer, os.X_OK):
+            pytest.exit('set RELAY_TEST_REVIEWER_BINARY to the executable built from this candidate', returncode=2)
+        if not shutil.which('docker'):
+            pytest.exit('full disposable deployment qualification requires Docker for systemd tests', returncode=2)
+        try:
+            docker = subprocess.run(['docker', 'info', '--format', '{{.ServerVersion}}'],
+                                    capture_output=True, check=False, timeout=10)
+        except subprocess.TimeoutExpired:
+            pytest.exit('disposable Docker daemon did not answer within 10 seconds', returncode=2)
+        if docker.returncode or not docker.stdout.strip():
+            pytest.exit('full disposable deployment qualification requires a reachable disposable Docker daemon', returncode=2)
+        os.environ['RELAY_RUNNER_UPSTREAM_PROOF'] = '1'
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
         '--disposable', action='store_true',
         help='use the current root UID on an already authorized, isolated disposable Linux host',
@@ -41,19 +70,6 @@ def main():
             capture_output=True, check=False,
         ).returncode:
             parser.error('disposable qualification requires private mount, PID and network namespaces')
-        if not pytest_args:
-            reviewer = os.environ.get('RELAY_TEST_REVIEWER_BINARY')
-            if not reviewer or not Path(reviewer).is_file() or not os.access(reviewer, os.X_OK):
-                parser.error('set RELAY_TEST_REVIEWER_BINARY to the executable built from this candidate')
-            if not shutil.which('docker'):
-                parser.error('full disposable deployment qualification requires Docker for systemd tests')
-            try:
-                docker = subprocess.run(['docker', 'info', '--format', '{{.ServerVersion}}'],
-                                        capture_output=True, check=False, timeout=10)
-            except subprocess.TimeoutExpired:
-                parser.error('disposable Docker daemon did not answer within 10 seconds')
-            if docker.returncode or not docker.stdout.strip():
-                parser.error('full disposable deployment qualification requires a reachable disposable Docker daemon')
     else:
         print('Standard deployment tests use an ordinary UID. See CONTRIBUTING.md for complementary TEST coverage.',
               flush=True)
@@ -71,22 +87,25 @@ def main():
     with scratch as directory:
         root = Path(directory).resolve()
         root.chmod(0o700)  # Clear inherited setgid before creating the fixtures.
-        env = {**os.environ, 'TMPDIR': str(root), 'ANSIBLE_LOCAL_TEMP': str(root / 'ansible-local'),
-               'ANSIBLE_REMOTE_TEMP': str(root / 'ansible-remote'), 'PYTHONDONTWRITEBYTECODE': '1'}
-        env.pop('PYTEST_ADDOPTS', None)
+        os.environ.update(TMPDIR=str(root), ANSIBLE_LOCAL_TEMP=str(root / 'ansible-local'),
+                          ANSIBLE_REMOTE_TEMP=str(root / 'ansible-remote'), PYTHONDONTWRITEBYTECODE='1')
+        os.environ.pop('PYTEST_ADDOPTS', None)
         if args.disposable:
-            env.update(RELAY_TEST_DISPOSABLE='1', RELAY_TEST_DISPOSABLE_PROJECT_ROOTS='1')
-            if not pytest_args:
-                env['RELAY_RUNNER_UPSTREAM_PROOF'] = '1'
+            os.environ.update(RELAY_TEST_DISPOSABLE='1', RELAY_TEST_DISPOSABLE_PROJECT_ROOTS='1')
         else:
-            env.pop('RELAY_TEST_DISPOSABLE', None)
-            env.pop('RELAY_TEST_DISPOSABLE_PROJECT_ROOTS', None)
-        if not pytest_args:
-            pytest_args = ['deploy/tests', 'deploy/ansible/tests']
-        command = [sys.executable, '-m', 'pytest', '-q', '-rs', '-o', 'xfail_strict=true',
-                   '-o', f'cache_dir={root / "pytest-cache"}', *pytest_args]
-        result = subprocess.run(command, cwd=ROOT, env=env, check=False)
-        return result.returncode if result.returncode >= 0 else 128 - result.returncode
+            os.environ.pop('RELAY_TEST_DISPOSABLE', None)
+            os.environ.pop('RELAY_TEST_DISPOSABLE_PROJECT_ROOTS', None)
+        sys.dont_write_bytecode = True
+        tempfile.tempdir = str(root)
+        os.chdir(ROOT)
+
+        import pytest
+
+        return pytest.main(
+            ['-q', '-rs', '-o', 'xfail_strict=true', '-o', f'cache_dir={root / "pytest-cache"}',
+             '-o', f'testpaths={" ".join(SUITES)}', *pytest_args],
+            plugins=[DisposablePreflight()] if args.disposable else [],
+        )
 
 
 if __name__ == '__main__':

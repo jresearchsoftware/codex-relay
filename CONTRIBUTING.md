@@ -95,11 +95,13 @@ git diff --check
 ```
 
 The deployment entrypoint executes both pytest trees by default and reports
-skip reasons. For collection or a focused invocation, pass pytest arguments
-after `--` and name the trees or cases to run.
+skip reasons. Reporting options passed after `--` keep that default scope.
+For collection or a focused run, pass pytest options after `--` and name the
+trees, files or cases to run.
 
 ```sh
 python3 scripts/test-deployment.py -- --collect-only deploy/tests deploy/ansible/tests
+python3 scripts/test-deployment.py -- -vv
 python3 scripts/test-deployment.py -- deploy/tests/test_ansible_transport.py
 python3 scripts/test-deployment.py -- \
   deploy/tests/test_app_server_service.py::test_rendered_native_daemon_proxy_units_are_accepted_by_systemd \
@@ -112,6 +114,13 @@ the test command's exit status when capturing logs. Record excluded coverage
 by suite and capability, then run each applicable group on its capable
 executor. See [disposable TEST qualification](deploy/README.md#qualification)
 for root-owned filesystem, mount, Docker/systemd and installed-runtime work.
+
+When a Task requires identical unit coverage on both App Server routes, run
+the complete unit suite in each actual environment at the same candidate SHA
+and reconcile their case inventories. A local UID switch can exercise a
+permission-dependent case. The Task still needs evidence from each App Server
+route. Run integration and system cases in the environments that supply their
+prerequisites.
 
 The candidate scanner reads tracked working-tree files, so stage intended new
 files before running it. It checks JSON syntax, local Markdown links and bounded
