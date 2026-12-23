@@ -95,15 +95,15 @@ implementation](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-
 
 | Capability | Behavior in an admitted App Server thread |
 | --- | --- |
-| Shell, network and workspace | Commands run under the standard target's named checkout profile or the privileged target's request-scoped native full access. Relay starts them with a clean environment, task-local homes, temporary directories and caches, a development PATH and the CLI's noninteractive Git and OpenSSL settings. Native configuration can supply additional shell variables. Login shells and shell snapshots follow native settings. Snapshot capture uses the thread's filesystem policy. |
+| Shell, network and workspace | Standard commands use the dedicated service account's Unix and systemd access. The privileged target uses its existing request-scoped native full access. Relay starts them with a clean environment, task-local homes, temporary directories and caches, a development PATH and the CLI's noninteractive Git and OpenSSL settings. Native configuration can supply additional shell variables. Login shells and shell snapshots follow native settings. Snapshot capture uses the thread's filesystem policy. |
 | Browser and computer tools | Relay leaves the native feature switches alone. Tool availability depends on the selected Linux target, integrations and client. The Relay client supplies no interactive tools or approvals. |
-| Image generation | Native model, provider and account support determine availability. Input files go through the selected environment filesystem. Codex stores generated output under a thread-specific directory in the service's Codex home. The checkout profile does not grant shell access to that home. |
-| Skill MCP dependencies | Codex applies its own eligibility check. The managed filesystem profile with noninteractive approval does not authorize unattended installation of a missing MCP dependency. |
+| Image generation | Native model, provider and account support determine availability. Input files go through the selected environment filesystem. Codex stores generated output under a thread-specific directory in the service's Codex home. Shell access to the output follows the service account's filesystem permissions. |
+| Skill MCP dependencies | Codex applies its own eligibility check. Dependency installation follows native approval and administrator policy. |
 | Agent message board | Codex scopes the board to the native agent tree. The existing Subagents admission still determines whether the Developer can launch agents. Relay leaves the message-board feature at its native setting. |
 | Account Apps and plugins | The dedicated service uses native per-App and per-plugin enablement. Unselected integrations default to inactive. Explicitly enabled integrations use the service account's existing entitlements, subject to administrator policy. Configure only credentials and integrations approved for this service. The same account can serve several projects. |
 | Hooks and legacy notifications | Codex honors native hook trust and the service's notification command. Project configuration cannot supply legacy `notify`. Eligible commands execute with the dedicated service identity. Choose commands whose effects are authorized for tasks on that service. |
-| MCP servers | Trusted project and service MCP declarations follow native administrator policy. A stdio server runs as a child of the daemon. Its access can differ from a command's checkout-scoped filesystem view. The approved integration and its existing credentials determine the operations it can perform. |
-| Memories | When enabled in Codex, the service shares knowledge between its tasks. Its native background memory writer runs with service-wide checkout read access and writes to the shared memory directory. Native administrator rules protect service credentials and control resources. A Developer still works in its admitted checkout. Remembered information supplies context. The current admission supplies authority. |
+| MCP servers | Trusted project and service MCP declarations follow native administrator policy. A stdio server runs as a child of the daemon. The selected service identity, approved integration and its credentials govern the operations it can perform. |
+| Memories | When enabled in Codex, the service shares knowledge between its tasks. Its native background memory writer runs with service-wide checkout read access and writes to the shared memory directory. Unix and systemd permissions govern access to service state. The admitted checkout remains the Developer’s execution location. Remembered information supplies context. The current admission supplies authority. |
 | Goals | Codex can schedule further turns in the admitted root thread to finish a goal. On a team target, native Developer returns can also wake the Coordinator. Relay follows the original execution until its work settles, with one Step and one Writer Outcome. Native Actions cancellation targets that execution. A lost connection preserves the reservation for recovery. |
 
 The admission binds the model, reasoning effort, Subagents permission, local
@@ -494,12 +494,13 @@ development qualification have their own evidence.
 
 Product qualification of this route covers ordinary native command execution, uncached dependency download,
 workspace and `.agents` writes, task-scoped stop/reconnect/collection, concurrent
-sibling and credential boundaries and the normal Writer publication/drain path
+work, credential lease retirement and the normal Writer publication/drain path
 on the selected service. It uses an ordinary bounded Developer assignment in
 an admitted checkout, recording `id`, HOME/CODEX_HOME and the checkout path
 without credential bytes, then returning through the common handoff. The
 [Task #305 qualification](https://github.com/jresearchsoftware/codex-relay/issues/305)
-selects one Developer with Subagents Off for its first new-route proof. Reuse
+selects one Developer with Subagents Off for its first new-route proof. Its
+checkout-scoped sandbox evidence describes the earlier profile. Reuse
 the applicable product evidence; operators do not repeat that campaign as an
 installation prerequisite. Local configuration tests or requested settings
 alone cannot prove those runtime effects.
