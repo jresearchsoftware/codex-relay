@@ -32,7 +32,9 @@ cp -a -- /etc/alternatives "$fixture/etc/"
 # Keep the runner's user namespace and AppArmor context. An outer bwrap on
 # Ubuntu can confine its payload in a profile that denies the capabilities
 # needed by Codex's own bwrap when it loads project instructions.
-sudo -n -- /usr/bin/unshare --mount --propagation private /bin/sh -eu -c '
+# The private PID namespace reaps any lingering fixture descendants before
+# the outer shell removes the scratch directory.
+sudo -n -- /usr/bin/unshare --mount --pid --fork --kill-child --mount-proc --propagation private /bin/sh -eu -c '
     fixture=$1
     uid=$2
     gid=$3
@@ -46,3 +48,8 @@ sudo -n -- /usr/bin/unshare --mount --propagation private /bin/sh -eu -c '
         "$@" --managed-etc "$fixture/etc"
 ' relay-cli-mounts "$fixture" "$EUID" "$(id -g)" "$PATH" \
     "$(command -v python3)" "$(dirname -- "$0")/qualify_codex_cli.py"
+
+result=$(<"$fixture/result")
+rm -rf -- "$fixture"
+trap - EXIT
+printf '%s\n' "$result"

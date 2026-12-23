@@ -517,49 +517,49 @@ def qualify(managed_etc):
     assert not requirements.exists(), "Use a fresh managed policy fixture"
     variables = yaml.safe_load((REPO / "deploy/ansible/group_vars/all.yml").read_text())
     version = variables["relay_codex_cli_version"]
-    # Use native Linux /tmp, not a caller TMPDIR that may inherit a checkout's
-    # setgid bit/default ACL and invalidate the production umask probe.
-    with tempfile.TemporaryDirectory(prefix="codex-cli-qualification-", dir="/tmp") as temporary:
-        root = Path(temporary)
-        home = root / "home"
-        home.mkdir()
-        install = root / "bin"
-        # An allowlist, never the runner's credential-bearing environment.
-        env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "CODEX_HOME": str(home),
-               "CODEX_INSTALL_DIR": str(install), "CODEX_NON_INTERACTIVE": "1",
-               "LANG": "C", "LC_ALL": "C"}
-        for name in ("CONFIG", "CACHE", "DATA", "STATE"):
-            directory = root / name.lower()
-            directory.mkdir()
-            env[f"XDG_{name}_HOME"] = str(directory)
-        installer = root / "install.sh"
-        subprocess.run(["/usr/bin/curl", "--fail", "--silent", "--show-error", "--location", "--max-time", "60",
-                        variables["relay_codex_installer_url"], "--output", str(installer)], env=env, check=True, timeout=65)
-        # The production deploy inherits the runner service's restrictive mask.
-        # Keep the offline distribution fixture honest against the real public
-        # installer: these mkdir ancestors (unlike archived files) become 0700.
-        subprocess.run(["/bin/sh", str(installer), "--release", version], cwd=root, env=env, check=True, timeout=300, umask=0o077)
-        binary = install / "codex"
-        assert binary.is_symlink()
-        releases = home / "packages/standalone/releases"
-        assert binary.resolve().is_relative_to(releases)
-        assert binary.resolve().relative_to(releases).parts[0].startswith(version + "-")
-        for path in [home / 'packages', home / 'packages/standalone', releases,
-                     releases / binary.resolve().relative_to(releases).parts[0]]:
-            assert stat.S_IMODE(path.stat().st_mode) == 0o700, path
+    assert (managed_etc.parent / "tmp").samefile("/tmp"), "Use the isolated qualification scratch"
+    # The outer shell removes the scratch after the PID namespace has exited.
+    # A descendant that outlives its Codex parent must be gone before deletion.
+    root = Path(tempfile.mkdtemp(prefix="codex-cli-qualification-", dir="/tmp"))
+    home = root / "home"
+    home.mkdir()
+    install = root / "bin"
+    # An allowlist, never the runner's credential-bearing environment.
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "CODEX_HOME": str(home),
+           "CODEX_INSTALL_DIR": str(install), "CODEX_NON_INTERACTIVE": "1",
+           "LANG": "C", "LC_ALL": "C"}
+    for name in ("CONFIG", "CACHE", "DATA", "STATE"):
+        directory = root / name.lower()
+        directory.mkdir()
+        env[f"XDG_{name}_HOME"] = str(directory)
+    installer = root / "install.sh"
+    subprocess.run(["/usr/bin/curl", "--fail", "--silent", "--show-error", "--location", "--max-time", "60",
+                    variables["relay_codex_installer_url"], "--output", str(installer)], env=env, check=True, timeout=65)
+    # The production deploy inherits the runner service's restrictive mask.
+    # Keep the offline distribution fixture honest against the real public
+    # installer: these mkdir ancestors (unlike archived files) become 0700.
+    subprocess.run(["/bin/sh", str(installer), "--release", version], cwd=root, env=env, check=True, timeout=300, umask=0o077)
+    binary = install / "codex"
+    assert binary.is_symlink()
+    releases = home / "packages/standalone/releases"
+    assert binary.resolve().is_relative_to(releases)
+    assert binary.resolve().relative_to(releases).parts[0].startswith(version + "-")
+    for path in [home / 'packages', home / 'packages/standalone', releases,
+                 releases / binary.resolve().relative_to(releases).parts[0]]:
+        assert stat.S_IMODE(path.stat().st_mode) == 0o700, path
 
-        def run(*args):
-            return subprocess.run([str(binary), *args], cwd=root, env=env, input="",
-                                  text=True, capture_output=True, check=True, timeout=30).stdout
+    def run(*args):
+        return subprocess.run([str(binary), *args], cwd=root, env=env, input="",
+                              text=True, capture_output=True, check=True, timeout=30).stdout
 
-        assert run("--version").strip() == f"codex-cli {version}"
-        # A poisonous installed-user config must not enter the task's new home.
-        # No existing user configuration or credentials are read or modified.
-        (home / "config.toml").write_text("invalid = [\n")
-        qualify_execution(binary, root, version, requirements)
-        assert (home / "config.toml").read_text() == "invalid = [\n"
-        assert not (home / "sessions").exists()
-        print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; explicit-approval-and-sandbox-policy; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-turn-and-restart-readback; model-call=none")
+    assert run("--version").strip() == f"codex-cli {version}"
+    # A poisonous installed-user config must not enter the task's new home.
+    # No existing user configuration or credentials are read or modified.
+    (home / "config.toml").write_text("invalid = [\n")
+    qualify_execution(binary, root, version, requirements)
+    assert (home / "config.toml").read_text() == "invalid = [\n"
+    assert not (home / "sessions").exists()
+    (managed_etc.parent / "result").write_text(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; explicit-approval-and-sandbox-policy; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-turn-and-restart-readback; model-call=none")
 
 
 if __name__ == "__main__":
