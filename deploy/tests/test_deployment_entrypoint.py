@@ -32,6 +32,8 @@ import shutil
 import subprocess
 import sys
 
+import pytest
+
 script = sys.argv.pop(1)
 main = runpy.run_path(script)['main']
 main.__globals__['ROOT'] = Path.cwd()
@@ -53,6 +55,16 @@ def probe(command, **kwargs):
     return run(command, **kwargs)
 
 subprocess.run = probe
+pytest_main = pytest.main
+
+class WorkerEnvironment:
+    def pytest_sessionstart(self, session):
+        Path('worker-proof').write_text(os.environ.get('RELAY_RUNNER_UPSTREAM_PROOF', '0'))
+
+def observe(args, plugins):
+    return pytest_main(args, plugins=[*plugins, WorkerEnvironment()])
+
+pytest.main = observe
 raise SystemExit(main())
 '''
 
@@ -91,6 +103,7 @@ def test_full_scope_preserves_preflight_and_upstream_proof(deployment, tmp_path,
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert '2 passed' in result.stdout
+    assert (tmp_path / 'worker-proof').read_text() == '1'
     assert set(collection.read_text().splitlines()) == {
         str(tmp_path / 'deploy/tests/test_probe.py'), str(tmp_path / 'deploy/ansible/tests/test_ansible_probe.py'),
     }

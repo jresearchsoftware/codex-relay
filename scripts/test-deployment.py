@@ -16,12 +16,11 @@ SUITES = ('deploy/tests', 'deploy/ansible/tests')
 
 
 class DisposablePreflight:
-    def pytest_sessionstart(self, session):
+    def pytest_configure(self, config):
         import pytest
 
         # Use pytest's parsed collection roots, excluding individual node IDs.
         # Reporting options and their operands cannot change the path scope.
-        config = session.config
         if config.getoption('collectonly'):
             return
         paths = [Path(arg).resolve() for arg in config.args if '::' not in arg]
@@ -40,6 +39,7 @@ class DisposablePreflight:
             pytest.exit('disposable Docker daemon did not answer within 10 seconds', returncode=2)
         if docker.returncode or not docker.stdout.strip():
             pytest.exit('full disposable deployment qualification requires a reachable disposable Docker daemon', returncode=2)
+        # Set the proof before plugins can start workers that inherit the environment.
         os.environ['RELAY_RUNNER_UPSTREAM_PROOF'] = '1'
 
 
