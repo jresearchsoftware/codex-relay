@@ -368,6 +368,7 @@ def test_unqualified_native_context_still_launches_original_ansible_adapter(nati
             assert 'ansible_remote_tmp' not in selected
         controller, = inventory['all']['hosts'].values()
         assert controller['ansible_remote_tmp'] == str(spool / 'receipt-tmp')
+        assert calls[0][1]['env']['TMPDIR'] == str(spool)
         assert calls[0][1]['env']['ANSIBLE_LOCAL_TEMP'] == str(spool / 'controller-tmp')
     finally:
         process.temporary.cleanup()

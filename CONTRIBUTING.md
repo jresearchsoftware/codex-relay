@@ -78,7 +78,10 @@ Run the standard commands as an ordinary Linux user. On restricted workers
 set `TMPDIR` to an allowed writable directory. The deployment entrypoint
 creates private scratch with no inherited setgid and uses umask `022`.
 Run native systemd verification with `systemd-analyze` and writable `/tmp`
-for its offline manager scratch.
+for its offline manager scratch, including when `TMPDIR` points elsewhere.
+When the sandbox mounts `/tmp` read-only, run the three offline cases with
+the same candidate and ordinary UID on a native Linux executor with writable
+`/tmp`.
 
 ```sh
 npm test
@@ -98,6 +101,9 @@ after `--` and name the trees or cases to run.
 ```sh
 python3 scripts/test-deployment.py -- --collect-only deploy/tests deploy/ansible/tests
 python3 scripts/test-deployment.py -- deploy/tests/test_ansible_transport.py
+python3 scripts/test-deployment.py -- \
+  deploy/tests/test_app_server_service.py::test_rendered_native_daemon_proxy_units_are_accepted_by_systemd \
+  deploy/ansible/tests/test_reinstall_timer_continuation.py::test_rendered_timer_has_independent_start_anchor_and_valid_fixed_unit
 ```
 
 Treat every failure, setup error, unexpected pass or unqualified skip as

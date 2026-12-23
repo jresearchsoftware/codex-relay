@@ -16,6 +16,7 @@ from actions_policy import proposal
 from config import InvalidConfig, validate
 import workflow_projection as projection
 from test_consumer_workflows import HEAD, self_config
+from workflow_fixture import copy_workflow_source
 
 
 class ProjectionTests(unittest.TestCase):
@@ -23,6 +24,9 @@ class ProjectionTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix='relay-projection-')
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
+        source = tempfile.TemporaryDirectory(prefix='relay-projection-source-')
+        self.addCleanup(source.cleanup)
+        self.source = copy_workflow_source(Path(source.name))
         self.config = json.loads((ROOT / 'deploy/example.json').read_text())
         self.rendered = projection.render(self.config, HEAD, ROOT)
 
@@ -146,7 +150,7 @@ class ProjectionTests(unittest.TestCase):
             before = {path: (self.root / path).read_bytes() for path in [*previous['files'], projection.MANIFEST]}
             with tempfile.TemporaryDirectory(prefix='relay-lifecycle-proposal-') as output:
                 target = 'b' * 40
-                proposal = projection.prepare(self.config, target, ROOT, self.root, output)
+                proposal = projection.prepare(self.config, target, self.source, self.root, output)
                 self.assertEqual(proposal['state'], 'workflow-review-required')
                 self.assertEqual(proposal['revision'], target)
                 self.assertEqual(before, {path: (self.root / path).read_bytes() for path in before})
@@ -166,7 +170,7 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(self.project(next_head), before)
         self.assertEqual(contents, {path: (self.root / path).read_bytes() for path in contents})
         with tempfile.TemporaryDirectory(prefix='relay-proposal-') as output:
-            self.assertEqual(projection.prepare(self.config, next_head, ROOT, self.root, output)['state'], 'ready')
+            self.assertEqual(projection.prepare(self.config, next_head, self.source, self.root, output)['state'], 'ready')
             self.assertEqual(list(Path(output).iterdir()), [])
 
     def test_managed_queue_change_requires_projection_review_without_a_contract_bump(self):
@@ -180,7 +184,7 @@ class ProjectionTests(unittest.TestCase):
         before = {path: (self.root / path).read_bytes()
                   for path in [*previous['files'], projection.MANIFEST]}
         with tempfile.TemporaryDirectory(prefix='relay-managed-queue-proposal-') as output:
-            proposal = projection.prepare(self.config, 'b' * 40, ROOT, self.root, output)
+            proposal = projection.prepare(self.config, 'b' * 40, self.source, self.root, output)
             self.assertEqual(proposal['state'], 'workflow-review-required')
             proposed = projection.verify(self.config, 'b' * 40, ROOT, output)
             self.assertEqual(proposed['workflowContract'], previous['workflowContract'])
@@ -225,10 +229,10 @@ class ProjectionTests(unittest.TestCase):
                     'files': {path: projection.sha256(raw) for path, raw in legacy.items()}}
         (self.root / projection.MANIFEST).write_text(json.dumps(manifest))
         with tempfile.TemporaryDirectory(prefix='relay-migration-') as output:
-            self.assertEqual(projection.prepare(self.config, HEAD, ROOT, self.root, output)['state'], 'workflow-review-required')
+            self.assertEqual(projection.prepare(self.config, HEAD, self.source, self.root, output)['state'], 'workflow-review-required')
             self.assertEqual(json.loads((self.root / projection.MANIFEST).read_text()), manifest)
             shutil.copytree(output, self.root, dirs_exist_ok=True)
-            self.assertEqual(projection.prepare(self.config, 'b' * 40, ROOT, self.root, output)['state'], 'ready')
+            self.assertEqual(projection.prepare(self.config, 'b' * 40, self.source, self.root, output)['state'], 'ready')
 
     def test_equivalent_source_transports_allow_reviewable_managed_updates(self):
         https = 'https://github.com/example/codex-relay.git'
@@ -255,19 +259,19 @@ class ProjectionTests(unittest.TestCase):
                     # equivalent transport alone cannot accept stale bytes.
                     with self.assertRaisesRegex(InvalidConfig, 'workflow-projection-target-mismatch'):
                         projection.verify(self.config, HEAD, ROOT, consumer)
-                    result = projection.prepare(self.config, HEAD, ROOT, consumer, output)
+                    result = projection.prepare(self.config, HEAD, self.source, consumer, output)
                     self.assertEqual(result['state'], 'workflow-review-required')
                     expected = projection.verify(self.config, HEAD, ROOT, output)
                     self.assertEqual(expected['sourceRepository'], target_locator)
                     self.assertNotEqual(previous['files'], expected['files'])
                     self.assertEqual(baseline, {path: (Path(consumer) / path).read_bytes()
                                                 for path in baseline})
-                    integration_result = projection.integration(self.config, HEAD, ROOT, consumer, integration)
+                    integration_result = projection.integration(self.config, HEAD, self.source, consumer, integration)
                     self.assertEqual(integration_result['compatibility'], 'stale-compatible')
                     self.assertEqual(projection.verify(self.config, HEAD, ROOT, integration), expected)
                     # Regeneration of one target is stable. Direct projection
                     # uses the same binding check as both preparation paths.
-                    self.assertEqual(projection.prepare(self.config, HEAD, ROOT, consumer, output), result)
+                    self.assertEqual(projection.prepare(self.config, HEAD, self.source, consumer, output), result)
                     self.assertEqual(projection.project(self.config, HEAD, ROOT, consumer), expected)
                     self.assertEqual(projection.project(self.config, HEAD, ROOT, consumer), expected)
                     self.assertEqual(projection.verify(self.config, HEAD, ROOT, consumer), expected)
@@ -301,8 +305,8 @@ class ProjectionTests(unittest.TestCase):
                 manifest_path.write_text(json.dumps(value))
                 for operation in [
                     lambda: self.project(),
-                    lambda: projection.prepare(self.config, HEAD, ROOT, self.root, output),
-                    lambda: projection.integration(self.config, HEAD, ROOT, self.root, output),
+                    lambda: projection.prepare(self.config, HEAD, self.source, self.root, output),
+                    lambda: projection.integration(self.config, HEAD, self.source, self.root, output),
                     self.verify,
                 ]:
                     with self.assertRaises(InvalidConfig):
@@ -327,8 +331,8 @@ class ProjectionTests(unittest.TestCase):
         path.write_bytes(raw + b'# owner edit\n')
         with tempfile.TemporaryDirectory() as output:
             for operation in [self.project, self.verify,
-                              lambda: projection.prepare(self.config, HEAD, ROOT, self.root, output),
-                              lambda: projection.integration(self.config, HEAD, ROOT, self.root, output)]:
+                              lambda: projection.prepare(self.config, HEAD, self.source, self.root, output),
+                              lambda: projection.integration(self.config, HEAD, self.source, self.root, output)]:
                 with self.assertRaisesRegex(InvalidConfig, 'workflow-drift'):
                     operation()
                 self.assertEqual(list(Path(output).iterdir()), [])
@@ -463,36 +467,38 @@ class ProjectionTests(unittest.TestCase):
         path.parent.mkdir(parents=True)
         path.write_text('old consumer-owned workflow\n')
         with tempfile.TemporaryDirectory(prefix='relay-bootstrap-artifacts-') as output:
-            result = projection.prepare(self.config, HEAD, ROOT, self.root, output)
+            result = projection.prepare(self.config, HEAD, self.source, self.root, output)
             self.assertEqual(result['state'], 'workflow-review-required')
             self.assertEqual(path.read_text(), 'old consumer-owned workflow\n')
             self.assertFalse((self.root / projection.MANIFEST).exists())
             projection.verify(self.config, HEAD, ROOT, output)
-            self.assertEqual(projection.prepare(self.config, HEAD, ROOT, self.root, output), result)
+            self.assertEqual(projection.prepare(self.config, HEAD, self.source, self.root, output), result)
             # Simulate the separately owner-reviewed consumer publication.
             shutil.copytree(output, self.root, dirs_exist_ok=True)
-            self.assertEqual(projection.prepare(self.config, HEAD, ROOT, self.root, output)['state'], 'ready')
+            self.assertEqual(projection.prepare(self.config, HEAD, self.source, self.root, output)['state'], 'ready')
 
     def test_bootstrap_refuses_managed_drift_and_does_not_rewrite_a_reviewed_proposal(self):
         self.project()
         self.config['environment']['generalRunner']['name'] = 'changed-runner'
         with tempfile.TemporaryDirectory(prefix='relay-bootstrap-artifacts-') as output:
             next_head = 'b' * 40
-            projection.prepare(self.config, next_head, ROOT, self.root, output)
+            projection.prepare(self.config, next_head, self.source, self.root, output)
             proposal_path = Path(output) / next(iter(self.rendered))
             proposal_path.write_text('owner edit in proposal\n')
             with self.assertRaisesRegex(InvalidConfig, 'workflow-drift'):
-                projection.prepare(self.config, next_head, ROOT, self.root, output)
+                projection.prepare(self.config, next_head, self.source, self.root, output)
             self.assertEqual(proposal_path.read_text(), 'owner edit in proposal\n')
             source_path = self.root / next(iter(self.rendered))
             source_path.write_text('consumer drift\n')
             with self.assertRaisesRegex(InvalidConfig, 'workflow-drift'):
-                projection.prepare(self.config, next_head, ROOT, self.root, output)
+                projection.prepare(self.config, next_head, self.source, self.root, output)
 
     def test_bootstrap_cannot_write_proposals_inside_either_checkout(self):
-        with self.assertRaisesRegex(InvalidConfig, 'projection-output-outside-checkouts'):
-            projection.prepare(self.config, HEAD, ROOT, self.root, self.root / 'output')
-        self.assertFalse((self.root / 'output').exists())
+        for checkout in (self.source, self.root):
+            with self.subTest(checkout=checkout):
+                with self.assertRaisesRegex(InvalidConfig, 'projection-output-outside-checkouts'):
+                    projection.prepare(self.config, HEAD, self.source, self.root, checkout / 'output')
+                self.assertFalse((checkout / 'output').exists())
 
     def test_projection_lock_blocks_overlapping_local_mutation(self):
         self.project()

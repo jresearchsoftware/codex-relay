@@ -57,6 +57,11 @@ def main():
     else:
         print('Standard deployment tests use an ordinary UID. See CONTRIBUTING.md for complementary TEST coverage.',
               flush=True)
+    if not shutil.which('systemd-analyze') or not os.access('/tmp', os.W_OK | os.X_OK):
+        message = 'offline systemd coverage requires systemd-analyze and writable /tmp'
+        if args.disposable:
+            parser.error(message)
+        print(message + '; run the affected tests on a capable Linux executor.', flush=True)
 
     os.umask(0o022)
     try:
@@ -68,6 +73,7 @@ def main():
         root.chmod(0o700)  # Clear inherited setgid before creating the fixtures.
         env = {**os.environ, 'TMPDIR': str(root), 'ANSIBLE_LOCAL_TEMP': str(root / 'ansible-local'),
                'ANSIBLE_REMOTE_TEMP': str(root / 'ansible-remote'), 'PYTHONDONTWRITEBYTECODE': '1'}
+        env.pop('PYTEST_ADDOPTS', None)
         if args.disposable:
             env.update(RELAY_TEST_DISPOSABLE='1', RELAY_TEST_DISPOSABLE_PROJECT_ROOTS='1')
             if not pytest_args:
@@ -77,7 +83,8 @@ def main():
             env.pop('RELAY_TEST_DISPOSABLE_PROJECT_ROOTS', None)
         if not pytest_args:
             pytest_args = ['deploy/tests', 'deploy/ansible/tests']
-        command = [sys.executable, '-m', 'pytest', '-q', '-rs', '-o', 'xfail_strict=true', *pytest_args]
+        command = [sys.executable, '-m', 'pytest', '-q', '-rs', '-o', 'xfail_strict=true',
+                   '-o', f'cache_dir={root / "pytest-cache"}', *pytest_args]
         result = subprocess.run(command, cwd=ROOT, env=env, check=False)
         return result.returncode if result.returncode >= 0 else 128 - result.returncode
 

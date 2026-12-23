@@ -39,7 +39,7 @@ registerHooks({
       case './app-server-connection.mjs':
         source = 'export { appServerCommandPermissions, selectAppServerPermissionProfile, verifyTargetIdentity } from ' + JSON.stringify(original) + ';' + \`
           import assert from 'node:assert/strict';
-          import { appendFileSync, existsSync } from 'node:fs';
+          import { appendFileSync, closeSync, existsSync, openSync } from 'node:fs';
           import { createConnection } from 'node:net';
           import { join } from 'node:path';
           const trace = value => appendFileSync(process.env.QUALIFICATION_TRACE, value + '\\\\n');
@@ -70,18 +70,22 @@ registerHooks({
                   trace(params.cwd.includes('.relay-developer-isolation-') ? 'isolation' : 'retired');
                 } else {
                   trace(params.command[3] === '--push-dry-run' ? 'push' : 'read');
-                  const path = join(params.env.RELAY_DEVELOPER_GITHUB_RUNTIME, 'github-access.sock');
-                  await new Promise((resolve, reject) => {
-                    let result = '';
-                    const socket = createConnection(path);
-                    socket.setEncoding('utf8');
-                    socket.on('error', reject);
-                    socket.on('data', chunk => { result += chunk; });
-                    socket.on('end', () => {
-                      if (/^synthetic-/.test(JSON.parse(result).token)) resolve();
-                      else reject(new Error('missing synthetic credential'));
+                  const directory = openSync(params.env.RELAY_DEVELOPER_GITHUB_RUNTIME, 'r');
+                  try {
+                    await new Promise((resolve, reject) => {
+                      let result = '';
+                      const socket = createConnection('/proc/self/fd/' + directory + '/github-access.sock');
+                      socket.setEncoding('utf8');
+                      socket.on('error', reject);
+                      socket.on('data', chunk => { result += chunk; });
+                      socket.on('end', () => {
+                        if (/^synthetic-/.test(JSON.parse(result).token)) resolve();
+                        else reject(new Error('missing synthetic credential'));
+                      });
                     });
-                  });
+                  } finally {
+                    closeSync(directory);
+                  }
                 }
                 return { exitCode: 0, stdout: '', stderr: '' };
               }
@@ -122,7 +126,8 @@ test('Developer GitHub qualification entrypoint installs and verifies each selec
     await mkdir(workspaceRoot);
     await chmod(workspaceRoot, 0o2750);
     targets[environment] = {
-      workspaceRoot, socketPath: join(root, environment + '.sock'), codexHome: join(root, environment + '-home'),
+      workspaceRoot, socketPath: '/run/relay-test-' + process.pid + '/' + environment + '.sock',
+      codexHome: join(root, environment + '-home'),
       projectRoot: join(root, environment + '-project'),
       teamWorkflow: 'coordinator-developer-v1', developerPublication: 'github-native-v1'
     };

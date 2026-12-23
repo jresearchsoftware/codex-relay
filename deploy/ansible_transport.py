@@ -283,7 +283,9 @@ class TargetProcess:
             path.write_text(json.dumps(content), encoding='utf-8')
             path.chmod(0o600)
         env = backend_environment()
-        env['ANSIBLE_LOCAL_TEMP'] = str(work / 'controller-tmp')
+        # Ansible creates controller-side scratch before reading its own temp
+        # configuration. Keep both that scratch and module staging private.
+        env.update(TMPDIR=str(work), ANSIBLE_LOCAL_TEMP=str(work / 'controller-tmp'))
         self.output_paths = [work / 'controller-stdout', work / 'controller-stderr']
         self.output_streams = []
         try:

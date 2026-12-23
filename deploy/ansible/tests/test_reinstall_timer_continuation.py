@@ -178,8 +178,8 @@ def test_rendered_timer_has_independent_start_anchor_and_valid_fixed_unit(tmp_pa
     assert settings['Timer']['OnBootSec'] == interval
     assert settings['Timer']['OnUnitActiveSec'] == interval
     assert settings['Timer']['Unit'] == service_name
-    if not Path('/tmp').is_dir():
-        pytest.skip('native systemd analyzer requires /tmp for offline manager scratch')
+    if not os.access('/tmp', os.W_OK | os.X_OK):
+        pytest.skip('native systemd analyzer requires writable /tmp for offline manager scratch')
     service = tmp_path / service_name
     service.write_text('[Unit]\nDescription=Non-executed timer configuration fixture\n'
                        '[Service]\nType=oneshot\nExecStart=/bin/true\n')
@@ -193,18 +193,6 @@ def test_rendered_timer_has_independent_start_anchor_and_valid_fixed_unit(tmp_pa
     result = subprocess.run(command,
                             capture_output=True, text=True, timeout=20,
                             env=environment)
-    if result.returncode and 'Failed to setup working directory: Permission denied' in result.stderr:
-        # systemd 252 uses /tmp for offline manager scratch even with TMPDIR.
-        # Keep that scratch in a disposable namespace when the host's /tmp is
-        # unavailable to this UID; do not change host directory permissions.
-        scratch = tmp_path / 'analyzer-tmp'
-        scratch.mkdir(mode=0o700)
-        helper = ('import os,subprocess,sys;'
-                  'subprocess.run(["/bin/mount","--bind",sys.argv[1],"/tmp"],check=True);'
-                  'os.execvp(sys.argv[2],sys.argv[2:])')
-        result = subprocess.run(['/usr/bin/unshare', '--user', '--map-root-user', '--mount', '--fork',
-                                 sys.executable, '-c', helper, str(scratch), *command],
-                                capture_output=True, text=True, timeout=20, env=environment)
     assert result.returncode == 0, result.stdout + result.stderr
 
 
