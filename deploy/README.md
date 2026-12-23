@@ -2543,9 +2543,22 @@ Use the automatic privileged App Server route for the complementary full
 run on an authorized, isolated disposable TEST host. The host needs private
 mount/PID/network namespaces, writable `/tmp`, `/run` and `/var/lib`,
 an accessible disposable Docker daemon that can run privileged systemd
-containers, and the locked candidate Reviewer binary. Use an ordinary UID
-for the CLI compatibility step and the already authorized root identity for
-the deployment and installed-runtime steps.
+containers, and the locked candidate Reviewer binary. The protected-path
+fixtures execute staged programs under `/run`. If TEST mounts it with
+`noexec`, use an executable bind mount in a private mount namespace for the
+test command.
+
+```sh
+unshare --mount --propagation private bash -ec '
+  mount --bind /run /run
+  mount -o remount,bind,exec,nosuid,nodev /run
+  export RELAY_TEST_REVIEWER_BINARY="$PWD/reviewer/target/debug/reviewer-mcp-http"
+  exec python3 scripts/test-deployment.py --disposable
+'
+```
+
+Use an ordinary UID for the CLI compatibility step and the already authorized
+root identity for the deployment and installed-runtime steps.
 
 ```sh
 cargo build --manifest-path reviewer/Cargo.toml --locked

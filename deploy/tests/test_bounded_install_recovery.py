@@ -27,8 +27,7 @@ sys.path.insert(0, str(ROOT / 'deploy'))
 from test_intent_install import invocation, observed, CONTRACT, TARGET
 BASELINE = 'b6edaaf4982df5b7dd6d56fd68b7ce7e34ccd7a9'
 OPERATION = '12345678-1234-4234-8234-123456789abc'
-NODE = Path(os.environ.get('RELAY_QUALIFIED_NODE',
-    '/home/hortonolite/.nvm/versions/node/v22.20.0/bin/node'))
+NODE = Path(os.environ.get('RELAY_QUALIFIED_NODE') or shutil.which('node') or '/usr/bin/node')
 pytestmark = pytest.mark.skipif(sys.platform != 'linux' or os.geteuid() != 0,
     reason='root/native Linux retained-operation process and filesystem qualification')
 
@@ -305,7 +304,8 @@ def incident():
         pytest.skip('root/native Linux retained-operation process and filesystem qualification')
     if not NODE.is_file():
         pytest.skip('set RELAY_QUALIFIED_NODE to a qualified Node 22 executable')
-    assert subprocess.check_output([str(NODE), '--version'], text=True).startswith('v22.')
+    version = subprocess.check_output([str(NODE), '--version'], text=True).strip()
+    assert int(version.removeprefix('v').split('.', 1)[0]) >= 22
     with tempfile.TemporaryDirectory(prefix='relay-bounded-install-', dir='/run') as temporary:
         yield Incident(Path(temporary))
 

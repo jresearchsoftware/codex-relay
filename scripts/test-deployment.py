@@ -27,6 +27,9 @@ class DisposablePreflight:
         if not all(any((ROOT / suite).is_relative_to(path) for path in paths) for suite in SUITES):
             return
 
+        if not os.access('/run', os.W_OK | os.X_OK) or os.statvfs('/run').f_flag & os.ST_NOEXEC:
+            pytest.exit('full disposable deployment qualification requires writable executable /run scratch; '
+                        'see deploy/README.md#qualification', returncode=2)
         reviewer = os.environ.get('RELAY_TEST_REVIEWER_BINARY')
         if not reviewer or not Path(reviewer).is_file() or not os.access(reviewer, os.X_OK):
             pytest.exit('set RELAY_TEST_REVIEWER_BINARY to the executable built from this candidate', returncode=2)

@@ -31,6 +31,7 @@ import runpy
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -40,6 +41,16 @@ main.__globals__['ROOT'] = Path.cwd()
 main.__globals__['find_spec'] = lambda name: True
 os.geteuid = lambda: 0
 shutil.which = lambda name: name
+statvfs = os.statvfs
+access = os.access
+
+def run_mount_options(path):
+    if path == '/run':
+        return SimpleNamespace(f_flag=os.ST_NOEXEC if os.environ['TEST_RUN_NOEXEC'] == '1' else 0)
+    return statvfs(path)
+
+os.statvfs = run_mount_options
+os.access = lambda path, mode: path == '/run' or access(path, mode)
 run = subprocess.run
 
 def probe(command, **kwargs):
@@ -68,10 +79,11 @@ pytest.main = observe
 raise SystemExit(main())
 '''
 
-    def invoke(args, *, expect_proof, reviewer_available=True, docker_exit=0):
+    def invoke(args, *, expect_proof, reviewer_available=True, docker_exit=0, run_noexec=False):
         env = {**os.environ, 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1',
                'TEST_COLLECTION': str(tmp_path / 'collection'), 'TEST_EXPECT_PROOF': str(int(expect_proof)),
                'TEST_DOCKER_EXIT': str(docker_exit),
+               'TEST_RUN_NOEXEC': str(int(run_noexec)),
                'RELAY_TEST_REVIEWER_BINARY': str(reviewer) if reviewer_available else ''}
         env.pop('RELAY_RUNNER_UPSTREAM_PROOF', None)
         return subprocess.run([sys.executable, '-c', harness, str(ENTRYPOINT), '--disposable', '--', *args],
@@ -119,6 +131,14 @@ def test_focused_scope_does_not_require_full_prerequisites_and_propagates_failur
     result = deployment(args, expect_proof=True, reviewer_available=False, docker_exit=1)
     assert result.returncode == 1, result.stdout + result.stderr
     assert '1 failed' in result.stdout
+
+
+def test_full_scope_rejects_noexec_run_before_collection(deployment, tmp_path):
+    result = deployment((), expect_proof=False, run_noexec=True)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert 'requires writable executable /run scratch' in result.stderr
+    assert not (tmp_path / 'collection').exists()
+    assert not (tmp_path / 'docker-probes').exists()
 
 
 def test_collection_only_reports_both_trees_without_running_full_preflight(deployment, tmp_path):
