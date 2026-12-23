@@ -630,3 +630,23 @@ def qualify(managed_etc):
     # A descendant that outlives its Codex parent must be gone before deletion.
     root = Path(tempfile.mkdtemp(prefix="codex-cli-qualification-", dir="/tmp"))
     binary, home, env = install_official_codex(root, variables)
+
+    def run(*args):
+        return subprocess.run([str(binary), *args], cwd=root, env=env, input="",
+                              text=True, capture_output=True, check=True, timeout=30).stdout
+
+    assert run("--version").strip() == f"codex-cli {version}"
+    # A poisonous installed-user config must not enter the task's new home.
+    # No existing user configuration or credentials are read or modified.
+    (home / "config.toml").write_text("invalid = [\n")
+    qualify_execution(binary, root, version, requirements)
+    assert (home / "config.toml").read_text() == "invalid = [\n"
+    assert not (home / "sessions").exists()
+    (managed_etc.parent / "result").write_text(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; explicit-approval-and-sandbox-policy; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-turn-and-restart-readback; dynamic-linked-worktrees-standard-and-privileged-rpc-fixtures; model-call=none")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--managed-etc", type=Path, required=True,
+                        help="writable path to the etc fixture mounted by qualify_codex_cli.sh")
+    qualify(parser.parse_args().managed_etc)
