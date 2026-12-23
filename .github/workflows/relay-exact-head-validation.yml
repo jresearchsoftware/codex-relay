@@ -177,7 +177,7 @@ jobs:
               cp -a --no-preserve=ownership /candidate/. /work
               cd /work
               git rev-parse HEAD
-              python3 deploy/ansible/tests/installed_runtime_proof.py
+              /usr/local/lib/relay-proof/bin/python3 deploy/ansible/tests/installed_runtime_proof.py
             '
 
   publisher-readiness:
