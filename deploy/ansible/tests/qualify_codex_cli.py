@@ -506,9 +506,10 @@ try {
       });
       assert.equal(linkedGit.exitCode, 128, linkedGit.stderr);
       assert.equal(linkedGit.stdout, '');
-      assert.ok(linkedGit.stderr.includes('not a git repository'), linkedGit.stderr);
-      assert.ok(linkedGit.stderr.includes(linked.admin), linkedGit.stderr);
-      for (const path of [linked.mainFile, linked.siblingHead]) {
+      // Git 2.56 reports the pointer file; earlier Git reports its target.
+      assert.ok(linkedGit.stderr.includes(`not a git repository: ${linked.admin}`) ||
+        linkedGit.stderr.includes(`gitfile does not point to a valid repository: ${linked.cwd}/.git`), linkedGit.stderr);
+      for (const path of [linked.admin + '/HEAD', linked.mainFile, linked.siblingHead]) {
         const denied = await client.request('command/exec', {
           ...linkedPolicy, command: ['/usr/bin/cat', path]
         });
