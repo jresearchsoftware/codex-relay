@@ -49,7 +49,7 @@ class RetainedReviewerSystemd(DisposableSystemdLifecycle):
             'run', '--detach', '--privileged', '--cgroupns=host', '--name', self.name,
             '--tmpfs', '/run:exec', '--tmpfs', '/run/lock', '--tmpfs', '/tmp',
             '--volume', '/sys/fs/cgroup:/sys/fs/cgroup:rw', 'debian:12', 'bash', '-c',
-            'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq '
+            'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends '
             'systemd systemd-sysv dbus iproute2 passwd procps python3 python3-yaml '
             'python3-jinja2 python3-pytest ansible-core ca-certificates && exec /lib/systemd/systemd',
         ], timeout=120)
@@ -62,7 +62,8 @@ class RetainedReviewerSystemd(DisposableSystemdLifecycle):
                 raise AssertionError(self._run_docker(['logs', self.name]).stdout)
             time.sleep(.5)
         else:
-            raise AssertionError('disposable TEST systemd did not start')
+            logs = self._run_docker(['logs', '--tail', '30', self.name])
+            raise AssertionError(f'disposable TEST systemd did not start:\n{logs.stdout}{logs.stderr}')
         self._run_docker(['cp', str(self.root), self.name + ':/opt/lifecycle'])
         self._exec_shell('mkdir -p /opt/task202-step11-source')
         self._run_docker(['cp', str(REPOSITORY / 'deploy'), self.name + ':' + (SOURCE / 'deploy').as_posix()])
@@ -451,7 +452,7 @@ def _inside_run():
     # Only the external transport adapter is injected. Both production task
     # bodies retain their real stdin contract, decision, renderer and checks.
     maintained = yaml.safe_load((tasks_root / 'upgrade-maintained-runners.yml').read_text())
-    maintained[0]['ansible.builtin.command']['argv'] = proof_argv
+    next(task for task in maintained if 'ansible.builtin.command' in task)['ansible.builtin.command']['argv'] = proof_argv
     (tasks_root / 'retained-test-maintained.yml').write_text(yaml.safe_dump(maintained))
     adoption = yaml.safe_load((tasks_root / 'upgrade-reviewer-config-adoption.yml').read_text())
     next(task for task in adoption if 'ansible.builtin.command' in task)['ansible.builtin.command']['argv'] = proof_argv
@@ -460,7 +461,8 @@ def _inside_run():
     next(task for task in activate if task.get('ansible.builtin.include_tasks') ==
          'upgrade-reviewer-config-adoption.yml')['ansible.builtin.include_tasks'] = 'retained-test-adoption.yml'
     validation = yaml.safe_load((tasks_root / 'upgrade-lifecycle-validation.yml').read_text())
-    validation[0]['ansible.builtin.include_tasks'] = 'retained-test-maintained.yml'
+    next(task for task in validation if task.get('ansible.builtin.include_tasks') ==
+         'upgrade-maintained-runners.yml')['ansible.builtin.include_tasks'] = 'retained-test-maintained.yml'
     (tasks_root / 'retained-test-activate.yml').write_text(yaml.safe_dump(activate))
     (tasks_root / 'retained-test-validation.yml').write_text(yaml.safe_dump(validation))
     sequence = [*_identity_tasks(),

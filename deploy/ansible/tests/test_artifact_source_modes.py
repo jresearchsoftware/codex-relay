@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import stat
 import subprocess
+import tempfile
 
 import pytest
 import yaml
@@ -20,11 +21,13 @@ def run(argv, **kwargs):
     return result
 
 
-def test_actual_archive_export_and_retained_repair_preserve_bytes_modes_and_symlink_targets(tmp_path):
+def test_actual_archive_export_and_retained_repair_preserve_bytes_modes_and_symlink_targets(request):
     if not shutil.which('ansible-playbook'):
         pytest.skip('requires actual Ansible artifact tasks')
-    for parent in [tmp_path, tmp_path.parent, tmp_path.parent.parent]:
-        parent.chmod(0o755)
+    scratch = tempfile.TemporaryDirectory(prefix='relay-artifact-modes-', dir='/run')
+    request.addfinalizer(scratch.cleanup)
+    tmp_path = Path(scratch.name)
+    tmp_path.chmod(0o755)
     repository = tmp_path / 'repository'
     repository.mkdir()
     outside = tmp_path / 'outside'

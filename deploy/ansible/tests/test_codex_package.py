@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import stat
 import subprocess
+import tempfile
 
 import pytest
 import yaml
@@ -18,11 +19,12 @@ pytestmark = pytest.mark.skipif(os.name != 'posix' or os.geteuid() != 0,
 
 
 @pytest.fixture
-def package(tmp_path):
-    # Pytest's root-owned ancestors also need search permission for the two
-    # throwaway numeric identities; no host account/group is created.
-    tmp_path.parent.chmod(0o755)
-    tmp_path.parent.parent.chmod(0o755)
+def package(request):
+    # Give the synthetic UIDs their own traversable fixture without changing
+    # the permissions of shared pytest scratch.
+    scratch = tempfile.TemporaryDirectory(prefix='relay-codex-package-', dir='/run')
+    request.addfinalizer(scratch.cleanup)
+    tmp_path = Path(scratch.name)
     tmp_path.chmod(0o755)
     runtime = tmp_path / 'codex-runtime'
     runtime.mkdir(mode=0o755)

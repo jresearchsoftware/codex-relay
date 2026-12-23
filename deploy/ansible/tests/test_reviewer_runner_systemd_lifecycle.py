@@ -73,8 +73,8 @@ class DisposableSystemdLifecycle:
         self._render_fixture()
 
     def __enter__(self):
-        self._start_container()
         try:
+            self._start_container()
             self._install_units()
             return self
         except Exception:

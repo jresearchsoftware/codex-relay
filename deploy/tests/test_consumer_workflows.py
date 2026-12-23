@@ -399,7 +399,8 @@ for (const value of [condition, recovery.jobs.recover.if]) {
 
     @unittest.skipUnless(NODE and os.name != 'nt', 'Installed-release fixtures require native Linux paths')
     def test_actual_workflow_scripts_fail_before_unaccepted_runtime_and_preserve_recovery_inputs(self):
-        with tempfile.TemporaryDirectory(prefix='relay-workflows-') as temporary:
+        scratch = '/run' if sys.platform == 'linux' and os.geteuid() == 0 else None
+        with tempfile.TemporaryDirectory(prefix='relay-workflows-', dir=scratch) as temporary:
             install = Path(temporary)
             release = install / 'releases' / HEAD
             source = release / 'reviewed-source/controller/src'
@@ -444,6 +445,7 @@ for (const value of [condition, recovery.jobs.recover.if]) {
                 shutil.copyfile(NODE, node)
                 Path(node).chmod(0o755)
                 unreadable = subprocess.run([node, '-e', 'require("node:fs").readFileSync(process.argv[1])', str(manifest)],
+                                            cwd=install, env={'PATH': os.defpath},
                                             text=True, capture_output=True, **child_options)
                 self.assertNotEqual(unreadable.returncode, 0, 'Fixture must deny the restricted manifest')
                 self.assertIn('EACCES', unreadable.stderr)
@@ -451,12 +453,12 @@ for (const value of [condition, recovery.jobs.recover.if]) {
             def execute(value, overrides=None):
                 _, step = control_step(value)
                 code = javascript(step).replace('/opt/codex-relay', install.as_posix()).replace('/usr/bin/node', node)
-                environment = {**os.environ, 'EXPECTED_WORKFLOW_CONTRACT': 'relay-workflows-v1', 'GITHUB_SHA': HEAD,
+                environment = {'PATH': os.defpath, 'EXPECTED_WORKFLOW_CONTRACT': 'relay-workflows-v1', 'GITHUB_SHA': HEAD,
                                'RECOVERY_OPERATION': 'inspect', 'RECOVERY_RUN_ID': '99',
                                'RECOVERY_ATTEMPT_ID': 'run-99', 'RECOVERY_AUTHORIZATION_ID': '',
                                **(overrides or {})}
                 return subprocess.run([node, '--input-type=module', '-e', code],
-                                      env=environment, text=True, capture_output=True, **child_options)
+                                      cwd=install, env=environment, text=True, capture_output=True, **child_options)
 
             started = execute(self.routing)
             self.assertEqual(started.returncode, 0, started.stderr)

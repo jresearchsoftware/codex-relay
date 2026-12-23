@@ -30,6 +30,10 @@ class DisposablePreflight:
         if not os.access('/run', os.W_OK | os.X_OK) or os.statvfs('/run').f_flag & os.ST_NOEXEC:
             pytest.exit('full disposable deployment qualification requires writable executable /run scratch; '
                         'see deploy/README.md#qualification', returncode=2)
+        apt_tools = [name for name in ('apt-get', 'dpkg-deb', 'gpg', 'gpg-agent', 'gpgconf') if not shutil.which(name)]
+        if apt_tools:
+            pytest.exit('full disposable deployment qualification requires signed APT fixture tools; missing '
+                        + ', '.join(apt_tools), returncode=2)
         reviewer = os.environ.get('RELAY_TEST_REVIEWER_BINARY')
         if not reviewer or not Path(reviewer).is_file() or not os.access(reviewer, os.X_OK):
             pytest.exit('set RELAY_TEST_REVIEWER_BINARY to the executable built from this candidate', returncode=2)

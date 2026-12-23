@@ -2543,8 +2543,9 @@ Use the automatic privileged App Server route for the complementary full
 run on an authorized, isolated disposable TEST host. The host needs private
 mount/PID/network namespaces, writable `/tmp`, `/run` and `/var/lib`,
 an accessible disposable Docker daemon that can run privileged systemd
-containers, and the locked candidate Reviewer binary. The protected-path
-fixtures execute staged programs under `/run`. If TEST mounts it with
+containers, APT and Debian package tools (`apt-get`, `dpkg-deb`), GnuPG
+(`gpg`, `gpg-agent`, `gpgconf`) and the locked candidate Reviewer binary. The
+protected-path fixtures execute staged programs under `/run`. If TEST mounts it with
 `noexec`, use an executable bind mount in a private mount namespace for the
 test command.
 

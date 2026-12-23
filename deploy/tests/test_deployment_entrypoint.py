@@ -40,7 +40,7 @@ main = runpy.run_path(script)['main']
 main.__globals__['ROOT'] = Path.cwd()
 main.__globals__['find_spec'] = lambda name: True
 os.geteuid = lambda: 0
-shutil.which = lambda name: name
+shutil.which = lambda name: None if name == os.environ['TEST_MISSING_TOOL'] else name
 statvfs = os.statvfs
 access = os.access
 
@@ -79,11 +79,12 @@ pytest.main = observe
 raise SystemExit(main())
 '''
 
-    def invoke(args, *, expect_proof, reviewer_available=True, docker_exit=0, run_noexec=False):
+    def invoke(args, *, expect_proof, reviewer_available=True, docker_exit=0, run_noexec=False, missing_tool=''):
         env = {**os.environ, 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1',
                'TEST_COLLECTION': str(tmp_path / 'collection'), 'TEST_EXPECT_PROOF': str(int(expect_proof)),
                'TEST_DOCKER_EXIT': str(docker_exit),
                'TEST_RUN_NOEXEC': str(int(run_noexec)),
+               'TEST_MISSING_TOOL': missing_tool,
                'RELAY_TEST_REVIEWER_BINARY': str(reviewer) if reviewer_available else ''}
         env.pop('RELAY_RUNNER_UPSTREAM_PROOF', None)
         return subprocess.run([sys.executable, '-c', harness, str(ENTRYPOINT), '--disposable', '--', *args],
@@ -137,6 +138,14 @@ def test_full_scope_rejects_noexec_run_before_collection(deployment, tmp_path):
     result = deployment((), expect_proof=False, run_noexec=True)
     assert result.returncode == 2, result.stdout + result.stderr
     assert 'requires writable executable /run scratch' in result.stderr
+    assert not (tmp_path / 'collection').exists()
+    assert not (tmp_path / 'docker-probes').exists()
+
+
+def test_full_scope_rejects_missing_signed_apt_tool_before_collection(deployment, tmp_path):
+    result = deployment((), expect_proof=False, missing_tool='gpg')
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert 'requires signed APT fixture tools; missing gpg' in result.stderr
     assert not (tmp_path / 'collection').exists()
     assert not (tmp_path / 'docker-probes').exists()
 
