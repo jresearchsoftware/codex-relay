@@ -54,24 +54,28 @@ targets and projects real symlinks in a root-owned directory. Mounting that
 directory preserves compiler installation paths and plugins; unrelated host
 alternatives stay outside the service. Missing or non-public aliases remain
 absent, matching the CLI route.
-Native `relay-developer` permissions provide minimal public reads, read access
-to the verified complete Codex payload and Rust toolchain, network access and
-task-owned workspace writes including `.git`, `.agents`, `.codex` and `.aws`.
-Those grants apply only inside the admitted checkout, not host credentials.
-Relay selects this
-named native profile with noninteractive approval behavior for the standard
-target. The explicitly selected privileged target uses its existing native
-permissions.
-Native service requirements protect the named profile from project overrides.
-The installer preserves host approval rules and allowed-profile constraints.
-It reports a conflict if the host disallows `relay-developer` or already
-defines it differently. The service inherits administrator MCP policy, including
-an empty or restricted allowlist. With no administrator allowlist, native
-project and service configuration determine which servers are available.
-The root-owned unit selects `relay-developer` at launch. Host managed
-configuration retains its native precedence. Codex maintains its own
-`CODEX_HOME/config.toml`, including project trust. Fresh installs let Codex
-create the file, and upgrades preserve any existing file and its entries.
+Standard uses the built-in native `:danger-full-access` permission profile
+under the dedicated non-root service account. Codex adds no filesystem or
+network sandbox. Commands, trusted hooks and project configuration can act on
+anything the service account can access, including outside registered Project
+Roots. This includes other accessible checkouts, common Git metadata, service
+login files and session state owned by the same account. Treat projects and
+hooks on this instance as trusted at the service-account level. The same UID
+can reach the daemon's private endpoint and any accessible live attempt
+credential socket. Existing Unix ownership, modes and groups, the private
+systemd `/tmp` and reduced read-only `/etc`, and the denied CLI Codex home
+still apply. Host credential paths protected by those controls remain outside
+its access. Privileged selection uses its existing endpoint and policy.
+
+The managed requirements and root-owned unit select `:danger-full-access`.
+Installation preserves host approval and integration rules, including an empty
+or restricted MCP allowlist. It reports a host policy conflict if the host
+requires a different default, excludes full access, or mandates filesystem
+read denials that full access cannot enforce. The old service-local restricted
+profile and its filesystem denials are replaced on Apply. Codex retains its
+own `CODEX_HOME/config.toml` and existing project trust entries. Loaded-state
+verification checks the selected process, bound policy bytes, managed profile
+and command UID before admission resumes.
 
 ### Developer capabilities on this route
 
@@ -135,16 +139,15 @@ An App permission change uses the installation owner's ordinary GitHub
 administration path.
 
 Before installing the desired publication mode, Apply tests each enabled
-target through its selected App Server. The standard target uses the
-`relay-developer` profile and the privileged target uses native
-`danger-full-access` for the qualification commands. The check issues credentials
-through the protected Writer App, exercises HTTPS Git (including an
-authenticated dry-run push) and GitHub CLI access to PRs and CI, forces a fresh
-credential request, and revokes both probe credentials. The standard check
-verifies denial from a neighboring sandbox while the original lease is live.
-The privileged check verifies that a separate attempt directory has no lease
-and the original endpoint becomes inaccessible after retirement. Root retains
-host-wide access to live leases. A failure reports a
+App Server target using its existing route. Standard uses its managed
+`:danger-full-access` profile and privileged uses the native full-access
+sandbox selection. The check issues credentials through the protected Writer
+App, exercises HTTPS Git (including an authenticated dry-run push) and GitHub
+CLI access to PRs and CI, forces a fresh credential request, and revokes both
+probe credentials. It verifies that a separate attempt has no lease of its
+own and that the original endpoint becomes inaccessible after retirement.
+Standard sessions share a Unix identity and can reach each other's live lease
+when the underlying path permissions allow it. A failure reports a
 `DEVELOPER_GITHUB_*` diagnostic before the publication mode changes.
 
 Apply installs one root-owned Git and gh client per client revision. The
@@ -205,10 +208,9 @@ procedure](../controller/README.md#pre-dispatch-admission-finalization).
 Already-contained attempts retain their exact publication recovery. Keep
 the original attempt state and runtime available until reconciliation is complete.
 
-Relay uses Bubblewrap for the named restricted profile because native legacy
-Landlock cannot enforce its socket isolation. The adapter declines interactive
-approval requests. The thread request opts out of optional Daybreak program propagation.
-The admitted model and effort carry no separate access-program selection.
+The adapter declines interactive approval requests. The thread request opts
+out of optional Daybreak program propagation. The admitted model and effort
+carry no separate access-program selection.
 
 Codex records a causal root on native goal turns. Reconnecting to a live
 daemon lets Relay verify the original assignment and follow that root. After
@@ -217,36 +219,9 @@ attempt open for reconciliation if it cannot attribute the new turn. A native
 V2 child can also refuse a direct request to pause its goal. An unconfirmed
 stop keeps the attempt in drain accounting.
 
-The native memory consolidator uses a service-wide read profile. On the managed
-service, administrator filesystem denials cover the service's login, MCP
-credentials, private configuration, session history, control endpoints and
-ordinary CLI workspaces. The daemon can still perform its own authentication.
-The administrator can extend these denials to site-specific credential paths.
 Native memory summaries and retrieval remain available to admitted Developers.
-
-The pilot uses native file-based login. Codex replaces its credential file
-atomically. On Linux, native shell sandboxing expands wildcard denials when
-a command starts. The denial for temporary credential files covers matches
-present at that point. A file created during a later refresh can briefly fall
-outside an already running command's mask. The pilot owner accepted this
-limitation for accidental-access protection. See the [native credential file
-replacement](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/login/src/auth/storage_file.rs)
-and [Linux mount construction](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/linux-sandbox/src/bwrap.rs).
-
-The [owner's capability and isolation
-decision](https://github.com/jresearchsoftware/codex-relay/issues/305#issuecomment-7285014550)
-preserves credential isolation, other checkouts and Writer-only authenticated
-publication. The native [image tool](https://github.com/openai/codex/tree/rust-v0.172.0/codex-rs/ext/image-generation/src),
-[shell snapshot sandbox](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/shell_snapshot_sandbox.rs),
-[skill MCP policy](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/mcp_skill_dependencies.rs)
-and [agent board host](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/agent-message-board-host/src/lib.rs)
-describe these behaviors in Codex 0.172.0. See also the native [MCP process
-launcher](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/rmcp-client/src/stdio_server_launcher.rs),
-[project configuration loader](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/config/src/loader/mod.rs),
-[hook execution](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/hooks/src/engine/command_runner.rs),
-[memory context](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/ext/memories/src/extension.rs),
-[background memory consolidation](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/memories/write/src/phase2.rs)
-and [goal continuation](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/ext/goal/src/extension.rs).
+Service-account ownership governs access to shared memory, configuration and
+state.
 
 ## Authenticate and pair the selected instance
 
@@ -357,51 +332,28 @@ Desktop could group a chat under a saved folder while `project/list` was empty.
 
 ### Git metadata in Desktop-created worktrees
 
-The standard `relay-developer` profile applies the workspace rules to the
-linked worktree's directory. Its `.git` is a pointer to a worktree administration
-directory under the Project Root's common Git directory. The standard
-workspace grant covers that pointer file. In Codex 0.178.0 and 0.180.0,
-`:workspace_roots` expands paths against the thread's execution roots. The
-saved Project Root and the native trust entry do not select a managed permission
-profile or resolve Git metadata paths. Codex checks trust against the
-registered root and can load its shared hook declarations. A worktree-local
-profile with the same name as the managed profile conflicts with the
-administrator definition. See the [0.180.0 permission compiler](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/config/permissions.rs)
-and [managed profile selection](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/config/mod.rs).
+The native Codex App creates and registers the worktree. Its `.git` pointer
+leads to a worktree-specific administrative directory under the common Git
+directory of the Project Root. With full access, Git resolves and updates those
+paths using the Unix permissions of the selected service identity. New worktree
+paths require no profile entry or pre-registration with Relay. Git hooks,
+shared configuration and main checkout files are accessible when the service
+identity has the relevant Unix permissions. Concurrent worktrees have separate
+HEADs and indexes and share refs, objects and other common metadata.
 
-To diagnose this boundary in a disposable Desktop-created worktree, run
-`git rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir HEAD`
-inside the standard session. Compare it with the same command under the
-service identity outside the session. A sandbox-only exit 128 identifying the
-external administration directory distinguishes this case from a bad worktree
-registration. Checking out a branch also needs writes to that administration
-directory for the worktree's HEAD, index and `FETCH_HEAD`. With the two releases
-above in a disposable Linux sandbox, the standard profile gave Git exit 128.
-A root-read fixture resolved all four values, but creating a branch, committing
-and fetching hit read-only Git metadata. A common-directory-only write fixture
-resolved all four values and still failed at the worktree's `HEAD.lock`.
+The earlier restricted profile could resolve shared metadata with static grants
+but still failed branch creation at `HEAD.lock` in dynamically created worktrees.
+Explicit grants for pre-existing administration paths succeeded only for those
+paths. [Task #343's Option B decision](https://github.com/jresearchsoftware/codex-relay/issues/343#issuecomment-7992270783)
+selects the service account as the Standard access boundary.
 
-The owner selected shared access to Git metadata across five configured Standard
-Project Roots in [Task #343](https://github.com/jresearchsoftware/codex-relay/issues/343).
-In a disposable native App Server fixture, static grants for the common metadata
-and its writable stores allowed ref updates across all five projects and resolved
-all four discovery values in two linked worktrees. Both worktrees still hit a
-read-only `HEAD.lock` when creating their branches.
-
-Codex applies an automatic read-only mask to the administration directory reached
-through each worktree's `.git` pointer. Only an explicit rule for the resolved
-directory removes that default mask. A trailing `/**` compiles to a grant on its
-parent directory. A wildcard at the worktree identifier is unsupported for read
-or write grants. See the [native Linux permission projection](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/protocol/src/permissions.rs)
-and [permission path compiler](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/config/permissions.rs).
-
-With explicit test rules for both already-created administration directories,
-the fixture passed concurrent branch creation, commits and fetches from its
-local remote. The two HEADs and indexes stayed independent. Main checkout bytes,
-shared hooks and config were protected, and metadata outside the configured set
-remained inaccessible. These fixture rules cannot bind the administrator profile
-to future worktrees created by Desktop after Apply. Qualification of actual
-Standard and privileged Desktop worktrees is still outstanding.
+For disposable TEST qualification, create two new worktrees from the paired
+Codex App on each of Standard and privileged. In each worktree run
+`git rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir HEAD`,
+then create a distinct branch, stage and commit a distinct file and fetch from
+an authorized remote. Confirm separate HEADs and indexes and compare the main
+checkout's branch, index and tracked files before and after the operations.
+The native RPC fixture uses synthetic Git worktrees and a local remote.
 
 ### Standard and privileged environment selection
 

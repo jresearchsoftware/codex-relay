@@ -288,37 +288,17 @@ def qualify_app_server(binary, root, provider_port, requirements):
         qualify_app_server_home(binary, fixture, provider_port, requirements, existing)
 
 
-def make_linked_worktree_fixture(root, env):
-    projects = [root / f"project-{index}" for index in range(5)]
-    project = projects[0]
-    sibling = root / "sibling"
-    for path in (*projects, sibling):
+def linked_worktree_fixture(root, env):
+    project, remote = root / "project", root / "outside-project"
+    head = {}
+    for path in (project, remote):
         subprocess.run(["git", "init", "--quiet", str(path)], check=True, env=env)
-    for index, path in enumerate(projects):
-        (path / "tracked.txt").write_text("linked fixture\n" if not index else f"project {index}\n")
+        (path / "tracked.txt").write_text(f"{path.name} fixture\n")
         git_fixture(path, env, "add", "tracked.txt")
         git_fixture(path, env, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                     "commit", "--quiet", "-m", "Fixture")
-    # Establish the registered paths and commit outside the sandbox under
-    # the same UID. A sandbox failure must not mask a broken Git fixture.
-    common = project / ".git"
-    head = git_fixture(project, env, "rev-parse", "HEAD").strip()
-    worktrees = []
-    for name in ("linked", "linked-peer"):
-        linked = root / name
-        git_fixture(project, env, "worktree", "add", "--quiet", "--detach", str(linked), "HEAD")
-        assert (linked / ".git").is_file()
-        admin = common / "worktrees" / name
-        paths = git_fixture(linked, env, "rev-parse", "--path-format=absolute",
-                            "--show-toplevel", "--absolute-git-dir", "--git-common-dir", "HEAD").splitlines()
-        assert paths == [str(linked), str(admin), str(common), head], paths
-        worktrees.append({"cwd": str(linked), "admin": str(admin), "paths": paths})
-    return {**worktrees[0], "peer": worktrees[1], "projectRoot": str(project),
-            "projects": [{"root": str(path), "head": git_fixture(path, env, "rev-parse", "HEAD").strip()}
-                         for path in projects],
-            "mainFile": str(project / "tracked.txt"),
-            "mainWrite": str(project / "unexpected-write"), "siblingHead": str(sibling / ".git/HEAD"),
-            "siblingWrite": str(sibling / ".git/unexpected-write")}
+        head[path] = git_fixture(path, env, "rev-parse", "HEAD").strip()
+    return {"project": str(project), "head": head[project], "remote": str(remote), "remoteHead": head[remote]}
 
 
 def git_fixture(cwd, env, *args):
@@ -329,11 +309,10 @@ def qualify_app_server_home(binary, root, provider_port, requirements, existing)
     env = isolated_environment(root / "app-server")
     home = Path(env["CODEX_HOME"])
     binary = binary.resolve(strict=True)
-    release = binary.parent.parent
     config = home / "config.toml"
     previous_checkout = root / "already-trusted"
-    linked = make_linked_worktree_fixture(root, env) if existing else None
-    trusted_projects = [str(previous_checkout), linked["projectRoot"]] if linked else []
+    linked = linked_worktree_fixture(root, env) if existing else None
+    trusted_projects = [str(previous_checkout), linked["project"]] if linked else []
     if existing:
         config.write_text('default_permissions = "relay-developer"\n'
                           + ''.join(f'[projects.{json.dumps(path)}]\ntrust_level = "trusted"\n'
@@ -345,56 +324,40 @@ def qualify_app_server_home(binary, root, provider_port, requirements, existing)
     # The writable fixture path is an alias of the read-only, real native
     # requirements location in this private mount namespace.
     work = root / "app-server-work"
-    requirements.write_text(f"""
-default_permissions = "relay-developer"
-allowed_approval_policies = ["never"]
-
+    recipe = REPO / "deploy/ansible/roles/relay_codex_runtime"
+    spec = importlib.util.spec_from_file_location("managed_requirements", recipe / "files/relay-app-server-requirements.py")
+    managed_requirements = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(managed_requirements)
+    selected = (recipe / "templates/relay-app-server-requirements.toml.j2").read_text()
+    host = '''allowed_approval_policies = ["never"]
 [allowed_permission_profiles]
-relay-developer = true
+":danger-full-access" = true
 ":read-only" = true
-
-[permissions.filesystem]
-deny_read = [{json.dumps(str(work / 'denied.txt'))}]
-
-[permissions.relay-developer.filesystem]
-":minimal" = "read"
-{json.dumps(str(home / 'tmp/arg0-linux'))} = "read"
-{json.dumps(str(release))} = "read"
-
-[permissions.relay-developer.filesystem.":workspace_roots"]
-"." = "write"
-".git" = "write"
-".agents" = "write"
-".codex" = "write"
-".aws" = "write"
-
-[permissions.relay-developer.network]
-enabled = true
-""")
+'''
+    requirements.write_text(managed_requirements.compose(host, selected))
     subprocess.run(["git", "init", "--quiet", str(work)], check=True, env=env)
     (work / "readable.txt").write_text("public fixture\n")
-    (work / "denied.txt").write_text("protected fixture\n")
+    inaccessible = work / "unix-inaccessible.txt"
+    inaccessible.write_text("protected fixture\n")
+    inaccessible.chmod(0)
     # A trusted project's alternative is allowed by the administrator, but
     # the service's launch selection must take precedence over this default.
     (work / ".codex").mkdir()
     (work / ".codex/config.toml").write_text('default_permissions = ":read-only"\n')
     socket_alias = root / "rpc.sock"
     command = [str(binary), "app-server", "--listen", f"unix://{socket_alias}",
-               "--config", "default_permissions=relay-developer",
+               "--config", "default_permissions=:danger-full-access",
                "--config", 'model_provider="qualification"',
                "--config", 'model_providers.qualification={name="qualification",'
                f'base_url="http://127.0.0.1:{provider_port}/v1",wire_api="responses",'
                'requires_openai_auth=false,supports_websockets=false}']
-    run_app_server_probe(command, env, root, work, socket_alias, profile_mode="default", linked=linked)
-    if linked:
-        assert not Path(linked["mainWrite"]).exists()
-        assert not Path(linked["siblingWrite"]).exists()
+    run_app_server_probe(command, env, root, work, socket_alias, profile_mode="default")
     records = [json.loads(line) for path in (home / "sessions").rglob("*.jsonl")
                for line in path.read_text().splitlines()]
     context, = (record["payload"] for record in records if record["type"] == "turn_context")
     assert context["cwd"] == str(work)
     assert context["approval_policy"] == "never"
-    assert context["sandbox_policy"]["type"] == "workspace-write"
+    assert context["sandbox_policy"] == {"type": "danger-full-access"}
     persisted = config.read_bytes()
     projects = tomllib.loads(persisted.decode())["projects"]
     expected_projects = {path: {"trust_level": "trusted"} for path in [str(work), *trusted_projects]}
@@ -404,37 +367,15 @@ enabled = true
 
     run_app_server_probe(command, env, root, work, socket_alias, profile_mode="explicit")
     assert config.read_bytes() == persisted
-    if existing:
-        recipe = "deploy/ansible/roles/relay_codex_runtime/files/relay-app-server-requirements.py"
-        spec = importlib.util.spec_from_file_location("managed_requirements", REPO / recipe)
-        managed_requirements = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(managed_requirements)
-        original_requirements = requirements.read_text()
-        project = Path(linked["projectRoot"])
-        protected = {project / name: (project / name).read_bytes() for name in (
+    if linked:
+        project = Path(linked["project"])
+        main = {project / name: (project / name).read_bytes() for name in (
             "tracked.txt", ".git/HEAD", ".git/index", ".git/config", ".git/logs/HEAD")}
-        shared = {}
-        for configured in linked["projects"]:
-            common = configured["root"] + "/.git"
-            shared[common] = "read"
-            for subpath in ("objects", "refs", "logs/refs", "worktrees/**"):
-                shared[f"{common}/{subpath}"] = "write"
-        # A trailing /** compiles to the parent directory. Only an explicit
-        # rule for each resolved admin directory cancels its native read mask.
-        exact = {**shared, linked["admin"]: "write", linked["peer"]["admin"]: "write"}
-        workspace_header = '[permissions.relay-developer.filesystem.":workspace_roots"]'
-        for mode, grants in [("managed-git-parent", shared), ("managed-git-exact", exact)]:
-            fixture_rules = "\n".join(f"{json.dumps(path)} = {json.dumps(access)}" for path, access in grants.items())
-            requirements.write_text(managed_requirements.compose(
-                'allowed_approval_policies = ["never"]',
-                original_requirements.replace(workspace_header, fixture_rules + "\n\n" + workspace_header)))
+        for mode in ("standard-worktrees", "privileged-worktrees"):
             run_app_server_probe(command, env, root, work, socket_alias, profile_mode=mode, linked=linked)
-        assert all(path.read_bytes() == content for path, content in protected.items())
-        assert not Path(linked["mainWrite"]).exists()
-        assert not Path(linked["siblingWrite"]).exists()
-        assert not (project / ".git/hooks/qualification-write").exists()
-        requirements.write_text(original_requirements.replace(
-            'default_permissions = "relay-developer"', 'default_permissions = ":read-only"'))
+        assert all(path.read_bytes() == content for path, content in main.items())
+        requirements.write_text(requirements.read_text().replace(
+            '"default_permissions" = ":danger-full-access"', '"default_permissions" = ":read-only"'))
         run_app_server_probe(command, env, root, work, socket_alias, profile_mode="managed-mismatch")
 
 
@@ -456,6 +397,8 @@ def run_app_server_probe(command, env, root, work, socket_alias, *, profile_mode
         # thread with the adapter's named profile, workspace and history mode.
         subprocess.run([shutil.which("node"), "--input-type=module", "-e", r"""
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { dirname, join } from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
 const [module, socket, home, cwd, profileMode, savedTurn, linkedJson] = process.argv.slice(1);
 const linked = JSON.parse(linkedJson);
@@ -476,10 +419,12 @@ try {
     assert.equal(requirements.allowedPermissionProfiles[':read-only'], true);
     assert.deepEqual(requirements.allowedApprovalPolicies, ['never']);
     const { config } = await client.request('config/read', { cwd, includeLayers: false });
-    assert.equal(config.default_permissions, 'relay-developer');
+    assert.equal(config.default_permissions, ':danger-full-access');
+    const privileged = profileMode === 'privileged-worktrees';
     const threadInput = {
       cwd, model: 'gpt-6.2-sol', allowProviderModelFallback: false,
-      ...(profileMode === 'explicit' ? { permissions: 'relay-developer' } : {}),
+      ...(privileged ? { sandbox: 'danger-full-access' } :
+        profileMode === 'explicit' ? { permissions: ':danger-full-access' } : {}),
       approvalPolicy: 'never', ephemeral: false, historyMode: 'paginated',
       config: {model_reasoning_effort: 'medium', allow_login_shell: false, 'features.shell_snapshot': false},
       daybreakEnabled: false, daybreakProgramPropagationEnrolled: false,
@@ -491,26 +436,29 @@ try {
       assert.equal((await client.request('thread/read', { threadId, includeTurns: false })).thread.cwd, cwd);
       // Native thread/start falls back to the managed default for a disallowed profile.
       const fallback = await client.request('thread/start', { ...threadInput, permissions: 'unlisted' });
-      assert.equal(fallback.activePermissionProfile.id, 'relay-developer');
+      assert.equal(fallback.activePermissionProfile.id, ':danger-full-access');
       await assert.rejects(client.request('command/exec', {
         cwd, permissionProfile: 'unlisted', command: ['/usr/bin/true']
       }), { code: 'APP_SERVER_REQUEST_REJECTED' });
     }
     const started = await client.request('thread/start', threadInput);
-    assert.equal(started.activePermissionProfile.id, 'relay-developer');
-    assert.equal(started.activePermissionProfile.extends, null);
+    if (!privileged) {
+      assert.equal(started.activePermissionProfile.id, ':danger-full-access');
+      assert.equal(started.activePermissionProfile.extends, null);
+    }
     assert.equal(started.model, 'gpt-6.2-sol');
     assert.equal(started.approvalPolicy, 'never');
     assert.equal(started.reasoningEffort, 'medium');
-    assert.equal(started.sandbox.type, 'workspaceWrite');
-    const commandPolicy = { cwd, permissionProfile: 'relay-developer' };
+    assert.equal(started.sandbox.type, 'dangerFullAccess');
+    const commandPolicy = { cwd, ...(privileged ? { sandboxPolicy: { type: 'dangerFullAccess' } } :
+      { permissionProfile: ':danger-full-access' }) };
     const readable = await client.request('command/exec', {
       ...commandPolicy, command: ['/usr/bin/cat', 'readable.txt']
     });
     assert.equal(readable.exitCode, 0, readable.stderr);
     assert.equal(readable.stdout, 'public fixture\n');
     const denied = await client.request('command/exec', {
-      ...commandPolicy, command: ['/usr/bin/cat', 'denied.txt']
+      ...commandPolicy, command: ['/usr/bin/cat', 'unix-inaccessible.txt']
     });
     assert.notEqual(denied.exitCode, 0);
     assert.equal(denied.stdout, '');
@@ -523,44 +471,7 @@ try {
     });
     assert.equal(checkoutGit.exitCode, 0, checkoutGit.stderr);
     assert.deepEqual(checkoutGit.stdout.trim().split('\n'), [cwd, cwd + '/.git']);
-    if (profileMode === 'managed-git-parent' || profileMode === 'managed-git-exact') {
-      await checkSharedWorktreeGit(commandPolicy, profileMode === 'managed-git-exact');
-    } else if (linked) {
-      const linkedPolicy = { ...commandPolicy, cwd: linked.cwd };
-      const { config } = await client.request('config/read', { cwd: linked.cwd, includeLayers: false });
-      assert.equal(config.projects[linked.projectRoot].trust_level, 'trusted');
-      const readable = await client.request('command/exec', {
-        ...linkedPolicy, command: ['/usr/bin/cat', 'tracked.txt']
-      });
-      assert.equal(readable.exitCode, 0, readable.stderr);
-      assert.equal(readable.stdout, 'linked fixture\n');
-      const writable = await client.request('command/exec', {
-        ...linkedPolicy, command: ['/usr/bin/touch', 'ordinary-write']
-      });
-      assert.equal(writable.exitCode, 0, writable.stderr);
-      const linkedGit = await client.request('command/exec', {
-        ...linkedPolicy, command: ['/usr/bin/git', 'rev-parse', '--path-format=absolute',
-          '--show-toplevel', '--absolute-git-dir', '--git-common-dir', 'HEAD']
-      });
-      assert.equal(linkedGit.exitCode, 128, linkedGit.stderr);
-      assert.equal(linkedGit.stdout, '');
-      // Git 2.56 reports the pointer file; earlier Git reports its target.
-      assert.ok(linkedGit.stderr.includes(`not a git repository: ${linked.admin}`) ||
-        linkedGit.stderr.includes(`gitfile does not point to a valid repository: ${linked.cwd}/.git`), linkedGit.stderr);
-      for (const path of [linked.admin + '/HEAD', linked.mainFile, linked.siblingHead]) {
-        const denied = await client.request('command/exec', {
-          ...linkedPolicy, command: ['/usr/bin/cat', path]
-        });
-        assert.notEqual(denied.exitCode, 0, path);
-        assert.equal(denied.stdout, '', path);
-      }
-      for (const path of [linked.mainWrite, linked.siblingWrite]) {
-        const denied = await client.request('command/exec', {
-          ...linkedPolicy, command: ['/usr/bin/touch', path]
-        });
-        assert.notEqual(denied.exitCode, 0, path);
-      }
-    }
+    if (linked) await checkWorktreeGit(commandPolicy, threadInput);
     const { thread } = await client.request('thread/read', { threadId: started.thread.id, includeTurns: false });
     assert.equal(thread.cwd, cwd);
     assert.equal(thread.historyMode, 'paginated');
@@ -573,7 +484,7 @@ try {
     if (profileMode === 'default') {
       const { turn } = await client.request('turn/start', {
         threadId: thread.id, cwd, environments: threadInput.environments, model: started.model, effort: 'medium',
-        approvalPolicy: 'never', permissions: 'relay-developer', clientUserMessageId: 'managed-fixture-input',
+        approvalPolicy: 'never', permissions: ':danger-full-access', clientUserMessageId: 'managed-fixture-input',
         input: [{ type: 'text', text: 'Managed fixture input', text_elements: [] }]
       });
       const deadline = Date.now() + 12000;
@@ -588,8 +499,8 @@ try {
   }
 } finally { client.close(); }
 
-async function checkSharedWorktreeGit(commandPolicy, exactAdminWritable) {
-  const [first, second] = [linked, linked.peer];
+async function checkWorktreeGit(commandPolicy, threadInput) {
+  const common = linked.project + '/.git';
   const discovery = ['rev-parse', '--path-format=absolute', '--show-toplevel', '--absolute-git-dir',
     '--git-common-dir', 'HEAD'];
   const run = (cwd, command, connection = client) => connection.request('command/exec',
@@ -599,58 +510,43 @@ async function checkSharedWorktreeGit(commandPolicy, exactAdminWritable) {
     assert.equal(result.exitCode, 0, result.stderr);
     return result.stdout.trim();
   };
-  for (const project of linked.projects) {
-    const common = '--git-dir=' + project.root + '/.git';
-    const exec = command => run(first.cwd, command);
-    assert.equal(await git(exec, common, 'rev-parse', 'HEAD'), project.head);
-    await git(exec, common, 'update-ref', 'refs/heads/qualification-shared', project.head);
-    assert.equal(await git(exec, common, 'rev-parse', 'qualification-shared'), project.head);
+  // Generate new admin paths after the selected daemon has started. The
+  // synthetic fixture drives native RPCs and Git; Desktop is not connected.
+  const names = [randomUUID(), randomUUID()].map(id => 'linked-' + id);
+  const roots = names.map(name => join(dirname(linked.project), name));
+  for (const root of roots) {
+    await git(command => run(linked.project, command), 'worktree', 'add', '--detach', root, 'HEAD');
   }
-  for (const path of [linked.mainFile, linked.siblingHead]) {
-    const denied = await run(first.cwd, ['/usr/bin/cat', path]);
-    assert.notEqual(denied.exitCode, 0, path);
-    assert.equal(denied.stdout, '', path);
-  }
-  for (const path of [linked.mainWrite, linked.siblingWrite, linked.projectRoot + '/.git/config.lock',
-    linked.projectRoot + '/.git/hooks/qualification-write']) {
-    const denied = await run(first.cwd, ['/usr/bin/touch', path]);
-    assert.notEqual(denied.exitCode, 0, path);
-  }
-  const remote = linked.projects.at(-1);
+  const outside = await run(linked.remote, ['/usr/bin/touch', 'outside-project-write']);
+  assert.equal(outside.exitCode, 0, outside.stderr);
   const peer = await connectAppServer(socket, { onNotification() {}, ownsRequest() { return false; } });
   try {
-    const heads = await Promise.all([[first, client], [second, peer]].map(async ([worktree, connection], index) => {
-      const { cwd, paths } = worktree;
+    const heads = await Promise.all([client, peer].map(async (connection, index) => {
+      const cwd = roots[index];
+      const runtimeWorkspaceRoots = [cwd];
+      const started = await connection.request('thread/start', { ...threadInput, cwd, runtimeWorkspaceRoots,
+        environments: [{ environmentId: 'local', cwd, runtimeWorkspaceRoots }] });
+      assert.equal(started.sandbox.type, 'dangerFullAccess');
+      assert.equal(started.thread.cwd, cwd);
       const exec = command => run(cwd, command, connection);
-      const branch = 'qualification-' + index;
-      const file = branch + '.txt';
-      assert.deepEqual((await git(exec, ...discovery)).split('\n'), paths);
-      if (!exactAdminWritable) {
-        const denied = await exec(['/usr/bin/git', 'switch', '-c', branch + '-parent']);
-        assert.equal(denied.exitCode, 128, denied.stderr);
-        assert.ok(denied.stderr.includes(worktree.admin + '/HEAD.lock'), denied.stderr);
-        return await git(exec, 'rev-parse', 'HEAD');
-      }
+      assert.deepEqual((await git(exec, ...discovery)).split('\n'), [cwd, join(common, 'worktrees', names[index]), common, linked.head]);
+      const branch = 'qualification-' + names[index];
+      const file = 'qualification-' + index + '.txt';
       await git(exec, 'switch', '-c', branch);
       assert.equal((await exec(['/usr/bin/touch', file])).exitCode, 0);
       await git(exec, 'add', file);
       assert.equal(await git(exec, 'diff', '--cached', '--name-only'), file);
-      await git(exec, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-        'commit', '-m', branch);
-      const remoteRef = 'refs/remotes/qualification/' + branch;
-      await git(exec, '-c', 'gc.auto=0', 'fetch', remote.root + '/.git', 'HEAD:' + remoteRef);
-      assert.equal(await git(exec, 'rev-parse', remoteRef), remote.head);
-      assert.equal(await git(exec, 'rev-parse', 'FETCH_HEAD'), remote.head);
+      await git(exec, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', branch);
+      const ref = 'refs/remotes/qualification/' + branch;
+      await git(exec, '-c', 'gc.auto=0', 'fetch', linked.remote, 'HEAD:' + ref);
+      assert.equal(await git(exec, 'rev-parse', ref), linked.remoteHead);
+      assert.equal(await git(exec, 'rev-parse', 'FETCH_HEAD'), linked.remoteHead);
       assert.equal(await git(exec, 'ls-files', 'qualification-*.txt'), file);
       assert.equal(await git(exec, 'branch', '--show-current'), branch);
       return await git(exec, 'rev-parse', 'HEAD');
     }));
-    if (exactAdminWritable) {
-      assert.notEqual(heads[0], heads[1]);
-      assert.ok(heads.every(head => head !== first.paths.at(-1)));
-    } else {
-      assert.deepEqual(heads, [first.paths.at(-1), second.paths.at(-1)]);
-    }
+    assert.notEqual(heads[0], heads[1]);
+    assert.ok(heads.every(head => head !== linked.head));
   } finally { peer.close(); }
 }
 
@@ -672,7 +568,7 @@ async function checkTurn(threadId, turnId) {
 """, (REPO / "controller/src/app-server-connection.mjs").as_uri(),
                         str(physical_socket), env["CODEX_HOME"], str(work), profile_mode,
                         str(root / "completed-turn.json"), json.dumps(linked)],
-                       env=env, cwd=work, check=True, timeout=90 if profile_mode.startswith("managed-git-") else 40)
+                       env=env, cwd=work, check=True, timeout=90 if profile_mode.endswith("-worktrees") else 40)
     except (RuntimeError, subprocess.SubprocessError) as error:
         # Only this credential-free synthetic daemon writes this temporary log.
         # Emit a bounded tail to diagnose native startup failures in hosted CI.
@@ -739,7 +635,7 @@ def qualify(managed_etc):
         qualify_execution(binary, root, version, requirements)
         assert (home / "config.toml").read_text() == "invalid = [\n"
         assert not (home / "sessions").exists()
-        print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; explicit-approval-and-sandbox-policy; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-turn-and-restart-readback; linked-worktree-sandbox-isolation; model-call=none")
+        print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; explicit-approval-and-sandbox-policy; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-turn-and-restart-readback; dynamic-linked-worktrees-standard-and-privileged-rpc-fixtures; model-call=none")
 
 
 if __name__ == "__main__":

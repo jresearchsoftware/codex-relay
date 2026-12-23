@@ -264,19 +264,20 @@ export function verifyTargetIdentity(connection, target) {
 
 export async function verifyManagedTarget(connection) {
   const requirements = (await connection.request('configRequirements/read', {}))?.requirements;
-  // These markers identify the service-managed Developer profile. The native
-  // administrator supplies any additional integration policy.
-  if (requirements?.defaultPermissions !== 'relay-developer' ||
-      requirements.allowedPermissionProfiles?.['relay-developer'] !== true) {
+  const profile = ':danger-full-access';
+  const modes = requirements?.allowedSandboxModes;
+  if (requirements?.defaultPermissions !== profile ||
+      requirements.allowedPermissionProfiles?.[profile] !== true ||
+      (modes != null && (!Array.isArray(modes) || !modes.includes('danger-full-access')))) {
     throw Object.assign(new Error(
-      'Configure the dedicated Relay App Server with its managed relay-developer permissions before launching this route'),
+      'Configure the dedicated Relay App Server with the managed :danger-full-access permissions before launching Standard'),
       { code: 'APP_SERVER_TARGET_UNQUALIFIED' });
   }
   return requirements;
 }
 
-// The managed standard service retains its qualified profile. The explicitly
-// selected owner endpoint uses the native full-access sandbox for this attempt.
+// Standard uses the managed profile under its dedicated Unix identity. The
+// privileged target keeps its existing explicit native sandbox selection.
 export async function selectAppServerPermissionProfile(connection, target) {
   if (target.environment === 'privileged') return undefined;
   return (await verifyManagedTarget(connection)).defaultPermissions;
