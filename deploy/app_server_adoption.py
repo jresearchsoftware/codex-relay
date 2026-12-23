@@ -127,7 +127,8 @@ def process(payload, state, inputs, proxy=False):
     groups = set(os.getgrouplist(payload['user'], primary))
     groups.update(grp.getgrnam(name).gr_gid for name in state['SupplementaryGroups'].split())
     status = dict(line.split(':', 1) for line in root.joinpath('status').read_text().splitlines())
-    require(set(map(int, status['Gid'].split())) == {primary}
+    require(set(map(int, status['Uid'].split())) == {uid}
+            and set(map(int, status['Gid'].split())) == {primary}
             and set(map(int, status['Groups'].split())) == groups)
     ticks = start_ticks(pid)
     env = environment(pid)
@@ -138,7 +139,7 @@ def process(payload, state, inputs, proxy=False):
     else:
         expected_binary = Path(payload['binary']).resolve(strict=True)
         expected_command = [payload['binary'], 'app-server', '--listen', 'unix://', '--remote-control',
-                            '--config', 'default_permissions=relay-developer']
+                            '--config', 'default_permissions=:danger-full-access']
         require(env.get('HOME') == payload['home'] and env.get('CODEX_HOME') == payload['codexHome'])
     loaded = root / 'exe'
     expected_info, loaded_info = expected_binary.stat(), loaded.stat()
@@ -191,7 +192,17 @@ try {
   const requirements = await verifyManagedTarget(connection);
   const config = await connection.request('config/read', { includeLayers: false });
   const defaultPermissions = config?.config?.default_permissions;
-  if (defaultPermissions !== 'relay-developer') throw new Error('APP_SERVER_CONFIG_UNPROVEN');
+  if (defaultPermissions !== ':danger-full-access' ||
+      (config.config.sandbox_mode != null && config.config.sandbox_mode !== 'danger-full-access')) {
+    throw new Error('APP_SERVER_CONFIG_UNPROVEN');
+  }
+  const identity = await connection.request('command/exec', {
+    cwd: p.home, permissionProfile: defaultPermissions, timeoutMs: 5000,
+    outputBytesCap: 128, command: ['/usr/bin/id', '-u']
+  });
+  if (identity.exitCode !== 0 || identity.stdout !== `${p.uid}\n` || identity.stderr !== '') {
+    throw new Error('APP_SERVER_IDENTITY_UNPROVEN');
+  }
   const canonical = value => Array.isArray(value) ? value.map(canonical) :
     value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
   const hash = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
@@ -205,7 +216,7 @@ def probe(payload, pid, direct):
     command = [payload.get('node', '/usr/bin/node'), '--input-type=module', '--eval', PROBE]
     if direct:
         command = ['/usr/bin/nsenter', '--target', str(pid), '--mount', '--', *command]
-    result = subprocess.run(command, input=canonical({**payload, 'direct': direct}),
+    result = subprocess.run(command, input=canonical({**payload, 'direct': direct, 'uid': pwd.getpwnam(payload['user']).pw_uid}),
                             capture_output=True, check=True,
                             timeout=max(0.01, min(20, payload.get('_probeDeadline', time.monotonic() + 20) - time.monotonic())))
     require(len(result.stdout) <= 8192)

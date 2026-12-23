@@ -16,16 +16,14 @@ Environment=CODEX_NON_INTERACTIVE=1
 Environment=PATH={{ relay_codex_install_dir }}:{{ relay_rust_toolchain_root }}/bin:/usr/local/bin:/usr/bin:/bin
 # Use the root-owned launch definition to select the profile over user/project
 # config while retaining the host administrator's managed policy.
-ExecStart={{ relay_codex_binary_path }} app-server --listen unix:// --remote-control --config default_permissions=relay-developer
+ExecStart={{ relay_codex_binary_path }} app-server --listen unix:// --remote-control --config default_permissions=:danger-full-access
 Restart=on-failure
 RestartSec=5s
 # The native alias points into /tmp/codex-daemon-<uid>. Only the fixed proxy
 # joins this private /tmp; ordinary CLI workers and the runner cannot use it.
 PrivateTmp=true
-# Match the CLI route's ordinary public system configuration. Native Codex
-# mounts this service-visible /etc once; private host/consumer configuration
-# never enters its minimal read view. Debian command aliases resolve entirely
-# to public OS executables, rather than exposing unrelated host alternatives.
+# Keep private host and consumer configuration out of the service mount
+# namespace. Debian command aliases resolve to public OS executables.
 # Preserve symlinks so GCC resolves its actual installation prefix and plugins.
 TemporaryFileSystem=/etc:ro
 BindReadOnlyPaths=-/etc/resolv.conf -/etc/hosts -/etc/nsswitch.conf -/etc/passwd -/etc/group -/etc/ld.so.cache

@@ -87,7 +87,7 @@ async function fixture(t, options = {}) {
           case 'configRequirements/read':
             assert.deepEqual(params, {});
             return { requirements: Object.hasOwn(options, 'requirements') ? options.requirements : {
-              defaultPermissions: 'relay-developer', allowedPermissionProfiles: { 'relay-developer': true }
+              defaultPermissions: ':danger-full-access', allowedPermissionProfiles: { ':danger-full-access': true }
             } };
           case 'thread/start':
             assert.equal(state.phase, 'thread-starting');
@@ -98,8 +98,7 @@ async function fixture(t, options = {}) {
               ...(Object.hasOwn(options, 'returnedServiceTier') || params.serviceTier !== undefined
                 ? { serviceTier: Object.hasOwn(options, 'returnedServiceTier') ? options.returnedServiceTier : params.serviceTier } : {}),
               approvalPolicy: params.approvalPolicy, activePermissionProfile: { id: options.returnedPermissionProfile ?? params.permissions, extends: null },
-              sandbox: options.sandbox ?? { type: 'workspaceWrite', writableRoots: options.writableRoots ?? [cwd, join(cwd, '.git'), join(cwd, '.agents'), join(cwd, '.codex'), join(cwd, '.aws')], networkAccess: options.networkAllowed ?? true,
-                excludeSlashTmp: options.excludeSlashTmp ?? true, excludeTmpdirEnvVar: true },
+              sandbox: options.sandbox ?? { type: 'dangerFullAccess' },
               runtimeWorkspaceRoots: [cwd], thread: threadView()
             };
           case 'thread/read': {
@@ -368,7 +367,7 @@ test('Developer credential probe gates native turn dispatch and revokes on failu
   assert.equal(f.count('turn/start'), 0);
   assert.deepEqual(operations, ['developer-credential-open', 'developer-credential-release']);
   const [, probe] = f.requests.find(([method]) => method === 'command/exec');
-  assert.equal(probe.permissionProfile, 'relay-developer');
+  assert.equal(probe.permissionProfile, ':danger-full-access');
   assert.equal(probe.cwd, f.args.cwd);
   assert.equal(probe.env.GH_TOKEN, null);
 });
@@ -1014,8 +1013,8 @@ test('App Server sends the admitted profile and scoped tools in one named Develo
   const scratch = start.config.shell_environment_policy.set.TMPDIR;
   assert.equal(scratch, join(f.args.cwd, '.git', 'relay-runtime'));
   assert.equal((await stat(scratch)).mode & 0o7777, 0o2770);
-  assert.equal(start.permissions, 'relay-developer');
-  assert.equal(turn.permissions, 'relay-developer');
+  assert.equal(start.permissions, ':danger-full-access');
+  assert.equal(turn.permissions, ':danger-full-access');
   assert.equal(start.config.permissions, undefined);
   assert.equal(start.config.default_permissions, undefined);
   assert.match(await readFile(start.config.shell_environment_policy.set.OPENSSL_CONF, 'utf8'), /req_distinguished_name/);
@@ -1210,7 +1209,7 @@ test('App Server distinguishes actual child evidence from an unsuccessful call',
 test('App Server preserves ordinary capabilities and filters inherited shell settings', async t => {
   const toolchainRoot = '/opt/relay/rust';
   const f = await fixture(t, {
-    toolchainRoot, networkAllowed: false, preview: 'provider display metadata', subagentsAllowed: true
+    toolchainRoot, preview: 'provider display metadata', subagentsAllowed: true
   });
   await f.run();
   const [, { config }] = f.requests.find(([method]) => method === 'thread/start');
@@ -1250,10 +1249,12 @@ test('App Server preserves ordinary capabilities and filters inherited shell set
 for (const requirements of [
   null,
   {},
-  { defaultPermissions: 'relay-developer' },
-  { allowedPermissionProfiles: { 'relay-developer': true } },
-  { defaultPermissions: ':workspace', allowedPermissionProfiles: { 'relay-developer': true } },
-  { defaultPermissions: 'relay-developer', allowedPermissionProfiles: { 'relay-developer': false } }
+  { defaultPermissions: ':danger-full-access' },
+  { allowedPermissionProfiles: { ':danger-full-access': true } },
+  { defaultPermissions: ':danger-full-access', allowedPermissionProfiles: { ':danger-full-access': true }, allowedSandboxModes: ['workspace-write'] },
+  { defaultPermissions: 'relay-developer', allowedPermissionProfiles: { 'relay-developer': true } },
+  { defaultPermissions: ':workspace', allowedPermissionProfiles: { ':danger-full-access': true } },
+  { defaultPermissions: ':danger-full-access', allowedPermissionProfiles: { ':danger-full-access': false } }
 ]) test(`an unqualified target cannot substitute a user or project profile: ${JSON.stringify(requirements)}`, async t => {
   const f = await fixture(t, { requirements });
   await assert.rejects(f.run(), error => {
@@ -1307,7 +1308,7 @@ test('App Server relies on its provisioned native profile without widening an ol
   const f = await fixture(t, { missingPermissionProfile: true });
   await assert.rejects(f.run(), { code: 'APP_SERVER_REQUEST_REJECTED' });
   const [, start] = f.requests.find(([method]) => method === 'thread/start');
-  assert.equal(start.permissions, 'relay-developer');
+  assert.equal(start.permissions, ':danger-full-access');
   assert.equal(Object.hasOwn(start.config, 'permissions'), false);
   assert.equal(Object.hasOwn(start.config, 'default_permissions'), false);
   assert.equal(f.count('thread/start'), 1);
@@ -1414,9 +1415,8 @@ test('a lost thread start keeps its no-turn checkpoint and never starts a second
 
 test('App Server refuses inference on an unexpected native permission profile or workspace', async t => {
   for (const [options, code] of [
-    [{ excludeSlashTmp: false }, 'APP_SERVER_THREAD_POLICY_UNVERIFIED'],
-    [{ returnedPermissionProfile: 'other-profile' }, 'APP_SERVER_THREAD_POLICY_UNVERIFIED'],
-    [{ writableRoots: ['/foreign/work'] }, 'APP_SERVER_THREAD_POLICY_UNVERIFIED']
+    [{ sandbox: { type: 'workspaceWrite' } }, 'APP_SERVER_THREAD_POLICY_UNVERIFIED'],
+    [{ returnedPermissionProfile: 'other-profile' }, 'APP_SERVER_THREAD_POLICY_UNVERIFIED']
   ]) {
     const f = await fixture(t, options);
     await assert.rejects(f.run(), error => error.code === code && error.details.containment === 'not_required');

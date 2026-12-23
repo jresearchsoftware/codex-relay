@@ -141,8 +141,7 @@ For the supported Debian setup, set `environment.appServer` to `true` and use
 `/var/lib/<namespace>/app-server-work/checkouts` as a common parent where
 repository-specific directories can be provisioned. Relay installs one
 persistent native server under a dedicated namespaced non-root identity,
-separate HOME/CODEX_HOME and authentication, a native Developer permission
-profile, and a private systemd socket proxy for the trusted General Runner.
+separate HOME/CODEX_HOME and authentication, the managed `:danger-full-access` profile, and a private systemd socket proxy for the trusted General Runner.
 The checkout parent has mode `2750` beneath a `0750` traversal boundary owned by
 the runner and dedicated service group. Legacy CLI workers cannot traverse that
 boundary. The existing General Runner keeps its groups and lifecycle. The owner
@@ -151,7 +150,7 @@ drain active attempts, apply changed inputs to the running managed server and
 verify the native endpoint before resuming admission.
 Follow the complete [second-server setup and pairing procedure](app-server.md).
 
-External standard bindings need the native `relay-developer` profile.
+External standard bindings need the managed `:danger-full-access` profile.
 An explicitly selected owner-operated privileged binding uses its existing
 native permissions. The Controller must be able to connect to the configured
 socket as its routing identity. Launch preserves the daemon's configuration.

@@ -71,23 +71,17 @@ function hasAttemptEnvironment(environments, cwd) {
     local.cwd === cwd && local.runtimeWorkspaceRoots?.length === 1 && local.runtimeWorkspaceRoots[0] === cwd;
 }
 
-function verifyStart(started, cwd, threadCwd, profile, permissionId, privileged) {
+function verifyStart(started, cwd, threadCwd, profile, permissionId) {
   const t = started?.thread;
-  const s = started?.sandbox;
-  const metadataRoots = ['.git', '.agents', '.codex', '.aws'].map(name => join(cwd, name));
   const standardPolicyMismatch = permissionId !== undefined && (
-    started?.activePermissionProfile?.id !== permissionId || started.activePermissionProfile.extends !== null ||
-    s?.type !== 'workspaceWrite' || s.excludeSlashTmp !== true ||
-    s.excludeTmpdirEnvVar !== true || !Array.isArray(s.writableRoots) ||
-    metadataRoots.some(path => !s.writableRoots.includes(path)) ||
-    s.writableRoots.some(path => path !== cwd && !metadataRoots.includes(path)));
+    started?.activePermissionProfile?.id !== permissionId || started.activePermissionProfile.extends !== null);
   if (!NATIVE_ID.test(t?.id ?? '') || t.ephemeral !== false || t.historyMode !== 'paginated' ||
       t.parentThreadId !== null || t.sessionId !== t.id || t.status?.type !== 'idle' || t.cwd !== threadCwd ||
       started.cwd !== threadCwd || started.runtimeWorkspaceRoots?.join('\0') !== cwd ||
       !hasAttemptEnvironment(t.environments, cwd) ||
       started.model !== profile.cliModelId || started.reasoningEffort !== profile.effort ||
       started.approvalPolicy !== 'never' || standardPolicyMismatch ||
-      (privileged && s?.type !== 'dangerFullAccess')) {
+      started.sandbox?.type !== 'dangerFullAccess') {
     throw failure('APP_SERVER_THREAD_POLICY_UNVERIFIED', 'App Server did not confirm the admitted local workspace, profile and permissions');
   }
 }
@@ -682,7 +676,7 @@ export async function executeAppServer(
       if (NATIVE_ID.test(started?.thread?.id ?? '')) {
         await makeCheckpoint({ phase: 'thread-created', threadId: started.thread.id, ...(permissionId === undefined ? {} : { permissionId }) });
       }
-      verifyStart(started, cwd, startupCwd, rootProfile, permissionId, privileged);
+      verifyStart(started, cwd, startupCwd, rootProfile, permissionId);
       if (teamWorkflow) {
         const enabled = new Set();
         for await (const features of pages(connection, 'experimentalFeature/list', {
