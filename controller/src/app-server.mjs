@@ -9,7 +9,7 @@ import { connectAppServer, selectAppServerPermissionProfile, verifyTargetIdentit
 import { appServerTelemetry } from './app-server-telemetry.mjs';
 import { COORDINATOR_PROFILE, coordinatorInstructions } from './app-server-team.mjs';
 import { APP_SERVER_NATIVE_ID as NATIVE_ID, APP_SERVER_USAGE_SOURCE, normalizeAppServerCodexProfile, normalizeCodexUsage } from './codex-usage.mjs';
-import { inspectNativeReport, NATIVE_REPORT_BYTES, NATIVE_REPORT_TRUNCATED } from './app-server-report.mjs';
+import { inspectNativeReport, NATIVE_REPORT_BYTES, NATIVE_REPORT_TRUNCATED, reportMatchesSettlement } from './app-server-report.mjs';
 import { appServerTeamEnabled, NATIVE_REPORT_HANDOFF } from './execution-completion.mjs';
 import { bindDeveloperCredential, developerCredentialEnvironment,
   verifyDeveloperCredentialAccess } from './developer-credential-binding.mjs';
@@ -156,10 +156,22 @@ async function readTurns(connection, state, threadId = state.threadId) {
   return turns;
 }
 
-async function inspectTurn(connection, state, turnId, first, previous) {
+// A normal native continuation of the same Coordinator conversation. The
+// persisted input identity lets a reconnect observe this one write safely.
+const REPORT_RECONCILIATION_INPUT = 'Reconcile your final report for the original Relay assignment with the latest Developer result and any late messages. Return a substantive final answer with the exact result, validation and unresolved limitations. If the evidence is insufficient, state what remains unverified. Do not start new work, delegate, or make changes.';
+
+function validReportReconciliation(state) {
+  const request = state.reportReconciliation;
+  return request === undefined || state.teamWorkflow && state.handoffContract &&
+    NATIVE_ID.test(request?.messageId ?? '') && request.messageId !== state.messageId &&
+    NATIVE_ID.test(request.afterTurnId ?? '') && /^[a-f0-9]{64}$/.test(request.inputSha256 ?? '');
+}
+
+async function inspectTurn(connection, state, turnId, first, previous, reconciliationAllowed) {
   let cursor = previous?.cursor;
   let semanticMessage = previous?.prefix?.semanticMessage;
   let markerVerified = previous?.prefix?.markerVerified ?? false;
+  let reconciliationVerified = previous?.prefix?.reconciliationVerified ?? false;
   let developerActivity = previous?.prefix?.developerActivity ?? false;
   let usedSubagents = previous?.prefix?.usedSubagents ?? false;
   let observedSubagents = previous?.prefix?.observedSubagents ?? false;
@@ -170,18 +182,21 @@ async function inspectTurn(connection, state, turnId, first, previous) {
       threadId: state.threadId, turnId, sortDirection: 'asc', limit: 25, cursor,
       deferOutput: { commandExecution: true, mcpToolCall: true }
     }), 'APP_SERVER_HISTORY_UNVERIFIED');
-    const prefix = { markerVerified, developerActivity, semanticMessage, usedSubagents, observedSubagents, teamStarts };
+    const prefix = { markerVerified, reconciliationVerified, developerActivity, semanticMessage, usedSubagents, observedSubagents, teamStarts };
     const rows = page.data;
     for (const row of rows) {
       const item = row?.item;
       if (row?.turnId !== turnId || !item || typeof item.type !== 'string') throw failure('APP_SERVER_HISTORY_UNVERIFIED');
       if (item.type === 'userMessage') {
         const [content, other] = item.content ?? [];
-        if (!first || markerVerified || item.clientId !== state.messageId || content?.type !== 'text' || other ||
-            typeof content.text !== 'string' || hash(content.text) !== state.inputSha256) {
-          throw failure('APP_SERVER_TURN_BINDING_INVALID', 'App Server did not return the original Relay assignment as the first turn input');
+        const binding = first && !markerVerified ? state : reconciliationAllowed && !reconciliationVerified
+          ? state.reportReconciliation : undefined;
+        if (!binding || item.clientId !== binding.messageId || content?.type !== 'text' || other ||
+            typeof content.text !== 'string' || hash(content.text) !== binding.inputSha256) {
+          throw failure('APP_SERVER_TURN_BINDING_INVALID', 'Native history contains input outside the original Relay assignment or its reserved reconciliation');
         }
-        markerVerified = true;
+        if (first) markerVerified = true;
+        else reconciliationVerified = true;
       }
       if (['agentMessage', 'reasoning', 'commandExecution', 'mcpToolCall', 'dynamicToolCall'].includes(item.type)) {
         developerActivity = true;
@@ -206,7 +221,7 @@ async function inspectTurn(connection, state, turnId, first, previous) {
     // can grow or change. Re-reading it must begin with the state from before
     // that page, so its original marker is not a duplicate and its old final
     // text cannot survive an updated native payload.
-    if (!page.nextCursor) return { markerVerified, developerActivity, semanticMessage, usedSubagents, observedSubagents, teamStarts,
+    if (!page.nextCursor) return { markerVerified, reconciliationVerified, developerActivity, semanticMessage, usedSubagents, observedSubagents, teamStarts,
       cursor: first && !markerVerified ? undefined : cursor, prefix: first && !markerVerified ? undefined : prefix };
     if (seen.has(page.nextCursor)) throw failure('APP_SERVER_HISTORY_UNVERIFIED');
     seen.add(page.nextCursor);
@@ -257,6 +272,9 @@ async function readExecution(connection, state, cache) {
       (state.latestTurnId && !turns.some(turn => turn.id === state.latestTurnId))) {
     throw failure('APP_SERVER_TURN_BINDING_INVALID', 'Native continuation is not attributable to the original admitted turn');
   }
+  const reconciliationAfter = state.reportReconciliation
+    ? turns.findIndex(turn => turn.id === state.reportReconciliation.afterTurnId && turn.status === 'completed') : -1;
+  if (state.reportReconciliation && reconciliationAfter < 0) throw failure('APP_SERVER_TURN_BINDING_INVALID');
   let index = 0;
   for (const [id, status] of cache.terminal) {
     if (turns[index]?.id !== id || turns[index]?.status !== status) throw failure('APP_SERVER_TURN_BINDING_INVALID');
@@ -265,19 +283,26 @@ async function readExecution(connection, state, cache) {
   for (const [index, turn] of turns.entries()) {
     if (cache.terminal.has(turn.id)) continue;
     const inspected = await inspectTurn(connection, state, turn.id, index === 0,
-      cache.active?.id === turn.id ? cache.active.inspected : undefined);
+      cache.active?.id === turn.id ? cache.active.inspected : undefined,
+      reconciliationAfter >= 0 && index > reconciliationAfter &&
+        (!cache.reconciliationTurnId || cache.reconciliationTurnId === turn.id));
+    if (inspected.reconciliationVerified) cache.reconciliationTurnId = turn.id;
     if (index === 0) cache.markerVerified = inspected.markerVerified;
     cache.developerActivity ||= inspected.developerActivity;
     cache.usedSubagents ||= inspected.usedSubagents;
     cache.observedSubagents ||= inspected.observedSubagents;
     cache.latest = inspected;
     if (state.teamWorkflow || state.handoffContract) cache.teamStarts.set(turn.id, inspected.teamStarts);
-    if (TERMINAL.has(turn.status) && (index > 0 || cache.markerVerified)) {
+    // A terminal status can arrive before its input projection. Never
+    // freeze a suffix that still might contain the reserved reconciliation.
+    if (TERMINAL.has(turn.status) && index === cache.terminal.size &&
+        (index > 0 || cache.markerVerified) &&
+        (reconciliationAfter < 0 || index <= reconciliationAfter || cache.reconciliationTurnId)) {
       cache.terminal.set(turn.id, turn.status);
       cache.active = undefined;
     } else cache.active = { id: turn.id, inspected };
   }
-  return { turns, markerVerified: cache.markerVerified, developerActivity: cache.developerActivity, usedSubagents: cache.usedSubagents,
+  return { turns, markerVerified: cache.markerVerified, reconciliationTurnId: cache.reconciliationTurnId, developerActivity: cache.developerActivity, usedSubagents: cache.usedSubagents,
     observedSubagents: cache.observedSubagents, semanticMessage: cache.latest?.semanticMessage,
     teamStarts: [...cache.teamStarts.values()].flat() };
 }
@@ -434,7 +459,7 @@ export async function inspectAppServerSettlement(envelope, checkpoint, { connect
       !/^[a-f0-9]{64}$/.test(checkpoint.inputSha256 ?? '') ||
       (checkpoint.phase !== 'turn-starting' && !NATIVE_ID.test(checkpoint.turnId ?? '')) ||
       (checkpoint.latestTurnId !== undefined && !NATIVE_ID.test(checkpoint.latestTurnId)) ||
-      typeof checkpoint.serverHome !== 'string' || !checkpoint.serverHome.startsWith('/')) {
+      !validReportReconciliation(checkpoint) || typeof checkpoint.serverHome !== 'string' || !checkpoint.serverHome.startsWith('/')) {
     throw failure('APP_SERVER_CHECKPOINT_INVALID');
   }
   const deadline = AbortSignal.timeout(30_000);
@@ -449,7 +474,8 @@ export async function inspectAppServerSettlement(envelope, checkpoint, { connect
     const root = await readThread(connection, checkpoint);
     const execution = await readExecution(connection, checkpoint, { terminal: new Map(), teamStarts: new Map() });
     const tail = execution.turns.at(-1);
-    if (!execution.markerVerified || !TERMINAL.has(tail?.status) || !['idle', 'notLoaded'].includes(root.status?.type)) {
+    if (!execution.markerVerified || checkpoint.reportReconciliation && !execution.reconciliationTurnId ||
+        !TERMINAL.has(tail?.status) || !['idle', 'notLoaded'].includes(root.status?.type)) {
       throw failure('APP_SERVER_SETTLEMENT_UNPROVEN');
     }
     const state = { ...checkpoint, turnId: execution.turns[0].id, latestTurnId: tail.id, status: tail.status };
@@ -503,7 +529,7 @@ function resultFromCheckpoint(state) {
   if (state.handoffContract) {
     if (typeof state.nativeReport !== 'string' || !state.nativeReport.trim() ||
         Buffer.byteLength(state.nativeReport) > NATIVE_REPORT_BYTES ||
-        !NATIVE_ID.test(state.nativeReportTurnId ?? '') || state.nativeReportTurnId !== state.latestTurnId ||
+        !reportMatchesSettlement(state) ||
         state.status !== 'completed' || state.cancellationRequested || state.nativeReportPartial) throw failure('APP_SERVER_CHECKPOINT_INVALID');
     if (state.nativeReportTruncated) executionWarnings.push(NATIVE_REPORT_TRUNCATED);
     return { nativeReport: state.nativeReport, containment, appServer, executionWarnings,
@@ -569,7 +595,7 @@ export async function executeAppServer(
         state.teamWorkflow !== teamWorkflow || state.handoffContract !== handoffContract ||
         (state.developerCredentialBinding !== undefined && (state.developerCredentialBinding !== 1 ||
           target.developerPublication !== 'github-native-v1' || !credentialOperation)) ||
-        state.inputSha256 !== hash(inputText) || !NATIVE_ID.test(state.messageId ?? '') ||
+        !validReportReconciliation(state) || state.inputSha256 !== hash(inputText) || !NATIVE_ID.test(state.messageId ?? '') ||
         typeof state.serverHome !== 'string' || !state.serverHome.startsWith('/') ||
         (state.latestTurnId !== undefined && !NATIVE_ID.test(state.latestTurnId)) ||
         (state.cancellationRequested !== undefined && typeof state.cancellationRequested !== 'boolean') ||
@@ -841,6 +867,8 @@ export async function executeAppServer(
           const missingDescendant = inspected.teamStarts.some(item => !descendants.some(child => child.id === item.threadId));
           const readReport = () => inspectNativeReport({
             turns: inspected.turns, descendants, team: !!teamWorkflow || descendants.length > 0, rootId: state.threadId,
+            reconciliation: inspected.reconciliationTurnId ? { turnId: inspected.reconciliationTurnId,
+              messageId: state.reportReconciliation.messageId } : undefined,
             items: turnId => pages(connection, 'thread/items/list', {
               threadId: state.threadId, turnId, sortDirection: 'desc', limit: 25,
               deferOutput: { commandExecution: true, mcpToolCall: true }
@@ -848,11 +876,14 @@ export async function executeAppServer(
           });
           let result;
           let report;
+          let lateEvidence, needsReconciliation;
+          const reconciliationPending = state.reportReconciliation && !inspected.reconciliationTurnId;
           let reportFailure;
           if (!active && !missingDescendant && turn.status === 'completed' && !state.cancellationRequested) {
             if (handoffContract) {
-              try { report = await readReport(); }
-              catch (error) {
+              try {
+                ({ report, lateEvidence, needsReconciliation } = await readReport() ?? {});
+              } catch (error) {
                 if (error.reconnectable) throw error;
                 reportFailure = 'APP_SERVER_REPORT_UNVERIFIED';
               }
@@ -861,15 +892,44 @@ export async function executeAppServer(
               catch { /* An intermediate turn may report progress in ordinary language. */ }
             }
           }
+          if (needsReconciliation && !active && !unfinished && !missingDescendant && !developerProfileMismatch &&
+              !observed.unsupportedTier && !state.reportReconciliation && teamWorkflow && mode === 'execute' &&
+              !state.cancellationRequested && !signal?.aborted &&
+              await verifySettled(connection, { ...state, status: turn.status }, thread, descendants, goal,
+                async () => JSON.stringify(report) === JSON.stringify((await readReport())?.report))) {
+            if (signal?.aborted) continue;
+            const request = { messageId: randomUUID(), afterTurnId: turn.id, inputSha256: hash(REPORT_RECONCILIATION_INPUT) };
+            await makeCheckpoint({ reportReconciliation: request });
+            if (signal?.aborted) {
+              await makeCheckpoint({ reportReconciliation: undefined, cancellationRequested: true });
+              continue;
+            }
+            try {
+              await connection.request('turn/start', {
+                threadId: state.threadId, rootTurnId: state.turnId, parentTurnId: request.afterTurnId,
+                clientUserMessageId: request.messageId,
+                input: [{ type: 'text', text: REPORT_RECONCILIATION_INPUT, text_elements: [] }]
+              });
+            } catch (error) {
+              if (!error.reconnectable && error.code !== 'APP_SERVER_REQUEST_REJECTED') throw error;
+              connection.close();
+              connection = undefined;
+            }
+            dispositionUntil = undefined;
+            continue;
+          }
           // Historical team attempts retain the old semantic-result boundary.
           // New attempts require attributable final prose and native containment.
-          let awaitingDisposition = !state.cancellationRequested && turn.status === 'completed' &&
+          let awaitingDisposition = reconciliationPending || !state.cancellationRequested && turn.status === 'completed' &&
             (handoffContract ? (!report || report.nativeReportPartial) && !unfinished && !reportFailure : teamWorkflow && !result);
           let dispositionFailure = reportFailure;
+          if (mode === 'reconcile' && needsReconciliation && !state.reportReconciliation) awaitingDisposition = false;
           if (active || (!awaitingDisposition && !missingDescendant)) dispositionUntil = undefined;
           else {
             dispositionUntil ??= Date.now() + recoveryMs;
             if (Date.now() >= dispositionUntil) {
+              if (reconciliationPending) throw failure('APP_SERVER_REPORT_UNVERIFIED',
+                'The reserved Coordinator reconciliation was not confirmed in original native history');
               if (report?.nativeReportPartial && !missingDescendant) awaitingDisposition = false;
               else {
                 dispositionFailure = handoffContract ? 'APP_SERVER_REPORT_UNVERIFIED' : 'APP_SERVER_TEAM_RESULT_UNVERIFIED';
@@ -883,7 +943,8 @@ export async function executeAppServer(
             await stopOwnedWork(connection, state, goal, descendants);
           } else if (!active && !awaitingDisposition && !missingDescendant &&
               await verifySettled(connection, { ...state, status: turn.status }, thread, descendants, goal,
-                report && (async () => JSON.stringify(report) === JSON.stringify(await readReport())))) {
+                report && (async () => JSON.stringify(report) === JSON.stringify((await readReport())?.report)))) {
+            if (signal?.aborted && !state.cancellationRequested) continue;
             const finalTelemetry = telemetry.capture(inspected.turns, state);
             let failureCode;
             if (usedSubagents && !subagentsAllowed) failureCode = 'APP_SERVER_UNAUTHORIZED_SUBAGENTS';
@@ -906,7 +967,8 @@ export async function executeAppServer(
             return resultFromCheckpoint(state);
           }
           if (dispositionFailure) throw failure(dispositionFailure, 'Native settlement could not be verified');
-          if (mode === 'reconcile' && !credentialBinding && !state.cancellationRequested && !report?.nativeReportPartial) {
+          if (mode === 'reconcile' && !credentialBinding && !state.cancellationRequested &&
+              (!report?.nativeReportPartial || lateEvidence)) {
             throw failure('APP_SERVER_TURN_ACTIVE', 'The admitted native execution has continuing work or settlement is still unverified');
           }
         }

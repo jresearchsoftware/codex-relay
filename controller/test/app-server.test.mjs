@@ -14,6 +14,8 @@ const THREAD = '01a21300-1234-7000-8000-123456789abc';
 const TURN = '01a21300-1234-7000-8000-123456789abd';
 const OTHER_TURN = '01a21300-1234-7000-8000-123456789abe';
 const CHILD = '01a21300-1234-7000-8000-123456789abf';
+const RECONCILIATION_TURN = '01a21301-1234-7000-8000-123456789abc';
+const PASSIVE_WAKES = ['01a21301-1234-7000-8000-123456789abd', '01a21301-1234-7000-8000-123456789abe'];
 const CHILD_TURN = '01a21300-1234-7000-8000-123456789ac0';
 const SEMANTIC = { status: 'success', summary: 'Completed fixture', validation: ['fixture-only'], blockedReason: '' };
 const page = (data = []) => ({ data, nextCursor: null });
@@ -38,6 +40,7 @@ async function fixture(t, options = {}) {
   const cwd = join(root, 'work', 'run-901');
   await mkdir(join(cwd, '.git'), { recursive: true, mode: 0o700 });
 
+  let reconciliationInput;
   let state, name = null, turn, input, pendingTerminals = options.pendingTerminals ?? false;
   const history = [];
   let goalReads = 0, goalStatus = options.goalStatus ?? null, stoppedGoal = false, continued = false, disconnected = false, paused = false;
@@ -159,6 +162,25 @@ async function fixture(t, options = {}) {
             }
             return page([...history, ...(turn && options.extraTurn ? [{ id: OTHER_TURN, status: 'completed' }] : [])]);
           case 'turn/start':
+            if (params.rootTurnId) {
+              assert.equal(params.threadId, THREAD);
+              assert.equal(params.rootTurnId, TURN);
+              assert.equal(params.parentTurnId, OTHER_TURN);
+              assert.equal(state.reportReconciliation.messageId, params.clientUserMessageId);
+              assert.equal(state.reportReconciliation.inputSha256,
+                createHash('sha256').update(params.input[0].text).digest('hex'));
+              if (team.rejectReconciliation) throw Object.assign(new Error('unsupported'), { code: 'APP_SERVER_REQUEST_REJECTED' });
+              reconciliationInput = { turnId: RECONCILIATION_TURN, completedAtMs: team.reconciliationInputAt ?? 11000, item: { type: 'userMessage',
+                content: params.input, clientId: params.clientUserMessageId } };
+              turn = { id: RECONCILIATION_TURN, rootTurnId: TURN, status: 'completed' };
+              history.push(turn);
+              for (const id of team.postReconciliationWakes ?? []) {
+                turn = { id, rootTurnId: TURN, status: 'completed' };
+                history.push(turn);
+              }
+              if (team.disconnectReconciliation) throw Object.assign(new Error('connection lost'), { reconnectable: true });
+              return { turn };
+            }
             assert.equal(state.phase, 'turn-starting');
             assert.equal(params.threadId, THREAD);
             assert.equal(params.clientUserMessageId, state.messageId);
@@ -177,6 +199,20 @@ async function fixture(t, options = {}) {
             }
             assert.equal(params.threadId, THREAD);
             assert.ok(history.some(item => item.id === params.turnId));
+            if (PASSIVE_WAKES.includes(params.turnId)) {
+              const rows = [{ turnId: params.turnId, startedAtMs: 13000,
+                item: { type: 'agentMessage', phase: 'final_answer', text: '' } }];
+              if (team.postReconciliationDelivery && params.turnId === PASSIVE_WAKES.at(-1)) {
+                rows.push({ turnId: params.turnId, item: { type: 'agentMessage',
+                  delivery: 'async', text: team.postReconciliationDelivery } });
+              }
+              return page(rows);
+            }
+            if (params.turnId === RECONCILIATION_TURN) {
+              const rows = [reconciliationInput, { turnId: params.turnId, startedAtMs: 12000,
+                item: { type: 'agentMessage', phase: 'final_answer', text: team.reconciledReport } }];
+              return page(params.sortDirection === 'desc' ? rows.reverse() : rows);
+            }
             const first = params.turnId === TURN;
             const user = { turnId: params.turnId, item: { type: 'userMessage', clientId: options.foreignInput ? OTHER_TURN : state.messageId, content: input } };
             const semantic = first
@@ -184,14 +220,18 @@ async function fixture(t, options = {}) {
               : options.continuationResult ?? { ...SEMANTIC, summary: 'Completed native continuation' };
             const final = { turnId: params.turnId, item: { type: 'agentMessage', phase: first ? options.rootPhase ?? 'final_answer' : 'final_answer', text: typeof semantic === 'string' ? semantic : JSON.stringify(semantic) } };
             if (team && args.subagentsAllowed) {
-              if (!first) return page([{ ...final, startedAtMs: team.finalStartedAt ?? team.finalCompletedAt ?? 40, completedAtMs: team.finalCompletedAt ?? 40 }]);
-              const completion = { turnId: TURN, completedAtMs: 30, item: { type: 'subAgentActivity', kind: 'completed',
+              if (!first) return page([
+                { ...final, startedAtMs: team.finalStartedAt ?? team.finalCompletedAt ?? 40, completedAtMs: team.finalCompletedAt ?? 40 },
+                ...(team.trailingDelivery ? [{ turnId: OTHER_TURN,
+                  item: { type: 'agentMessage', delivery: 'async', text: team.trailingDelivery } }] : [])]);
+              const completion = { turnId: TURN, completedAtMs: team.returnAt ?? 30, item: { type: 'subAgentActivity', kind: 'completed',
                 id: `subagent-completed-${CHILD_TURN}`, agentThreadId: CHILD } };
               const rows = [user,
                 ...(team.noSpawn || team.omitStartItem ? [] : [{ turnId: TURN, completedAtMs: 10, item: { type: 'subAgentActivity', kind: 'started',
                   id: 'spawn', agentThreadId: CHILD, model: team.childModel ?? args.profile.cliModelId,
                   reasoningEffort: args.profile.effort } }]),
-                { ...final, startedAtMs: team.sameTurn ? 40 : 20, completedAtMs: team.sameTurn ? 41 : 21 },
+                { ...final, startedAtMs: team.rootReportStartedAt ?? (team.sameTurn ? 40 : 20),
+                  completedAtMs: team.rootReportCompletedAt ?? (team.sameTurn ? 41 : 21) },
                 ...(team.completed && !team.omitCompletionItem ? [completion] : [])];
               return page(params.sortDirection === 'desc' ? rows.reverse() : rows);
             }
@@ -485,6 +525,93 @@ test('native report accepts a same-turn return and preserves text independent of
   assert.ok(Buffer.byteLength(bounded.nativeReport) <= 16 * 1024);
   assert.ok(!bounded.nativeReport.includes('�'));
   assert.ok(bounded.executionWarnings.includes('APP_SERVER_REPORT_TRUNCATED'));
+});
+
+test('a passive empty wake retains the attributable report and its separate settlement turn', async t => {
+  const report = 'Published and verified fixture head A.';
+  const f = await fixture(t, { nativeReport: true, subagentsAllowed: true,
+    rootResult: report, continuationResult: '', team: { completed: true, sameTurn: true, wake: true } });
+  const result = await f.run();
+  assert.equal(result.nativeReport, report);
+  assert.equal(result.appServer.nativeReportTurnId, TURN);
+  assert.equal(result.appServer.latestTurnId, OTHER_TURN);
+  assert.equal(result.appServer.nativeReportSettledTurnId, OTHER_TURN);
+  const receipts = f.checkpoints.filter(value => value.phase === 'terminal');
+  assert.equal(receipts.length, 1);
+  assert.deepEqual(await f.run({ checkpoint: receipts[0], mode: 'reconcile' }), result);
+  assert.equal(f.count('turn/start'), 1);
+});
+
+const overlappingReport = {
+  completed: true, wake: true, rootReportStartedAt: 3985, returnAt: 8434, rootReportCompletedAt: 9006
+};
+
+for (const trailingDelivery of [undefined, 'The fixture head changed to B after the initial report.']) {
+  test(`overlapping completion and empty wake reconcile once with ${trailingDelivery ? 'a material late delivery' : 'opaque native delivery'}`, async t => {
+    const reconciledReport = trailingDelivery ? 'The settled fixture is at B. Validation of A cannot be reused.'
+      : 'The settled fixture is at A. The exact head and focused check were confirmed.';
+    const f = await fixture(t, { nativeReport: true, subagentsAllowed: true,
+      rootResult: 'Published fixture head A.', continuationResult: '',
+      team: { ...overlappingReport, trailingDelivery, reconciledReport, disconnectReconciliation: true,
+        postReconciliationWakes: trailingDelivery ? PASSIVE_WAKES : PASSIVE_WAKES.slice(0, 1) } });
+    const result = await f.run({ recoveryMs: 250 });
+    assert.equal(result.nativeReport, reconciledReport);
+    assert.equal(result.appServer.nativeReportTurnId, RECONCILIATION_TURN);
+    const settledTurn = trailingDelivery ? PASSIVE_WAKES.at(-1) : PASSIVE_WAKES[0];
+    assert.equal(result.appServer.latestTurnId, settledTurn);
+    assert.equal(result.appServer.nativeReportSettledTurnId, settledTurn);
+    assert.equal(f.count('thread/start'), 1);
+    assert.equal(f.count('turn/start'), 2);
+    assert.equal(f.checkpoints.filter(value => value.phase === 'terminal').length, 1);
+    const reserved = f.checkpoints.find(value => value.reportReconciliation);
+    const recovered = await f.run({ checkpoint: reserved, mode: 'reconcile' });
+    assert.equal(recovered.nativeReport, reconciledReport);
+    assert.equal(recovered.appServer.nativeReportTurnId, RECONCILIATION_TURN);
+    assert.equal(recovered.appServer.nativeReportSettledTurnId, settledTurn);
+    assert.deepEqual(await f.run({ checkpoint: recovered.appServer, mode: 'reconcile' }), recovered);
+    await assert.rejects(f.run({ checkpoint: { ...reserved, cancellationRequested: true }, mode: 'reconcile' }),
+      { code: 'APP_SERVER_EXECUTION_INTERRUPTED' });
+    assert.equal(f.checkpoints.at(-1).nativeReport, undefined);
+    assert.equal(f.count('thread/start'), 1);
+    assert.equal(f.count('turn/start'), 2);
+  });
+}
+
+test('rejected reconciliation leaves bounded uncertainty and cannot replay its write', async t => {
+  const f = await fixture(t, { nativeReport: true, subagentsAllowed: true, rootResult: 'Published A.', continuationResult: '',
+    team: { ...overlappingReport, rejectReconciliation: true } });
+  await assert.rejects(f.run({ recoveryMs: 75 }), error =>
+    error.code === 'APP_SERVER_REPORT_UNVERIFIED' && error.details.containment === 'unknown');
+  assert.equal(f.checkpoints.some(value => value.phase === 'terminal'), false);
+  await assert.rejects(f.run({ checkpoint: f.checkpoints.at(-1), mode: 'reconcile' }), { code: 'APP_SERVER_TURN_ACTIVE' });
+  assert.equal(f.count('turn/start'), 2);
+});
+
+test('a report begun before the reserved reconciliation input cannot revive a stale result', async t => {
+  const f = await fixture(t, { nativeReport: true, subagentsAllowed: true, rootResult: 'Published A.', continuationResult: '',
+    team: { ...overlappingReport, reconciliationInputAt: 12500, reconciledReport: 'A is still the result.',
+      postReconciliationWakes: PASSIVE_WAKES } });
+  await assert.rejects(f.run({ recoveryMs: 75 }), { code: 'APP_SERVER_REPORT_UNVERIFIED' });
+  assert.equal(f.checkpoints.at(-1).nativeReport, undefined);
+  assert.equal(f.count('turn/start'), 2);
+});
+
+test('empty reconciliation cannot revive an overlapped report', async t => {
+  const f = await fixture(t, { nativeReport: true, subagentsAllowed: true, rootResult: 'Published A.', continuationResult: '',
+    team: { ...overlappingReport, reconciledReport: '', postReconciliationWakes: PASSIVE_WAKES } });
+  await assert.rejects(f.run({ recoveryMs: 75 }), { code: 'APP_SERVER_REPORT_UNVERIFIED' });
+  assert.equal(f.checkpoints.at(-1).nativeReport, undefined);
+  assert.equal(f.count('turn/start'), 2);
+});
+
+test('material activity after the reconciliation report prevents successful delivery', async t => {
+  const f = await fixture(t, { nativeReport: true, subagentsAllowed: true, rootResult: 'Published A.', continuationResult: '',
+    team: { ...overlappingReport, reconciledReport: 'Published B.', postReconciliationWakes: PASSIVE_WAKES,
+      postReconciliationDelivery: 'The result changed again.' } });
+  await assert.rejects(f.run({ recoveryMs: 75 }), { code: 'APP_SERVER_REPORT_TIMING_UNVERIFIED' });
+  assert.equal(f.checkpoints.at(-1).nativeReport, 'Published B.');
+  assert.equal(f.checkpoints.at(-1).nativeReportPartial, true);
+  assert.equal(f.count('turn/start'), 2);
 });
 
 for (const suffix of ['', `\n${PREVIOUS_OUTCOME_REPORTING_GUIDANCE}`]) {
