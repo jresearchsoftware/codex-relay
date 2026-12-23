@@ -193,6 +193,22 @@ test('real command wrapper preserves child status and confirms credential retire
   assert.doesNotMatch(stdout + stderr, /fixture-writer/);
 });
 
+test('real Git command does not inherit HTTP tracing', async t => {
+  const { socketPath } = await fixture(t);
+  const child = spawn(process.execPath, [
+    'deploy/native-github/client.mjs', 'writer', repository,
+    'git', 'ls-remote', 'https://127.0.0.1:1/unreachable'
+  ], {
+    env: { ...process.env, NO_PROXY: '127.0.0.1', GIT_CURL_VERBOSE: '1',
+      GIT_TRACE_CURL: '1', RELAY_NATIVE_GITHUB_SOCKET: socketPath }
+  });
+  let stderr = '';
+  child.stderr.on('data', data => { stderr += data; });
+  assert.deepEqual(await once(child, 'close'), [128, null]);
+  assert.match(stderr, /^fatal: unable to access/m);
+  assert.doesNotMatch(stderr, /== Info:|http\.c:/);
+});
+
 test('cancelling an active Git command retires its credential', async t => {
   const revoked = [];
   const { root, socketPath } = await fixture(t, { revoke: async value => revoked.push(value.token) });

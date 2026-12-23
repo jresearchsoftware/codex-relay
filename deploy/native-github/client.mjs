@@ -35,14 +35,14 @@ async function gitCredential(action) {
 
 function clientEnvironment(tool, repository, token) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-    !/^(?:GIT_CONFIG|GIT_TRACE|GIT_SSL|GH_|RELAY_(?:DEVELOPER_GITHUB|NATIVE_GITHUB)|GITHUB_(?:TOKEN|ENTERPRISE_TOKEN|API_URL|SERVER_URL)$)/.test(key)));
+    !/^(?:GIT_CONFIG|GIT_TRACE|GIT_SSL|GIT_CURL_VERBOSE$|GH_|RELAY_(?:DEVELOPER_GITHUB|NATIVE_GITHUB)|GITHUB_(?:TOKEN|ENTERPRISE_TOKEN|API_URL|SERVER_URL)$)/.test(key)));
   return {
     ...env,
     RELAY_NATIVE_GITHUB_REPO: repository, RELAY_NATIVE_GITHUB_TOKEN: token,
     RELAY_NATIVE_GITHUB_CLIENT: client,
     HOME: clientState, GH_CONFIG_DIR: clientState, GH_HOST: 'github.com', GH_REPO: repository,
     GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1',
-    GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '/bin/false', SSH_ASKPASS: '/bin/false', GIT_CURL_VERBOSE: '0',
+    GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '/bin/false', SSH_ASKPASS: '/bin/false',
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_ALLOW_PROTOCOL: 'https',
     GIT_CONFIG_COUNT: '5',
     GIT_CONFIG_KEY_0: 'credential.helper', GIT_CONFIG_VALUE_0: '',

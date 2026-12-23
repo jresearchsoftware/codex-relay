@@ -54,11 +54,15 @@ gh at `/usr/bin` and Node.js 22 or newer at `/usr/bin/node`.
 
 Create a dedicated system group `codex-relay-native-github`. Enroll only the
 OS identities for the selected Native targets. A standard sandbox must permit
-the installed client modules and Unix socket at
-`/run/codex-relay-native-github.sock`, Git/gh execution and GitHub networking.
-Its protected App credentials and broker state stay outside its allowed
-filesystem. Use a separate OS identity for the Native service if an existing
-Controller-only worker must be unable to connect. A host whose Native and
+the launcher and Git/gh execution, GitHub networking and access to the
+installed client modules and Unix socket. With the managed Debian App Server
+profile's minimal filesystem reads, add read entries for
+`/opt/codex-relay-native-github/deploy/native-github/client.mjs`,
+`/opt/codex-relay-native-github/deploy/native-github/protocol.mjs` and
+`/run/codex-relay-native-github.sock` to the selected Native target's filesystem
+profile. Its protected App credentials and broker state stay outside its
+allowed filesystem. Use a separate OS identity for the Native service if an
+existing Controller-only worker must be unable to connect. A host whose Native and
 Controller commands share one authorized UID and the same socket visibility
 grants both access. A privileged target uses the same explicit command and
 configuration. Root can bypass Unix permissions and read local broker state.
