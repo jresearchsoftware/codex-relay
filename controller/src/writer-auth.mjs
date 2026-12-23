@@ -1,7 +1,8 @@
+import { DEVELOPER_TOKEN_PERMISSIONS, installationCredential, repositoryCredential,
+  revokeDeveloperCredential as revokeCredential, signAppJwt } from './github-app-auth.mjs';
+export { DEVELOPER_TOKEN_PERMISSIONS };
 import { CONSUMER } from '../../consumer/consumer.mjs';
-import { createSign } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
-import { setTimeout as delay } from 'node:timers/promises';
 import { boundedDiagnosticText } from './diagnostic-redaction.mjs';
 import { githubEndpoint, networkCode } from './failure-report.mjs';
 import { responseFailure } from './github-api.mjs';
@@ -21,10 +22,6 @@ export const WRITER_TOKEN_PERMISSIONS = Object.freeze({
 });
 export const TASK_READ_TOKEN_PERMISSIONS = Object.freeze({
   metadata: 'read', issues: 'read', pull_requests: 'read'
-});
-export const DEVELOPER_TOKEN_PERMISSIONS = Object.freeze({
-  metadata: 'read', contents: 'write', workflows: 'write', pull_requests: 'write',
-  issues: 'read', actions: 'read', checks: 'read', statuses: 'read'
 });
 export function parseEnv(text, expectedKeyFile) {
   const values = {};
@@ -52,16 +49,9 @@ async function credentials() {
   return { key: await readFile(CREDENTIAL_KEY_FILE, "utf8") };
 }
 
-function b64url(value) { return Buffer.from(value).toString("base64").replaceAll("+", "-").replaceAll("/", "_").replaceAll(/=+$/g, ""); }
-
 async function appJwt() {
   const { key } = await credentials();
-  const now = Math.floor(Date.now() / 1000);
-  const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const payload = b64url(JSON.stringify({ iat: now - 60, exp: now + 540, iss: APP_ID }));
-  const signer = createSign("RSA-SHA256");
-  signer.update(`${header}.${payload}`);
-  return `${header}.${payload}.${b64url(signer.sign(key))}`;
+  return signAppJwt(APP_ID, key);
 }
 
 export async function http(path, { method = "GET", token, jwt, body, signal } = {}) {
@@ -117,59 +107,19 @@ export async function taskReadToken(repository) {
   return installationToken(repository, TASK_READ_TOKEN_PERMISSIONS);
 }
 
-async function installationCredential(repository, permissions, { signal, request = http, jwt = appJwt } = {}) {
-  const payload = await request(`/app/installations/${INSTALLATION_ID}/access_tokens`, {
-    method: "POST",
-    jwt: await jwt(), signal,
-    body: { repositories: [repository.split('/')[1]], permissions }
-  });
-  if (typeof payload?.token !== "string" || !payload.token || typeof payload.expires_at !== "string") throw blocked("WRITER_TOKEN_INVALID", "GitHub did not return a bounded installation token", { check: 'writer-token.fields', expected: 'nonempty token and expiry string',
-    observed: { token: typeof payload?.token === 'string' && payload.token.length > 0 ? 'present_redacted' : 'unavailable', expiryType: typeof payload?.expires_at } });
-  const expiry = Date.parse(payload.expires_at);
-  if (!Number.isFinite(expiry) || expiry <= Date.now() || expiry > Date.now() + 70 * 60 * 1000) throw blocked("WRITER_TOKEN_INVALID", "Writer installation token lifetime is outside the bounded contract", { check: 'writer-token.expiry',
-    expected: 'future expiry within 70 minutes', observed: payload.expires_at });
-  return { token: payload.token, expiresAt: expiry, permissions: payload.permissions };
-}
-
-async function installationToken(repository, permissions, options) {
-  return (await installationCredential(repository, permissions, options)).token;
-}
-
-export async function revokeDeveloperCredential({ token, expiresAt }, { request = http } = {}) {
-  for (const waitMs of [0, 250, 1000]) {
-    if (expiresAt <= Date.now()) return;
-    if (waitMs) await delay(waitMs);
-    try { await request('/installation/token', { method: 'DELETE', token }); return; }
-    catch (error) {
-      // Repeating the revocation after loss of its response is safe.
-      if (error?.details?.githubFailure?.status === 401) return;
-    }
-  }
-  throw blocked('DEVELOPER_GITHUB_REVOCATION_FAILED');
+async function installationToken(repository, permissions, { request = http, jwt = appJwt, signal } = {}) {
+  return (await installationCredential(repository, permissions, { request, jwt, signal, installationId: INSTALLATION_ID })).token;
 }
 
 export async function developerCredential({ request = http, jwt = appJwt, signal } = {}) {
-  const repository = CONSUMER.repository;
-  const credential = await installationCredential(repository, DEVELOPER_TOKEN_PERMISSIONS, { request, jwt, signal })
-    .catch(() => { throw blocked('DEVELOPER_GITHUB_ISSUANCE_FAILED'); });
-  try {
-    if (Object.keys(credential.permissions ?? {}).length !== Object.keys(DEVELOPER_TOKEN_PERMISSIONS).length ||
-        Object.entries(DEVELOPER_TOKEN_PERMISSIONS).some(([permission, access]) => credential.permissions?.[permission] !== access))
-      throw blocked('DEVELOPER_GITHUB_PERMISSIONS_UNVERIFIED');
-    const membership = await request('/installation/repositories?per_page=2', { token: credential.token, signal })
-      .catch(() => { throw blocked('DEVELOPER_GITHUB_REPOSITORY_UNVERIFIED'); });
-    const observed = membership?.repositories?.[0]?.full_name;
-    if (membership?.total_count !== 1 || !Array.isArray(membership.repositories) ||
-        membership.repositories.length !== 1 || typeof observed !== 'string' ||
-        observed.toLowerCase() !== repository.toLowerCase())
-      throw blocked('DEVELOPER_GITHUB_REPOSITORY_UNVERIFIED');
-    return { token: credential.token, expiresAt: credential.expiresAt };
-  } catch (error) {
-    await revokeDeveloperCredential(credential, { request });
-    throw error;
-  }
+  return repositoryCredential(CONSUMER.repository, DEVELOPER_TOKEN_PERMISSIONS,
+    { request, jwt, signal, installationId: INSTALLATION_ID });
 }
 
 export async function token(options) {
   return installationToken(CONSUMER.repository, WRITER_TOKEN_PERMISSIONS, options);
+}
+
+export function revokeDeveloperCredential(credential, { request = http } = {}) {
+  return revokeCredential(credential, { request });
 }
