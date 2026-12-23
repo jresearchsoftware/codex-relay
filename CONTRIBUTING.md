@@ -97,9 +97,11 @@ git diff --check
 The deployment entrypoint executes both pytest trees by default and reports
 skip reasons. Before a whole-tree run it checks the actual POSIX semaphore
 operation Ansible needs in `/dev/shm` and the offline systemd prerequisites.
-The Deployment Node command probes the native Bubblewrap invocation before
-starting the suite. A failed prerequisite check exits with status 2. A
-whole-suite result requires an executor with those capabilities.
+The Deployment Node command probes Bubblewrap and exercises the C compiler,
+linker, `awk` and OpenSSL inside the native sandbox before starting the suite.
+On Debian, install `build-essential` for the C toolchain. A failed prerequisite
+check exits with status 2. A whole-suite result requires an executor with
+those capabilities.
 Reporting options passed after `--` keep the default pytest scope.
 For collection or a focused run, pass pytest options after `--` and name the
 trees, files or cases to run. Focused runs retain their own case requirements.

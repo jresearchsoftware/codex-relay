@@ -2541,8 +2541,9 @@ python3 scripts/test-deployment.py
 Use the automatic privileged App Server route for the complementary full
 run on an authorized, isolated disposable TEST host. The host needs private
 mount/PID/network namespaces, writable `/tmp`, `/run` and `/var/lib`,
-working POSIX semaphores in `/dev/shm` for Ansible, and working Bubblewrap for
-the native Deployment Node isolation case. It also needs
+working POSIX semaphores in `/dev/shm` for Ansible, and working Bubblewrap with
+the C toolchain (`build-essential` on Debian), `awk` and OpenSSL for the native
+Deployment Node isolation case. It also needs
 an accessible disposable Docker daemon that can run privileged systemd
 containers, APT and Debian package tools (`apt-get`, `dpkg-deb`), GnuPG
 (`gpg`, `gpg-agent`, `gpgconf`) and the locked candidate Reviewer binary. The
