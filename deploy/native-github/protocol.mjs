@@ -10,6 +10,7 @@ export function readMessage(socket) {
     function finish(error, message) {
       clearTimeout(timeout);
       socket.off('close', closed);
+      socket.off('end', closed);
       socket.off('data', read);
       if (error) reject(error);
       else resolve(message);
@@ -25,8 +26,9 @@ export function readMessage(socket) {
       finish(null, message);
     }
     socket.on('close', closed);
+    socket.on('end', closed);
     socket.on('data', read);
-    if (socket.destroyed) closed();
+    if (socket.destroyed || socket.readableEnded) closed();
   });
 }
 

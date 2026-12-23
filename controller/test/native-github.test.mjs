@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import test from 'node:test';
 import { createBroker, reviewerPermissions } from '../../deploy/native-github/broker.mjs';
 import { readMessage, sendMessage } from '../../deploy/native-github/protocol.mjs';
@@ -16,18 +17,24 @@ const credential = identity => ({ token: 'fixture-' + identity, expiresAt: Date.
 
 async function fixture(t, options = {}) {
   const root = await mkdtemp(join(tmpdir(), 'relay-native-'));
-  const socketPath = join(root, 'a.sock');
+  const absoluteSocket = join(root, 'a.sock');
+  const relativeSocket = relative(process.cwd(), absoluteSocket);
+  // Use the shorter spelling so a fixture inside a deep checkout stays
+  // inside the Linux Unix-socket address limit.
+  const socketPath = Buffer.byteLength(relativeSocket) < Buffer.byteLength(absoluteSocket)
+    ? relativeSocket : absoluteSocket;
   const state = join(root, 'state');
   await mkdir(state, { mode: 0o700 });
   const broker = await createBroker({ state, config, report: () => {},
     issueCredential: async ({ identity, retain }) => retain(credential(identity)),
     revoke: async () => {}, ...options });
-  await new Promise(resolve => broker.server.listen(socketPath, resolve));
   t.after(async () => {
     broker.stop();
     await Promise.all(broker.clients);
     await rm(root, { force: true, recursive: true });
   });
+  broker.server.listen(socketPath);
+  await once(broker.server, 'listening');
   return { ...broker, root: state, socketPath };
 }
 
@@ -76,6 +83,20 @@ test('missing or unknown App and repositories outside its allowlist never reach 
     assert.deepEqual(await receipt, { code });
     socket.destroy();
   }
+});
+
+test('a half-closed incomplete request releases the broker without waiting for the frame timeout', async t => {
+  const { clients, socketPath } = await fixture(t, { issueCredential: async () => assert.fail('unexpected issuance') });
+  const socket = createConnection({ path: socketPath, allowHalfOpen: true });
+  t.after(() => socket.destroy());
+  socket.setEncoding('utf8');
+  const ended = once(socket, 'end', { signal: AbortSignal.timeout(2000) });
+  const reply = readMessage(socket);
+  socket.end('{"identity":');
+  const [, response] = await Promise.all([ended, reply]);
+  assert.deepEqual(response, { code: 'NATIVE_GITHUB_DISCONNECTED' });
+  await Promise.all(clients);
+  assert.equal(clients.size, 0);
 });
 
 test('disconnect during issuance revokes the received credential and does not deliver it', async t => {
@@ -170,6 +191,24 @@ test('real command wrapper preserves child status and confirms credential retire
   assert.match(stdout, /^git version /);
   assert.deepEqual(revoked, ['fixture-writer']);
   assert.doesNotMatch(stdout + stderr, /fixture-writer/);
+});
+
+test('cancelling an active Git command retires its credential', async t => {
+  const revoked = [];
+  const { root, socketPath } = await fixture(t, { revoke: async value => revoked.push(value.token) });
+  const child = spawn(process.execPath, ['deploy/native-github/client.mjs', 'writer', repository, 'git', 'cat-file', '--batch'], {
+    env: { ...process.env, RELAY_NATIVE_GITHUB_SOCKET: socketPath }
+  });
+  t.after(() => child.kill('SIGTERM'));
+  const closed = once(child, 'close');
+  const ready = once(child.stdout, 'data', { signal: AbortSignal.timeout(10_000) });
+  child.stdin.write('missing-native-test-object\n');
+  const [output] = await ready;
+  assert.match(output.toString(), /missing-native-test-object missing/);
+  child.kill('SIGTERM');
+  assert.deepEqual(await closed, [1, null]);
+  assert.deepEqual(revoked, ['fixture-writer']);
+  assert.deepEqual(await readdir(root), []);
 });
 
 test('incomplete crash record was never delivered and is removed during recovery', async t => {
