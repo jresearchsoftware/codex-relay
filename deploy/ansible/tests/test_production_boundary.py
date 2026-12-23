@@ -145,7 +145,8 @@ class ProductionBoundaryTests(unittest.TestCase):
         """A real root helper must stage as root without consulting runner Git metadata."""
         self.run_local_apply_fixture(sandbox=False)
 
-    @unittest.skipUnless(privileged_linux_fixture_available(), "Linux passwordless sudo is required")
+    @unittest.skipUnless(privileged_linux_fixture_available(),
+                         "authorized disposable Linux TEST with passwordless sudo is required")
     def test_runner_mount_namespace_staging_and_privileged_host_apply(self):
         """Reproduce EROFS, expose just staging, retain DAC, then exercise the fixed helper."""
         self.run_local_apply_fixture(sandbox=True)

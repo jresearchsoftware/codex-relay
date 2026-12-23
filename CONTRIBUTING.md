@@ -167,6 +167,7 @@ node --import ./consumer/test-support/consumer-env.mjs --test consumer/test/secu
 | --- | --- |
 | Routing, publication, recovery | `controller/README.md`, controller tests |
 | Launcher/results/isolation | `runtime/README.md`, runtime and security-contract tests |
+| Ansible recipes used by source-only upgrade | `deploy/tests/test_installed_state.py` and the reviewed recipe fingerprint in `deploy/installed_state.py` |
 | Task/Decision/CR authority or validation policy | `contracts/README.md`, Node authority/CR tests, Reviewer tests and `scripts/qualify.py` |
 | Reviewer config/transport/publication | `reviewer/README.md`, Cargo fmt/tests and qualification |
 | Consumer config/examples/docs | `consumer/README.md`, portability tests, qualification, candidate scan |

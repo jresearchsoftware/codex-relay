@@ -43,7 +43,7 @@ def recipe_digest(source_root):
 # Frozen against the reviewed recipe surface, not an observed installation.
 # Includes the Reviewer listener and maintenance control owned below. Managed
 # App Server setup, owner proxy changes and Developer GitHub qualification use full Apply.
-RECIPE_SHA256 = '1464984e11e9007c1acb9cff648441a672c4e899f3d0725ea6eda23cf0ec2e01'
+RECIPE_SHA256 = 'bd9e9d849f915da80f359743122a2fce38cbd129b285c9a02ef27df10b84b242'
 OWNERS = {
     "roles/relay_codex_runtime/tasks/runtime-namespace.yml": [
         "Reconcile the Codex temporary roots for the runtime identity",

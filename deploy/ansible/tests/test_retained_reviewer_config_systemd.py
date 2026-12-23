@@ -526,7 +526,7 @@ class RetainedReviewerConfigSystemdTests(unittest.TestCase):
     def test_production_render_adopts_real_reviewer_and_preserves_retained_authority(self):
         binary = os.environ.get('RELAY_TEST_REVIEWER_BINARY')
         if not docker_available() or not binary:
-            self.skipTest('Docker and candidate ELF RELAY_TEST_REVIEWER_BINARY are required')
+            self.skipTest('disposable TEST with Docker and candidate ELF RELAY_TEST_REVIEWER_BINARY is required')
         self.assertEqual(Path(binary).read_bytes()[:4], b'\x7fELF')
         with RetainedReviewerSystemd(binary) as fixture:
             fixture.write_activation_marker()
