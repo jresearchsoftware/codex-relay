@@ -70,6 +70,9 @@ class DeploymentPreflight:
             probe_ansible_multiprocessing()
         except OSError as error:
             missing.append(f'Ansible multiprocessing requires POSIX semaphores in /dev/shm ({error})')
+        # Installed recovery helpers deliberately drop the caller's PATH.
+        if not shutil.which('ansible-playbook', path='/usr/local/bin:/usr/bin:/bin'):
+            missing.append('installed recovery fixtures require ansible-playbook on /usr/local/bin:/usr/bin:/bin')
         if not shutil.which('systemd-analyze') or not os.access('/tmp', os.W_OK | os.X_OK):
             missing.append('offline systemd coverage requires systemd-analyze and writable /tmp')
         if missing:

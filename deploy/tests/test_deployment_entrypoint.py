@@ -48,7 +48,11 @@ def probe_ansible_multiprocessing():
 
 main.__globals__['probe_ansible_multiprocessing'] = probe_ansible_multiprocessing
 os.geteuid = lambda: 0
-shutil.which = lambda name: None if name == os.environ['TEST_MISSING_TOOL'] else name
+def which(name, *, path=None):
+    unavailable = 'fixed-path-ansible' if name == 'ansible-playbook' and path is not None else name
+    return None if unavailable == os.environ['TEST_MISSING_TOOL'] else name
+
+shutil.which = which
 statvfs = os.statvfs
 access = os.access
 
@@ -173,6 +177,14 @@ def test_full_scope_rejects_missing_signed_apt_tool_before_collection(deployment
     result = deployment((), expect_proof=False, missing_tool='gpg')
     assert result.returncode == 2, result.stdout + result.stderr
     assert 'requires signed APT fixture tools; missing gpg' in result.stderr
+    assert not (tmp_path / 'collection').exists()
+    assert not (tmp_path / 'docker-probes').exists()
+
+
+def test_full_scope_rejects_ansible_available_only_through_the_callers_path(deployment, tmp_path):
+    result = deployment((), expect_proof=False, missing_tool='fixed-path-ansible')
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert 'installed recovery fixtures require ansible-playbook on /usr/local/bin:/usr/bin:/bin' in result.stderr
     assert not (tmp_path / 'collection').exists()
     assert not (tmp_path / 'docker-probes').exists()
 
