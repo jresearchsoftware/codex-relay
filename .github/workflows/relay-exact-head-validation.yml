@@ -156,13 +156,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Exercise installed runtime and Node fixture on disposable Debian
         run: |
           docker run --rm --privileged \
             --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/candidate,readonly" \
-            --workdir /candidate \
             node:22.20.0-bookworm@sha256:915acd9e9b885ead0c620e27e37c81b74c226e0e1c8177f37a60217b6eabb0d7 \
             bash -euc '
               apt-get update -qq
@@ -172,6 +172,11 @@ jobs:
               # The proof masks /opt and exercises installed commands with /usr/bin:/bin.
               ln -s /usr/local/bin/node /usr/bin/node
               ln -s /usr/local/lib/relay-proof/bin/ansible-playbook /usr/bin/ansible-playbook
+              # The script writes candidate Git objects while leaving the source index intact.
+              mkdir /work
+              cp -a --no-preserve=ownership /candidate/. /work
+              cd /work
+              git rev-parse HEAD
               python3 deploy/ansible/tests/installed_runtime_proof.py
             '
 
