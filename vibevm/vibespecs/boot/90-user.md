@@ -102,7 +102,8 @@ during corrections and the complete candidate checks before handoff:
 ```sh
 git diff --check
 npm test
-python3 -m pytest -q deploy/tests deploy/ansible/tests
+npm run test:deployment
+python3 scripts/test-deployment.py
 cargo fmt --manifest-path reviewer/Cargo.toml --check
 cargo test --manifest-path reviewer/Cargo.toml --locked
 python3 scripts/qualify.py
@@ -110,7 +111,9 @@ python3 scripts/check-candidate.py
 ```
 
 The candidate check scans tracked files; stage intended additions before using
-it. Do not stage unrelated work. Local contract tests do
+it. Do not stage unrelated work. Use the capability routes in [local validation](../../../CONTRIBUTING.md#local-validation)
+to cover applicable skips, and resolve failures even when the admitted baseline
+also fails. Local contract tests do
 not qualify consumer sudo wrappers, process isolation, credentials, ingress or
 a production service.
 Native checks and independent review remain separate evidence.

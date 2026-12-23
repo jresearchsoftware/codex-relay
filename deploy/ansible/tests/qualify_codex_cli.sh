@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if (( EUID == 0 )); then
+if [[ $(uname -s) != Linux ]] || (( EUID == 0 )); then
     echo "Run the Codex qualification as an ordinary user on a disposable Linux runner." >&2
+    exit 1
+fi
+for tool in sudo unshare bwrap node python3; do
+    if ! command -v "$tool" >/dev/null; then
+        echo "Codex qualification requires $tool on the disposable Linux runner." >&2
+        exit 1
+    fi
+done
+if ! python3 -c 'import tomllib, yaml'; then
+    echo "Codex qualification requires Python 3.11 or newer with PyYAML." >&2
     exit 1
 fi
 

@@ -29,7 +29,7 @@ RUNNER_TEMPLATE_ROOT = ROOT / "roles" / "relay_runner" / "templates"
 
 
 def docker_available():
-    if shutil.which("docker") is None:
+    if os.environ.get("RELAY_TEST_DISPOSABLE") != "1" or shutil.which("docker") is None:
         return False
     try:
         result = subprocess.run(
@@ -490,8 +490,8 @@ exit 0
 class ReviewerRunnerNativeSystemdLifecycleTests(unittest.TestCase):
     def _require_docker(self):
         if not docker_available():
-            if os.environ.get("CI", "").lower() == "true":
-                self.fail("CI must provide Docker for the native systemd lifecycle regression")
+            if os.environ.get("RELAY_TEST_DISPOSABLE") == "1":
+                self.fail("disposable TEST must provide Docker for the native systemd lifecycle regression")
             self.skipTest("a disposable Docker systemd manager is required")
 
     def test_real_privilege_topology_covers_authorized_lifecycle(self):

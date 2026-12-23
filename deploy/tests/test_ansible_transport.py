@@ -357,10 +357,18 @@ def test_unqualified_native_context_still_launches_original_ansible_adapter(nati
         process.start()
         assert not process.native and len(calls) == 1
         assert calls[0][0][0] == 'ansible-playbook'
-        inventory = json.loads((Path(process.temporary.name) / 'inventory.json').read_text())
+        spool = Path(process.temporary.name)
+        inventory = json.loads((spool / 'inventory.json').read_text())
         selected = inventory['all']['children']['relay']['hosts'][target['host']]
         assert selected['ansible_user'] == target['user']
         assert selected['ansible_connection'] == target['connection']
+        if target['connection'] == 'local':
+            assert selected['ansible_remote_tmp'] == str(spool / 'target-tmp')
+        else:
+            assert 'ansible_remote_tmp' not in selected
+        controller, = inventory['all']['hosts'].values()
+        assert controller['ansible_remote_tmp'] == str(spool / 'receipt-tmp')
+        assert calls[0][1]['env']['ANSIBLE_LOCAL_TEMP'] == str(spool / 'controller-tmp')
     finally:
         process.temporary.cleanup()
 

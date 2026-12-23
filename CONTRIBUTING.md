@@ -71,23 +71,41 @@ directory. A shared checkout used as `TMPDIR` can lack that capability, in which
 case the test reports a skip. The unprivileged publication, reconciliation and
 unsafe-workspace rejection tests still run.
 
-The deployment suite exercises real Ansible templates and projection boundaries.
-Use private writable Ansible temporary directories and a test temporary directory
-outside the candidate checkout. A restricted runner can use sibling directories
-for an exact candidate checkout and its fixtures under the same allowed root.
-Use the ordinary test umask `022` and a temporary root without inherited setgid
-for the synthetic file-mode tests. Run native systemd verification on Linux with
-`systemd-analyze` and its offline manager scratch under `/tmp`.
+The deployment suites require pytest, PyYAML, Jinja2 and Ansible Core. Install
+them into the Python environment used to run the test command. The public CI
+versions are pytest 8.3.5, PyYAML 6.0.2, Jinja2 3.1.6 and Ansible Core 2.17.14.
+Run the standard commands as an ordinary Linux user. On restricted workers
+set `TMPDIR` to an allowed writable directory. The deployment entrypoint
+creates private scratch with no inherited setgid and uses umask `022`.
+Run native systemd verification with `systemd-analyze` and writable `/tmp`
+for its offline manager scratch.
 
 ```sh
 npm test
-python3 -m pytest -q deploy/tests deploy/ansible/tests
+npm run test:deployment
+python3 scripts/test-deployment.py
 cargo fmt --manifest-path reviewer/Cargo.toml --check
 cargo test --manifest-path reviewer/Cargo.toml --locked
 python3 scripts/qualify.py
 python3 scripts/check-candidate.py
 git diff --check
 ```
+
+The deployment entrypoint executes both pytest trees by default and reports
+skip reasons. For collection or a focused invocation, pass pytest arguments
+after `--` and name the trees or cases to run.
+
+```sh
+python3 scripts/test-deployment.py -- --collect-only deploy/tests deploy/ansible/tests
+python3 scripts/test-deployment.py -- deploy/tests/test_ansible_transport.py
+```
+
+Treat every failure, setup error, unexpected pass or unqualified skip as
+unresolved, including failures also seen on an earlier revision. Preserve
+the test command's exit status when capturing logs. Record excluded coverage
+by suite and capability, then run each applicable group on its capable
+executor. See [disposable TEST qualification](deploy/README.md#qualification)
+for root-owned filesystem, mount, Docker/systemd and installed-runtime work.
 
 The candidate scanner reads tracked working-tree files, so stage intended new
 files before running it. It checks JSON syntax, local Markdown links and bounded

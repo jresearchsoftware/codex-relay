@@ -159,7 +159,10 @@ test('isolated child sees the complete immutable package payload and its admitte
 
 test('root journal routing and global admission drain read each immutable stored slot', async t => {
   const root = await mkdtemp(join(tmpdir(), 'relay-slots-')); t.after(() => rm(root, { recursive: true, force: true }));
-  const config = join(root, 'consumer.json'); await writeFile(config, JSON.stringify(pool()), { mode: 0o644 });
+  const consumer = pool();
+  for (const slot of consumer.executionSlots) slot.paths.attemptRoot = join(root, slot.id);
+  consumer.paths.attemptRoot = consumer.executionSlots[0].paths.attemptRoot;
+  const config = join(root, 'consumer.json'); await writeFile(config, JSON.stringify(consumer), { mode: 0o644 });
   const exec = promisify(execFile);
   const source = `
     import assert from 'node:assert/strict';

@@ -250,9 +250,13 @@ class TargetProcess:
             self.start_native(work, value)
             return
         controller = 'relay_controller_' + uuid.uuid4().hex
+        target = connection_vars(self.target, self.key, local=self.local)
+        if target['ansible_connection'] == 'local':
+            target['ansible_remote_tmp'] = str(work / 'target-tmp')
         inventory = {'all': {'children': {'relay': {'hosts': {
-            self.target['host']: connection_vars(self.target, self.key, local=self.local)}}},
+            self.target['host']: target}}},
             'hosts': {controller: {'ansible_connection': 'local', 'ansible_become': False,
+                                  'ansible_remote_tmp': str(work / 'receipt-tmp'),
                                   'ansible_python_interpreter': '/usr/bin/python3'}}}}
         request = "lookup('ansible.builtin.file', '" + str(work / 'request.json') + "', rstrip=False) | from_json"
         playbook = [{'hosts': 'relay', 'gather_facts': False, 'tasks': [{
@@ -279,6 +283,7 @@ class TargetProcess:
             path.write_text(json.dumps(content), encoding='utf-8')
             path.chmod(0o600)
         env = backend_environment()
+        env['ANSIBLE_LOCAL_TEMP'] = str(work / 'controller-tmp')
         self.output_paths = [work / 'controller-stdout', work / 'controller-stderr']
         self.output_streams = []
         try:

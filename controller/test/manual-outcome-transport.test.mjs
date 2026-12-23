@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,9 +11,23 @@ import { submit, manualClientFailureSummary } from '../src/manual-outcome-client
 // Native Unix-socket client qualification. This does not install or impersonate
 // a root Writer service, publish GitHub content, or read any credential file.
 const native = { skip: process.platform === 'win32' };
+
+async function socketDirectory(t, prefix) {
+  const root = await mkdtemp(join(tmpdir(), prefix));
+  let directory;
+  t.after(async () => {
+    await directory?.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  if (process.platform !== 'linux') return root;
+  // Linux sockaddr_un has a 108-byte pathname field. This short absolute
+  // address keeps the socket in the private fixture even under a long TMPDIR,
+  // including when the client runs in a child process.
+  directory = await open(root, 'r');
+  return `/proc/${process.pid}/fd/${directory.fd}`;
+}
+
 async function socketFixture(t, receive) {
-  const root = await mkdtemp(join(tmpdir(), 'relay-manual-transport-'));
-  const socketPath = join(root, 'writer.sock');
   const connections = new Set();
   const server = createServer({ allowHalfOpen: true }, socket => {
     connections.add(socket);
@@ -21,12 +35,13 @@ async function socketFixture(t, receive) {
     socket.on('close', () => connections.delete(socket));
     receive(socket);
   });
-  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(socketPath, resolve); });
   t.after(async () => {
     for (const connection of connections) connection.destroy();
-    await new Promise(resolve => server.close(resolve));
-    await rm(root, { recursive: true, force: true });
+    if (server.listening) await new Promise(resolve => server.close(resolve));
   });
+  const root = await socketDirectory(t, 'relay-manual-transport-'.repeat(process.platform === 'linux' ? 5 : 1));
+  const socketPath = join(root, 'writer.sock');
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(socketPath, resolve); });
   return socketPath;
 }
 
@@ -76,8 +91,7 @@ test('client rejects unsafe internal socket paths and preserves unavailable tran
   for (const path of ['relative.sock', '/tmp/../writer.sock', undefined]) {
     await assert.rejects(submit(path, Buffer.from('{}')), /MANUAL_SUBMISSION_INVALID/);
   }
-  const root = await mkdtemp(join(tmpdir(), 'relay-manual-unavailable-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await socketDirectory(t, 'relay-manual-unavailable-');
   await assert.rejects(submit(join(root, 'missing.sock'), Buffer.from('{}')), { code: 'ENOENT' });
 });
 
@@ -147,8 +161,7 @@ test('first invalid native receipt reaches protected stderr redacted while stdou
 });
 
 test('first OS socket failure reaches protected stderr without consumer bootstrap or claim echo', native, async t => {
-  const root = await mkdtemp(join(tmpdir(), 'relay-manual-native-cause-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await socketDirectory(t, 'relay-manual-native-cause-');
   const result = await runClient(join(root, 'token=fixture-socket-secret.sock'), 'private-submitted-claim');
   assert.equal(result.status, 1);
   assert.deepEqual(JSON.parse(result.stdout), { error_code: 'MANUAL_PUBLICATION_UNCERTAIN' });

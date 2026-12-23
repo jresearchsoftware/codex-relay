@@ -17,6 +17,8 @@ PRODUCTION_RUNNER = "relay-production-relay"
 
 
 def privileged_linux_fixture_available():
+    if os.environ.get("RELAY_TEST_DISPOSABLE") != "1":
+        return False
     if os.name == "nt" or shutil.which("bash") is None or shutil.which("sudo") is None:
         return False
     if subprocess.run(

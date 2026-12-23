@@ -2531,14 +2531,30 @@ Use the [supported Node toolchain](../CONTRIBUTING.md#local-validation), Node
 22 or newer. The installed-runtime proof rejects an unavailable or unsupported
 active Node before downloading artifacts or entering its disposable namespaces.
 
-Run product/runtime tests and the deployment suites from the repository root:
+Run standard deployment checks from the repository root as an ordinary Linux
+user. Use both commands alongside the [ordinary candidate checks](../CONTRIBUTING.md#local-validation).
 
 ```sh
-python3 -m pytest -q deploy/tests deploy/ansible/tests
+npm run test:deployment
+python3 scripts/test-deployment.py
+```
+
+Use the automatic privileged App Server route for the complementary full
+run on an authorized, isolated disposable TEST host. The host needs private
+mount/PID/network namespaces, writable `/tmp`, `/run` and `/var/lib`,
+an accessible disposable Docker daemon that can run privileged systemd
+containers, and the locked candidate Reviewer binary. Use an ordinary UID
+for the CLI compatibility step and the already authorized root identity for
+the deployment and installed-runtime steps.
+
+```sh
+cargo build --manifest-path reviewer/Cargo.toml --locked
+# Run from the authorized root session in disposable TEST.
+RELAY_TEST_REVIEWER_BINARY="$PWD/reviewer/target/debug/reviewer-mcp-http" \
+  python3 scripts/test-deployment.py --disposable
+python3 deploy/ansible/tests/installed_runtime_proof.py
+# Run as the ordinary user on the disposable host.
 bash deploy/ansible/tests/qualify_codex_cli.sh
-node --import ./consumer/test-support/consumer-env.mjs --test deploy/ansible/tests/codex-launcher-*.test.mjs \
-  deploy/ansible/tests/diagnostics-*.test.mjs deploy/ansible/tests/diagnostic-snapshot.test.mjs
-sudo python3 deploy/ansible/tests/installed_runtime_proof.py
 ```
 
 The retained Reviewer configuration integration uses a separate disposable
@@ -2547,7 +2563,7 @@ run it explicitly from a native Linux build checkout:
 
 ```sh
 cargo build --manifest-path reviewer/Cargo.toml --locked
-RELAY_TEST_REVIEWER_BINARY="$PWD/reviewer/target/debug/reviewer-mcp-http" \
+RELAY_TEST_DISPOSABLE=1 RELAY_TEST_REVIEWER_BINARY="$PWD/reviewer/target/debug/reviewer-mcp-http" \
   python3 -m pytest -q deploy/ansible/tests/test_retained_reviewer_config_systemd.py
 ```
 
