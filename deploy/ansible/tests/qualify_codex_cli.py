@@ -410,13 +410,25 @@ enabled = true
         managed_requirements = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(managed_requirements)
         original_requirements = requirements.read_text()
-        requirements.write_text(managed_requirements.compose(
-            'allowed_approval_policies = ["never"]', original_requirements,
-            project_roots=[project["root"] for project in linked["projects"]]))
         project = Path(linked["projectRoot"])
         protected = {project / name: (project / name).read_bytes() for name in (
             "tracked.txt", ".git/HEAD", ".git/index", ".git/config", ".git/logs/HEAD")}
-        run_app_server_probe(command, env, root, work, socket_alias, profile_mode="managed-git", linked=linked)
+        shared = {}
+        for configured in linked["projects"]:
+            common = configured["root"] + "/.git"
+            shared[common] = "read"
+            for subpath in ("objects", "refs", "logs/refs", "worktrees/**"):
+                shared[f"{common}/{subpath}"] = "write"
+        # A trailing /** compiles to the parent directory. Only an explicit
+        # rule for each resolved admin directory cancels its native read mask.
+        exact = {**shared, linked["admin"]: "write", linked["peer"]["admin"]: "write"}
+        workspace_header = '[permissions.relay-developer.filesystem.":workspace_roots"]'
+        for mode, grants in [("managed-git-parent", shared), ("managed-git-exact", exact)]:
+            fixture_rules = "\n".join(f"{json.dumps(path)} = {json.dumps(access)}" for path, access in grants.items())
+            requirements.write_text(managed_requirements.compose(
+                'allowed_approval_policies = ["never"]',
+                original_requirements.replace(workspace_header, fixture_rules + "\n\n" + workspace_header)))
+            run_app_server_probe(command, env, root, work, socket_alias, profile_mode=mode, linked=linked)
         assert all(path.read_bytes() == content for path, content in protected.items())
         assert not Path(linked["mainWrite"]).exists()
         assert not Path(linked["siblingWrite"]).exists()
@@ -511,8 +523,8 @@ try {
     });
     assert.equal(checkoutGit.exitCode, 0, checkoutGit.stderr);
     assert.deepEqual(checkoutGit.stdout.trim().split('\n'), [cwd, cwd + '/.git']);
-    if (profileMode === 'managed-git') {
-      await checkSharedWorktreeGit(commandPolicy);
+    if (profileMode === 'managed-git-parent' || profileMode === 'managed-git-exact') {
+      await checkSharedWorktreeGit(commandPolicy, profileMode === 'managed-git-exact');
     } else if (linked) {
       const linkedPolicy = { ...commandPolicy, cwd: linked.cwd };
       const { config } = await client.request('config/read', { cwd: linked.cwd, includeLayers: false });
@@ -576,7 +588,7 @@ try {
   }
 } finally { client.close(); }
 
-async function checkSharedWorktreeGit(commandPolicy) {
+async function checkSharedWorktreeGit(commandPolicy, exactAdminWritable) {
   const [first, second] = [linked, linked.peer];
   const discovery = ['rev-parse', '--path-format=absolute', '--show-toplevel', '--absolute-git-dir',
     '--git-common-dir', 'HEAD'];
@@ -613,6 +625,12 @@ async function checkSharedWorktreeGit(commandPolicy) {
       const branch = 'qualification-' + index;
       const file = branch + '.txt';
       assert.deepEqual((await git(exec, ...discovery)).split('\n'), paths);
+      if (!exactAdminWritable) {
+        const denied = await exec(['/usr/bin/git', 'switch', '-c', branch + '-parent']);
+        assert.equal(denied.exitCode, 128, denied.stderr);
+        assert.ok(denied.stderr.includes(worktree.admin + '/HEAD.lock'), denied.stderr);
+        return await git(exec, 'rev-parse', 'HEAD');
+      }
       await git(exec, 'switch', '-c', branch);
       assert.equal((await exec(['/usr/bin/touch', file])).exitCode, 0);
       await git(exec, 'add', file);
@@ -627,8 +645,12 @@ async function checkSharedWorktreeGit(commandPolicy) {
       assert.equal(await git(exec, 'branch', '--show-current'), branch);
       return await git(exec, 'rev-parse', 'HEAD');
     }));
-    assert.notEqual(heads[0], heads[1]);
-    assert.ok(heads.every(head => head !== first.paths.at(-1)));
+    if (exactAdminWritable) {
+      assert.notEqual(heads[0], heads[1]);
+      assert.ok(heads.every(head => head !== first.paths.at(-1)));
+    } else {
+      assert.deepEqual(heads, [first.paths.at(-1), second.paths.at(-1)]);
+    }
   } finally { peer.close(); }
 }
 
@@ -650,7 +672,7 @@ async function checkTurn(threadId, turnId) {
 """, (REPO / "controller/src/app-server-connection.mjs").as_uri(),
                         str(physical_socket), env["CODEX_HOME"], str(work), profile_mode,
                         str(root / "completed-turn.json"), json.dumps(linked)],
-                       env=env, cwd=work, check=True, timeout=40)
+                       env=env, cwd=work, check=True, timeout=90 if profile_mode.startswith("managed-git-") else 40)
     except (RuntimeError, subprocess.SubprocessError) as error:
         # Only this credential-free synthetic daemon writes this temporary log.
         # Emit a bounded tail to diagnose native startup failures in hosted CI.

@@ -357,41 +357,51 @@ Desktop could group a chat under a saved folder while `project/list` was empty.
 
 ### Git metadata in Desktop-created worktrees
 
-The managed Standard service shares Git metadata across the Project Roots
-whose Standard targets select that service's control socket in the reviewed
-deployment configuration. Configure each `projectRoot` as the real absolute
-path to an existing main checkout with an in-place `.git` directory. The
-installer checks those paths and composes the grants into the root-owned
-native requirements. A missing or aliased store reports
-`APP_SERVER_PROJECT_GIT_DIRECTORY_UNSAFE`. Set up the checkout before Apply
-and retain real directories at the configured locations. The service identity
-needs existing filesystem access to the stores.
+The standard `relay-developer` profile applies the workspace rules to the
+linked worktree's directory. Its `.git` is a pointer to a worktree administration
+directory under the Project Root's common Git directory. The standard
+workspace grant covers that pointer file. In Codex 0.178.0 and 0.180.0,
+`:workspace_roots` expands paths against the thread's execution roots. The
+saved Project Root and the native trust entry do not select a managed permission
+profile or resolve Git metadata paths. Codex checks trust against the
+registered root and can load its shared hook declarations. A worktree-local
+profile with the same name as the managed profile conflicts with the
+administrator definition. See the [0.180.0 permission compiler](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/config/permissions.rs)
+and [managed profile selection](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/config/mod.rs).
 
-The `relay-developer` profile keeps minimal reads and grants read access to
-each selected common `.git` store. It grants writes under `objects`, `refs`,
-`logs/refs` and `worktrees` for normal branch creation, commits and fetches.
-Each linked worktree uses its own administration directory for HEAD, index and
-`FETCH_HEAD`. All Standard sessions can see and modify the permitted metadata
-of all projects in the set. Keep secrets out of repository-local Git config.
-The common directory stays read-only outside those write paths, including
-shared hooks, config, the main index and the main HEAD. The grants add no
-access to the main working trees, their parents or additional repositories
-and preserve inherited host denials.
+To diagnose this boundary in a disposable Desktop-created worktree, run
+`git rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir HEAD`
+inside the standard session. Compare it with the same command under the
+service identity outside the session. A sandbox-only exit 128 identifying the
+external administration directory distinguishes this case from a bad worktree
+registration. Checking out a branch also needs writes to that administration
+directory for the worktree's HEAD, index and `FETCH_HEAD`. With the two releases
+above in a disposable Linux sandbox, the standard profile gave Git exit 128.
+A root-read fixture resolved all four values, but creating a branch, committing
+and fetching hit read-only Git metadata. A common-directory-only write fixture
+resolved all four values and still failed at the worktree's `HEAD.lock`.
 
-Apply the accepted configuration normally. Follow the dedicated service's
-loaded-input verification and open fresh Desktop worktree sessions on the
-paired Standard and privileged instances to check the effective policies.
-From each disposable worktree, run
-`git rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir HEAD`,
-create a distinct branch, commit a fixture change and fetch from an authorized
-TEST remote. Compare the four discovery values with host Git under the
-service identity. A sandbox-only exit 128 indicates that the worktree pointer
-resolved outside the current profile. For concurrent worktrees of one project,
-verify separate HEADs and indexes, an intact main checkout, and shared refs
-and objects. Check metadata access across the configured Standard set and
-denied access to a repository outside it, with writes to the shared config
-and hooks still blocked. [Task #343](https://github.com/jresearchsoftware/codex-relay/issues/343)
-tracks this qualification.
+The owner selected shared access to Git metadata across five configured Standard
+Project Roots in [Task #343](https://github.com/jresearchsoftware/codex-relay/issues/343).
+In a disposable native App Server fixture, static grants for the common metadata
+and its writable stores allowed ref updates across all five projects and resolved
+all four discovery values in two linked worktrees. Both worktrees still hit a
+read-only `HEAD.lock` when creating their branches.
+
+Codex applies an automatic read-only mask to the administration directory reached
+through each worktree's `.git` pointer. Only an explicit rule for the resolved
+directory removes that default mask. A trailing `/**` compiles to a grant on its
+parent directory. A wildcard at the worktree identifier is unsupported for read
+or write grants. See the [native Linux permission projection](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/protocol/src/permissions.rs)
+and [permission path compiler](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/config/permissions.rs).
+
+With explicit test rules for both already-created administration directories,
+the fixture passed concurrent branch creation, commits and fetches from its
+local remote. The two HEADs and indexes stayed independent. Main checkout bytes,
+shared hooks and config were protected, and metadata outside the configured set
+remained inaccessible. These fixture rules cannot bind the administrator profile
+to future worktrees created by Desktop after Apply. Qualification of actual
+Standard and privileged Desktop worktrees is still outstanding.
 
 ### Standard and privileged environment selection
 

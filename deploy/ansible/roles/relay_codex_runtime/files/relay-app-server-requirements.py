@@ -34,34 +34,7 @@ def toml_value(value):
     raise ValueError('APP_SERVER_REQUIREMENTS_VALUE_INVALID')
 
 
-def project_metadata_permissions(project_roots):
-    """Grant only real common stores of the configured Standard projects."""
-    permissions = {}
-    for root in project_roots:
-        project = Path(root)
-        if (not project.is_absolute() or str(project) != root or root.startswith('//')
-                or project == Path('/') or '..' in project.parts
-                or any(char in root for char in '*?[]{}\\')):
-            raise ValueError('APP_SERVER_PROJECT_GIT_PATH_INVALID')
-        common = project / '.git'
-        if (common.resolve() != common or not common.is_dir()
-                or any(not (common / name).is_file() or (common / name).is_symlink()
-                       for name in ('HEAD', 'config'))):
-            raise ValueError('APP_SERVER_PROJECT_GIT_DIRECTORY_UNSAFE')
-        permissions[str(common)] = 'read'
-        # Git uses worktrees/<id> for each linked worktree's HEAD, index and
-        # FETCH_HEAD. Common HEAD, index, config and hooks stay read-only.
-        for name in ('objects', 'refs', 'logs/refs', 'worktrees'):
-            directory = common / name
-            if (directory.resolve() != directory
-                    or directory.exists() and not directory.is_dir()
-                    or name in ('objects', 'refs') and not directory.is_dir()):
-                raise ValueError('APP_SERVER_PROJECT_GIT_DIRECTORY_UNSAFE')
-            permissions[str(directory)] = 'write'
-    return permissions
-
-
-def compose(existing, addition, *, project_roots=()):
+def compose(existing, addition):
     base, selected = tomllib.loads(existing), tomllib.loads(addition)
     # Requirements are stronger than instance/user defaults. A preexisting host
     # default or profile allowlist must already permit this exact managed route;
@@ -72,7 +45,6 @@ def compose(existing, addition, *, project_roots=()):
              or base['allowed_permission_profiles'].get('relay-developer') is not True)):
         raise ValueError('APP_SERVER_REQUIREMENTS_HOST_POLICY_CONFLICT')
     profile = selected['permissions']['relay-developer']
-    profile['filesystem'].update(project_metadata_permissions(project_roots))
     profiles = base.setdefault('permissions', {})
     if not isinstance(profiles, dict):
         raise ValueError('APP_SERVER_REQUIREMENTS_INVALID')
@@ -107,7 +79,7 @@ def compose(existing, addition, *, project_roots=()):
     return rendered
 
 
-def install(source, destination, addition, *, check=False, project_roots=()):
+def install(source, destination, addition, *, check=False):
     source, destination = Path(source), Path(destination)
     existing = ''
     if source.exists() or source.is_symlink():
@@ -115,7 +87,7 @@ def install(source, destination, addition, *, check=False, project_roots=()):
         if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
             raise ValueError('APP_SERVER_HOST_REQUIREMENTS_UNSAFE')
         existing = source.read_text()
-    content = compose(existing, addition, project_roots=project_roots)
+    content = compose(existing, addition)
     if check and not destination.parent.exists():
         return True
     parent = destination.parent.lstat()
@@ -145,16 +117,13 @@ def install(source, destination, addition, *, check=False, project_roots=()):
 
 if __name__ == '__main__':
     try:
-        if len(sys.argv) != 5 or sys.argv[3] not in ['check', 'install'] or os.geteuid() != 0:
+        if len(sys.argv) != 4 or sys.argv[3] not in ['check', 'install'] or os.geteuid() != 0:
             raise ValueError('APP_SERVER_REQUIREMENTS_INSTALL_INVALID')
         checking = sys.argv[3] == 'check'
-        project_roots = json.loads(sys.argv[4])
-        if not isinstance(project_roots, list) or not all(isinstance(root, str) for root in project_roots):
-            raise ValueError('APP_SERVER_PROJECT_GIT_PATH_INVALID')
-        changed = install(sys.argv[1], sys.argv[2], sys.stdin.read(), check=checking, project_roots=project_roots)
+        changed = install(sys.argv[1], sys.argv[2], sys.stdin.read(), check=checking)
         print(('APP_SERVER_REQUIREMENTS_CHANGE_REQUIRED' if checking else 'APP_SERVER_REQUIREMENTS_UPDATED')
               if changed else 'APP_SERVER_REQUIREMENTS_UNCHANGED')
-    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
+    except (OSError, ValueError, KeyError, TypeError) as error:
         message = str(error)
         print(message if message.startswith('APP_SERVER_') and message.replace('_', '').isalnum()
               else 'APP_SERVER_REQUIREMENTS_INSTALL_FAILED', file=sys.stderr)
