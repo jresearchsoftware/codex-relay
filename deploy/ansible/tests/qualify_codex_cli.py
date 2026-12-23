@@ -585,6 +585,38 @@ async function checkTurn(threadId, turnId) {
             server.wait()
 
 
+def install_official_codex(root, variables):
+    """Install the exact selected public release in a fresh ordinary-UID fixture."""
+    version = variables["relay_codex_cli_version"]
+    home = root / "home"
+    home.mkdir()
+    install = root / "bin"
+    # An allowlist, never the runner's credential-bearing environment.
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "CODEX_HOME": str(home),
+           "CODEX_INSTALL_DIR": str(install), "CODEX_NON_INTERACTIVE": "1",
+           "LANG": "C", "LC_ALL": "C"}
+    for name in ("CONFIG", "CACHE", "DATA", "STATE"):
+        directory = root / name.lower()
+        directory.mkdir()
+        env[f"XDG_{name}_HOME"] = str(directory)
+    installer = root / "install.sh"
+    subprocess.run(["/usr/bin/curl", "--fail", "--silent", "--show-error", "--location", "--max-time", "60",
+                    variables["relay_codex_installer_url"], "--output", str(installer)], env=env, check=True, timeout=65)
+    # The production deploy inherits the runner service's restrictive mask.
+    # Keep the offline distribution fixture honest against the real public
+    # installer: these mkdir ancestors (unlike archived files) become 0700.
+    subprocess.run(["/bin/sh", str(installer), "--release", version], cwd=root, env=env, check=True, timeout=300, umask=0o077)
+    binary = install / "codex"
+    assert binary.is_symlink()
+    releases = home / "packages/standalone/releases"
+    assert binary.resolve().is_relative_to(releases)
+    assert binary.resolve().relative_to(releases).parts[0].startswith(version + "-")
+    for path in [home / 'packages', home / 'packages/standalone', releases,
+                 releases / binary.resolve().relative_to(releases).parts[0]]:
+        assert stat.S_IMODE(path.stat().st_mode) == 0o700, path
+    return binary, home, env
+
+
 def qualify(managed_etc):
     assert os.geteuid() != 0, "The native qualification must run under an ordinary UID"
     assert managed_etc.samefile("/etc"), "The synthetic etc must be mounted at /etc"
@@ -597,32 +629,7 @@ def qualify(managed_etc):
     # setgid bit/default ACL and invalidate the production umask probe.
     with tempfile.TemporaryDirectory(prefix="codex-cli-qualification-", dir="/tmp") as temporary:
         root = Path(temporary)
-        home = root / "home"
-        home.mkdir()
-        install = root / "bin"
-        # An allowlist, never the runner's credential-bearing environment.
-        env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "CODEX_HOME": str(home),
-               "CODEX_INSTALL_DIR": str(install), "CODEX_NON_INTERACTIVE": "1",
-               "LANG": "C", "LC_ALL": "C"}
-        for name in ("CONFIG", "CACHE", "DATA", "STATE"):
-            directory = root / name.lower()
-            directory.mkdir()
-            env[f"XDG_{name}_HOME"] = str(directory)
-        installer = root / "install.sh"
-        subprocess.run(["/usr/bin/curl", "--fail", "--silent", "--show-error", "--location", "--max-time", "60",
-                        variables["relay_codex_installer_url"], "--output", str(installer)], env=env, check=True, timeout=65)
-        # The production deploy inherits the runner service's restrictive mask.
-        # Keep the offline distribution fixture honest against the real public
-        # installer: these mkdir ancestors (unlike archived files) become 0700.
-        subprocess.run(["/bin/sh", str(installer), "--release", version], cwd=root, env=env, check=True, timeout=300, umask=0o077)
-        binary = install / "codex"
-        assert binary.is_symlink()
-        releases = home / "packages/standalone/releases"
-        assert binary.resolve().is_relative_to(releases)
-        assert binary.resolve().relative_to(releases).parts[0].startswith(version + "-")
-        for path in [home / 'packages', home / 'packages/standalone', releases,
-                     releases / binary.resolve().relative_to(releases).parts[0]]:
-            assert stat.S_IMODE(path.stat().st_mode) == 0o700, path
+        binary, home, env = install_official_codex(root, variables)
 
         def run(*args):
             return subprocess.run([str(binary), *args], cwd=root, env=env, input="",

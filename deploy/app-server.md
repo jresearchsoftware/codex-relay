@@ -347,13 +347,20 @@ Explicit grants for pre-existing administration paths succeeded only for those
 paths. [Task #343's Option B decision](https://github.com/jresearchsoftware/codex-relay/issues/343#issuecomment-7992270783)
 selects the service account as the Standard access boundary.
 
-For disposable TEST qualification, create two new worktrees from the paired
-Codex App on each of Standard and privileged. In each worktree run
+For [Task #343 disposable TEST qualification](https://github.com/jresearchsoftware/codex-relay/issues/343#issuecomment-7993415167),
+create two linked Git worktrees on each of the Standard and privileged App
+Servers after they start. In each worktree run
 `git rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir HEAD`,
 then create a distinct branch, stage and commit a distinct file and fetch from
 an authorized remote. Confirm separate HEADs and indexes and compare the main
 checkout's branch, index and tracked files before and after the operations.
-The native RPC fixture uses synthetic Git worktrees and a local remote.
+The native RPC fixture uses synthetic Git worktrees and a local remote. Public
+CI separately installs the Standard systemd units with the App Server installer
+tasks on a disposable runner. It verifies the loaded service, its requirements
+and effective `:danger-full-access` profile, and the matching dedicated non-root
+UID of the service and a command executed over its installed control socket.
+Paired Codex App sessions and automatic worktree creation are covered by
+[Task #375](https://github.com/jresearchsoftware/codex-relay/issues/375).
 
 ### Standard and privileged environment selection
 

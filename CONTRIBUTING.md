@@ -118,10 +118,12 @@ workflow runs the credential-free probe of the exact official Codex release and
 targeted workflow, launcher and diagnostic tests under an ordinary UID. The probe
 mounts synthetic site policy and temporary storage in a private mount namespace.
 Codex starts as the ordinary runner user and creates its native sandbox there. It uses
-hosted disposable infrastructure and mock transport; it does not access a
-consumer installation or call a model. The full deployment suite and
-[disposable installed-runtime proof](deploy/README.md#qualification) retain
-their separate validation scope and execution requirements.
+hosted disposable infrastructure and mock transport. A second probe on that
+runner uses the Standard App Server install tasks and real systemd, then checks
+the loaded service, native managed profile and matching command UID. Both use
+the pinned official binary without consumer credentials or model calls. The full
+deployment suite and [disposable installed-runtime proof](deploy/README.md#qualification)
+retain their separate validation scope and execution requirements.
 
 The repository's separate [self-dogfood control workflows](docs/self-dogfood-workflows.md)
 use an accepted installed Relay revision. Their presence does not qualify public
