@@ -157,11 +157,15 @@ def _play(state, tasks, extra=None):
     return result.stdout
 
 
-def _render_tasks():
+def _render_tasks(*, include_units=False):
     role = SOURCE / 'deploy/ansible/roles/relay_runtime'
     authored = yaml.safe_load((role / 'tasks/main.yml').read_text())
+    names = ['Install secret-free relay environment contract', 'Install reviewer configuration contract']
+    if include_units:
+        names.extend(['Install Reviewer MCP service unit', 'Install the retained private Reviewer listener',
+                      'Install bounded root-only Reviewer maintenance control'])
     tasks = []
-    for name in ('Install secret-free relay environment contract', 'Install reviewer configuration contract'):
+    for name in names:
         task = copy.deepcopy(next(item for item in authored if item.get('name') == name))
         task['ansible.builtin.template']['src'] = str(role / 'templates' / task['ansible.builtin.template']['src'])
         tasks.append(task)
@@ -204,7 +208,11 @@ def _inside_setup():
         relay_reviewer_bind_mode='a_only_loopback', relay_reviewer_bind_network='',
         relay_reviewer_gateway_validated=False,
         relay_reviewer_exec_start='/opt/lifecycle/current/bin/reviewer-mcp-http --config /etc/lifecycle/reviewer-mcp.json',
+        relay_reviewer_credential_root='/opt/lifecycle',
+        relay_reviewer_credential_env_file='/opt/lifecycle/reviewer-app.env',
+        relay_reviewer_start_guard_path='/usr/local/libexec/relay-reviewer-start-guard',
         relay_reviewer_operation_restart_path='/usr/local/libexec/relay-reviewer-operation-restart',
+        relay_reviewer_stop_runner_path='/usr/local/libexec/relay-reviewer-stop-runner',
         relay_reviewer_relay_enabled=False, relay_tls_client_ca_file='/etc/lifecycle/synthetic-ca.pem',
         relay_upgrade_lifecycle_managed=True, relay_production_defer_lifecycle=False,
         relay_production_runner_service_name='relay-runner.service',
@@ -228,18 +236,16 @@ def _inside_setup():
     Path('/opt/lifecycle/current').symlink_to('releases/' + ORIGINAL)
     state = {'config': config, 'variables': variables}
     Path('/etc/lifecycle').mkdir(mode=0o755)
-    _play(state, [*_identity_tasks(), *_render_tasks()])
+    proof_root = Path('/run/lifecycle/runtime/reviewer-proof')
+    proof_root.mkdir(mode=0o700)
+    shutil.chown(proof_root, 'relay-reviewer', 'relay-reviewer')
+    _play(state, [*_identity_tasks(), *_render_tasks(include_units=True)])
     original = Path('/etc/lifecycle/reviewer-mcp.json').read_text()
     assert json.loads(original)['artifact'] == {'commit': ORIGINAL, 'sha256': 'a' * 64}
     _write('/etc/lifecycle/reviewer-activation-authorized', 'authorized\n')
     _write('/etc/lifecycle/synthetic-ca.pem', 'synthetic readable CA; no request is made\n', 0o644)
     _write('/opt/lifecycle/reviewer-app.env', 'GITHUB_APP_ID=' + str(variables['relay_reviewer_app_id']) +
         '\nGITHUB_APP_INSTALLATION_ID=' + str(variables['relay_reviewer_app_installation_id']) + '\n', 0o644)
-    unit = Path('/etc/systemd/system/reviewer-mcp.service')
-    text = unit.read_text().replace('EnvironmentFile=/opt/lifecycle/relay.env',
-        'EnvironmentFile=/etc/lifecycle/relay.env\nEnvironmentFile=/opt/lifecycle/reviewer-app.env')
-    text = text.replace('ExecStart=/usr/local/libexec/reviewer-process', 'ExecStart=' + variables['relay_reviewer_exec_start'])
-    unit.write_text(text)
     _write('/etc/systemd/system/lifecycle-relay-manual-outcome.socket',
         '[Unit]\nDescription=Disposable inactive manual outcome socket\n[Socket]\n'
         'ListenStream=/run/lifecycle/manual.sock\n[Install]\nWantedBy=sockets.target\n', 0o644)
@@ -255,13 +261,13 @@ def _inside_setup():
             'user': identity['user'], 'group': identity['group'], 'work': identity['work'], 'disableUpdate': False}
     subprocess.run(['/bin/systemctl', 'daemon-reload'], check=True)
     subprocess.run(['/bin/systemctl', 'enable', '--now', 'reviewer-mcp.service'], check=True)
-    # Reviewer binds asynchronously. The real start gate checks its listener.
-    deadline = time.monotonic() + 20
-    while '127.0.0.1:8787' not in _command(['/usr/bin/ss', '-H', '-ltn']):
-        if time.monotonic() >= deadline:
-            raise AssertionError('real Reviewer listener did not start\n' + _command([
-                '/bin/journalctl', '-u', 'reviewer-mcp.service', '--no-pager', '-n', '25']))
-        time.sleep(.1)
+    ready = subprocess.run(['/opt/lifecycle/relay-reviewer-maintenance', 'ready',
+                            '--expected-commit', ORIGINAL, '--timeout', '20'],
+                           text=True, capture_output=True, timeout=30)
+    assert ready.returncode == 0, ready.stderr + _command([
+        '/bin/journalctl', '-u', 'reviewer-mcp.service', '--no-pager', '-n', '25'])
+    assert _command(['/bin/systemctl', 'is-active', 'reviewer-mcp.socket']) == 'active'
+    assert '127.0.0.1:8787' in _command(['/usr/bin/ss', '-H', '-ltn'])
     subprocess.run(['/bin/systemctl', 'enable', '--now', *units.values()], check=True)
     off = {'active': False, 'enabled': 'enabled', 'load': 'loaded'}
     previous = {component: dict(off) for component in identities}
