@@ -133,6 +133,13 @@ permission-dependent case. The Task still needs evidence from each App Server
 route. Run integration and system cases in the environments that supply their
 prerequisites.
 
+Use the assertion and the exercised boundary to classify a case. A fixture
+that calls real Ansible to compare deployment output still exercises Ansible
+integration when its inventory, services and inputs are synthetic. A test of
+routing logic can supply the caller identity at its lookup boundary and keep
+the receipt and storage assertions intact. Tests that assert kernel access
+denial, process identity or namespace setup need those actual OS effects.
+
 The candidate scanner reads tracked working-tree files, so stage intended new
 files before running it. It checks JSON syntax, local Markdown links and bounded
 credential markers; it does not certify absence of private knowledge or secrets.

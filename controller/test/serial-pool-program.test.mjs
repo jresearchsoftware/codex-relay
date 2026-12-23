@@ -235,9 +235,12 @@ test('manual socket route preserves original duplicate result without granting o
     { code: 'MANUAL_CAPABILITY_REQUIRED' });
 });
 
-test('unprivileged recovery uses public membership without opening private stores', { skip: !linux || process.getuid?.() === 0 }, async t => {
+test('unprivileged recovery uses public membership without opening private stores', { skip: !linux }, async t => {
   const f = await serialPoolFixture(t); const ctx = await f.load();
   await rm(ctx.original.storeRoot, { recursive: true }); await rm(ctx.current.storeRoot, { recursive: true }); await rm(f.gatePath);
+  // Select the original runner at the UID lookup boundary. The receipt and
+  // missing private stores still use the real filesystem.
+  t.mock.method(process, 'getuid', () => f.receipt.original.runnerUid);
   const expected = { repository: f.receipt.repository, runId: 99, attemptId: 'run-99' };
   assert.deepEqual(await historicalProgram({ ...route(f), kind: 'publication-recovery', request: { operation: 'inspect', runId: 99, attemptId: 'run-99' },
     invoke: async (_context, kind, input) => { assert.equal(kind, 'publication-recovery'); assert.equal(input.operation, 'inspect'); return expected; } }),
