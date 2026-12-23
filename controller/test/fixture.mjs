@@ -1,5 +1,5 @@
 import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -16,6 +16,18 @@ const exec = promisify(execFile);
 const copy = v => structuredClone(v);
 const installedFixtureEventBase = Number.parseInt(process.env.INSTALLED_FIXTURE_EVENT_BASE ?? '1000', 10);
 let nextInstalledFixtureEventOffset = 0;
+
+export async function stageCollectionLibrary(destination) {
+  for (const path of ['controller/src', 'runtime/src', 'contracts', 'consumer']) {
+    const target = join(destination, path);
+    await mkdir(target, { recursive: true });
+    await cp(new URL(`../../${path}`, import.meta.url), target, { recursive: true });
+  }
+  await mkdir(join(destination, 'reviewer/src'), { recursive: true });
+  await cp(new URL('../../reviewer/src/executable-cr-v2.json', import.meta.url),
+    join(destination, 'reviewer/src/executable-cr-v2.json'));
+}
+
 // Pure current-runtime envelope for process/transport tests that need no Git
 // fixture. Its immutable request is built by the owning v4 resolver/snapshot.
 export function currentEnvelope(fields = {}) {

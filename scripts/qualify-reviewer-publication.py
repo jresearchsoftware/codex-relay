@@ -280,7 +280,7 @@ class Service:
                'GITHUB_APP_PRIVATE_KEY_FILE': str(crypto / 'fake-app.pem'),
                'REVIEWER_SYNTHETIC_GITHUB_API': override or github_url}
         self.control = root / 'm.sock'
-        env['REVIEWER_MAINTENANCE_SOCKET'] = str(self.control)
+        env['REVIEWER_MAINTENANCE_SOCKET'] = self.control.name
         if maintenance_file is not None:
             env['REVIEWER_MAINTENANCE_FILE'] = str(maintenance_file)
         command = [str(binary), '--config', str(path)]
@@ -295,7 +295,7 @@ class Service:
                 'os.environ.update(LISTEN_PID=str(os.getpid()),LISTEN_FDS="1"); '
                 'os.execv(sys.argv[2],sys.argv[2:])', str(listener.fileno()), *command]
             pass_fds = (listener.fileno(),)
-        self.process = subprocess.Popen(command, env=env, pass_fds=pass_fds,
+        self.process = subprocess.Popen(command, cwd=root, env=env, pass_fds=pass_fds,
                                         stdout=self.log, stderr=subprocess.STDOUT)
         self.headers = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream',
                         'X-OpenAI-MTLS-Verified': '1',
@@ -323,7 +323,16 @@ class Service:
     def control_command(self, command):
         with socket.socket(socket.AF_UNIX) as control:
             control.settimeout(3)
-            control.connect(str(self.control))
+            if sys.platform == 'linux':
+                # Keep the fixture in its selected scratch directory even when
+                # its full path cannot fit in a Unix socket address.
+                directory = os.open(self.control.parent, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    control.connect(f'/proc/self/fd/{directory}/{self.control.name}')
+                finally:
+                    os.close(directory)
+            else:
+                control.connect(str(self.control))
             control.sendall(command.encode() + b'\n')
             chunks = []
             while True:

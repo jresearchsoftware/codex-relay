@@ -2550,13 +2550,17 @@ the deployment and installed-runtime steps.
 ```sh
 cargo build --manifest-path reviewer/Cargo.toml --locked
 # Run from the authorized root session in disposable TEST.
-npm test
+TMPDIR=/tmp npm test
 RELAY_TEST_REVIEWER_BINARY="$PWD/reviewer/target/debug/reviewer-mcp-http" \
   python3 scripts/test-deployment.py --disposable
 python3 deploy/ansible/tests/installed_runtime_proof.py
 # Run as the ordinary user on the disposable host.
 bash deploy/ansible/tests/qualify_codex_cli.sh
 ```
+
+The root Node tests create their own isolated fixtures in `/tmp`. The numeric
+UIDs used by the fixtures need read and search access to the temporary
+directory's ancestors.
 
 Both `--disposable` and `--disposable -- -vv deploy/tests deploy/ansible/tests`
 select the full deployment qualification. They check the candidate Reviewer
