@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Opt-in Linux native VibeVM qualification of generated Relay guidance; never publish.
 
-Creates only disposable /tmp fixtures and local fixture Git commits. Initial
+Creates only disposable temporary fixtures and local fixture Git commits. Initial
 anonymous acquisition of the pinned shared dependency requires network access;
 ordinary projected-file use and subsequent native reinstall/projection are offline.
 """
@@ -126,8 +126,9 @@ def qualify(vibe):
     lower_fixture = SHARED_CURRENT
     require(lower_fixture["version"] == lower_bound.group(1),
             "Select an immutable fixture for the authored minimum version before qualification")
-    sandbox = Path(tempfile.mkdtemp(prefix="relay-guidance-vpm-", dir="/tmp"))
+    sandbox = Path(tempfile.mkdtemp(prefix="relay-guidance-vpm-"))
     env = {key: os.environ[key] for key in ("PATH", "LANG", "LC_ALL") if key in os.environ}
+    env["TMPDIR"] = str(sandbox)
     env["GIT_CONFIG_NOSYSTEM"] = "1"
     for key, relative in {"HOME": "home", "XDG_CONFIG_HOME": "config", "XDG_CACHE_HOME": "cache",
                           "VIBE_SETTINGS": "settings"}.items():

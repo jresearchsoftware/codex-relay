@@ -220,7 +220,7 @@ def probe(vibe):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vibe", required=True, type=Path,
-                        help="disposable hash-pinned Linux musl v1.0.7 binary; never downloaded here")
+                        help="Linux musl binary selected by toolchain/vibevm.json")
     args = parser.parse_args()
     probe(args.vibe.resolve())
 

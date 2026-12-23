@@ -64,19 +64,24 @@ def test_repository_ancestor_aliases_fail_without_touching_target(tmp_path, dept
     work = tmp_path / 'work'
     target = tmp_path / 'foreign'
     target.mkdir(mode=0o700)
-    before = target.stat()
     path = work.joinpath(*['repositories', 'example-org', 'project'][:depth + 1])
     path.parent.mkdir(parents=True)
     if alias == 'symlink':
         path.symlink_to(target, target_is_directory=True)
     else:
         path.write_text('not a directory')
+    # Make a directory read observable even on a relatime mount. Snapshot
+    # after building the fixture so the assertion covers reconciliation.
+    os.utime(target, ns=(1, target.stat().st_mtime_ns))
+    before = target.stat()
     result = reconcile(tmp_path, work)
     assert result.returncode != 0
     assert ('CODEX_REPOSITORY_WORK_ROOT_UNSAFE' in result.stdout
             or (alias == 'file' and 'Not a directory' in result.stdout))
     assert 'changed=0' in result.stdout
-    assert target.stat() == before
+    after = target.stat()
+    assert after == before
+    assert after.st_atime_ns == before.st_atime_ns
     assert list(target.iterdir()) == []
 
 

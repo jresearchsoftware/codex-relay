@@ -2550,6 +2550,7 @@ the deployment and installed-runtime steps.
 ```sh
 cargo build --manifest-path reviewer/Cargo.toml --locked
 # Run from the authorized root session in disposable TEST.
+npm test
 RELAY_TEST_REVIEWER_BINARY="$PWD/reviewer/target/debug/reviewer-mcp-http" \
   python3 scripts/test-deployment.py --disposable
 python3 deploy/ansible/tests/installed_runtime_proof.py

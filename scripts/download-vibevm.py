@@ -86,9 +86,12 @@ def download(artifact, destination):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--publication", action="store_true",
+                        help="select the publication pin used by the VPM and routing qualifiers")
     parser.add_argument("destination", type=Path)
     args = parser.parse_args()
-    pin = json.loads((ROOT / "toolchain/vibevm-development.json").read_text())
+    pin_file = "vibevm.json" if args.publication else "vibevm-development.json"
+    pin = json.loads((ROOT / "toolchain" / pin_file).read_text())
     download(pin["linux_x86_64_musl_binary"], args.destination)
 
 
