@@ -301,7 +301,18 @@ def make_linked_worktree_fixture(root, env):
     subprocess.run(["git", "-C", str(project), "worktree", "add", "--quiet", "--detach",
                     str(linked), "HEAD"], check=True, env=env)
     assert (linked / ".git").is_file()
-    return {"cwd": str(linked), "mainFile": str(project / "tracked.txt"),
+    # Establish the registered paths and commit outside the sandbox under
+    # the same UID. A sandbox failure must not mask a broken Git fixture.
+    admin = project / ".git/worktrees" / linked.name
+    common = project / ".git"
+    head = subprocess.check_output(["git", "-C", str(project), "rev-parse", "HEAD"],
+                                   text=True, env=env).strip()
+    paths = subprocess.check_output(["git", "-C", str(linked), "rev-parse", "--path-format=absolute",
+                                     "--show-toplevel", "--absolute-git-dir", "--git-common-dir", "HEAD"],
+                                    text=True, env=env).splitlines()
+    assert paths == [str(linked), str(admin), str(common), head], paths
+    return {"cwd": str(linked), "projectRoot": str(project), "admin": str(admin),
+            "mainFile": str(project / "tracked.txt"),
             "mainWrite": str(project / "unexpected-write"), "siblingHead": str(sibling / ".git/HEAD"),
             "siblingWrite": str(sibling / ".git/unexpected-write")}
 
@@ -313,9 +324,12 @@ def qualify_app_server_home(binary, root, provider_port, requirements, existing)
     release = binary.parent.parent
     config = home / "config.toml"
     previous_checkout = root / "already-trusted"
+    linked = make_linked_worktree_fixture(root, env) if existing else None
+    trusted_projects = [str(previous_checkout), linked["projectRoot"]] if linked else []
     if existing:
         config.write_text('default_permissions = "relay-developer"\n'
-                          f'[projects.{json.dumps(str(previous_checkout))}]\ntrust_level = "trusted"\n')
+                          + ''.join(f'[projects.{json.dumps(path)}]\ntrust_level = "trusted"\n'
+                                    for path in trusted_projects))
         config.chmod(0o640)
     else:
         assert not config.exists()
@@ -363,7 +377,6 @@ enabled = true
                "--config", 'model_providers.qualification={name="qualification",'
                f'base_url="http://127.0.0.1:{provider_port}/v1",wire_api="responses",'
                'requires_openai_auth=false,supports_websockets=false}']
-    linked = None if existing else make_linked_worktree_fixture(root, env)
     run_app_server_probe(command, env, root, work, socket_alias, profile_mode="default", linked=linked)
     if linked:
         assert not Path(linked["mainWrite"]).exists()
@@ -376,9 +389,7 @@ enabled = true
     assert context["sandbox_policy"]["type"] == "workspace-write"
     persisted = config.read_bytes()
     projects = tomllib.loads(persisted.decode())["projects"]
-    expected_projects = {str(work): {"trust_level": "trusted"}}
-    if existing:
-        expected_projects[str(previous_checkout)] = {"trust_level": "trusted"}
+    expected_projects = {path: {"trust_level": "trusted"} for path in [str(work), *trusted_projects]}
     assert projects == expected_projects
     assert config.stat().st_uid == os.getuid()
     assert stat.S_IMODE(config.stat().st_mode) == 0o600
@@ -471,8 +482,15 @@ try {
       ...commandPolicy, command: ['/usr/bin/touch', 'ordinary-write', '.git/qualification-write']
     });
     assert.equal(writable.exitCode, 0, writable.stderr);
+    const checkoutGit = await client.request('command/exec', {
+      ...commandPolicy, command: ['/usr/bin/git', 'rev-parse', '--show-toplevel', '--absolute-git-dir']
+    });
+    assert.equal(checkoutGit.exitCode, 0, checkoutGit.stderr);
+    assert.deepEqual(checkoutGit.stdout.trim().split('\n'), [cwd, cwd + '/.git']);
     if (linked) {
       const linkedPolicy = { ...commandPolicy, cwd: linked.cwd };
+      const { config } = await client.request('config/read', { cwd: linked.cwd, includeLayers: false });
+      assert.equal(config.projects[linked.projectRoot].trust_level, 'trusted');
       const readable = await client.request('command/exec', {
         ...linkedPolicy, command: ['/usr/bin/cat', 'tracked.txt']
       });
@@ -482,6 +500,14 @@ try {
         ...linkedPolicy, command: ['/usr/bin/touch', 'ordinary-write']
       });
       assert.equal(writable.exitCode, 0, writable.stderr);
+      const linkedGit = await client.request('command/exec', {
+        ...linkedPolicy, command: ['/usr/bin/git', 'rev-parse', '--path-format=absolute',
+          '--show-toplevel', '--absolute-git-dir', '--git-common-dir', 'HEAD']
+      });
+      assert.equal(linkedGit.exitCode, 128, linkedGit.stderr);
+      assert.equal(linkedGit.stdout, '');
+      assert.ok(linkedGit.stderr.includes('not a git repository'), linkedGit.stderr);
+      assert.ok(linkedGit.stderr.includes(linked.admin), linkedGit.stderr);
       for (const path of [linked.mainFile, linked.siblingHead]) {
         const denied = await client.request('command/exec', {
           ...linkedPolicy, command: ['/usr/bin/cat', path]

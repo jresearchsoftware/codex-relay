@@ -360,8 +360,14 @@ Desktop could group a chat under a saved folder while `project/list` was empty.
 The standard `relay-developer` profile applies the workspace rules to the
 linked worktree's directory. Its `.git` is a pointer to a worktree administration
 directory under the Project Root's common Git directory. The standard
-workspace grant covers that pointer file. Native project trust and a saved
-Desktop Project Root do not expand the grant.
+workspace grant covers that pointer file. In Codex 0.178.0 and 0.180.0,
+`:workspace_roots` expands paths against the thread's execution roots. The
+saved Project Root and the native trust entry do not select a managed permission
+profile or resolve Git metadata paths. Codex checks trust against the
+registered root and can load its shared hook declarations. A worktree-local
+profile with the same name as the managed profile conflicts with the
+administrator definition. See the [0.180.0 permission compiler](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/config/permissions.rs)
+and [managed profile selection](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/config/mod.rs).
 
 To diagnose this boundary in a disposable Desktop-created worktree, run
 `git rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir HEAD`
@@ -369,16 +375,30 @@ inside the standard session. Compare it with the same command under the
 service identity outside the session. A sandbox-only exit 128 identifying the
 external administration directory distinguishes this case from a bad worktree
 registration. Checking out a branch also needs writes to that administration
-directory for the worktree's HEAD and index. In the pinned Linux runtime,
-granting writes on just the common directory can still leave the individual
-administration directory read-only.
+directory for the worktree's HEAD, index and `FETCH_HEAD`. With the two releases
+above in a disposable Linux sandbox, the standard profile gave Git exit 128.
+A root-read fixture resolved all four values, but creating a branch, committing
+and fetching hit read-only Git metadata. A common-directory-only write fixture
+resolved all four values and still failed at the worktree's `HEAD.lock`.
 
 The common directory contains shared objects, refs, hooks and configuration.
-Any future grant must derive both directories from the selected, trusted
-Project Root and preserve other projects' metadata and the main working tree.
-Keep the shared standard profile scoped to its workspace. The installed
-standard profile does not currently provide linked-worktree Git operations
-against the external metadata. [Task #343 tracks that capability](https://github.com/jresearchsoftware/codex-relay/issues/343).
+In a disposable fixture, exact writes to the selected repository's object and
+ref stores and the active worktree administration directory allowed two
+worktrees to create distinct branches and commits and fetch from a local
+fixture remote. Their HEADs and indexes remained independent. The main
+checkout stayed intact, and the standard sandbox could not read a second
+project's Git metadata. This uses explicit fixture paths. A static absolute
+grant in the shared managed profile would apply across projects.
+
+Keep the shared standard profile scoped to its workspace. Delivery needs a
+native managed selector that binds the selected, trusted Project Root to the
+registered worktree and derives both exact Git metadata paths at session
+startup and recovery. The selector must preserve mandatory denials and keep
+shared hooks and configuration protected. Refs and objects still belong to the
+repository and are visible across its worktrees. A separately authorized
+project-scoped interface for specific Git operations could cover the immediate
+workflow while native support is pending. That interface would need its own
+trust, fetch and recovery qualification. [Task #343 tracks the managed Desktop capability](https://github.com/jresearchsoftware/codex-relay/issues/343).
 
 ### Standard and privileged environment selection
 
