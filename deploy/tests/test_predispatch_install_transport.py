@@ -132,11 +132,11 @@ def test_actual_ansible_refuses_non_utf8_locale_before_target_execution(tmp_path
   tasks:
     - ansible.builtin.command: ['/usr/bin/touch', '{marker}']
 ''')
-    env = {'PATH': '/usr/local/bin:/usr/bin:/bin', 'HOME': '/root', 'LANG': 'C', 'LC_ALL': 'C',
+    env = {'PATH': '/usr/bin:/bin', 'HOME': '/root', 'LANG': 'C', 'LC_ALL': 'C',
         'PYTHONCOERCECLOCALE': '0', 'PYTHONUTF8': '0', 'PYTHONDONTWRITEBYTECODE': '1',
         'ANSIBLE_CONFIG': str(ROOT / 'deploy/ansible/ansible.cfg'),
         'ANSIBLE_ROLES_PATH': str(ROOT / 'deploy/ansible/roles')}
-    result = subprocess.run(['ansible-playbook', '-i', 'localhost,', '-c', 'local', str(playbook)],
+    result = subprocess.run(['/usr/bin/ansible-playbook', '-i', 'localhost,', '-c', 'local', str(playbook)],
         cwd=ROOT / 'deploy/ansible', env=env, capture_output=True, text=True, timeout=45)
     assert result.returncode != 0
     assert 'Ansible requires the locale encoding to be UTF-8' in result.stdout + result.stderr

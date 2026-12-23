@@ -184,7 +184,7 @@ def test_full_scope_rejects_missing_signed_apt_tool_before_collection(deployment
 def test_full_scope_rejects_ansible_available_only_through_the_callers_path(deployment, tmp_path):
     result = deployment((), expect_proof=False, missing_tool='fixed-path-ansible')
     assert result.returncode == 2, result.stdout + result.stderr
-    assert 'installed recovery fixtures require ansible-playbook on /usr/local/bin:/usr/bin:/bin' in result.stderr
+    assert 'installed root bridge fixtures require /usr/bin/ansible-playbook' in result.stderr
     assert not (tmp_path / 'collection').exists()
     assert not (tmp_path / 'docker-probes').exists()
 

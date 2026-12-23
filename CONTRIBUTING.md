@@ -98,10 +98,9 @@ The deployment entrypoint executes both pytest trees by default and reports
 skip reasons. Before a whole-tree run it checks the actual POSIX semaphore
 operation Ansible needs in `/dev/shm` and the offline systemd prerequisites. It
 also checks that installed recovery fixtures can reach `ansible-playbook` on
-their fixed `/usr/local/bin:/usr/bin:/bin` path. A virtual environment selected
-only through the caller's `PATH` does not provide that executable to these
-fixtures. Expose the qualified Ansible installation on that fixed path in the
-test environment.
+their fixed `/usr/local/bin:/usr/bin:/bin` path. Disposable TEST requires
+`/usr/bin/ansible-playbook` for the installed root bridge. Expose the qualified
+Ansible installation on the relevant fixed path in the test environment.
 The Deployment Node command probes Bubblewrap and exercises the C compiler,
 linker, `awk` and OpenSSL inside the native sandbox before starting the suite.
 On Debian, install `build-essential` for the C toolchain. A failed prerequisite
