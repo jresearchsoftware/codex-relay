@@ -40,9 +40,6 @@ deny_read = [
 
 [permissions.relay-developer.filesystem.":workspace_roots"]
 "." = "write"
-# In a linked worktree this grants the pointer file. The native workspace
-# rule cannot bind the external common and administration directories to
-# the selected Project Root. Absolute rules here would grant every session access.
 ".git" = "write"
 ".agents" = "write"
 ".codex" = "write"
