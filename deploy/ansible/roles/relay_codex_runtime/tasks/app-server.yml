@@ -155,8 +155,15 @@
   ansible.builtin.command:
     argv: [/usr/bin/python3, -I, -c, '{{ lookup("file", role_path + "/files/relay-app-server-requirements.py") }}',
            /etc/codex/requirements.toml, '{{ relay_app_server_requirements_file }}',
-           '{{ "check" if ansible_check_mode | bool else "install" }}']
+           '{{ "check" if ansible_check_mode | bool else "install" }}',
+           '{{ standard_project_roots | to_json }}']
     stdin: '{{ lookup("template", "relay-app-server-requirements.toml.j2") }}'
+  vars:
+    standard_project_roots: >-
+      {{ (relay_repository_app_server_targets | default({})).values()
+         | selectattr('socketPath', 'equalto', relay_app_server_control_socket)
+         | selectattr('projectRoot', 'defined')
+         | map(attribute='projectRoot') | unique(case_sensitive=true) | sort(case_sensitive=true) }}
   register: relay_app_server_requirements_install
   changed_when: relay_app_server_requirements_install.stdout in ['APP_SERVER_REQUIREMENTS_UPDATED', 'APP_SERVER_REQUIREMENTS_CHANGE_REQUIRED']
   check_mode: false

@@ -7,6 +7,7 @@ deterministic child; this probe exercises the official release itself.
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import argparse
+import importlib.util
 import json
 import os
 import shutil
@@ -288,33 +289,40 @@ def qualify_app_server(binary, root, provider_port, requirements):
 
 
 def make_linked_worktree_fixture(root, env):
-    project = root / "project"
+    projects = [root / f"project-{index}" for index in range(5)]
+    project = projects[0]
     sibling = root / "sibling"
-    linked = root / "linked"
-    for path in (project, sibling):
+    for path in (*projects, sibling):
         subprocess.run(["git", "init", "--quiet", str(path)], check=True, env=env)
-    (project / "tracked.txt").write_text("linked fixture\n")
-    subprocess.run(["git", "-C", str(project), "add", "tracked.txt"], check=True, env=env)
-    subprocess.run(["git", "-C", str(project), "-c", "user.name=Fixture",
-                    "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", "Fixture"],
-                   check=True, env=env)
-    subprocess.run(["git", "-C", str(project), "worktree", "add", "--quiet", "--detach",
-                    str(linked), "HEAD"], check=True, env=env)
-    assert (linked / ".git").is_file()
+    for index, path in enumerate(projects):
+        (path / "tracked.txt").write_text("linked fixture\n" if not index else f"project {index}\n")
+        git_fixture(path, env, "add", "tracked.txt")
+        git_fixture(path, env, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                    "commit", "--quiet", "-m", "Fixture")
     # Establish the registered paths and commit outside the sandbox under
     # the same UID. A sandbox failure must not mask a broken Git fixture.
-    admin = project / ".git/worktrees" / linked.name
     common = project / ".git"
-    head = subprocess.check_output(["git", "-C", str(project), "rev-parse", "HEAD"],
-                                   text=True, env=env).strip()
-    paths = subprocess.check_output(["git", "-C", str(linked), "rev-parse", "--path-format=absolute",
-                                     "--show-toplevel", "--absolute-git-dir", "--git-common-dir", "HEAD"],
-                                    text=True, env=env).splitlines()
-    assert paths == [str(linked), str(admin), str(common), head], paths
-    return {"cwd": str(linked), "projectRoot": str(project), "admin": str(admin),
+    head = git_fixture(project, env, "rev-parse", "HEAD").strip()
+    worktrees = []
+    for name in ("linked", "linked-peer"):
+        linked = root / name
+        git_fixture(project, env, "worktree", "add", "--quiet", "--detach", str(linked), "HEAD")
+        assert (linked / ".git").is_file()
+        admin = common / "worktrees" / name
+        paths = git_fixture(linked, env, "rev-parse", "--path-format=absolute",
+                            "--show-toplevel", "--absolute-git-dir", "--git-common-dir", "HEAD").splitlines()
+        assert paths == [str(linked), str(admin), str(common), head], paths
+        worktrees.append({"cwd": str(linked), "admin": str(admin), "paths": paths})
+    return {**worktrees[0], "peer": worktrees[1], "projectRoot": str(project),
+            "projects": [{"root": str(path), "head": git_fixture(path, env, "rev-parse", "HEAD").strip()}
+                         for path in projects],
             "mainFile": str(project / "tracked.txt"),
             "mainWrite": str(project / "unexpected-write"), "siblingHead": str(sibling / ".git/HEAD"),
             "siblingWrite": str(sibling / ".git/unexpected-write")}
+
+
+def git_fixture(cwd, env, *args):
+    return subprocess.check_output(["git", "-C", str(cwd), *args], text=True, env=env)
 
 
 def qualify_app_server_home(binary, root, provider_port, requirements, existing):
@@ -397,7 +405,23 @@ enabled = true
     run_app_server_probe(command, env, root, work, socket_alias, profile_mode="explicit")
     assert config.read_bytes() == persisted
     if existing:
-        requirements.write_text(requirements.read_text().replace(
+        recipe = "deploy/ansible/roles/relay_codex_runtime/files/relay-app-server-requirements.py"
+        spec = importlib.util.spec_from_file_location("managed_requirements", REPO / recipe)
+        managed_requirements = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(managed_requirements)
+        original_requirements = requirements.read_text()
+        requirements.write_text(managed_requirements.compose(
+            'allowed_approval_policies = ["never"]', original_requirements,
+            project_roots=[project["root"] for project in linked["projects"]]))
+        project = Path(linked["projectRoot"])
+        protected = {project / name: (project / name).read_bytes() for name in (
+            "tracked.txt", ".git/HEAD", ".git/index", ".git/config", ".git/logs/HEAD")}
+        run_app_server_probe(command, env, root, work, socket_alias, profile_mode="managed-git", linked=linked)
+        assert all(path.read_bytes() == content for path, content in protected.items())
+        assert not Path(linked["mainWrite"]).exists()
+        assert not Path(linked["siblingWrite"]).exists()
+        assert not (project / ".git/hooks/qualification-write").exists()
+        requirements.write_text(original_requirements.replace(
             'default_permissions = "relay-developer"', 'default_permissions = ":read-only"'))
         run_app_server_probe(command, env, root, work, socket_alias, profile_mode="managed-mismatch")
 
@@ -487,7 +511,9 @@ try {
     });
     assert.equal(checkoutGit.exitCode, 0, checkoutGit.stderr);
     assert.deepEqual(checkoutGit.stdout.trim().split('\n'), [cwd, cwd + '/.git']);
-    if (linked) {
+    if (profileMode === 'managed-git') {
+      await checkSharedWorktreeGit(commandPolicy);
+    } else if (linked) {
       const linkedPolicy = { ...commandPolicy, cwd: linked.cwd };
       const { config } = await client.request('config/read', { cwd: linked.cwd, includeLayers: false });
       assert.equal(config.projects[linked.projectRoot].trust_level, 'trusted');
@@ -549,6 +575,62 @@ try {
     }
   }
 } finally { client.close(); }
+
+async function checkSharedWorktreeGit(commandPolicy) {
+  const [first, second] = [linked, linked.peer];
+  const discovery = ['rev-parse', '--path-format=absolute', '--show-toplevel', '--absolute-git-dir',
+    '--git-common-dir', 'HEAD'];
+  const run = (cwd, command, connection = client) => connection.request('command/exec',
+    { ...commandPolicy, cwd, command });
+  const git = async (exec, ...args) => {
+    const result = await exec(['/usr/bin/git', ...args]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  for (const project of linked.projects) {
+    const common = '--git-dir=' + project.root + '/.git';
+    const exec = command => run(first.cwd, command);
+    assert.equal(await git(exec, common, 'rev-parse', 'HEAD'), project.head);
+    await git(exec, common, 'update-ref', 'refs/heads/qualification-shared', project.head);
+    assert.equal(await git(exec, common, 'rev-parse', 'qualification-shared'), project.head);
+  }
+  for (const path of [linked.mainFile, linked.siblingHead]) {
+    const denied = await run(first.cwd, ['/usr/bin/cat', path]);
+    assert.notEqual(denied.exitCode, 0, path);
+    assert.equal(denied.stdout, '', path);
+  }
+  for (const path of [linked.mainWrite, linked.siblingWrite, linked.projectRoot + '/.git/config.lock',
+    linked.projectRoot + '/.git/hooks/qualification-write']) {
+    const denied = await run(first.cwd, ['/usr/bin/touch', path]);
+    assert.notEqual(denied.exitCode, 0, path);
+  }
+  const remote = linked.projects.at(-1);
+  const peer = await connectAppServer(socket, { onNotification() {}, ownsRequest() { return false; } });
+  try {
+    const heads = await Promise.all([[first, client], [second, peer]].map(async ([worktree, connection], index) => {
+      const { cwd, paths } = worktree;
+      const exec = command => run(cwd, command, connection);
+      const branch = 'qualification-' + index;
+      const file = branch + '.txt';
+      assert.deepEqual((await git(exec, ...discovery)).split('\n'), paths);
+      await git(exec, 'switch', '-c', branch);
+      assert.equal((await exec(['/usr/bin/touch', file])).exitCode, 0);
+      await git(exec, 'add', file);
+      assert.equal(await git(exec, 'diff', '--cached', '--name-only'), file);
+      await git(exec, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+        'commit', '-m', branch);
+      const remoteRef = 'refs/remotes/qualification/' + branch;
+      await git(exec, '-c', 'gc.auto=0', 'fetch', remote.root + '/.git', 'HEAD:' + remoteRef);
+      assert.equal(await git(exec, 'rev-parse', remoteRef), remote.head);
+      assert.equal(await git(exec, 'rev-parse', 'FETCH_HEAD'), remote.head);
+      assert.equal(await git(exec, 'ls-files', 'qualification-*.txt'), file);
+      assert.equal(await git(exec, 'branch', '--show-current'), branch);
+      return await git(exec, 'rev-parse', 'HEAD');
+    }));
+    assert.notEqual(heads[0], heads[1]);
+    assert.ok(heads.every(head => head !== first.paths.at(-1)));
+  } finally { peer.close(); }
+}
 
 async function checkTurn(threadId, turnId) {
   const { data: turns } = await client.request('thread/turns/list', {

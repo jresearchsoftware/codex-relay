@@ -1,6 +1,7 @@
 """Opt-in persistent server configuration, native profile and systemd units."""
 import copy
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -199,6 +200,71 @@ def test_native_profile_grants_normal_development_without_private_home_or_host_e
     assert '/usr/bin/cc:/etc/alternatives/cc' not in service
     assert 'BindReadOnlyPaths=/etc\n' not in service
     assert 'PrivateNetwork' not in service
+
+
+def test_shared_git_grants_follow_only_the_managed_standard_socket(tmp_path):
+    values = variables(inputs(namespace='example-relay'))
+    socket = render('relay-app-server-control.socket.j2', values)
+    control = socket.split('ListenStream=', 1)[1].splitlines()[0]
+    projects = []
+    for index in range(5):
+        project = tmp_path / f'project {index}'
+        subprocess.run(['git', 'init', '--quiet', str(project)], check=True)
+        projects.append(str(project))
+    values['relay_repository_app_server_targets'] = {
+        f'example-org/repo-{index}': {
+            'socketPath': control, 'projectRoot': root,
+            'privileged': {'socketPath': '/run/private/socket', 'projectRoot': str(tmp_path / 'privileged')},
+        } for index, root in enumerate(projects)
+    } | {
+        'example-org/external': {
+            'socketPath': '/run/external/socket', 'projectRoot': str(tmp_path / 'external'),
+        },
+        'example-org/legacy': {'socketPath': control},
+    }
+    task_path = TEMPLATES.parent / 'tasks/app-server.yml'
+    task = next(item for item in yaml.safe_load(task_path.read_text())
+                if item['name'] == 'Compose service-local native requirements while retaining host policy')
+    templar = Templar(loader=DataLoader(), variables=values)
+    roots = templar.template(task['vars']['standard_project_roots'])
+    assert roots == projects
+    with templar.set_temporary_context(available_variables={**values, 'standard_project_roots': roots}):
+        assert json.loads(templar.template(task['ansible.builtin.command']['argv'][-1], convert_data=False)) == projects
+
+    addition = render('relay-app-server-requirements.toml.j2', values)
+    host = '[permissions.filesystem]\ndeny_read = ["/private/admin"]\n'
+    old = tomllib.loads(REQUIREMENTS.compose(host, addition))
+    updated = tomllib.loads(REQUIREMENTS.compose(host, addition, project_roots=roots))
+    assert updated['permissions']['filesystem'] == old['permissions']['filesystem']
+    original = old['permissions']['relay-developer']['filesystem']
+    assert updated['permissions']['relay-developer']['filesystem'] == {
+        **original,
+        **{f'{root}/.git{suffix}': access for root in projects for suffix, access in [
+            ('', 'read'), ('/objects', 'write'), ('/refs', 'write'),
+            ('/logs/refs', 'write'), ('/worktrees', 'write'),
+        ]},
+    }
+    removed = tomllib.loads(REQUIREMENTS.compose(host, addition, project_roots=roots[:-1]))
+    assert f'{projects[-1]}/.git' not in removed['permissions']['relay-developer']['filesystem']
+
+
+@pytest.mark.parametrize('alias', ['project', '.git', 'objects', 'refs', 'logs', 'worktrees'])
+def test_shared_git_grants_reject_aliases_to_unconfigured_metadata(tmp_path, alias):
+    project = tmp_path / 'project'
+    outside = tmp_path / 'outside'
+    for path in (project, outside):
+        subprocess.run(['git', 'init', '--quiet', str(path)], check=True)
+    if alias == 'project':
+        path, target = project, outside
+    elif alias == '.git':
+        path, target = project / '.git', outside / '.git'
+    else:
+        path, target = project / '.git' / alias, outside / '.git' / alias
+    if path.exists():
+        shutil.rmtree(path)
+    path.symlink_to(target, target_is_directory=True)
+    with pytest.raises(ValueError, match='APP_SERVER_PROJECT_GIT_DIRECTORY_UNSAFE'):
+        REQUIREMENTS.project_metadata_permissions([str(project)])
 
 
 def test_install_manages_the_codex_home_directory_without_writing_native_config():

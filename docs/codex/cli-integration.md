@@ -385,15 +385,16 @@ disposable Debian service fixture separately covers systemd, the installed
 managed profile and adoption of the selected inputs during Apply. Ordinary
 version maintenance needs no Desktop pairing or hosted model call.
 
-The Unix probe also runs managed-profile commands from a disposable linked
-worktree whose Project Root is explicitly trusted. It checks that ordinary
-checkout Git resolves, and that the linked worktree can read and write its own
-files while Git fails to resolve its external administration directory. Git
-resolves the worktree, commit and both metadata directories under the same UID
-outside the sandbox. The main working tree and a second repository's Git
-metadata stay outside the standard filesystem view. This uses a Git-created
-fixture and native `command/exec`. [The installed Desktop workflow](../../deploy/app-server.md#git-metadata-in-desktop-created-worktrees)
-requires separate qualification with a trusted per-project grant.
+The Unix probe reproduces linked-worktree Git discovery exit 128 with the
+workspace-only profile and valid host Git metadata. It then uses the install
+recipe to compose shared Standard metadata grants for five disposable
+projects. Native `command/exec` checks that all five expose shared refs, two
+worktrees of one project can create distinct branches, commit and fetch, and
+an unconfigured repository, main working tree, shared config and hooks retain
+their sandbox restrictions. The fixture creates linked worktrees with host Git.
+[The installed Desktop workflow](../../deploy/app-server.md#git-metadata-in-desktop-created-worktrees)
+qualifies native worktree creation and Git operations inside the actual
+Standard and privileged Desktop sessions separately.
 
 The public installer can warn that it will not create PATH helper aliases under
 the qualifier's `/tmp` installation. Direct execution of the exact binary still
