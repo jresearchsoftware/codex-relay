@@ -385,6 +385,13 @@ disposable Debian service fixture separately covers systemd, the installed
 managed profile and adoption of the selected inputs during Apply. Ordinary
 version maintenance needs no Desktop pairing or hosted model call.
 
+The Unix probe also runs managed-profile commands from a disposable linked
+worktree. It checks that the worktree can read and write its own files while
+the main working tree and a second repository's Git metadata stay outside its
+filesystem view. This uses a Git-created fixture and native `command/exec`.
+Desktop worktree creation and Git operations through its external common
+directory retain separate qualification.
+
 The public installer can warn that it will not create PATH helper aliases under
 the qualifier's `/tmp` installation. Direct execution of the exact binary still
 passes; this probe does not claim those aliases or native tool execution were

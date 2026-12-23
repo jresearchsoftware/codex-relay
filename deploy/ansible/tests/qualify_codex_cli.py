@@ -287,6 +287,25 @@ def qualify_app_server(binary, root, provider_port, requirements):
         qualify_app_server_home(binary, fixture, provider_port, requirements, existing)
 
 
+def make_linked_worktree_fixture(root, env):
+    project = root / "project"
+    sibling = root / "sibling"
+    linked = root / "linked"
+    for path in (project, sibling):
+        subprocess.run(["git", "init", "--quiet", str(path)], check=True, env=env)
+    (project / "tracked.txt").write_text("linked fixture\n")
+    subprocess.run(["git", "-C", str(project), "add", "tracked.txt"], check=True, env=env)
+    subprocess.run(["git", "-C", str(project), "-c", "user.name=Fixture",
+                    "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", "Fixture"],
+                   check=True, env=env)
+    subprocess.run(["git", "-C", str(project), "worktree", "add", "--quiet", "--detach",
+                    str(linked), "HEAD"], check=True, env=env)
+    assert (linked / ".git").is_file()
+    return {"cwd": str(linked), "mainFile": str(project / "tracked.txt"),
+            "mainWrite": str(project / "unexpected-write"), "siblingHead": str(sibling / ".git/HEAD"),
+            "siblingWrite": str(sibling / ".git/unexpected-write")}
+
+
 def qualify_app_server_home(binary, root, provider_port, requirements, existing):
     env = isolated_environment(root / "app-server")
     home = Path(env["CODEX_HOME"])
@@ -344,7 +363,11 @@ enabled = true
                "--config", 'model_providers.qualification={name="qualification",'
                f'base_url="http://127.0.0.1:{provider_port}/v1",wire_api="responses",'
                'requires_openai_auth=false,supports_websockets=false}']
-    run_app_server_probe(command, env, root, work, socket_alias, profile_mode="default")
+    linked = None if existing else make_linked_worktree_fixture(root, env)
+    run_app_server_probe(command, env, root, work, socket_alias, profile_mode="default", linked=linked)
+    if linked:
+        assert not Path(linked["mainWrite"]).exists()
+        assert not Path(linked["siblingWrite"]).exists()
     records = [json.loads(line) for path in (home / "sessions").rglob("*.jsonl")
                for line in path.read_text().splitlines()]
     context, = (record["payload"] for record in records if record["type"] == "turn_context")
@@ -368,7 +391,7 @@ enabled = true
         run_app_server_probe(command, env, root, work, socket_alias, profile_mode="managed-mismatch")
 
 
-def run_app_server_probe(command, env, root, work, socket_alias, *, profile_mode):
+def run_app_server_probe(command, env, root, work, socket_alias, *, profile_mode, linked=None):
     socket_alias.unlink(missing_ok=True)
     server_log = root / "app-server.stderr"
     with server_log.open("wb") as log:
@@ -387,7 +410,8 @@ def run_app_server_probe(command, env, root, work, socket_alias, *, profile_mode
         subprocess.run([shutil.which("node"), "--input-type=module", "-e", r"""
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
-const [module, socket, home, cwd, profileMode, savedTurn] = process.argv.slice(1);
+const [module, socket, home, cwd, profileMode, savedTurn, linkedJson] = process.argv.slice(1);
+const linked = JSON.parse(linkedJson);
 const { connectAppServer, verifyManagedTarget } = await import(module);
 const terminalTurns = new Map();
 const client = await connectAppServer(socket, {
@@ -447,6 +471,31 @@ try {
       ...commandPolicy, command: ['/usr/bin/touch', 'ordinary-write', '.git/qualification-write']
     });
     assert.equal(writable.exitCode, 0, writable.stderr);
+    if (linked) {
+      const linkedPolicy = { ...commandPolicy, cwd: linked.cwd };
+      const readable = await client.request('command/exec', {
+        ...linkedPolicy, command: ['/usr/bin/cat', 'tracked.txt']
+      });
+      assert.equal(readable.exitCode, 0, readable.stderr);
+      assert.equal(readable.stdout, 'linked fixture\n');
+      const writable = await client.request('command/exec', {
+        ...linkedPolicy, command: ['/usr/bin/touch', 'ordinary-write']
+      });
+      assert.equal(writable.exitCode, 0, writable.stderr);
+      for (const path of [linked.mainFile, linked.siblingHead]) {
+        const denied = await client.request('command/exec', {
+          ...linkedPolicy, command: ['/usr/bin/cat', path]
+        });
+        assert.notEqual(denied.exitCode, 0, path);
+        assert.equal(denied.stdout, '', path);
+      }
+      for (const path of [linked.mainWrite, linked.siblingWrite]) {
+        const denied = await client.request('command/exec', {
+          ...linkedPolicy, command: ['/usr/bin/touch', path]
+        });
+        assert.notEqual(denied.exitCode, 0, path);
+      }
+    }
     const { thread } = await client.request('thread/read', { threadId: started.thread.id, includeTurns: false });
     assert.equal(thread.cwd, cwd);
     assert.equal(thread.historyMode, 'paginated');
@@ -491,7 +540,7 @@ async function checkTurn(threadId, turnId) {
 }
 """, (REPO / "controller/src/app-server-connection.mjs").as_uri(),
                         str(physical_socket), env["CODEX_HOME"], str(work), profile_mode,
-                        str(root / "completed-turn.json")],
+                        str(root / "completed-turn.json"), json.dumps(linked)],
                        env=env, cwd=work, check=True, timeout=40)
     except (RuntimeError, subprocess.SubprocessError) as error:
         # Only this credential-free synthetic daemon writes this temporary log.
@@ -559,7 +608,7 @@ def qualify(managed_etc):
         qualify_execution(binary, root, version, requirements)
         assert (home / "config.toml").read_text() == "invalid = [\n"
         assert not (home / "sessions").exists()
-        print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; explicit-approval-and-sandbox-policy; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-turn-and-restart-readback; model-call=none")
+        print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; explicit-approval-and-sandbox-policy; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-turn-and-restart-readback; linked-worktree-sandbox-isolation; model-call=none")
 
 
 if __name__ == "__main__":

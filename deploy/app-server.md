@@ -355,6 +355,31 @@ Project object, native Project ID or linked Git worktree is required. Historical
 threads retain their original location. On the qualified 0.172.0 instance,
 Desktop could group a chat under a saved folder while `project/list` was empty.
 
+### Git metadata in Desktop-created worktrees
+
+The standard `relay-developer` profile applies the workspace rules to the
+linked worktree's directory. Its `.git` is a pointer to a worktree administration
+directory under the Project Root's common Git directory. The standard
+workspace grant covers that pointer file. Native project trust and a saved
+Desktop Project Root do not expand the grant.
+
+To diagnose this boundary in a disposable Desktop-created worktree, run
+`git rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir HEAD`
+inside the standard session. Compare it with the same command under the
+service identity outside the session. A sandbox-only exit 128 identifying the
+external administration directory distinguishes this case from a bad worktree
+registration. Checking out a branch also needs writes to that administration
+directory for the worktree's HEAD and index. In the pinned Linux runtime,
+granting writes on just the common directory can still leave the individual
+administration directory read-only.
+
+The common directory contains shared objects, refs, hooks and configuration.
+Any future grant must derive both directories from the selected, trusted
+Project Root and preserve other projects' metadata and the main working tree.
+Keep the shared standard profile scoped to its workspace. The installed
+standard profile does not currently provide linked-worktree Git operations
+against the external metadata. [Task #343 tracks that capability](https://github.com/jresearchsoftware/codex-relay/issues/343).
+
 ### Standard and privileged environment selection
 
 The `codex-ready-app-server` owner command and `app-server` dispatch

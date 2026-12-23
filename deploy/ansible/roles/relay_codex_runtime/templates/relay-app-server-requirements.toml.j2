@@ -40,6 +40,8 @@ deny_read = [
 
 [permissions.relay-developer.filesystem.":workspace_roots"]
 "." = "write"
+# A linked worktree's .git entry is a pointer. The common directory and
+# worktree administration directory need separately bound permissions.
 ".git" = "write"
 ".agents" = "write"
 ".codex" = "write"
