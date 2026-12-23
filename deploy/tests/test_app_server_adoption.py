@@ -29,8 +29,8 @@ def selected(tmp_path, monkeypatch):
         (units / payload[key]).write_text('[Unit]\nDescription=synthetic fixture\n')
     Path(payload['binary']).write_bytes(b'synthetic immutable official payload')
     Path(payload['codexHome']).mkdir()
-    Path(payload['codexHome'], 'config.toml').write_text('default_permissions="relay-developer"\n')
-    Path(payload['requirements']).write_text('default_permissions="relay-developer"\n')
+    Path(payload['codexHome'], 'config.toml').write_text('default_permissions=":danger-full-access"\n')
+    Path(payload['requirements']).write_text('default_permissions=":danger-full-access"\n')
     Path(payload['alternatives']).mkdir()
     Path(payload['alternatives'], 'cc').symlink_to('/usr/bin/gcc')
     payload.update(operationLock=str(tmp_path / 'operation.lock'), operationRecord=str(tmp_path / 'operation.json'),
@@ -245,16 +245,21 @@ def test_native_config_rpc_tracks_managed_policy_across_project_trust_changes(tm
         pytest.skip('Node native control client runtime unavailable')
     client = tmp_path / 'fixture-client.mjs'
     payload = {'clientModule': str(client), 'codexHome': '/fixture/codex-home',
-               'controlSocket': '/fixture/control.sock', 'direct': False}
-    def probe(requirements, config):
-        requirements = {'defaultPermissions': 'relay-developer', 'allowedPermissionProfiles': {'relay-developer': True}, **requirements}
-        config = {'default_permissions': 'relay-developer', **config}
+               'controlSocket': '/fixture/control.sock', 'direct': False, 'uid': 501, 'home': '/fixture/home'}
+    def probe(requirements, config, uid=501):
+        requirements = {'defaultPermissions': ':danger-full-access',
+                        'allowedPermissionProfiles': {':danger-full-access': True}, **requirements}
+        config = {'default_permissions': ':danger-full-access', **config}
         shared = Path(__file__).parents[2] / 'controller/src/app-server-connection.mjs'
         client.write_text('export { verifyManagedTarget } from ' + json.dumps(shared.as_uri()) + ';\n'
             + 'export async function connectAppServer() { return { codexHome: "/fixture/codex-home", '
-            + 'async request(method) { return method === "configRequirements/read" ? '
-            + json.dumps({'requirements': requirements}) + ' : ' + json.dumps({'config': config})
-            + '; }, close() {} }; }')
+            + 'async request(method, params) { switch (method) {'
+            + 'case "configRequirements/read": return ' + json.dumps({'requirements': requirements}) + ';'
+            + 'case "config/read": return ' + json.dumps({'config': config}) + ';'
+            + 'case "command/exec": if (params.permissionProfile !== ":danger-full-access" || '
+            + 'params.cwd !== "/fixture/home" || params.command.join(" ") !== "/usr/bin/id -u") throw Error(); '
+            + 'return ' + json.dumps({'exitCode': 0, 'stdout': f'{uid}\n', 'stderr': ''})
+            + '; } }, close() {} }; }')
         result = subprocess.run(['node', '--input-type=module', '--eval', adoption.PROBE],
                                 input=json.dumps(payload), text=True, capture_output=True, check=True)
         return json.loads(result.stdout)
@@ -264,10 +269,13 @@ def test_native_config_rpc_tracks_managed_policy_across_project_trust_changes(tm
     assert trusted == first
     assert probe({'nested': {'profiles': ['two', 'one'], 'allow': True}}, {}) != first
     for requirements, config in [({'defaultPermissions': None}, {}),
-                                 ({'allowedPermissionProfiles': {'relay-developer': False}}, {}),
-                                 ({}, {'default_permissions': 'different'})]:
+                                 ({'allowedPermissionProfiles': {':danger-full-access': False}}, {}),
+                                 ({}, {'default_permissions': 'different'}),
+                                 ({}, {'sandbox_mode': 'workspace-write'})]:
         with pytest.raises(subprocess.CalledProcessError):
             probe(requirements, config)
+    with pytest.raises(subprocess.CalledProcessError):
+        probe({}, {}, uid=0)
 
 
 def test_unchanged_input_metadata_does_not_change_loaded_runtime_fingerprint(selected):

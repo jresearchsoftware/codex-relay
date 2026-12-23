@@ -7,6 +7,7 @@ deterministic child; this probe exercises the official release itself.
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import argparse
+import importlib.util
 import json
 import os
 import shutil
@@ -287,16 +288,35 @@ def qualify_app_server(binary, root, provider_port, requirements):
         qualify_app_server_home(binary, fixture, provider_port, requirements, existing)
 
 
+def linked_worktree_fixture(root, env):
+    project, remote = root / "project", root / "outside-project"
+    head = {}
+    for path in (project, remote):
+        subprocess.run(["git", "init", "--quiet", str(path)], check=True, env=env)
+        (path / "tracked.txt").write_text(f"{path.name} fixture\n")
+        git_fixture(path, env, "add", "tracked.txt")
+        git_fixture(path, env, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                    "commit", "--quiet", "-m", "Fixture")
+        head[path] = git_fixture(path, env, "rev-parse", "HEAD").strip()
+    return {"project": str(project), "head": head[project], "remote": str(remote), "remoteHead": head[remote]}
+
+
+def git_fixture(cwd, env, *args):
+    return subprocess.check_output(["git", "-C", str(cwd), *args], text=True, env=env)
+
+
 def qualify_app_server_home(binary, root, provider_port, requirements, existing):
     env = isolated_environment(root / "app-server")
     home = Path(env["CODEX_HOME"])
     binary = binary.resolve(strict=True)
-    release = binary.parent.parent
     config = home / "config.toml"
     previous_checkout = root / "already-trusted"
+    linked = linked_worktree_fixture(root, env) if existing else None
+    trusted_projects = [str(previous_checkout), linked["project"]] if linked else []
     if existing:
         config.write_text('default_permissions = "relay-developer"\n'
-                          f'[projects.{json.dumps(str(previous_checkout))}]\ntrust_level = "trusted"\n')
+                          + ''.join(f'[projects.{json.dumps(path)}]\ntrust_level = "trusted"\n'
+                                    for path in trusted_projects))
         config.chmod(0o640)
     else:
         assert not config.exists()
@@ -304,42 +324,29 @@ def qualify_app_server_home(binary, root, provider_port, requirements, existing)
     # The writable fixture path is an alias of the read-only, real native
     # requirements location in this private mount namespace.
     work = root / "app-server-work"
-    requirements.write_text(f"""
-default_permissions = "relay-developer"
-allowed_approval_policies = ["never"]
-
+    recipe = REPO / "deploy/ansible/roles/relay_codex_runtime"
+    spec = importlib.util.spec_from_file_location("managed_requirements", recipe / "files/relay-app-server-requirements.py")
+    managed_requirements = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(managed_requirements)
+    selected = (recipe / "templates/relay-app-server-requirements.toml.j2").read_text()
+    host = '''allowed_approval_policies = ["never"]
 [allowed_permission_profiles]
-relay-developer = true
+":danger-full-access" = true
 ":read-only" = true
-
-[permissions.filesystem]
-deny_read = [{json.dumps(str(work / 'denied.txt'))}]
-
-[permissions.relay-developer.filesystem]
-":minimal" = "read"
-{json.dumps(str(home / 'tmp/arg0-linux'))} = "read"
-{json.dumps(str(release))} = "read"
-
-[permissions.relay-developer.filesystem.":workspace_roots"]
-"." = "write"
-".git" = "write"
-".agents" = "write"
-".codex" = "write"
-".aws" = "write"
-
-[permissions.relay-developer.network]
-enabled = true
-""")
+'''
+    requirements.write_text(managed_requirements.compose(host, selected))
     subprocess.run(["git", "init", "--quiet", str(work)], check=True, env=env)
     (work / "readable.txt").write_text("public fixture\n")
-    (work / "denied.txt").write_text("protected fixture\n")
+    inaccessible = work / "unix-inaccessible.txt"
+    inaccessible.write_text("protected fixture\n")
+    inaccessible.chmod(0)
     # A trusted project's alternative is allowed by the administrator, but
     # the service's launch selection must take precedence over this default.
     (work / ".codex").mkdir()
     (work / ".codex/config.toml").write_text('default_permissions = ":read-only"\n')
     socket_alias = root / "rpc.sock"
     command = [str(binary), "app-server", "--listen", f"unix://{socket_alias}",
-               "--config", "default_permissions=relay-developer",
+               "--config", "default_permissions=:danger-full-access",
                "--config", 'model_provider="qualification"',
                "--config", 'model_providers.qualification={name="qualification",'
                f'base_url="http://127.0.0.1:{provider_port}/v1",wire_api="responses",'
@@ -350,25 +357,29 @@ enabled = true
     context, = (record["payload"] for record in records if record["type"] == "turn_context")
     assert context["cwd"] == str(work)
     assert context["approval_policy"] == "never"
-    assert context["sandbox_policy"]["type"] == "workspace-write"
+    assert context["sandbox_policy"] == {"type": "danger-full-access"}
     persisted = config.read_bytes()
     projects = tomllib.loads(persisted.decode())["projects"]
-    expected_projects = {str(work): {"trust_level": "trusted"}}
-    if existing:
-        expected_projects[str(previous_checkout)] = {"trust_level": "trusted"}
+    expected_projects = {path: {"trust_level": "trusted"} for path in [str(work), *trusted_projects]}
     assert projects == expected_projects
     assert config.stat().st_uid == os.getuid()
     assert stat.S_IMODE(config.stat().st_mode) == 0o600
 
     run_app_server_probe(command, env, root, work, socket_alias, profile_mode="explicit")
     assert config.read_bytes() == persisted
-    if existing:
+    if linked:
+        project = Path(linked["project"])
+        main = {project / name: (project / name).read_bytes() for name in (
+            "tracked.txt", ".git/HEAD", ".git/index", ".git/config", ".git/logs/HEAD")}
+        for mode in ("standard-worktrees", "privileged-worktrees"):
+            run_app_server_probe(command, env, root, work, socket_alias, profile_mode=mode, linked=linked)
+        assert all(path.read_bytes() == content for path, content in main.items())
         requirements.write_text(requirements.read_text().replace(
-            'default_permissions = "relay-developer"', 'default_permissions = ":read-only"'))
+            '"default_permissions" = ":danger-full-access"', '"default_permissions" = ":read-only"'))
         run_app_server_probe(command, env, root, work, socket_alias, profile_mode="managed-mismatch")
 
 
-def run_app_server_probe(command, env, root, work, socket_alias, *, profile_mode):
+def run_app_server_probe(command, env, root, work, socket_alias, *, profile_mode, linked=None):
     socket_alias.unlink(missing_ok=True)
     server_log = root / "app-server.stderr"
     with server_log.open("wb") as log:
@@ -386,8 +397,11 @@ def run_app_server_probe(command, env, root, work, socket_alias, *, profile_mode
         # thread with the adapter's named profile, workspace and history mode.
         subprocess.run([shutil.which("node"), "--input-type=module", "-e", r"""
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { dirname, join } from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
-const [module, socket, home, cwd, profileMode, savedTurn] = process.argv.slice(1);
+const [module, socket, home, cwd, profileMode, savedTurn, linkedJson] = process.argv.slice(1);
+const linked = JSON.parse(linkedJson);
 const { connectAppServer, verifyManagedTarget } = await import(module);
 const terminalTurns = new Map();
 const client = await connectAppServer(socket, {
@@ -405,10 +419,12 @@ try {
     assert.equal(requirements.allowedPermissionProfiles[':read-only'], true);
     assert.deepEqual(requirements.allowedApprovalPolicies, ['never']);
     const { config } = await client.request('config/read', { cwd, includeLayers: false });
-    assert.equal(config.default_permissions, 'relay-developer');
+    assert.equal(config.default_permissions, ':danger-full-access');
+    const privileged = profileMode === 'privileged-worktrees';
     const threadInput = {
       cwd, model: 'gpt-6.2-sol', allowProviderModelFallback: false,
-      ...(profileMode === 'explicit' ? { permissions: 'relay-developer' } : {}),
+      ...(privileged ? { sandbox: 'danger-full-access' } :
+        profileMode === 'explicit' ? { permissions: ':danger-full-access' } : {}),
       approvalPolicy: 'never', ephemeral: false, historyMode: 'paginated',
       config: {model_reasoning_effort: 'medium', allow_login_shell: false, 'features.shell_snapshot': false},
       daybreakEnabled: false, daybreakProgramPropagationEnrolled: false,
@@ -420,26 +436,29 @@ try {
       assert.equal((await client.request('thread/read', { threadId, includeTurns: false })).thread.cwd, cwd);
       // Native thread/start falls back to the managed default for a disallowed profile.
       const fallback = await client.request('thread/start', { ...threadInput, permissions: 'unlisted' });
-      assert.equal(fallback.activePermissionProfile.id, 'relay-developer');
+      assert.equal(fallback.activePermissionProfile.id, ':danger-full-access');
       await assert.rejects(client.request('command/exec', {
         cwd, permissionProfile: 'unlisted', command: ['/usr/bin/true']
       }), { code: 'APP_SERVER_REQUEST_REJECTED' });
     }
     const started = await client.request('thread/start', threadInput);
-    assert.equal(started.activePermissionProfile.id, 'relay-developer');
-    assert.equal(started.activePermissionProfile.extends, null);
+    if (!privileged) {
+      assert.equal(started.activePermissionProfile.id, ':danger-full-access');
+      assert.equal(started.activePermissionProfile.extends, null);
+    }
     assert.equal(started.model, 'gpt-6.2-sol');
     assert.equal(started.approvalPolicy, 'never');
     assert.equal(started.reasoningEffort, 'medium');
-    assert.equal(started.sandbox.type, 'workspaceWrite');
-    const commandPolicy = { cwd, permissionProfile: 'relay-developer' };
+    assert.equal(started.sandbox.type, 'dangerFullAccess');
+    const commandPolicy = { cwd, ...(privileged ? { sandboxPolicy: { type: 'dangerFullAccess' } } :
+      { permissionProfile: ':danger-full-access' }) };
     const readable = await client.request('command/exec', {
       ...commandPolicy, command: ['/usr/bin/cat', 'readable.txt']
     });
     assert.equal(readable.exitCode, 0, readable.stderr);
     assert.equal(readable.stdout, 'public fixture\n');
     const denied = await client.request('command/exec', {
-      ...commandPolicy, command: ['/usr/bin/cat', 'denied.txt']
+      ...commandPolicy, command: ['/usr/bin/cat', 'unix-inaccessible.txt']
     });
     assert.notEqual(denied.exitCode, 0);
     assert.equal(denied.stdout, '');
@@ -447,6 +466,12 @@ try {
       ...commandPolicy, command: ['/usr/bin/touch', 'ordinary-write', '.git/qualification-write']
     });
     assert.equal(writable.exitCode, 0, writable.stderr);
+    const checkoutGit = await client.request('command/exec', {
+      ...commandPolicy, command: ['/usr/bin/git', 'rev-parse', '--show-toplevel', '--absolute-git-dir']
+    });
+    assert.equal(checkoutGit.exitCode, 0, checkoutGit.stderr);
+    assert.deepEqual(checkoutGit.stdout.trim().split('\n'), [cwd, cwd + '/.git']);
+    if (linked) await checkWorktreeGit(commandPolicy, threadInput);
     const { thread } = await client.request('thread/read', { threadId: started.thread.id, includeTurns: false });
     assert.equal(thread.cwd, cwd);
     assert.equal(thread.historyMode, 'paginated');
@@ -459,7 +484,7 @@ try {
     if (profileMode === 'default') {
       const { turn } = await client.request('turn/start', {
         threadId: thread.id, cwd, environments: threadInput.environments, model: started.model, effort: 'medium',
-        approvalPolicy: 'never', permissions: 'relay-developer', clientUserMessageId: 'managed-fixture-input',
+        approvalPolicy: 'never', permissions: ':danger-full-access', clientUserMessageId: 'managed-fixture-input',
         input: [{ type: 'text', text: 'Managed fixture input', text_elements: [] }]
       });
       const deadline = Date.now() + 12000;
@@ -473,6 +498,57 @@ try {
     }
   }
 } finally { client.close(); }
+
+async function checkWorktreeGit(commandPolicy, threadInput) {
+  const common = linked.project + '/.git';
+  const discovery = ['rev-parse', '--path-format=absolute', '--show-toplevel', '--absolute-git-dir',
+    '--git-common-dir', 'HEAD'];
+  const run = (cwd, command, connection = client) => connection.request('command/exec',
+    { ...commandPolicy, cwd, command });
+  const git = async (exec, ...args) => {
+    const result = await exec(['/usr/bin/git', ...args]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  // Generate new admin paths after the selected daemon has started. The
+  // synthetic fixture drives native RPCs and Git; Desktop is not connected.
+  const names = [randomUUID(), randomUUID()].map(id => 'linked-' + id);
+  const roots = names.map(name => join(dirname(linked.project), name));
+  for (const root of roots) {
+    await git(command => run(linked.project, command), 'worktree', 'add', '--detach', root, 'HEAD');
+  }
+  const outside = await run(linked.remote, ['/usr/bin/touch', 'outside-project-write']);
+  assert.equal(outside.exitCode, 0, outside.stderr);
+  const peer = await connectAppServer(socket, { onNotification() {}, ownsRequest() { return false; } });
+  try {
+    const heads = await Promise.all([client, peer].map(async (connection, index) => {
+      const cwd = roots[index];
+      const runtimeWorkspaceRoots = [cwd];
+      const started = await connection.request('thread/start', { ...threadInput, cwd, runtimeWorkspaceRoots,
+        environments: [{ environmentId: 'local', cwd, runtimeWorkspaceRoots }] });
+      assert.equal(started.sandbox.type, 'dangerFullAccess');
+      assert.equal(started.thread.cwd, cwd);
+      const exec = command => run(cwd, command, connection);
+      assert.deepEqual((await git(exec, ...discovery)).split('\n'), [cwd, join(common, 'worktrees', names[index]), common, linked.head]);
+      const branch = 'qualification-' + names[index];
+      const file = 'qualification-' + index + '.txt';
+      await git(exec, 'switch', '-c', branch);
+      assert.equal((await exec(['/usr/bin/touch', file])).exitCode, 0);
+      await git(exec, 'add', file);
+      assert.equal(await git(exec, 'diff', '--cached', '--name-only'), file);
+      await git(exec, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', branch);
+      const ref = 'refs/remotes/qualification/' + branch;
+      await git(exec, '-c', 'gc.auto=0', 'fetch', linked.remote, 'HEAD:' + ref);
+      assert.equal(await git(exec, 'rev-parse', ref), linked.remoteHead);
+      assert.equal(await git(exec, 'rev-parse', 'FETCH_HEAD'), linked.remoteHead);
+      assert.equal(await git(exec, 'ls-files', 'qualification-*.txt'), file);
+      assert.equal(await git(exec, 'branch', '--show-current'), branch);
+      return await git(exec, 'rev-parse', 'HEAD');
+    }));
+    assert.notEqual(heads[0], heads[1]);
+    assert.ok(heads.every(head => head !== linked.head));
+  } finally { peer.close(); }
+}
 
 async function checkTurn(threadId, turnId) {
   const { data: turns } = await client.request('thread/turns/list', {
@@ -491,8 +567,8 @@ async function checkTurn(threadId, turnId) {
 }
 """, (REPO / "controller/src/app-server-connection.mjs").as_uri(),
                         str(physical_socket), env["CODEX_HOME"], str(work), profile_mode,
-                        str(root / "completed-turn.json")],
-                       env=env, cwd=work, check=True, timeout=40)
+                        str(root / "completed-turn.json"), json.dumps(linked)],
+                       env=env, cwd=work, check=True, timeout=90 if profile_mode.endswith("-worktrees") else 40)
     except (RuntimeError, subprocess.SubprocessError) as error:
         # Only this credential-free synthetic daemon writes this temporary log.
         # Emit a bounded tail to diagnose native startup failures in hosted CI.
@@ -509,6 +585,38 @@ async function checkTurn(threadId, turnId) {
             server.wait()
 
 
+def install_official_codex(root, variables):
+    """Install the exact selected public release in a fresh ordinary-UID fixture."""
+    version = variables["relay_codex_cli_version"]
+    home = root / "home"
+    home.mkdir()
+    install = root / "bin"
+    # An allowlist, never the runner's credential-bearing environment.
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "CODEX_HOME": str(home),
+           "CODEX_INSTALL_DIR": str(install), "CODEX_NON_INTERACTIVE": "1",
+           "LANG": "C", "LC_ALL": "C"}
+    for name in ("CONFIG", "CACHE", "DATA", "STATE"):
+        directory = root / name.lower()
+        directory.mkdir()
+        env[f"XDG_{name}_HOME"] = str(directory)
+    installer = root / "install.sh"
+    subprocess.run(["/usr/bin/curl", "--fail", "--silent", "--show-error", "--location", "--max-time", "60",
+                    variables["relay_codex_installer_url"], "--output", str(installer)], env=env, check=True, timeout=65)
+    # The production deploy inherits the runner service's restrictive mask.
+    # Keep the offline distribution fixture honest against the real public
+    # installer: these mkdir ancestors (unlike archived files) become 0700.
+    subprocess.run(["/bin/sh", str(installer), "--release", version], cwd=root, env=env, check=True, timeout=300, umask=0o077)
+    binary = install / "codex"
+    assert binary.is_symlink()
+    releases = home / "packages/standalone/releases"
+    assert binary.resolve().is_relative_to(releases)
+    assert binary.resolve().relative_to(releases).parts[0].startswith(version + "-")
+    for path in [home / 'packages', home / 'packages/standalone', releases,
+                 releases / binary.resolve().relative_to(releases).parts[0]]:
+        assert stat.S_IMODE(path.stat().st_mode) == 0o700, path
+    return binary, home, env
+
+
 def qualify(managed_etc):
     assert os.geteuid() != 0, "The native qualification must run under an ordinary UID"
     assert managed_etc.samefile("/etc"), "The synthetic etc must be mounted at /etc"
@@ -521,32 +629,7 @@ def qualify(managed_etc):
     # setgid bit/default ACL and invalidate the production umask probe.
     with tempfile.TemporaryDirectory(prefix="codex-cli-qualification-", dir="/tmp") as temporary:
         root = Path(temporary)
-        home = root / "home"
-        home.mkdir()
-        install = root / "bin"
-        # An allowlist, never the runner's credential-bearing environment.
-        env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "CODEX_HOME": str(home),
-               "CODEX_INSTALL_DIR": str(install), "CODEX_NON_INTERACTIVE": "1",
-               "LANG": "C", "LC_ALL": "C"}
-        for name in ("CONFIG", "CACHE", "DATA", "STATE"):
-            directory = root / name.lower()
-            directory.mkdir()
-            env[f"XDG_{name}_HOME"] = str(directory)
-        installer = root / "install.sh"
-        subprocess.run(["/usr/bin/curl", "--fail", "--silent", "--show-error", "--location", "--max-time", "60",
-                        variables["relay_codex_installer_url"], "--output", str(installer)], env=env, check=True, timeout=65)
-        # The production deploy inherits the runner service's restrictive mask.
-        # Keep the offline distribution fixture honest against the real public
-        # installer: these mkdir ancestors (unlike archived files) become 0700.
-        subprocess.run(["/bin/sh", str(installer), "--release", version], cwd=root, env=env, check=True, timeout=300, umask=0o077)
-        binary = install / "codex"
-        assert binary.is_symlink()
-        releases = home / "packages/standalone/releases"
-        assert binary.resolve().is_relative_to(releases)
-        assert binary.resolve().relative_to(releases).parts[0].startswith(version + "-")
-        for path in [home / 'packages', home / 'packages/standalone', releases,
-                     releases / binary.resolve().relative_to(releases).parts[0]]:
-            assert stat.S_IMODE(path.stat().st_mode) == 0o700, path
+        binary, home, env = install_official_codex(root, variables)
 
         def run(*args):
             return subprocess.run([str(binary), *args], cwd=root, env=env, input="",
@@ -559,7 +642,7 @@ def qualify(managed_etc):
         qualify_execution(binary, root, version, requirements)
         assert (home / "config.toml").read_text() == "invalid = [\n"
         assert not (home / "sessions").exists()
-        print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; explicit-approval-and-sandbox-policy; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-turn-and-restart-readback; model-call=none")
+        print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; explicit-approval-and-sandbox-policy; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-turn-and-restart-readback; dynamic-linked-worktrees-standard-and-privileged-rpc-fixtures; model-call=none")
 
 
 if __name__ == "__main__":

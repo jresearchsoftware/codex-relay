@@ -82,19 +82,16 @@ async function prove() {
     if (credentials.length !== 2 || credentials[0].token === credentials[1].token)
       fail('DEVELOPER_GITHUB_RENEWAL_UNVERIFIED');
     const permissions = appServerCommandPermissions(permissionProfile);
-    // Privileged runs can traverse the host. Check that the unrelated attempt
-    // has no binding of its own, then prove the original endpoint is retired.
+    // A separate attempt has no lease of its own. Both targets must lose
+    // access to the original endpoint when the binding is retired.
     await verifyNoCredentialSocket(connection, {
-      cwd: unrelated,
-      scratch: environment === 'privileged' ? join(unrelated, '.git', 'relay-runtime') : scratch,
+      cwd: unrelated, scratch: join(unrelated, '.git', 'relay-runtime'),
       permissions, code: 'DEVELOPER_GITHUB_TARGET_ISOLATION_UNVERIFIED'
     });
     await binding.close();
-    if (environment === 'privileged') {
-      await verifyNoCredentialSocket(connection, {
-        cwd, scratch, permissions, code: 'DEVELOPER_GITHUB_REVOCATION_UNVERIFIED'
-      });
-    }
+    await verifyNoCredentialSocket(connection, {
+      cwd, scratch, permissions, code: 'DEVELOPER_GITHUB_REVOCATION_UNVERIFIED'
+    });
     process.stdout.write('DEVELOPER_GITHUB_SERVICE_QUALIFIED\n');
   } finally {
     connection?.close();

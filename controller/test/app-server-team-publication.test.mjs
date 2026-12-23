@@ -79,7 +79,7 @@ test('one team admission holds Writer and drain until the original attempt settl
     execute: async (_envelope, { mode, saveCheckpoint, checkpoint: retained }) => {
       assert.equal(mode, 'reconcile');
       assert.deepEqual(retained, checkpoint);
-      await saveCheckpoint(finalCheckpoint(report));
+      await saveCheckpoint(finalCheckpoint(report, { nativeReportTurnId: checkpoint.turnId, nativeReportSettledTurnId: finalTurn }));
       return returned(report);
     }
   });
@@ -172,9 +172,10 @@ test('one team admission holds Writer and drain until the original attempt settl
     assert.deepEqual(await f.store.get(e.runId), originalReceipt);
   });
 
-  await t.test('a published candidate and frozen report resume the original handoff after readback loss', async sub => {
+  await t.test('a reconciled report before a passive settled wake survives publication readback loss', async sub => {
     const f = await makeFixture(sub);
-    const report = 'Completed the scoped change.\n\nValidation: local checks passed.\n\n<!-- relay:run-99:outcome -->';
+    const report = 'Published fixture head B.\n\nValidation: local checks passed.\n\n<!-- relay:run-99:outcome -->';
+    const reconciliationTurn = '12345678-1234-1234-1234-123456789afe';
     const apiGet = f.api.get;
     let lost = false;
     f.api.get = async path => {
@@ -187,12 +188,14 @@ test('one team admission holds Writer and drain until the original attempt settl
     const args = { ...f, prepare: () => prepare(f), collect: () => f.broker.invoke(collection),
       execute: async (_, { saveCheckpoint }) => {
         await f.commit();
-        await saveCheckpoint(finalCheckpoint(report));
+        await saveCheckpoint(finalCheckpoint(report, { nativeReportTurnId: reconciliationTurn,
+          nativeReportSettledTurnId: finalTurn }));
         return returned(report);
       } };
     await assert.rejects(runAttempt(args), { code: 'ETIMEDOUT' });
     assert.equal((await f.api.get('/pulls/43')).draft, true);
     assert.equal(f.comments.length, 1);
+    assert.match(f.comments[0].body, /Published fixture head B/);
     assert.equal(f.comments[0].body.split('<!-- relay:run-99:outcome -->').length, 2);
     const first = f.comments[0];
     assert.equal((await f.broker.invoke(f.admissionRequest)).resumed, true);

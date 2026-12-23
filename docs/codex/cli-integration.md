@@ -385,10 +385,20 @@ disposable Debian service fixture separately covers systemd, the installed
 managed profile and adoption of the selected inputs during Apply. Ordinary
 version maintenance needs no Desktop pairing or hosted model call.
 
+The Unix probe runs native `command/exec` against fresh Git worktrees created
+after the daemon starts. Under the Standard managed profile and the privileged
+RPC selection it checks worktree path resolution, concurrent branch creation,
+commits and local fetches, independent HEADs and indexes, and unchanged main
+checkout bytes. It also checks access outside the Project Root and an ordinary
+Unix mode denial. The Step 4 baseline at `439ca7a` recorded the restricted
+profile's discovery failure and the `HEAD.lock` failure with static parent
+grants. Literal rules enabled writes only for already created admin paths.
+[Native Desktop worktree creation and session behavior](../../deploy/app-server.md#git-metadata-in-desktop-created-worktrees)
+require separate qualification in disposable TEST.
+
 The public installer can warn that it will not create PATH helper aliases under
 the qualifier's `/tmp` installation. Direct execution of the exact binary still
-passes; this probe does not claim those aliases or native tool execution were
-qualified. The installed-runtime proof retains its separate managed-path scope.
+passes. PATH alias qualification remains outside the scope of this probe. The installed-runtime proof retains its separate managed-path scope.
 
 Local Node and deployment suites cover the launcher, redaction, timeout,
 cleanup, trusted Git handoff and diagnostic/usage propagation. The existing
