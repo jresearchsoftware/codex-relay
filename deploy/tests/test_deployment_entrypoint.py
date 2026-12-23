@@ -50,7 +50,15 @@ def run_mount_options(path):
     return statvfs(path)
 
 os.statvfs = run_mount_options
-os.access = lambda path, mode: path == '/run' or access(path, mode)
+
+def check_access(path, mode):
+    if path == '/run':
+        return True
+    if path == '/tmp':
+        return os.environ['TEST_WRITABLE_SYSTEMD_TMP'] == '1'
+    return access(path, mode)
+
+os.access = check_access
 run = subprocess.run
 
 def probe(command, **kwargs):
@@ -79,11 +87,13 @@ pytest.main = observe
 raise SystemExit(main())
 '''
 
-    def invoke(args, *, expect_proof, reviewer_available=True, docker_exit=0, run_noexec=False, missing_tool=''):
+    def invoke(args, *, expect_proof, reviewer_available=True, docker_exit=0, run_noexec=False,
+               missing_tool='', writable_systemd_tmp=True):
         env = {**os.environ, 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1',
                'TEST_COLLECTION': str(tmp_path / 'collection'), 'TEST_EXPECT_PROOF': str(int(expect_proof)),
                'TEST_DOCKER_EXIT': str(docker_exit),
                'TEST_RUN_NOEXEC': str(int(run_noexec)),
+               'TEST_WRITABLE_SYSTEMD_TMP': str(int(writable_systemd_tmp)),
                'TEST_MISSING_TOOL': missing_tool,
                'RELAY_TEST_REVIEWER_BINARY': str(reviewer) if reviewer_available else ''}
         env.pop('RELAY_RUNNER_UPSTREAM_PROOF', None)
@@ -155,4 +165,12 @@ def test_collection_only_reports_both_trees_without_running_full_preflight(deplo
                         reviewer_available=False, docker_exit=1)
     assert result.returncode == 0, result.stdout + result.stderr
     assert '2 tests collected' in result.stdout
+    assert not (tmp_path / 'docker-probes').exists()
+
+
+def test_disposable_scope_rejects_missing_offline_systemd_before_collection(deployment, tmp_path):
+    result = deployment((), expect_proof=False, writable_systemd_tmp=False)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert 'offline systemd coverage requires systemd-analyze and writable /tmp' in result.stderr
+    assert not (tmp_path / 'collection').exists()
     assert not (tmp_path / 'docker-probes').exists()
