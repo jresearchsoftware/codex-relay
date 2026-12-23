@@ -118,18 +118,14 @@ interruption while the boundary is uncertain.
 
 The standard managed target uses a persistent non-root App Server with a
 separate home, native authentication, session history and private control
-socket. The deployment supplies its native `relay-developer` profile. Codex
-resolves that profile against the attempt’s checkout. The Developer can use
-the network, retrieve public packages and write task source, including
-`.agents` and Git metadata. The checkout supplies the Developer’s shell home,
-caches and temporary files. The service supplies public system configuration
-for DNS, TLS and build tools. When present, the installed launcher’s managed
-Rust toolchain is available on the Developer’s PATH.
-
-On the standard managed target, the Developer’s filesystem view excludes
-other checkouts, service authentication and control sockets. The same adapter
-uses the owner-operated privileged target’s existing native permissions when
-the owner explicitly selects it. On both targets the adapter selects approval
+socket. The deployment selects the built-in `:danger-full-access` profile.
+Commands have the dedicated identity's Unix and systemd access, including
+service-owned state and other accessible workspaces. The checkout supplies the
+Developer’s shell home, caches and temporary files. The service supplies public
+system configuration for DNS, TLS and build tools. When present, the installed
+launcher’s managed Rust toolchain is available on the Developer’s PATH. The
+adapter uses the owner-operated privileged target’s existing native permissions
+when the owner explicitly selects it. On both targets the adapter selects approval
 policy `never` and applies the admitted Subagents setting. Writer owns durable
 result publication. The [deployment contract](../deploy/README.md#app-server-execution-targets)
 describes instance setup, pairing and repository binding.

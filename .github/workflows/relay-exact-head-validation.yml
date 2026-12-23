@@ -120,8 +120,8 @@ jobs:
         with:
           python-version: 3.11.16
 
-      - name: Prepare CLI qualification dependency
-        run: python3 -m pip install PyYAML==6.0.2
+      - name: Prepare CLI and installed App Server qualification dependencies
+        run: python3 -m pip install PyYAML==6.0.2 ansible-core==2.17.14
 
       - name: Prepare Ubuntu App Server sandbox
         run: |
@@ -136,6 +136,9 @@ jobs:
 
       - name: Qualify exact official Codex release without model calls
         run: bash deploy/ansible/tests/qualify_codex_cli.sh
+
+      - name: Verify the installed Standard App Server policy and command identity
+        run: python3 deploy/ansible/tests/qualify_installed_app_server.py --disposable-test
 
       - name: Test CLI and launcher contracts
         run: |

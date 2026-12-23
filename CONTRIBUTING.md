@@ -162,38 +162,11 @@ workflow runs the credential-free probe of the exact official Codex release and
 targeted workflow, launcher and diagnostic tests under an ordinary UID. The probe
 mounts synthetic site policy and temporary storage in a private mount namespace.
 Codex starts as the ordinary runner user and creates its native sandbox there. It uses
-hosted disposable infrastructure and mock transport; it does not access a
-consumer installation or call a model. The `Installed runtime proof` job runs
-the installed-runtime script and its Node fixture for the exact candidate on
-disposable GitHub-hosted infrastructure. The full deployment pytest suite
-retains its separate qualification route and coverage requirements. See
-[disposable TEST qualification](deploy/README.md#qualification).
-
-The repository's separate [self-dogfood control workflows](docs/self-dogfood-workflows.md)
-use an accepted installed Relay revision. Their presence does not qualify public
-runner activation or permit candidate code on persistent privileged runners.
-
-Historical SERIAL/pool recovery tests use committed exact-source
-[fixtures](controller/test/fixtures/historical-runtime/README.md), verified against
-their original Git commit/tree/blob identities before execution. Main-only and
-shallow checkouts need no historical PR objects or test-time downloads.
-
-For one focused suite, retain the test consumer preload:
-
-```sh
-node --import ./consumer/test-support/consumer-env.mjs --test controller/test/publication-recovery.test.mjs
-node --import ./consumer/test-support/consumer-env.mjs --test consumer/test/security-contracts.test.mjs
-```
-
-| Change | Relevant contracts and checks |
-| --- | --- |
-| Routing, publication, recovery | `controller/README.md`, controller tests |
-| Launcher/results/isolation | `runtime/README.md`, runtime and security-contract tests |
-| Ansible recipes used by source-only upgrade | `deploy/tests/test_installed_state.py` and the reviewed recipe fingerprint in `deploy/installed_state.py` |
-| Task/Decision/CR authority or validation policy | `contracts/README.md`, Node authority/CR tests, Reviewer tests and `scripts/qualify.py` |
-| Reviewer config/transport/publication | `reviewer/README.md`, Cargo fmt/tests and qualification |
-| Consumer config/examples/docs | `consumer/README.md`, portability tests, qualification, candidate scan |
-
-Local contract qualification does not qualify installed sudoers, wrappers,
-process containment, App permissions, workflow runner restrictions or mTLS
-ingress. Those require a separately authorized consumer deployment validation.
+hosted disposable infrastructure and mock transport. A second probe on that
+runner uses the Standard App Server install tasks and real systemd, then checks
+the loaded service, native managed profile and matching command UID. Both use
+the pinned official binary without consumer credentials or model calls. The
+`Installed runtime proof` job runs the installed-runtime script and its Node
+fixture for the exact candidate on disposable GitHub-hosted infrastructure.
+The full deployment pytest suite retains its separate qualification route and
+coverage requirements. See [disposable TEST qualification](deploy/README.md#qualification).

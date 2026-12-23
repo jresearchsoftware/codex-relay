@@ -54,19 +54,17 @@ registerHooks({
                 if (method === 'configRequirements/read') {
                   trace('managed');
                   return { requirements: {
-                    defaultPermissions: 'relay-developer', allowedPermissionProfiles: { 'relay-developer': true }
+                    defaultPermissions: ':danger-full-access', allowedPermissionProfiles: { ':danger-full-access': true }
                   } };
                 }
                 assert.equal(method, 'command/exec');
                 const privileged = process.argv[4] === 'privileged';
-                assert.equal(params.permissionProfile, privileged ? undefined : 'relay-developer');
+                assert.equal(params.permissionProfile, privileged ? undefined : ':danger-full-access');
                 assert.deepEqual(params.sandboxPolicy, privileged ? { type: 'dangerFullAccess' } : undefined);
                 if (params.command[2] !== 'probe') {
                   const probe = params.command[3];
-                  if (privileged) {
-                    assert.equal(probe, join(params.cwd, '.git', 'relay-runtime'));
-                    assert.equal(existsSync(join(probe, 'github-access.sock')), false);
-                  }
+                  assert.equal(probe, join(params.cwd, '.git', 'relay-runtime'));
+                  assert.equal(existsSync(join(probe, 'github-access.sock')), false);
                   trace(params.cwd.includes('.relay-developer-isolation-') ? 'isolation' : 'retired');
                 } else {
                   trace(params.command[3] === '--push-dry-run' ? 'push' : 'read');
@@ -149,7 +147,7 @@ test('Developer GitHub qualification entrypoint installs and verifies each selec
       assert.equal(stdout, 'DEVELOPER_GITHUB_SERVICE_QUALIFIED\n');
       assert.deepEqual((await readFile(trace, 'utf8')).trimEnd().split('\n'), [
         'connect', ...(environment === 'standard' ? ['managed'] : []), ...(action === 'install' ? ['install'] : []),
-        'push', 'mint', 'read', 'mint', 'isolation', 'revoke', 'revoke', ...(environment === 'privileged' ? ['retired'] : []), 'disconnect'
+        'push', 'mint', 'read', 'mint', 'isolation', 'revoke', 'revoke', 'retired', 'disconnect'
       ]);
       assert.deepEqual(await readdir(target.workspaceRoot), []);
     }

@@ -3,7 +3,6 @@
 This install-time serializer has no runtime policy interpretation. Native Codex
 remains the authority for the complete requirements schema and enforcement.
 """
-import copy
 import datetime
 import json
 import math
@@ -36,40 +35,30 @@ def toml_value(value):
 
 def compose(existing, addition):
     base, selected = tomllib.loads(existing), tomllib.loads(addition)
-    # Requirements are stronger than instance/user defaults. A preexisting host
-    # default or profile allowlist must already permit this exact managed route;
-    # adding it to a restrictive owner list would silently broaden that policy.
-    if ('default_permissions' in base and base['default_permissions'] != selected['default_permissions']
+    profile = selected['default_permissions']
+    # Full access cannot enforce host filesystem denials. Retain the host's
+    # requirements and refuse installation if they exclude the selected policy.
+    if ('default_permissions' in base and base['default_permissions'] != profile
             or 'allowed_permission_profiles' in base and
             (not isinstance(base['allowed_permission_profiles'], dict)
-             or base['allowed_permission_profiles'].get('relay-developer') is not True)):
+             or base['allowed_permission_profiles'].get(profile) is not True)):
         raise ValueError('APP_SERVER_REQUIREMENTS_HOST_POLICY_CONFLICT')
-    profile = selected['permissions']['relay-developer']
-    profiles = base.setdefault('permissions', {})
+    modes = base.get('allowed_sandbox_modes', ['danger-full-access'])
+    profiles = base.get('permissions', {})
     if not isinstance(profiles, dict):
         raise ValueError('APP_SERVER_REQUIREMENTS_INVALID')
-    if 'relay-developer' in profiles and profiles['relay-developer'] != profile:
-        # An existing native profile may carry a different owner policy. Do not
-        # silently replace it or pretend that a general dictionary merge is a
-        # correct intersection of native filesystem/network permissions.
-        raise ValueError('APP_SERVER_REQUIREMENTS_PROFILE_CONFLICT')
-    result = copy.deepcopy(base)
-    result['default_permissions'] = selected['default_permissions']
-    result.setdefault('allowed_permission_profiles', selected['allowed_permission_profiles'])
-    result['permissions']['relay-developer'] = profile
-    # Native requirements define mandatory filesystem denials as an additive
-    # union. Preserve the administrator's order and every existing restriction.
-    filesystem = result['permissions'].setdefault('filesystem', {})
+    filesystem = profiles.get('filesystem', {})
     if not isinstance(filesystem, dict):
         raise ValueError('APP_SERVER_REQUIREMENTS_INVALID')
-    denied = filesystem.setdefault('deny_read', [])
-    required = selected['permissions'].get('filesystem', {}).get('deny_read', [])
-    if (not isinstance(denied, list) or not isinstance(required, list)
-            or any(not isinstance(path, str) for path in [*denied, *required])):
+    denied = filesystem.get('deny_read', [])
+    if (not isinstance(denied, list) or not isinstance(modes, list)
+            or any(not isinstance(value, str) for value in [*denied, *modes])):
         raise ValueError('APP_SERVER_REQUIREMENTS_INVALID')
-    for path in required:
-        if path not in denied:
-            denied.append(path)
+    if denied or 'danger-full-access' not in modes:
+        raise ValueError('APP_SERVER_REQUIREMENTS_HOST_POLICY_CONFLICT')
+    result = base
+    result['default_permissions'] = profile
+    result.setdefault('allowed_permission_profiles', selected['allowed_permission_profiles'])
     # Keep native administrator integration policy unchanged, including the
     # distinction between an absent MCP allowlist and an explicitly empty one.
     rendered = '\n'.join(json.dumps(key, ensure_ascii=False) + ' = ' + toml_value(value)

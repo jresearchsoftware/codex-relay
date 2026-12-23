@@ -148,51 +148,20 @@ def test_account_and_group_guards_reject_aliases_without_resetting_foreign_accou
     assert not passes(group, groups)
 
 
-def test_native_profile_grants_normal_development_without_private_home_or_host_etc():
+def test_managed_full_access_keeps_dedicated_service_mounts_and_identity():
     value = inputs(namespace='example-relay')
     profile = tomllib.loads(render('relay-app-server-requirements.toml.j2', variables(value)))
-    assert profile['default_permissions'] == 'relay-developer'
-    assert profile['allowed_permission_profiles'] == {'relay-developer': True}
-    permissions = profile['permissions']['relay-developer']
-    assert permissions['filesystem'] == {
-        ':minimal': 'read',
-        '/var/lib/example-relay/toolchains/rust-1.90.0-x86_64-unknown-linux-gnu': 'read',
-        '/opt/example-relay/codex-runtime/package-home/packages': 'read',
-        ':workspace_roots': {'.': 'write', '.git': 'write', '.agents': 'write',
-                             '.codex': 'write', '.aws': 'write'}}
-    assert permissions['network'] == {'enabled': True}
-    denied = profile['permissions']['filesystem']['deny_read']
-    from fnmatch import fnmatchcase
-
-    def denies(path):
-        return any(fnmatchcase(path, pattern) or path.startswith(pattern.rstrip('/') + '/')
-                   for pattern in denied)
-
-    home = '/var/lib/example-relay/app-server/codex-home'
-    for private in [home + '/auth.json', home + '/.auth-replacement',
-                    home + '/.credentials.json', home + '/secrets/local.age',
-                    home + '/config.toml', home + '/sessions/private.jsonl',
-                    home + '/archived_sessions/private.jsonl', home + '/history.jsonl',
-                    home + '/session_index.jsonl', home + '/log/codex-tui.log',
-                    home + '/state_5.sqlite-wal', home + '/logs_2.sqlite-shm',
-                    home + '/memories_1.sqlite', home + '/memories_v2_1.sqlite-wal',
-                    home + '/app-server-control/app-server-control.sock',
-                    '/var/lib/example-relay/app-server/home/.netrc',
-                    '/run/example-relay-app-server/control.sock',
-                    '/tmp/codex-daemon-1000/control', '/etc/codex/managed_config.toml']:
-        assert denies(private), private
-    for slot in config.compile_inputs(value)['relay_execution_slots']:
-        assert denies(slot['paths']['workRoot'] + '/run-1/private-source.py')
-    for shared in [home + '/memories/MEMORY.md', home + '/memories_v2/MEMORY.md',
-                   '/var/lib/example-relay/app-server-work/checkouts/run-1/source.py',
-                   '/usr/bin/python3']:
-        assert not denies(shared), shared
-    assert 'mcp_servers' not in profile
+    assert profile == {
+        'default_permissions': ':danger-full-access',
+        'allowed_permission_profiles': {':danger-full-access': True},
+    }
     service = render('relay-app-server.service.j2', variables(value))
     assert 'User=' + config.app_server_identity(value['environment']['namespace']) in service
     assert 'Environment=HOME=/var/lib/example-relay/app-server/home' in service
     assert 'Environment=CODEX_HOME=/var/lib/example-relay/app-server/codex-home' in service
-    assert 'app-server --listen unix:// --remote-control --config default_permissions=relay-developer\n' in service
+    assert 'app-server --listen unix:// --remote-control --config default_permissions=:danger-full-access\n' in service
+    assert 'PrivateTmp=true' in service
+    assert 'InaccessiblePaths=-/var/lib/example-relay/codex' in service
     assert 'TemporaryFileSystem=/etc:ro' in service
     assert '/etc/ssl/certs' in service and '/etc/resolv.conf' in service
     assert 'BindReadOnlyPaths=/etc/example-relay/app-server/alternatives:/etc/alternatives' in service
@@ -231,43 +200,31 @@ def test_managed_requirements_compose_without_loosening_host_restrictions():
     fresh = tomllib.loads(REQUIREMENTS.compose('', addition))
     assert fresh == tomllib.loads(addition)
     existing = '''allowed_approval_policies = ["never"]
+allowed_sandbox_modes = ["danger-full-access", "read-only"]
 [allowed_permission_profiles]
-relay-developer = true
+":danger-full-access" = true
 corporate = true
 [features]
 required_integration = false
 [permissions.filesystem]
-deny_read = ["/private/admin", "/var/lib/example-relay/app-server/codex-home/auth.json"]
+deny_read = []
 [permissions.corporate.network]
 enabled = false
 [mcp_servers.corporate]
 identity = { command = "existing-command" }
 '''
     previous = tomllib.loads(existing)
-    composed = tomllib.loads(REQUIREMENTS.compose(existing, addition))
-    assert composed['allowed_approval_policies'] == previous['allowed_approval_policies']
-    assert composed['allowed_permission_profiles'] == previous['allowed_permission_profiles']
-    assert composed['features'] == previous['features']
-    assert composed['permissions']['corporate'] == previous['permissions']['corporate']
-    inherited_denials = previous['permissions']['filesystem']['deny_read']
-    combined_denials = composed['permissions']['filesystem']['deny_read']
-    assert combined_denials[:len(inherited_denials)] == inherited_denials
-    assert set(combined_denials) == set(inherited_denials) | set(fresh['permissions']['filesystem']['deny_read'])
-    assert combined_denials.count('/var/lib/example-relay/app-server/codex-home/auth.json') == 1
-    assert composed['permissions']['relay-developer'] == fresh['permissions']['relay-developer']
-    assert composed['mcp_servers'] == previous['mcp_servers']
-    # Composition is stable and preserves every retained clause on another install.
     rendered = REQUIREMENTS.compose(existing, addition)
+    assert tomllib.loads(rendered) == {**previous, 'default_permissions': ':danger-full-access'}
     assert REQUIREMENTS.compose(rendered, addition) == rendered
-    conflicting = '[permissions.relay-developer.network]\nenabled = false\n'
-    with pytest.raises(ValueError, match='APP_SERVER_REQUIREMENTS_PROFILE_CONFLICT'):
-        REQUIREMENTS.compose(conflicting, addition)
     for malformed in ['deny_read = "invalid"', 'deny_read = [1]']:
         with pytest.raises(ValueError, match='APP_SERVER_REQUIREMENTS_INVALID'):
             REQUIREMENTS.compose('[permissions.filesystem]\n' + malformed + '\n', addition)
     for restrictive in ['default_permissions = "corporate"\n',
+                        'allowed_sandbox_modes = ["read-only"]\n',
+                        '[permissions.filesystem]\ndeny_read = ["/private/admin"]\n',
                         '[allowed_permission_profiles]\ncorporate = true\n',
-                        '[allowed_permission_profiles]\nrelay-developer = false\n']:
+                        '[allowed_permission_profiles]\n":danger-full-access" = false\n']:
         with pytest.raises(ValueError, match='APP_SERVER_REQUIREMENTS_HOST_POLICY_CONFLICT'):
             REQUIREMENTS.compose(restrictive, addition)
 
@@ -289,11 +246,14 @@ def test_requirements_install_is_idempotent_and_preserves_host_bytes(tmp_path, m
     protected.mkdir(mode=0o700)
     destination = protected / 'requirements.toml'
     addition = render('relay-app-server-requirements.toml.j2', variables(inputs()))
+    destination.write_text('default_permissions = "relay-developer"\n[permissions.filesystem]\ndeny_read = ["/old"]\n')
     assert REQUIREMENTS.install(host, destination, addition) is True
     assert destination.stat().st_uid == 0
     assert destination.stat().st_mode & 0o777 == 0o644
     host_policy = tomllib.loads(original)
     installed = tomllib.loads(destination.read_text())
+    assert installed['default_permissions'] == ':danger-full-access'
+    assert 'permissions' not in installed
     assert ('mcp_servers' in installed) == ('mcp_servers' in host_policy)
     assert installed.get('mcp_servers') == host_policy.get('mcp_servers')
     expected = destination.read_bytes()
@@ -311,6 +271,10 @@ def test_requirements_install_is_idempotent_and_preserves_host_bytes(tmp_path, m
     absent = tmp_path / 'uncreated' / 'requirements.toml'
     assert REQUIREMENTS.install(host, absent, addition, check=True) is True
     assert not absent.parent.exists()
+    host.write_text('allowed_sandbox_modes = ["read-only"]\n')
+    with pytest.raises(ValueError, match='APP_SERVER_REQUIREMENTS_HOST_POLICY_CONFLICT'):
+        REQUIREMENTS.install(host, destination, addition)
+    assert destination.read_bytes() == expected
     host.chmod(0o666)
     with pytest.raises(ValueError, match='APP_SERVER_HOST_REQUIREMENTS_UNSAFE'):
         REQUIREMENTS.install(host, destination, addition)

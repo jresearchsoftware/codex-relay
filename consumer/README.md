@@ -112,7 +112,7 @@ for provisioning and installation. The supported persistent second-server
 setup uses `/run/<namespace>-app-server/control.sock` for the standard managed
 target. Its systemd proxy keeps the native private socket and independent
 authentication home inaccessible to the runner. The standard target supplies
-the native `relay-developer` permission profile. An owner-operated privileged
+the managed `:danger-full-access` permission profile. An owner-operated privileged
 target uses its configured socket and existing native permissions.
 See [setup and Remote Control pairing](../deploy/app-server.md).
 For disposable TEST, the Coordinator–Developer target also accepts

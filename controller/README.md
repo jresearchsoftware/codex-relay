@@ -409,8 +409,27 @@ collection and publication. For new App Server attempts the admitted target
 binds `native-report-v1`. Its checkpoint carries the attributable native report
 and execution observations. Writer presents the report as executor claims, with
 redaction and a visible warning for truncation. Retained attempts use the
-original interpretation of their journal and checkpoint. The journal is host evidence with protected access. Report-sized
-deliverables requested by a Task use that Task's authorized artifact route.
+original interpretation of their journal and checkpoint.
+
+An empty, completed continuation can leave the preceding substantive answer
+eligible for delivery. Controller checks the original causal root, descendant
+returns and native settlement, and records the report turn separately from the
+settled turn when they differ. If a late return overlaps or follows that
+preceding answer, or the continuation exposes other unresolved activity,
+Controller can ask the same Coordinator once to reconcile its report after
+settlement. Native item history may omit inter-agent message payloads, so this
+ordering alone cannot verify the result. The protected checkpoint reserves the
+request and binds it to the original thread and causal root. Reconnect and
+recovery read that reservation and native history without sending it again.
+The reconciliation report must come from the turn containing the reserved
+input and begin after that input completed. Subsequent passive, completed
+wakes can advance the settled turn while preserving that report. Later
+material activity still requires verified disposition.
+If the continuation or its final report cannot be verified, Controller retains
+a bounded diagnostic and the existing Writer settlement rules apply.
+
+The journal is host evidence with protected access. Report-sized deliverables
+requested by a Task use that Task's authorized artifact route.
 
 Writer redacts and escapes worker claims before measuring their UTF-8 size.
 The successful summary can use up to 48 KiB within a 60 KiB budget for the
