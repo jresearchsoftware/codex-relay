@@ -768,6 +768,12 @@ installation permission set and uses a metadata-only probe token; it does not
 prove live evidence endpoint access. Live App permission reconciliation and
 deployment require separate owner authorization; source implementation does not
 grant those actions.
+The optional [direct Native broker](../deploy/native-github/README.md) uses the
+same Reviewer installation for per-command review and evidence access. Its
+token requests Pull requests write and Metadata, Issues, Actions and Checks
+read. It uses the PR API or an available checkout for candidate files. The
+caller owns review independence and exact-head verification.
+
 The native review body remains sole executable PR CR authority, linked to the
 canonical Issue for Task identity. Legacy native `1.0` read and `2.0` publication
 remain compatible under the retained older installation/exact-operation

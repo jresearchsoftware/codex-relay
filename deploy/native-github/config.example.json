@@ -1,0 +1,14 @@
+{
+  "writer": {
+    "appId": "2002",
+    "installationId": "3002",
+    "privateKeyFile": "/etc/codex-relay/writer/github-app-private-key.pem",
+    "repositories": ["example-org/relay-test"]
+  },
+  "reviewer": {
+    "appId": "2001",
+    "installationId": "3001",
+    "privateKeyFile": "/etc/codex-relay/reviewer/github-app-private-key.pem",
+    "repositories": ["example-org/relay-test"]
+  }
+}

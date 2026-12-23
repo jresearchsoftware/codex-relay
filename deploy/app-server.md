@@ -122,6 +122,13 @@ advances and records the newer base as a remote-tracking ref. During setup the
 controller supplies the read token to the fetch process. The remote URL and
 checkout configuration contain no credential.
 
+### Direct Native GitHub App access
+
+The optional [Native GitHub credential broker](native-github/README.md) serves
+authorized direct Codex App sessions. Those callers select Writer or Reviewer
+and an allowed repository per Git or gh command. Installation, qualification
+and rollback are separate from Controller admission and its lease path.
+
 ### Developer publication in disposable TEST
 
 A disposable TEST target can select `developerPublication: "github-native-v1"`

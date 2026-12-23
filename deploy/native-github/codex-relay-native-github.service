@@ -1,0 +1,16 @@
+[Unit]
+Description=Codex Relay Native GitHub App credential broker
+Requires=codex-relay-native-github.socket
+After=codex-relay-native-github.socket
+
+[Service]
+ExecStart=/usr/bin/node /opt/codex-relay-native-github/deploy/native-github/broker.mjs /etc/codex-relay-native-github.json
+StateDirectory=codex-relay-native-github
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+LimitCORE=0
+TimeoutStopSec=55s

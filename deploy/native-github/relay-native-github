@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/node /opt/codex-relay-native-github/deploy/native-github/client.mjs "$@"
