@@ -3,6 +3,8 @@
 
 import argparse
 from importlib.util import find_spec
+import json
+import multiprocessing
 import os
 from pathlib import Path
 import shutil
@@ -15,7 +17,42 @@ ROOT = Path(__file__).resolve().parents[1]
 SUITES = ('deploy/tests', 'deploy/ansible/tests')
 
 
-class DisposablePreflight:
+def probe_ansible_multiprocessing():
+    # Ansible creates multiprocessing queues even at one fork.
+    multiprocessing.get_context('fork').Semaphore()
+
+
+class CaseReport:
+    def __init__(self, path):
+        self.path = path
+        self.cases = {}
+
+    def pytest_itemcollected(self, item):
+        self.cases[item.nodeid] = {'selected': False, 'phases': {}}
+
+    def pytest_collection_finish(self, session):
+        for item in session.items:
+            self.cases[item.nodeid]['selected'] = True
+
+    def pytest_runtest_logreport(self, report):
+        phase = {'outcome': report.outcome}
+        if isinstance(report.longrepr, tuple):
+            phase['reason'] = report.longrepr[2]
+        elif getattr(report.longrepr, 'reprcrash', None):
+            phase['reason'] = report.longrepr.reprcrash.message
+        if hasattr(report, 'wasxfail'):
+            phase['xfail'] = report.wasxfail
+        self.cases[report.nodeid]['phases'][report.when] = phase
+
+    def pytest_sessionfinish(self, session, exitstatus):
+        self.path.write_text(json.dumps({'exit_status': int(exitstatus), 'cases': self.cases},
+                                        ensure_ascii=False, sort_keys=True) + '\n', encoding='utf-8')
+
+
+class DeploymentPreflight:
+    def __init__(self, disposable):
+        self.disposable = disposable
+
     def pytest_configure(self, config):
         import pytest
 
@@ -24,7 +61,22 @@ class DisposablePreflight:
         if config.getoption('collectonly'):
             return
         paths = [Path(arg).resolve() for arg in config.args if '::' not in arg]
-        if not all(any((ROOT / suite).is_relative_to(path) for path in paths) for suite in SUITES):
+        whole_suites = [suite for suite in SUITES if any((ROOT / suite).is_relative_to(path) for path in paths)]
+        if not whole_suites:
+            return
+
+        missing = []
+        try:
+            probe_ansible_multiprocessing()
+        except OSError as error:
+            missing.append(f'Ansible multiprocessing requires POSIX semaphores in /dev/shm ({error})')
+        if not shutil.which('systemd-analyze') or not os.access('/tmp', os.W_OK | os.X_OK):
+            missing.append('offline systemd coverage requires systemd-analyze and writable /tmp')
+        if missing:
+            pytest.exit('deployment suite prerequisites unavailable: ' + '; '.join(missing)
+                        + '. Use a capable Linux executor, or select individual files or cases '
+                          'for focused checks. See CONTRIBUTING.md#local-validation.', returncode=2)
+        if not self.disposable or len(whole_suites) != len(SUITES):
             return
 
         if not os.access('/run', os.W_OK | os.X_OK) or os.statvfs('/run').f_flag & os.ST_NOEXEC:
@@ -56,6 +108,8 @@ def main():
         '--disposable', action='store_true',
         help='use the current root UID on an already authorized, isolated disposable Linux host',
     )
+    parser.add_argument('--case-report', type=lambda path: Path(path).resolve(),
+                        help='write collected IDs, selected cases and per-phase results to a JSON file')
     args, pytest_args = parser.parse_known_args()
     if pytest_args[:1] == ['--']:
         pytest_args = pytest_args[1:]
@@ -80,12 +134,6 @@ def main():
     else:
         print('Standard deployment tests use an ordinary UID. See CONTRIBUTING.md for complementary TEST coverage.',
               flush=True)
-    if not shutil.which('systemd-analyze') or not os.access('/tmp', os.W_OK | os.X_OK):
-        message = 'offline systemd coverage requires systemd-analyze and writable /tmp'
-        if args.disposable:
-            parser.error(message)
-        print(message + '; run the affected tests on a capable Linux executor.', flush=True)
-
     os.umask(0o022)
     try:
         scratch = tempfile.TemporaryDirectory(prefix='relay-test-', dir=os.environ.get('TMPDIR'))
@@ -108,10 +156,13 @@ def main():
 
         import pytest
 
+        plugins = [DeploymentPreflight(args.disposable)]
+        if args.case_report:
+            plugins.append(CaseReport(args.case_report))
         return pytest.main(
             ['-q', '-rs', '-o', 'xfail_strict=true', '-o', f'cache_dir={root / "pytest-cache"}',
              '-o', f'testpaths={" ".join(SUITES)}', *pytest_args],
-            plugins=[DisposablePreflight()] if args.disposable else [],
+            plugins=plugins,
         )
 
 

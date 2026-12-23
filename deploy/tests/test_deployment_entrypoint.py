@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -26,6 +27,7 @@ def deployment(tmp_path):
     reviewer.touch(mode=0o700)
     harness = '''
 from pathlib import Path
+import errno
 import os
 import runpy
 import shutil
@@ -39,6 +41,12 @@ script = sys.argv.pop(1)
 main = runpy.run_path(script)['main']
 main.__globals__['ROOT'] = Path.cwd()
 main.__globals__['find_spec'] = lambda name: True
+
+def probe_ansible_multiprocessing():
+    if os.environ['TEST_ANSIBLE_SEMAPHORE'] == '0':
+        raise OSError(errno.EROFS, os.strerror(errno.EROFS))
+
+main.__globals__['probe_ansible_multiprocessing'] = probe_ansible_multiprocessing
 os.geteuid = lambda: 0
 shutil.which = lambda name: None if name == os.environ['TEST_MISSING_TOOL'] else name
 statvfs = os.statvfs
@@ -88,16 +96,18 @@ raise SystemExit(main())
 '''
 
     def invoke(args, *, expect_proof, reviewer_available=True, docker_exit=0, run_noexec=False,
-               missing_tool='', writable_systemd_tmp=True):
+               missing_tool='', writable_systemd_tmp=True, ansible_semaphore=True):
         env = {**os.environ, 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1',
                'TEST_COLLECTION': str(tmp_path / 'collection'), 'TEST_EXPECT_PROOF': str(int(expect_proof)),
                'TEST_DOCKER_EXIT': str(docker_exit),
                'TEST_RUN_NOEXEC': str(int(run_noexec)),
                'TEST_WRITABLE_SYSTEMD_TMP': str(int(writable_systemd_tmp)),
+               'TEST_ANSIBLE_SEMAPHORE': str(int(ansible_semaphore)),
                'TEST_MISSING_TOOL': missing_tool,
                'RELAY_TEST_REVIEWER_BINARY': str(reviewer) if reviewer_available else ''}
         env.pop('RELAY_RUNNER_UPSTREAM_PROOF', None)
-        return subprocess.run([sys.executable, '-c', harness, str(ENTRYPOINT), '--disposable', '--', *args],
+        return subprocess.run([sys.executable, '-c', harness, str(ENTRYPOINT), '--disposable',
+                               '--case-report', str(tmp_path / 'case-report.json'), '--', *args],
                               cwd=tmp_path, env=env, text=True, capture_output=True, check=False)
 
     return invoke
@@ -139,9 +149,16 @@ def test_focused_scope_does_not_require_full_prerequisites_and_propagates_failur
     assert '1 passed' in result.stdout
     assert not (tmp_path / 'docker-probes').exists()
 
-    result = deployment(args, expect_proof=True, reviewer_available=False, docker_exit=1)
+    result = deployment(args, expect_proof=True, reviewer_available=False, docker_exit=1, ansible_semaphore=False)
     assert result.returncode == 1, result.stdout + result.stderr
     assert '1 failed' in result.stdout
+    report = json.loads((tmp_path / 'case-report.json').read_text())
+    assert report['exit_status'] == 1
+    assert set(report['cases']) == {args[1]}
+    phases = report['cases'][args[1]]['phases']
+    assert phases['setup']['outcome'] == phases['teardown']['outcome'] == 'passed'
+    assert phases['call']['outcome'] == 'failed'
+    assert 'AssertionError' in phases['call']['reason']
 
 
 def test_full_scope_rejects_noexec_run_before_collection(deployment, tmp_path):
@@ -162,9 +179,24 @@ def test_full_scope_rejects_missing_signed_apt_tool_before_collection(deployment
 
 def test_collection_only_reports_both_trees_without_running_full_preflight(deployment, tmp_path):
     result = deployment(('--collect-only', 'deploy/tests', 'deploy/ansible/tests'), expect_proof=False,
-                        reviewer_available=False, docker_exit=1)
+                        reviewer_available=False, docker_exit=1, ansible_semaphore=False)
     assert result.returncode == 0, result.stdout + result.stderr
     assert '2 tests collected' in result.stdout
+    assert not (tmp_path / 'docker-probes').exists()
+    report = json.loads((tmp_path / 'case-report.json').read_text())
+    assert report['exit_status'] == 0
+    assert set(report['cases']) == {
+        'deploy/tests/test_probe.py::test_proof_selection',
+        'deploy/ansible/tests/test_ansible_probe.py::test_proof_selection',
+    }
+    assert all(case == {'selected': True, 'phases': {}} for case in report['cases'].values())
+
+
+def test_full_scope_rejects_missing_ansible_semaphore_before_collection(deployment, tmp_path):
+    result = deployment((), expect_proof=False, ansible_semaphore=False)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert 'Ansible multiprocessing requires POSIX semaphores in /dev/shm' in result.stderr
+    assert not (tmp_path / 'collection').exists()
     assert not (tmp_path / 'docker-probes').exists()
 
 

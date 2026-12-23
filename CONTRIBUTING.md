@@ -95,14 +95,21 @@ git diff --check
 ```
 
 The deployment entrypoint executes both pytest trees by default and reports
-skip reasons. Reporting options passed after `--` keep that default scope.
+skip reasons. Before a whole-tree run it checks the actual POSIX semaphore
+operation Ansible needs in `/dev/shm` and the offline systemd prerequisites.
+The Deployment Node command probes the native Bubblewrap invocation before
+starting the suite. A failed prerequisite check exits with status 2. A
+whole-suite result requires an executor with those capabilities.
+Reporting options passed after `--` keep the default pytest scope.
 For collection or a focused run, pass pytest options after `--` and name the
-trees, files or cases to run.
+trees, files or cases to run. Focused runs retain their own case requirements.
 
 ```sh
-python3 scripts/test-deployment.py -- --collect-only deploy/tests deploy/ansible/tests
-python3 scripts/test-deployment.py -- -vv
-python3 scripts/test-deployment.py -- deploy/tests/test_ansible_transport.py
+python3 scripts/test-deployment.py --case-report collection.json -- --collect-only
+python3 scripts/test-deployment.py --case-report results.json -- -vv
+python3 scripts/test-deployment.py -- deploy/tests/test_transport_causal_evidence.py
+node --import ./consumer/test-support/consumer-env.mjs --test \
+  --test-name-pattern='isolated namespace reconstructs' deploy/ansible/tests/codex-isolation-tools.test.mjs
 python3 scripts/test-deployment.py -- \
   deploy/tests/test_app_server_service.py::test_rendered_native_daemon_proxy_units_are_accepted_by_systemd \
   deploy/ansible/tests/test_reinstall_timer_continuation.py::test_rendered_timer_has_independent_start_anchor_and_valid_fixed_unit
@@ -117,7 +124,11 @@ for root-owned filesystem, mount, Docker/systemd and installed-runtime work.
 
 When a Task requires identical unit coverage on both App Server routes, run
 the complete unit suite in each actual environment at the same candidate SHA
-and reconcile their case inventories. A local UID switch can exercise a
+and reconcile their case inventories. Preserve pytest's `--case-report`
+JSON, Node TAP and Cargo's locked test list and per-test output alongside the
+revision, environment, commands and exit statuses. Use pytest collection on
+each route even when preflight prevents execution. A selected case with no
+execution phases is only a collection record. A local UID switch can exercise a
 permission-dependent case. The Task still needs evidence from each App Server
 route. Run integration and system cases in the environments that supply their
 prerequisites.

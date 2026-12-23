@@ -2542,6 +2542,8 @@ python3 scripts/test-deployment.py
 Use the automatic privileged App Server route for the complementary full
 run on an authorized, isolated disposable TEST host. The host needs private
 mount/PID/network namespaces, writable `/tmp`, `/run` and `/var/lib`,
+working POSIX semaphores in `/dev/shm` for Ansible, and working Bubblewrap for
+the native Deployment Node isolation case. It also needs
 an accessible disposable Docker daemon that can run privileged systemd
 containers, APT and Debian package tools (`apt-get`, `dpkg-deb`), GnuPG
 (`gpg`, `gpg-agent`, `gpgconf`) and the locked candidate Reviewer binary. The
@@ -2565,8 +2567,9 @@ root identity for the deployment and installed-runtime steps.
 cargo build --manifest-path reviewer/Cargo.toml --locked
 # Run from the authorized root session in disposable TEST.
 TMPDIR=/tmp npm test
+TMPDIR=/tmp npm run test:deployment
 RELAY_TEST_REVIEWER_BINARY="$PWD/reviewer/target/debug/reviewer-mcp-http" \
-  python3 scripts/test-deployment.py --disposable
+  python3 scripts/test-deployment.py --disposable --case-report deployment-results.json
 python3 deploy/ansible/tests/installed_runtime_proof.py
 # Run as the ordinary user on the disposable host.
 bash deploy/ansible/tests/qualify_codex_cli.sh
