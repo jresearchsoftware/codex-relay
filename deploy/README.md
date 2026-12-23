@@ -2562,6 +2562,11 @@ The root Node tests create their own isolated fixtures in `/tmp`. The numeric
 UIDs used by the fixtures need read and search access to the temporary
 directory's ancestors.
 
+Public CI runs the same installed-runtime script, including its installed-runtime
+Node fixture, in the `Installed runtime proof` job at the exact candidate SHA.
+The job uses disposable GitHub-hosted infrastructure and does not run the full
+deployment pytest suite or activate installed systemd services.
+
 Both `--disposable` and `--disposable -- -vv deploy/tests deploy/ansible/tests`
 select the full deployment qualification. They check the candidate Reviewer
 binary and Docker before collecting tests and enable the Runner upstream proof.

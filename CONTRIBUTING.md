@@ -152,9 +152,11 @@ targeted workflow, launcher and diagnostic tests under an ordinary UID. The prob
 mounts synthetic site policy and temporary storage in a private mount namespace.
 Codex starts as the ordinary runner user and creates its native sandbox there. It uses
 hosted disposable infrastructure and mock transport; it does not access a
-consumer installation or call a model. The full deployment suite and
-[disposable installed-runtime proof](deploy/README.md#qualification) retain
-their separate validation scope and execution requirements.
+consumer installation or call a model. The `Installed runtime proof` job runs
+the installed-runtime script and its Node fixture for the exact candidate on
+disposable GitHub-hosted infrastructure. The full deployment pytest suite
+retains its separate qualification route and coverage requirements. See
+[disposable TEST qualification](deploy/README.md#qualification).
 
 The repository's separate [self-dogfood control workflows](docs/self-dogfood-workflows.md)
 use an accepted installed Relay revision. Their presence does not qualify public
