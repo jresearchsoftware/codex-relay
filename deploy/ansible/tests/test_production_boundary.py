@@ -152,7 +152,10 @@ class ProductionBoundaryTests(unittest.TestCase):
         self.run_local_apply_fixture(sandbox=True)
 
     def run_local_apply_fixture(self, *, sandbox):
-        with tempfile.TemporaryDirectory() as temporary_directory:
+        # The staged runner must reach its checkout through all fixture
+        # ancestors. Leave the entrypoint's general scratch permissions intact.
+        scratch = '/run' if os.geteuid() == 0 else None
+        with tempfile.TemporaryDirectory(prefix='relay-production-boundary-', dir=scratch) as temporary_directory:
             fixture_root = Path(temporary_directory)
             fixture_root.chmod(0o755)
             checkout_root = fixture_root / "checkout"
