@@ -1,0 +1,1606 @@
+case	outcome	reason
+configuration rejections identify deterministic checks without exposing raw values	passed	-
+execution speed is optional and accepts only standard and fast	passed	-
+load retains original filesystem/parser causes only on the protected causal property	passed	-
+file protection and exact schema rules remain effective with diagnostic context	passed	-
+finite slots preserve one full config digest and explicit primary legacy paths	passed	-
+serial workGroup is optional, explicit and bound to the installation digest	passed	-
+slot admission requires both configured runner name and actual UID	passed	-
+slots reject overlapping roots, root workers and runner/worker identity overlap	passed	-
+managed instances share runner/runtime identities while repository runtime selection remains protected configuration	passed	-
+legacy execution slots retain distinct runner/runtime users and work groups	passed	-
+pool capacity changes preserve admitted identity while runtime and repository bindings remain immutable	passed	-
+isolated child sees the complete immutable package payload and its admitted checkout	passed	-
+root journal routing and global admission drain read each immutable stored slot	passed	-
+shared runner UID selects configured slots and recovers the original slot after capacity reduction	passed	-
+a duplicate controller records only independent rejection evidence and never completes the active reservation	passed	-
+lifecycle activity snapshot binds all 2 immutable configured slots and retains original recovery intent	passed	-
+lifecycle activity snapshot binds all 32 immutable configured slots and retains original recovery intent	passed	-
+default-model publication retains exact legacy digest and immutable resolved profiles	passed	-
+multiple transitions and reversion keep the original model anchor	passed	-
+canonical snapshots and primary/derived slots preserve original nested digest order	passed	-
+desired configuration cannot supply an anchor or hide another effective change	passed	-
+legacy consumer preserves its digest, implicit selection and exact resource paths	passed	-
+plural configuration requires one explicit configured repository without first-target fallback	passed	-
+a one-target plural installation still requires selection and retains a distinct digest	passed	-
+repository views isolate run and diagnostic roots while sharing protected installation inputs	passed	-
+repository runtime overrides replace only the shared default runtime identity	passed	-
+App Server selects the configured target for the admitted repository	passed	-
+App Server target validation rejects foreign, invalid or overlapping paths	passed	-
+App Server socket and workspace changes alter the installation digest	passed	-
+plural config rejects ambiguous targets and unsafe or foreign runtime mappings	passed	-
+installation digest binds every target and runtime mapping while managed resize remains compatible	passed	-
+process bootstrap selects only trusted configured targets and hashes the full installation	passed	-
+same modules: example-org/sample-project Issue and remediation publication and replay	passed	-
+consumer profile is resolved once; repository API and credentials use only the configured identity	passed	-
+declared consumer validation IDs remain explicit bounded obligations rather than added defaults	passed	-
+missing, malformed, unsafe and overlapping consumer configuration fails closed	passed	-
+consumer validation declarations are optional, bounded names rather than commands	passed	-
+plain synthetic consumer and diagnostics examples pass the actual validators	passed	-
+dogfood trust: Writer can publish workflow bytes; ready does not certify candidate CI	passed	-
+publication scans transient introduced secrets even when absent from the candidate tip	passed	-
+publication and candidate marker policies intentionally have different bounded coverage	passed	-
+launcher isolation can be recreated after an env-reset boundary, without inherited credentials	passed	-
+ordinary project defaults match deployment authoring inputs and canonical policy	passed	-
+consumer model stays required and omitted effort resolves without altering explicit config digests	passed	-
+delegation guidance selects assignment profiles and bounds context and authority	passed	-
+current profile resolution preserves explicit permissions and rejects ambiguous values	passed	-
+current admitted defaults and explicit Decision overrides reach the worker unchanged	passed	-
+charter-only new authority needs no public Request or preallocated Step	passed	-
+reconstruction keeps a trusted PR Decision as evidence without admitting its amendments	passed	-
+profile precedence is CR then trusted Decision then project then supported system defaults	passed	-
+backlog Decisions accumulate deterministically with explicit supersession and no Step	passed	-
+ordinary comments and lookalike Bot identities cannot amend or create execution authority	passed	-
+trusted Task Decisions override effective closure in both directions, while CR cannot	passed	-
+native v4 CR is independent of public Requests and does not allocate a Step	passed	-
+accepted Outcome retains its originating CR after APPROVE without granting another admission	passed	-
+selected context preserves native body hashes and cannot smuggle conflicting reference bytes	passed	-
+old native Request is opaque selected evidence and cannot supply current execution fields	passed	-
+an admitted v4 result revalidates its exact selected historical Decision without enabling fresh old authority	passed	-
+current v4 Outcome ignores old Request history while preserving current authority identity	passed	-
+new execution snapshot binds exact authority, run, attempt, Step and lineage; replay preserves digest	passed	-
+same-CR successor snapshot retains the original reviewed head with a distinct Writer starting head and immediate lineage	passed	-
+distinct same-CR starting heads keep source, target and earlier-admission lineage validation gates	passed	-
+current authority resolves original execution after amended scope while original sources remain immutable	passed	-
+a provenance-only trusted Decision change reports no fictional executor delta	passed	-
+authority drift schema binds current source identity, ordered fields and truthful review-needed signal	passed	-
+new admissions capture exact nonstandard resolver inputs under the existing snapshot digest; explicit retention is no semantic delta	passed	-
+typed malicious fence strings round trip while real conflicting authority blocks fail closed	passed	-
+closure condition prose stays in immutable authority without creating a second policy or completion signal	passed	-
+closure policy changes and explicit holds stay visible at acceptance without rewriting an admitted result	passed	-
+ambiguous closure metadata refuses implicit close authorization while retaining its diagnostic	passed	-
+Relay authoring retains legacy closure literals until aliases are qualified	passed	-
+normal native rendering is deterministic, human-first and byte-exact canonical JSON	passed	-
+all warning dispositions, evidence gaps and limitations are initially visible	passed	-
+CR problem, impact, correction, criteria and evidence remain outside the fold	passed	-
+Decision amendments are visible without allocating a Step	passed	-
+untrusted HTML, Markdown, links, mentions and authority fences are inert visible text	passed	-
+historical native bytes remain opaque evidence and cannot be republished by current code	passed	-
+empty optional evidence does not invent successful tests; malformed records fail validation	passed	-
+size fallback opens all complete canonical facts without truncation or external authority	passed	-
+UTF-8 substance survives unchanged canonical bytes and safe visible rendering	passed	-
+handoff folding preserves every original copyable byte, header and lifecycle marker	passed	-
+unsupported or ambiguous handoff wrappers keep the prompt open without rewriting it	passed	-
+longer handoff delimiter preserves literal fences and malicious HTML inside the copyable prompt	passed	-
+shared Node/Rust fixture matches current presentation and canonical round trips	passed	-
+fresh admission reports the retained slot conflict without exposing private evidence	passed	-
+a bounded run-status read cannot spend the general GitHub retry budget	passed	-
+ordinary Actions and Outcome after Writer preflight gateway	passed	-
+ordinary Actions and Outcome after Writer preflight timeout	passed	-
+ordinary Actions and Outcome after Writer preflight forbidden	passed	-
+ordinary Actions and Outcome after Writer preflight invalid	passed	-
+ordinary Actions and Outcome after Writer preflight recover	passed	-
+Writer token failure reaches Actions and Outcome after 429 with provider guidance	passed	-
+Writer token failure reaches Actions and Outcome after 429 with a delay outside the public range	passed	-
+Writer token failure reaches Actions and Outcome after 403 with provider guidance	passed	-
+Writer token failure reaches Actions and Outcome after 403 with a secondary limit	passed	-
+Writer token failure reaches Actions and Outcome after 401	passed	-
+Writer token failure reaches Actions and Outcome after 403	passed	-
+Writer token failure reaches Actions and Outcome after 504	passed	-
+Writer token failure reaches Actions and Outcome after network reset	passed	-
+GitHub read honors provider delays, and cancellation during backoff preserves the last HTTP observation	passed	-
+terminal comment lost acknowledgement is reconciled without a second POST	passed	-
+terminal comment lost acknowledgement is retained as uncertain without a second POST	passed	-
+accepted Step label and ready removal with lost responses keep one admission	passed	-
+accepted PR creation reconciles its exact readback without a second POST	passed	-
+late handoff failure reports the already published candidate and Outcome	passed	-
+drain exhaustion yields an actionable protected-gate command result	passed	-
+rate-limited Outcome write stops without an immediate native readback or second write	passed	-
+an unavailable recorder leaves an applicable action for an unknown startup cause	passed	-
+mixed current admitted and rejected-before-handoff manual receipts permit exact transition without rewriting history	passed	-
+early generic refusal requires its exact native body seal when the outcome predates bodySha256	passed	-
+rejected admission result validation stays strict while maintenance checks worker evidence	passed	-
+current manual completion requires exact admission, complete result and durable native body proof	passed	-
+idle transition retains missing manual Outcomes without inventing completion or cancellation	passed	-
+drained same-operation change preserves original automatic and manual receipts, supports replay and next admission	passed	-
+manual result and handoff history does not impact the locked precheck	passed	-
+completed controller with inert publication or handoff intent can transition	passed	-
+wrong operation, revision, previous digest and open gate never migrate	passed	-
+completed original prepublication recovery keeps its own exact journal and handoff proof	passed	-
+CLI transition arguments are bounded and retain the selected operation/revision/digest	passed	-
+completed lifecycle releases idle transition without rereading obsolete execution journals	passed	-
+completed old-digest automatic records require containment independent of prior effects	passed	-
+malformed historical Outcomes do not change maintenance decisions	passed	-
+pre-admission refusal remains idle unless worker evidence contradicts it	passed	-
+App Server settlement shares the deployed Writer mutex without rewriting its mode	skip	Requires native Linux root to qualify the deployed Writer mutex identity
+a non-regular gate fails closed without waiting for a FIFO writer > rejects the FIFO within the read deadline	passed	-
+a non-regular gate fails closed without waiting for a FIFO writer	passed	-
+gate is durable, binds the owner operation and requires verified installed revision before reopening	passed	-
+bound service activity snapshot preserves manual socket legacy absent across failed activation	passed	-
+bound service activity snapshot preserves manual socket loaded across failed activation	passed	-
+bound service activity snapshot preserves manual socket not-found across failed activation	passed	-
+service snapshot rejects incomplete, unknown or inconsistent states and bounded CLI input rejects duplicate fields	passed	-
+optional managed App Server preserves original active intent across recovery	passed	-
+optional managed App Server preserves original inactive intent across recovery	passed	-
+App Server snapshot requires the complete optional pair and retains socket-only intent	passed	-
+explicit recovery target requires the bound recovery phase and drained records while retaining original service intent	passed	-
+settled App Server execution has the same maintenance decision across historical result shapes > Step 2, digest unchanged	passed	-
+settled App Server execution has the same maintenance decision across historical result shapes > Step 2, digest changed	passed	-
+settled App Server execution has the same maintenance decision across historical result shapes > Step 4, digest unchanged	passed	-
+settled App Server execution has the same maintenance decision across historical result shapes > Step 4, digest changed	passed	-
+settled App Server execution has the same maintenance decision across historical result shapes	passed	-
+the staged reader upgrades the 851b8f1 gate without applying the installed or 1cda492 result veto	passed	-
+App Server completed execution can settle before any Outcome	passed	-
+App Server failed execution can settle before any Outcome	passed	-
+App Server interrupted execution can settle before any Outcome	passed	-
+App Server settlement releases its slot and maintenance while preserving comment recovery evidence	passed	-
+an App Server return with contradictory native binding is unknown and does not become an active drain wait	passed	-
+a terminal App Server checkpoint with a lost controller receipt requires reconciliation without a drain wait	passed	-
+a live App Server controller holds drain while a returned turn is still being finalized	passed	-
+a live publication between Writer calls blocks final replacement even after terminal containment	passed	-
+the original controller lock distinguishes live dispatch from an abandoned nonterminal checkpoint	passed	-
+historical App Server inspection and settlement retain the original journal and effects	passed	-
+historical App Server reconciliation leaves the reservation intact without terminal native proof	passed	-
+quiesce denies new automatic admission before label consumption, journal reservation or GitHub mutation	passed	-
+quiesce allows the existing admitted automatic controller to finish through Writer publication and containment	passed	-
+consumed ready reservation stays held through preflight and clears only with terminal controller evidence	passed	-
+failed Ready handoff preserves exact recovery while the contained controller can drain	passed	-
+manual handoff remains available while automatic admission is quiesced	passed	-
+unknown execution blocks drain and resume until legacy containment can be established	passed	-
+contained pre-child terminal decisions release only after a matching terminal journal exists	passed	-
+legacy PR creation is resolved by matching terminal journal and exact published head without rewriting receipts	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > missing terminal journal	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > different journal envelope	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > different terminal PR	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > different terminal head	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > different terminal Outcome	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > missing PR receipt	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > invalid Outcome receipt	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > missing published head	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > different published head	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > invalid published head	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > conflicting resolved PR	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > invalid resolved PR	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > explicit unresolved PR	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > invalid PR intent	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > new controller reservation	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > pending push	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > pending comment	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > inconsistent final head	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > missing successful final head	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > unknown child	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > unknown containment	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment > unreturned execution	passed	-
+legacy publication retains strict receipt validation while maintenance uses containment	passed	-
+unsafe, malformed, missing or differently bound gate state never implies admission is open	passed	-
+bounded drain releases its snapshot lock while waiting and cannot imply success on timeout	passed	-
+drain permits a retained-history snapshot longer than five seconds within its deadline	passed	-
+drain snapshot retains deadline, contention and fail-closed error handling	passed	-
+long drain emits bounded counts every thirty seconds without exposing attempt identities or changing its result	passed	-
+drain reports two independently finishing controllers and the verified final gate transition promptly	passed	-
+unknown drain inventory reports the actual blocker before preserving the original stop	passed	-
+root lifecycle CLI accepts only bounded fixed command arguments	passed	-
+quiesced routing warning reports known absence of a worker without inventing a terminal Outcome	passed	-
+real shared flock serializes quiesce against automatic reservation before record mutation	passed	-
+lifecycle pending identities include configured peer repositories and explicit slots only	passed	-
+drain output preserves verified repository and slot without projecting arbitrary location text	passed	-
+configured long drain identities respect the live transport byte limit	passed	-
+drain preserves the final native stop and cause when recorder fallback precedes its envelope	passed	-
+durable pre-dispatch marker releases only proven non-execution and retains numbering	passed	-
+interrupted Writer retains its pre-dispatch proof at projection-receipt	passed	-
+interrupted Writer retains its pre-dispatch proof at ready-delete-intent	passed	-
+a fresh owner event advances after a marked projection failure; the old event stays spent	passed	-
+failed ready DELETE and Outcome before-intent release the slot but retain external uncertainty	passed	-
+failed ready DELETE and Outcome post-uncertain release the slot but retain external uncertainty	passed	-
+uncoded Step projection failure retains a private redacted exception and exposes a bounded safe classification	passed	-
+coded HTTP projection failure preserves its code and HTTP status separately from an uncoded exception	passed	-
+accepted Step label mutation with a lost response preserves partial native state without consuming the ready command	passed	-
+failed private diagnostic retention preserves the primary projection error and reports retention as unverified	passed	-
+known opaque secrets are redacted before private Unicode exception text is bounded by UTF-8 bytes	passed	-
+publication-state inspects a partial admission without returning its private exception or mutating native metadata	passed	-
+same-run partial admission replay rejects unavailable original journal reader before Step or ready-label mutations	passed	-
+same-run partial admission replay rejects missing original journal before Step or ready-label mutations	passed	-
+same-run partial admission replay rejects malformed original journal before Step or ready-label mutations	passed	-
+same-run partial admission replay rejects wrong journal version before Step or ready-label mutations	passed	-
+same-run partial admission replay rejects mismatched original journal before Step or ready-label mutations	passed	-
+a charter, Decision and ready label do not allocate a Step before durable admission	passed	-
+one Task-wide sequence accepts owner-maintained standalone positions without fabricating admissions	passed	-
+a new execution after BLOCKED receives a fresh Step bound to the prior admitted attempt	passed	-
+accepted execution completion advances allocation, while rejected admission does not consume a Step	passed	-
+allocation is independent of old execution, handoff and publication completion	passed	-
+conflicting immutable Steps or run identities fail rather than reusing an admission	passed	-
+retained compatibility executions may repeat their original authored Step without rewriting history	passed	-
+allocation only counts successfully admitted executions of the same Task	passed	-
+allocation resolves retained execution order by Step without changing history or creating another ledger	passed	-
+unknown old Step/run and overflow fail closed instead of guessing execution lineage	passed	-
+Writer binds App Server execution to the selected repository and original attempt > managed toolchain metadata comes only from a protected fixed wrapper	passed	-
+Writer binds App Server execution to the selected repository and original attempt > protected App Server checkout rejects a writable or aliased workspace before Git	passed	-
+Writer binds App Server execution to the selected repository and original attempt > protected App Server checkout prepares exactly the admitted branch and head	skip	requires a qualified workspace ancestry; use a private TMPDIR under a trusted path
+Writer binds App Server execution to the selected repository and original attempt > App Server remediation tracks its existing branch and current base	skip	requires a qualified workspace ancestry; use a private TMPDIR under a trusted path
+Writer binds App Server execution to the selected repository and original attempt > fresh owner launch after exact App Server settlement needs no prior Outcome	passed	-
+Writer binds App Server execution to the selected repository and original attempt > normal App Server publication completes after the workflow read token expires	passed	-
+Writer binds App Server execution to the selected repository and original attempt > a disconnect and native goal continuation preserve one checkout, reservation and Writer Outcome	passed	-
+Writer binds App Server execution to the selected repository and original attempt > Writer preserves APP_SERVER_THREAD_NAME_FAILED through source completion and replay	passed	-
+Writer binds App Server execution to the selected repository and original attempt > Writer preserves APP_SERVER_THREAD_NAME_MISMATCH through no-change completion and replay	passed	-
+Writer binds App Server execution to the selected repository and original attempt > Writer preserves APP_SERVER_THREAD_NAME_UNVERIFIED through failed completion and replay	passed	-
+Writer binds App Server execution to the selected repository and original attempt > CLI Writer rejects App Server presentation warnings at finish	passed	-
+Writer binds App Server execution to the selected repository and original attempt > CLI Writer rejects App Server presentation warnings at finish-no-change	passed	-
+Writer binds App Server execution to the selected repository and original attempt > CLI Writer rejects App Server presentation warnings at terminal-outcome	passed	-
+Writer binds App Server execution to the selected repository and original attempt	passed	-
+owner ready event selects one configured target and seals it to the common adapter	passed	-
+one team admission holds Writer and drain until the original attempt settles > no-change delivery recovers the same comment without collecting or executing again	passed	-
+one team admission holds Writer and drain until the original attempt settles > a reconciled report before a passive settled wake survives publication readback loss	passed	-
+one team admission holds Writer and drain until the original attempt settles > settled native blocker preserves useful progress and the report without making the PR Ready	passed	-
+one team admission holds Writer and drain until the original attempt settles > insufficient timing evidence preserves a report excerpt without claiming a final handoff	passed	-
+one team admission holds Writer and drain until the original attempt settles	passed	-
+Developer credential probe gates native turn dispatch and revokes on failure	passed	-
+a direct run rebinds the verified helper on original-turn reconciliation and revokes on settlement	passed	-
+native cancellation interrupts the original turn and releases the Developer lease	passed	-
+restart after persisted cancellation settles the original turn without reopening the lease	passed	-
+team launch waits through Developer work and idle wake, then returns one original-attempt result	passed	-
+native report waits for the Developer return and original wake, including across disconnect	passed	-
+native report accepts a same-turn return and preserves text independent of legacy formatting	passed	-
+a passive empty wake retains the attributable report and its separate settlement turn	passed	-
+overlapping completion and empty wake reconcile once with opaque native delivery	passed	-
+overlapping completion and empty wake reconcile once with a material late delivery	passed	-
+rejected reconciliation leaves bounded uncertainty and cannot replay its write	passed	-
+a report begun before the reserved reconciliation input cannot revive a stale result	passed	-
+empty reconciliation cannot revive an overlapped report	passed	-
+material activity after the reconciliation report prevents successful delivery	passed	-
+native report reconciles an earlier assignment without outcome guidance	passed	-
+native report reconciles an earlier assignment with outcome guidance	passed	-
+native report delivers an attributable limitation and retains native interruption separately	passed	-
+native report protects collection when return, causal binding or final disposition is missing	passed	-
+a missing fresh handoff records terminal native settlement only when all descendants are known	passed	-
+native report reconciles exact unloaded terminal inventory and refuses ambiguous absence	passed	-
+team launch accepts a short same-turn return and rejects silent profile substitution	passed	-
+a settled Coordinator result can disposition a failed child and alternate follow-up	passed	-
+settlement rechecks a descendant follow-up and a root wake that arrive during cleanup	passed	-
+a valid root result cannot release collection while a descendant turn is still active	passed	-
+team launch holds collection on missing disposition and interrupts only its original developer	passed	-
+inspect settles the original legacy team after a lost turn acknowledgement without a semantic result	passed	-
+inspect attributes a terminal failed turn without publishing a result	passed	-
+inspect attributes a terminal interrupted turn without publishing a result	passed	-
+inspect refuses to settle with active root	passed	-
+inspect refuses to settle with active descendant despite idle status	passed	-
+inspect refuses to settle with missing descendant	passed	-
+inspect refuses to settle with active native goal	passed	-
+inspect refuses to settle with queued native work	passed	-
+inspect refuses to settle with background terminal	passed	-
+inspect refuses to settle with foreign turn input	passed	-
+inspect refuses to settle with unattributable terminal inventory	passed	-
+inspect refuses a checkpoint from a different admitted profile before opening the native target	passed	-
+team opt-in preserves direct execution when subagents are off and stops if wake is unavailable	passed	-
+team launch passes the admitted speed to native Codex with separate role profiles	passed	-
+App Server applies omitted and Standard → Fast → Standard speed without changing model or effort	passed	-
+App Server verifies requested tier before dispatch and reports native fallback during execution	passed	-
+App Server sends the admitted profile and scoped tools in one named Developer turn	passed	-
+Desktop project binding keeps the original attempt as the sole execution workspace	passed	-
+the first turn still sends the project path without a Desktop directory preflight	passed	-
+a project-bound result settles when the presentation cwd is startup	passed	-
+a project-bound result settles when the presentation cwd is absent	passed	-
+a project-bound result settles when the presentation cwd is different	passed	-
+read-only recovery collects the original unloaded thread without a presentation cwd	passed	-
+a saved project cannot substitute for the original execution workspace before dispatch	passed	-
+a saved project cannot substitute for the original execution workspace after dispatch	passed	-
+App Server reports native cumulative usage and reroute evidence from the original assignment only	passed	-
+App Server chooses the latest causally bound turn snapshot across notifications and reconnect	passed	-
+App Server retains a proven earlier snapshot when the final continuation has no usage	passed	-
+App Server retains proven usage on semantic failure and recovers it after a controller restart	passed	-
+App Server distinguishes actual child evidence from an unsuccessful call	passed	-
+App Server preserves ordinary capabilities and filters inherited shell settings	passed	-
+an unqualified target cannot substitute a user or project profile: null	passed	-
+an unqualified target cannot substitute a user or project profile: {}	passed	-
+"an unqualified target cannot substitute a user or project profile: {""defaultPermissions"":"":danger-full-access""}"	passed	-
+"an unqualified target cannot substitute a user or project profile: {""allowedPermissionProfiles"":{"":danger-full-access"":true}}"	passed	-
+"an unqualified target cannot substitute a user or project profile: {""defaultPermissions"":"":danger-full-access"",""allowedPermissionProfiles"":{"":danger-full-access"":true},""allowedSandboxModes"":[""workspace-write""]}"	passed	-
+"an unqualified target cannot substitute a user or project profile: {""defaultPermissions"":""relay-developer"",""allowedPermissionProfiles"":{""relay-developer"":true}}"	passed	-
+"an unqualified target cannot substitute a user or project profile: {""defaultPermissions"":"":workspace"",""allowedPermissionProfiles"":{"":danger-full-access"":true}}"	passed	-
+"an unqualified target cannot substitute a user or project profile: {""defaultPermissions"":"":danger-full-access"",""allowedPermissionProfiles"":{"":danger-full-access"":false}}"	passed	-
+privileged App Server requests full access and scoped trust across original-turn recovery	passed	-
+privileged App Server stops before dispatch if native full access is not confirmed	passed	-
+App Server relies on its provisioned native profile without widening an old target	passed	-
+App Server reconciles long histories and paginated descendants on the original thread	passed	-
+lost turn-start response reconciles original user input and never resubmits a turn	passed	-
+reconciliation refuses a foreign turn even when it has a successful result	passed	-
+a materialized assignment without model activity does not emit a Developer start observation	passed	-
+active model work is reported before the original turn completes	passed	-
+reconciliation rejects another turn and does not issue a broad stop	passed	-
+a persisted active turn can be interrupted through its original binding	passed	-
+a lost thread start keeps its no-turn checkpoint and never starts a second thread	passed	-
+App Server refuses inference on an unexpected native permission profile or workspace	passed	-
+"harmless name presentation issue {""nameFailure"":true,""unmaterialized"":true} preserves the original execution"	passed	-
+"harmless name presentation issue {""nameFailure"":true,""disconnectName"":true} preserves the original execution"	passed	-
+"harmless name presentation issue {""disconnectName"":true} preserves the original execution"	passed	-
+"harmless name presentation issue {""normalizedName"":""Task 901 - normalized""} preserves the original execution"	passed	-
+"harmless name presentation issue {""readbackUnavailable"":true} preserves the original execution"	passed	-
+"harmless name presentation issue {""disconnectReadback"":true,""readbackUnavailable"":true} preserves the original execution"	passed	-
+a name readback returning a foreign native thread remains a binding conflict	passed	-
+a recovered name readback verifies the original thread without another rename	passed	-
+a harmless rename failure cannot authorize another turn on an already used thread	passed	-
+recovery before turn dispatch does not repeat a normalized Task/Step rename	passed	-
+a terminal checkpoint from another assignment cannot authorize collection	passed	-
+"native goal continuations retain one admission and use the actual last result: {""continuation"":true}"	passed	-
+"native goal continuations retain one admission and use the actual last result: {""continuation"":true,""disconnectContinuation"":true}"	passed	-
+"native goal continuations retain one admission and use the actual last result: {""continuation"":true,""continuationEager"":true}"	passed	-
+"unproven native continuation remains uncertain without a broad stop: {""continuation"":true,""unprovenContinuation"":true}"	passed	-
+"unproven native continuation remains uncertain without a broad stop: {""continuation"":true,""foreignContinuationInput"":true}"	passed	-
+a later native final answer must satisfy the semantic result contract	passed	-
+inactive unfinished goal paused is reported truthfully after native settlement	passed	-
+inactive unfinished goal blocked is reported truthfully after native settlement	passed	-
+inactive unfinished goal usageLimited is reported truthfully after native settlement	passed	-
+inactive unfinished goal budgetLimited is reported truthfully after native settlement	passed	-
+native blocked goal preserves the model's actual blocked semantic result	passed	-
+explicitly disabled native goals preserve ordinary execution	passed	-
+"unavailable goal evidence cannot conceal continuing native work: {""goalsDisabled"":true,""threadGoalsEnabled"":true}"	passed	-
+"unavailable goal evidence cannot conceal continuing native work: {""goalsDisabled"":true,""missingGoalFeature"":true}"	passed	-
+"unavailable goal evidence cannot conceal continuing native work: {""goalReadRejected"":true}"	passed	-
+an active goal is still active during reconciliation even with an obsolete elapsed deadline	passed	-
+explicit cancel pauses goal and interrupts its current continuation (false)	passed	-
+explicit cancel pauses goal and interrupts its current continuation (true)	passed	-
+paginated native turns inspect completed item bodies once per live connection	passed	-
+long active item history resumes at its native tail page when polling and cancelling	passed	-
+cancel reconciles owned descendants and retains native child-policy uncertainty (false)	passed	-
+cancel reconciles owned descendants and retains native child-policy uncertainty (true)	passed	-
+cancel refuses to pause or interrupt descendant work with a foreign causal root	passed	-
+readback cannot change the root thread session identity after dispatch	passed	-
+active tail re-reading verifies an assignment marker after native hook pages once	passed	-
+an updated active tail cannot retain an earlier final payload	passed	-
+a terminal first turn without its assignment marker is re-read before verification	passed	-
+unavailable runner recorders explicitly report the evidence gap without disclosing the original cause	passed	-
+checkout failure and unavailable primary diagnostics retain a private capsule and sanitized Outcome reference	passed	-
+a journal write failure after a returned child retains known child state and independent failure evidence	passed	-
+normal pre-execution domain decisions retain causal evidence and their domain classification	passed	-
+fallback reservation failure stays known-not-executed rather than becoming a containment failure	passed	-
+more than eight known controller checkout failures archive and retire shared diagnostic capacity	passed	-
+a retired runtime failure refreshes final archive with controller facts and preserves original primary evidence	passed	-
+a retired successful runtime persists controller primary evidence before archiving and retiring again	passed	-
+failed archive refresh retains the latest controller facts without claiming an old archive contains them	passed	-
+unknown-child remains protected after a controller report	passed	-
+unknown-cleanup remains protected after a controller report	passed	-
+pending-runtime remains protected after a controller report	passed	-
+failed-runtime remains protected after a controller report	passed	-
+slot retirement failure preserves a successfully stored current archive reference	passed	-
+automatic source completion after scope expansion reports original admission (amended work remains)	passed	-
+automatic source completion after scope expansion reports original admission (amended work also implemented)	passed	-
+unused expanded permissions preserve original restrictions and allow source publication	passed	-
+automatic durable handoff becomes Ready when an approval hold arrives after Outcome publication	passed	-
+changed action-time constraint continuation blocks source publication while one truthful Outcome remains available	passed	-
+changed action-time constraint scope blocks source publication while one truthful Outcome remains available	passed	-
+manual no-PR reporting accepts trusted Decision drift and preserves claims through later drift and replay	passed	-
+reporting still rejects altered original source bytes, wrong trusted actor and execution identity	passed	-
+late original reporting survives new starting pins while active effects remain bound to current authority	passed	-
+trusted boundary and acceptance Decisions at before-preflight retain source progress and original admission	passed	-
+trusted boundary and acceptance Decisions at collect-progress retain source progress and original admission	passed	-
+trusted boundary and acceptance Decisions at publish-progress retain source progress and original admission	passed	-
+trusted boundary and acceptance Decisions at finish retain source progress and original admission	passed	-
+boundary clarification preserves no-op completion without another execution	passed	-
+boundary clarification preserves partial blocked commits without another execution	passed	-
+explicit hold permits bounded contained collection but prevents the source push	passed	-
+contained BLOCKED CR progress admits the same CR at Writer head with a fresh auto Step	passed	-
+contained BLOCKED CR progress admits the same CR at Writer head with a fresh manual Step	passed	-
+same-CR auto re-entry keeps later standalone numbering and exact prior Writer source	passed	-
+same-CR manual re-entry keeps later standalone numbering and exact prior Writer source	passed	-
+exact original BLOCKED replay preserves its Step, Outcome and already executed child	passed	-
+a trusted new profile-only Decision can resolve the owner blocker without changing CR direction	passed	-
+a contained technical continuation needs an owner ready event but no redundant Decision	passed	-
+a current CR can admit a fresh Step at its exact previously implemented Writer head	passed	-
+body tampering of the native Writer Outcome cannot authorize CR continuation	passed	-
+identity tampering of the native Writer Outcome cannot authorize CR continuation	passed	-
+parent tampering of the native Writer Outcome cannot authorize CR continuation	passed	-
+a missing native Writer Outcome cannot authorize CR continuation	passed	-
+marker tampering of the native Writer Outcome cannot authorize CR continuation	passed	-
+typed-result tampering of the native Writer Outcome cannot authorize CR continuation	passed	-
+removed originally admitted Decision source blocks the fresh continuation	passed	-
+edited originally admitted Decision source blocks the fresh continuation	passed	-
+reaped and preserved CR execution releases its slot before logical lifecycle completion	passed	-
+unknown prior physical containment cannot be hidden by its public BLOCKED Outcome	passed	-
+changed arbitrary-head cannot borrow the previous CR publication lineage	passed	-
+changed base cannot borrow the previous CR publication lineage	passed	-
+changed branch cannot borrow the previous CR publication lineage	passed	-
+changed foreign-repository cannot borrow the previous CR publication lineage	passed	-
+changed Task cannot borrow the previous CR publication lineage	passed	-
+changed CR cannot borrow the previous CR publication lineage	passed	-
+missing current review cannot reuse the previous native CR lineage	passed	-
+APPROVED current review cannot reuse the previous native CR lineage	passed	-
+newer-CR current review cannot reuse the previous native CR lineage	passed	-
+a public BLOCKED Outcome cannot supply a missing protected Writer publication head	passed	-
+a new Decision cannot substitute a contradictory starting_head pin for Writer lineage	passed	-
+a new Decision cannot substitute a contradictory base_sha pin for Writer lineage	passed	-
+a new Decision cannot substitute a contradictory branch pin for Writer lineage	passed	-
+a new Decision cannot substitute a contradictory existing_pr pin for Writer lineage	passed	-
+a real foreign branch commit beyond Writer B remains outside the continuation authority	passed	-
+an observed branch rollback to original CR A cannot bypass the retained Writer B lineage	passed	-
+caller unpublished-head and profile extras cannot override the admitted Writer head and trusted profile	passed	-
+a route override without the matching owner ready command is refused	passed	-
+replaying an already consumed owner ready event cannot allocate another Step	passed	-
+a fresh owner event cannot reuse the physical slot held by the active successor	passed	-
+same-head auto admission after a new Decision preserves the settled original CR receipt	passed	-
+same-head manual admission after a new Decision preserves the settled original CR receipt	passed	-
+same-head changed-authority admission does not bypass an uncertain or mismatched original lifecycleIntent	passed	-
+same-head changed-authority admission does not bypass an uncertain or mismatched original repository	passed	-
+same-head changed-authority admission does not bypass an uncertain or mismatched original prNumber	passed	-
+same-head changed-authority admission does not bypass an uncertain or mismatched original reviewId	passed	-
+same-head changed-authority admission does not bypass an uncertain or mismatched original head	passed	-
+same-head changed-authority admission does not bypass an uncertain or mismatched original authorityDigest	passed	-
+a trusted Decision arriving between admission resolution and Draft reservation preserves immutable lifecycle identity	passed	-
+same-head run receipt retains its namespace when the original review receipt is absent	passed	-
+later-head run receipt retains its namespace when the original review receipt is absent	passed	-
+native manual blocked and failed results admit fresh Steps on the same CR without automatic push receipts	passed	-
+manual same-CR continuation rejects missing or forged canonical submission and native Writer evidence	passed	-
+manual same-CR continuation preserves an unchanged admitted integration base newer than the original CR base	passed	-
+routing holds a real late termination signal through the terminal Writer receipt	passed	-
+native cancellation survives trusted Decision drift (before-launch)	passed	-
+native cancellation survives trusted Decision drift (contained-child)	passed	-
+native cancellation survives trusted Decision drift (unacknowledged-child)	passed	-
+fetch/switch existing canonical remote precedes the exact-head gate despite a different initial branch/head	passed	-
+refreshed canonical mismatch blocks on the canonical branch without resetting it	passed	-
+dirty initial state is preserved without switching	passed	-
+unpublished unrelated commits remain intact when the exact fetch is refused	passed	-
+unpublished canonical work is preserved instead of replaced by its remote	passed	-
+missing canonical remote blocks without a replacement branch	passed	-
+a published local canonical branch behind the admitted remote advances only by fast-forward	passed	-
+automatic prepare refuses to reuse a worker checkout and preserves its bytes	passed	-
+protected causal evidence preserves original exception, HTTP fields and native observation while public references exclude them	passed	-
+bounded causal observations retain clipping and unavailability through fallback reopen	passed	-
+diagnostic helper failure retains its own original stderr, signal and store cause	passed	-
+clipped captures redact a known partial credential and JSON secret values before persistence	passed	-
+nested native capture metadata redacts a credential cut at the observed stream edge	passed	-
+a clipped diagnostic receipt cannot be accepted as a complete successful response	passed	-
+a quiet diagnostic helper returns to independent fallback with its observed output and kill failure	passed	-
+controller failure diagnostics retain the original structured cause and require an exact store receipt	passed	-
+automatic Outcome preserves classified exit across runtime, dispatcher, Writer and replay	passed	-
+automatic Outcome preserves inner signal across runtime, dispatcher, Writer and replay	passed	-
+automatic Outcome preserves unavailable inner observation across runtime, dispatcher, Writer and replay	passed	-
+automatic Outcome preserves invalid inner observation across runtime, dispatcher, Writer and replay	passed	-
+automatic Outcome preserves launcher failure before child across runtime, dispatcher, Writer and replay	passed	-
+automatic Outcome preserves missing launcher diagnostic across runtime, dispatcher, Writer and replay	passed	-
+automatic Outcome preserves primary store unavailable across runtime, dispatcher, Writer and replay	passed	-
+public child evidence rejects free text, invalid numbers and raw diagnostic previews	passed	-
+later unknown recorder state preserves definite child observations without strengthening containment	passed	-
+runtime timeout remains the cause when its termination produces a cancellation receipt	passed	-
+normal and debug truncation retain total observed bytes without raising capture limits	passed	-
+Git publication bytes cannot become launcher evidence or replace inherited launcher counts	passed	-
+neutral projection preserves Task identity, other repositories and unrelated prose	passed	-
+Writer execution handoff remains neutral under keep-open until trusted final designation	passed	-
+Writer execution handoff remains neutral under close-authorized until trusted final designation	passed	-
+new auto Issue continuation clears a prior final closing designation before work	passed	-
+new auto remediation clears a prior final closing designation before work	passed	-
+new manual Issue continuation clears a prior final closing designation before work	passed	-
+new manual remediation clears a prior final closing designation before work	passed	-
+relationship reservation detects a concurrent owner edit before PATCH and preserves it	passed	-
+an accepted neutralizing PATCH with a lost response reconciles by native readback without another PATCH	passed	-
+neutral projection rejects a branch replacement at reservation and retains its unresolved intent	passed	-
+neutral projection rejects a branch replacement at readback and retains its unresolved intent	passed	-
+completed execution replay preserves the owner final linkage and original Outcome body hash	passed	-
+native usage survives success execution, journal, Outcome and same-attempt replay	passed	-
+native usage survives blocked execution, journal, Outcome and same-attempt replay	passed	-
+native usage survives failed execution, journal, Outcome and same-attempt replay	passed	-
+worker result usage claims do not become runtime evidence in an Outcome	passed	-
+publication recovery reuses the original runtime usage without executing a worker	passed	-
+usage crosses the bounded dispatcher wire and survives a later cleanup failure	passed	-
+open-gate preflight retains eleven receipts and ten idle manual histories without manufacturing completion	passed	-
+unchanged consumer digest retains manual handoffs without introducing a new barrier	passed	-
+active controllers may drain while unknown containment blocks preflight	passed	-
+preflight preserves exact gate identity in every lifecycle phase and allocates no operation	passed	-
+invalid digests, malformed attempts and invalid supplemental identities fail closed without writes	passed	-
+CLI advertises the read-only preflight and accepts exactly one canonical desired digest	passed	-
+current v4 charter resolves profile defaults and exposes an invalid closure warning	passed	-
+a changed immutable live charter blocks the worker and preserves the publication boundary	passed	-
+missing current native CR refuses admission without guessing a reviewed head or publishing an Outcome	passed	-
+composed owner path finishes once with exact-head CI pending and mergeability unknown	passed	-
+one terminal Outcome retains substantive worker evidence separately from trusted head and CI observations	passed	-
+untrusted Outcome claims remain redacted and bounded after presentation escaping	passed	-
+automatic no-change result publishes one bounded Outcome with the original journal evidence	passed	-
+automatic PR result publishes one bounded Outcome with the original journal evidence	passed	-
+summary clipping keeps whole multibyte code points at the publication boundary	passed	-
+automatic finish still refuses a stale PR-head observation before readiness	passed	-
+manual routing remains a handoff and does not enter automatic completion	passed	-
+one implementation worker preserves multiple corrections without relaunch	passed	-
+one remediation worker preserves multiple corrections without relaunch	passed	-
+blocked model commits are durable and never asserted ready	passed	-
+a failed ready transition retains the durable successful Outcome and Draft	passed	-
+automatic failure before durable publication publishes one blocked Issue Outcome	passed	-
+blocked remediation publishes its terminal Outcome on the existing PR	passed	-
+blocked Outcome uses structured route state instead of Issue/CR token prose	passed	-
+Outcome publication failure is explicit in terminal execution evidence	passed	-
+successful push plus stale observation reconciles without repeating the push	passed	-
+uncertain failed push is not automatically repeated	passed	-
+failed push retains an observed authorization cause and blocks future mutation	passed	-
+failed push plus exact remote observation succeeds without a second push	passed	-
+remote head conflict remains distinct from transport uncertainty	passed	-
+trusted Git failure classifies and bounds safe causal evidence	passed	-
+local process permission failures take precedence over authorization text	passed	-
+Basic Authorization values are redacted case-insensitively before persistence	passed	-
+publication process exit stays separate from Codex child exit in causal evidence	passed	-
+collector EACCES survives terminal publication and replay without becoming launcher evidence	passed	-
+collector EROFS survives terminal publication and replay without becoming launcher evidence	passed	-
+publication cause survives broker, privileged helper, local adapter, and terminal diagnostics	passed	-
+terminal observation cause GIT_TIMEOUT after successful push stays attributable without retry	passed	-
+terminal observation cause GIT_TIMEOUT after failed push stays attributable without retry	passed	-
+terminal observation cause GIT_AUTHORIZATION_REJECTED after successful push stays attributable without retry	passed	-
+terminal observation cause GIT_AUTHORIZATION_REJECTED after failed push stays attributable without retry	passed	-
+terminal observation cause GIT_TRANSPORT_FAILED after successful push stays attributable without retry	passed	-
+terminal observation cause GIT_TRANSPORT_FAILED after failed push stays attributable without retry	passed	-
+terminal observation cause GIT_LOCAL_FAILURE after successful push stays attributable without retry	passed	-
+terminal observation cause GIT_LOCAL_FAILURE after failed push stays attributable without retry	passed	-
+terminal observation cause GIT_UNKNOWN_FAILURE after successful push stays attributable without retry	passed	-
+terminal observation cause GIT_UNKNOWN_FAILURE after failed push stays attributable without retry	passed	-
+terminal observation cause unavailable after successful push stays attributable without retry	passed	-
+terminal observation cause unavailable after failed push stays attributable without retry	passed	-
+failed push with confirmed unchanged existing head retains push cause in terminal diagnostics	passed	-
+unknown execution reservation cannot be relaunched	passed	-
+missing journal after admission remains unknown and cannot launch a child	passed	-
+a journal without execution evidence cannot be treated as a new attempt	passed	-
+trusted publication accepts task-required repository files, remediation=false	passed	-
+trusted publication accepts task-required repository files, remediation=true	passed	-
+unrelated main advancement does not gate safe progress publication	passed	-
+one native dispatch cannot be presented as another run	passed	-
+authority mutation blocks publication before mutation	passed	-
+live goal edit rejects stale admitted progress before any publication mutation	passed	-
+a live PR Task linkage edit rejects stale remediation progress before publication	passed	-
+ordinary Issue glob edit blocks all publication mutation	passed	-
+ordinary native CR glob edit blocks all publication mutation	passed	-
+a secret introduced and then removed still blocks all publication	passed	-
+current native review selection is deterministic and a later approval supersedes CR	passed	-
+missing runtime evidence preserves unknown primary cause and execution	passed	-
+composed remediation preserves historical reviewed head and publishes a new ready head	passed	-
+current auto Issue rejects unmarked authority before any mutation	passed	-
+current auto PR rejects unmarked authority before any mutation	passed	-
+current auto rejects an old or untyped active CR instead of creating a new old-schema chain	passed	-
+current manual Issue rejects unmarked authority before any mutation	passed	-
+current manual PR rejects unmarked authority before any mutation	passed	-
+current manual rejects an old or untyped active CR instead of creating a new old-schema chain	passed	-
+old native execution text is opaque selected context with exact body hashes and no execution fields	passed	-
+automatic Issue continuation projects its Step with a PR Decision selected only as context	passed	-
+current manual admission completes and recovers its exact Outcome without reselecting old v3 authority	passed	-
+pending v4 manual result preserves an already selected historical Decision and its later current scope replacement	passed	-
+ordinary Git observes a fresh restricted lease after expiry and loses it after close	passed	-
+Git smart HTTPS fetch and non-force push authenticate after a real 401 challenge	passed	-
+Developer GitHub qualification entrypoint installs and verifies each selected target	passed	-
+protected credential operations bind renewal and revocation to one original attempt	passed	-
+a contained native report observes a Developer push and PR without importing or republishing	passed	-
+Developer branch-only continuation: verified unchanged branch	passed	-
+Developer branch-only continuation: missing exact ref	passed	-
+Developer branch-only continuation: advanced exact ref	passed	-
+Developer branch-only continuation: ambiguous open PR	passed	-
+independent capsule survives reopening and primary store failure without raw paths or secrets	passed	-
+occupied unknown and retained slots impose a concurrent hard bound instead of evicting evidence	passed	-
+successful cleanup releases a durable bounded tombstone; residue remains inspectable	passed	-
+released slots are reclaimed at most once under concurrent reservation and interrupted claims stay bounded	passed	-
+fallback rejects foreign execution IDs, symlinks, hardlinks and unsafe modes	passed	-
+cleanup evidence and safe references survive repeated causal boundaries and sanitized Outcome publication	passed	-
+richer protected runtime failure paths stay bounded and redact known credentials	passed	-
+known worker domain results cannot hide physical cleanup or diagnostic failure	passed	-
+retained-resource capsules retire only with exact independent final diagnostic and containment proof > none	passed	-
+retained-resource capsules retire only with exact independent final diagnostic and containment proof > archive	passed	-
+retained-resource capsules retire only with exact independent final diagnostic and containment proof > archive-identity	passed	-
+retained-resource capsules retire only with exact independent final diagnostic and containment proof > child	passed	-
+retained-resource capsules retire only with exact independent final diagnostic and containment proof > cleanup-process	passed	-
+retained-resource capsules retire only with exact independent final diagnostic and containment proof > persistence	passed	-
+retained-resource capsules retire only with exact independent final diagnostic and containment proof	passed	-
+repeated native dispatcher spawn failures archive their proven no-child state and reuse bounded slots	passed	-
+proven no-runtime dispatch archive follows the existing debug diagnostics configuration	passed	-
+diagnostic exports share the pure implementation and work without consumer configuration	passed	-
+shared redaction covers a captured prefix inside a JSON credential without losing the native cause	passed	-
+dispatcher construction failure precedes automatic admission	passed	-
+admission and confirmed native activity carry the same original command and attempt	passed	-
+journal construction failure precedes automatic admission	passed	-
+the exact unstarted automatic replay receipt permits its first journal and worker reservation	passed	-
+a resumed automatic attempt without the unstarted replay receipt still requires its journal	passed	-
+the unstarted replay receipt cannot override a journal that appeared before worker reservation	passed	-
+installed routing preserves an unstarted retained CLI attempt without preparing or completing it	passed	-
+installed routing completes an already recorded CLI result without launching a worker	passed	-
+known original CR and Issue continuation PR identities do not imply unfinished creation or execution	passed	-
+only worker evidence changes maintenance despite manual publication records	passed	-
+completed manual receipt never hides contradictory worker evidence	passed	-
+global drain ignores historical manual result progress	passed	-
+exact current manual receipts release global drain despite their recorded result progress	passed	-
+old-digest handoffs remain historical while contradictory worker effects hold drain	passed	-
+unresolved-Task manual PR refusal is idle across status, drain and consumer transition	passed	-
+contained clean checkout proof survives uncertain publication before an Outcome	passed	-
+contained retained dirty checkout proof survives uncertain publication before an Outcome	passed	-
+a failed collection receipt write cannot start publication	passed	-
+unknown child containment cannot claim a preserved collection receipt	passed	-
+two controllers cannot initialize the same checkout path concurrently	passed	-
+independent same-Task attempts initialize distinct retained checkouts concurrently	passed	-
+generated package staging and atomic replacement stay collectable across distinct Linux UIDs and primary groups	skip	requires native Linux root for disposable numeric UID/GID separation; no escalation or account changes attempted
+ordinary unpublished amend, cherry-pick and local branch merge preserve original authorship	passed	-
+side-branch transient secret is scanned even when the final merge tree is safe	passed	-
+side-branch transient path is scanned even when the final merge tree is safe	passed	-
+side-branch transient mode is scanned even when the final merge tree is safe	passed	-
+packed branch refs and packed candidate objects are imported without worker metadata	passed	-
+unreachable oversized loose object residue cannot exhaust candidate acquisition	passed	-
+unsafe object storage on the selected candidate path remains a hard boundary	passed	-
+PEM marker documentation is publishable while genuine and partial key material is blocked	passed	-
+a useful small candidate may contain more than 128 commits within bounded object work	passed	-
+local reset cannot discard already published task progress	passed	-
+retained runtime is complete and Git-authenticated offline: 3f4d4348cfb05866b2108eadcc35b7a17153ff14	passed	-
+retained runtime is complete and Git-authenticated offline: f6431d612d464c511fdda97e7dea64ace7f03ac7	passed	-
+retained runtime is complete and Git-authenticated offline: 0aff32a6873262185f60364463f4e97ef330de89	passed	-
+rejected native run has original expected/observed evidence without native effects	passed	-
+primary diagnostic failure leaves original cause and recorder failure in independent capsule	passed	-
+invalid primary receipt and unavailable fallback report both failures independently	passed	-
+invalid caller operation cannot break the recorder or replace the original rejection	passed	-
+native API rejection retains bounded original body/status and network cause	passed	-
+Writer authentication keeps safe field predicates and malformed native response causes	passed	-
+malformed or foreign event is diagnosed before any adapter or journal is constructed	passed	-
+real helper stderr, invalid receipt and exit/signal survive behind the safe public classification > stderr	passed	-
+real helper stderr, invalid receipt and exit/signal survive behind the safe public classification > receipt	passed	-
+real helper stderr, invalid receipt and exit/signal survive behind the safe public classification > signal	passed	-
+real helper stderr, invalid receipt and exit/signal survive behind the safe public classification	passed	-
+bootstrap recorder failure reports its independent reason without replacing or disclosing the original	passed	-
+independent recorder fallback output cannot obscure the final helper classification	passed	-
+misbound Writer receipt retains native response and successful process observation privately	passed	-
+Writer timeout retains total observed stream bytes and clipping independently of capture length	passed	-
+the Actions reporting wrapper really exits red for BLOCKED and green for a successful handoff	passed	-
+Writer's own push survives a lagging PR list response without another push	passed	-
+Writer's own push survives a lagging PR detail response without another push	passed	-
+the normal Issue label path continues the exact implementation head and reuses its PR without a CR	passed	-
+continuation launches implementation with ordinary task-owned Git capabilities	passed	-
+Issue continuation reconciles advanced main through ordinary commits and publishes to its existing PR	passed	-
+an explicitly admitted existing branch without a PR can publish its first implementation PR	passed	-
+continuation admission blocks different admitted SHA before worker access	passed	-
+continuation admission blocks missing branch before worker access	passed	-
+continuation admission blocks missing declared PR before worker access	passed	-
+continuation admission blocks wrong PR number before worker access	passed	-
+continuation admission blocks unadmitted existing PR before worker access	passed	-
+continuation admission blocks wrong Task linkage before worker access	passed	-
+continuation admission blocks ambiguous Task linkage before worker access	passed	-
+continuation admission blocks wrong branch before worker access	passed	-
+continuation admission blocks wrong base before worker access	passed	-
+continuation admission blocks wrong head repository before worker access	passed	-
+continuation admission blocks wrong base repository before worker access	passed	-
+continuation admission blocks closed PR before worker access	passed	-
+continuation admission blocks merged PR before worker access	passed	-
+continuation admission blocks multiple PR candidates including wrong base before worker access	passed	-
+continuation admission blocks stale PR head before worker access	passed	-
+an existing branch without continuation authority still follows the fresh-task rejection	passed	-
+continuation remains available through the manual Issue handoff route	passed	-
+branch movement after admission blocks preflight and trusted checkout before worker access	passed	-
+an advanced base does not grant continuation the remediation integration gate	passed	-
+continuation cannot publish after its admitted PR/authority is closed	passed	-
+continuation cannot publish after its admitted PR/authority is replaced	passed	-
+continuation cannot publish after its admitted PR/authority is authority	passed	-
+a Step display mismatch in a list snapshot preserves native-bound continuation	passed	-
+a title display mismatch in a list snapshot preserves native-bound continuation	passed	-
+a PR first created by branch-only continuation retains native identity despite later label display drift	passed	-
+remote movement to a candidate ancestor during authority revalidation blocks rather than being overwritten	passed	-
+ordinary non-force continuation push preserves a divergent external head that moves after the final observation	passed	-
+continuation rejects transient introduced secrets before pushing	passed	-
+implementation continuation supports accepted-upstream integration with full object validation	passed	-
+native continuation tolerates multiple Steps presentation drift at admission	passed	-
+native continuation tolerates different Step presentation drift at admission	passed	-
+native continuation tolerates title presentation drift at admission	passed	-
+Task 85 pattern: withdraw a Step 2 manual handoff, then admit isolated Step 3 without inventing cancellation	passed	-
+same Task admits manual/manual independent commands while prior work has no Outcome	passed	-
+same Task admits auto/manual independent commands while prior work has no Outcome	passed	-
+same Task admits manual/auto independent commands while prior work has no Outcome	passed	-
+independent Tasks keep their admission, projection and manual resources separate during overlap	passed	-
+duplicate delivery of the reserved native command cannot allocate a sibling Step or another DELETE	passed	-
+prelaunch replacement Outcome is sealed and a later admitted Step retires it for drain and Apply	passed	-
+a later automatic Step retires the prior replacement while retaining its own active lifecycle	passed	-
+replacement retirement resumes after an interrupted durable admission without a new owner event or extra launch	passed	-
+same-run automatic replay rechecks admission and starts only its first journal reservation	passed	-
+Actions attempt 2 recovers through the routing entrypoint, completes once, and drains both records	passed	-
+Actions attempt 3 recovers a durable predecessor receipt before successor consumption without another worker	passed	-
+a fresh Actions rerun without a durable native admission cannot launch	passed	-
+a corrupt retired predecessor receipt cannot authorize successor replay	passed	-
+Actions rerun refuses unsafe successor continuation before any native mutation: invalid attempt	passed	-
+Actions rerun refuses unsafe successor continuation before any native mutation: foreign rerun actor	passed	-
+Actions rerun refuses unsafe successor continuation before any native mutation: wrong run	passed	-
+Actions rerun refuses unsafe successor continuation before any native mutation: wrong workflow	passed	-
+Actions rerun refuses unsafe successor continuation before any native mutation: journal	passed	-
+Actions rerun refuses unsafe successor continuation before any native mutation: checkout	passed	-
+Actions rerun refuses unsafe successor continuation before any native mutation: publication effect	passed	-
+Actions rerun refuses unsafe successor continuation before any native mutation: changed owner event	passed	-
+same-run automatic replay leaves its owner command untouched when admission or the slot is unavailable	passed	-
+independent owner admission continues when only predecessor retirement proof is unavailable: missing original transition	passed	-
+independent owner admission continues when only predecessor retirement proof is unavailable: missing recorded replacement transition	passed	-
+independent owner admission continues when only predecessor retirement proof is unavailable: missing Writer Outcome	passed	-
+independent owner admission continues when only predecessor retirement proof is unavailable: duplicate Writer Outcome	passed	-
+independent owner admission continues when only predecessor retirement proof is unavailable: edited Writer Outcome	passed	-
+replacement retirement rejects duplicate recorded transition id evidence before writing the new admission	passed	-
+replacement retirement rejects conflicting duplicate transition evidence before writing the new admission	passed	-
+replacement retirement rejects original run rerun evidence before writing the new admission	passed	-
+replacement retirement rejects contradictory worker journal evidence before writing the new admission	passed	-
+replacement retirement rejects existing checkout evidence before writing the new admission	passed	-
+managed-pool Actions reruns complete through the fixed helper admission intercept	passed	-
+two automatic same-UID attempts overlap on distinct slots for the same Task and independent Tasks	passed	-
+owner dispatch reaches one bounded Codex child from a truly dirty reviewed PR and publishes both behaviors	passed	-
+dirty PR admission still binds owner transport and exact reviewed head	passed	-
+dirty remediation blocks goal before any child or push	passed	-
+dirty remediation blocks branch before any child or push	passed	-
+dirty remediation blocks repository before any child or push	passed	-
+dirty remediation blocks base-branch before any child or push	passed	-
+dirty remediation blocks linked-issue before any child or push	passed	-
+dirty remediation blocks head before any child or push	passed	-
+dirty remediation blocks review before any child or push	passed	-
+dirty remediation blocks unrelated-main before any child or push	passed	-
+fresh implementation retains the selected historical base and separately freezes current main	passed	-
+verified descendant main movement between preflight and checkout retains admitted starting head	passed	-
+main movement after reconciliation preserves candidate publication and leaves current mergeability separate	passed	-
+reconciliation publication validates wrong-parent with authenticated Writer boundaries	passed	-
+reconciliation publication validates reversed-parents with authenticated Writer boundaries	passed	-
+reconciliation publication validates octopus with authenticated Writer boundaries	passed	-
+reconciliation publication validates second-merge with authenticated Writer boundaries	passed	-
+reconciliation publication validates identity with authenticated Writer boundaries	passed	-
+reconciliation publication validates path with authenticated Writer boundaries	passed	-
+reconciliation publication validates mode with authenticated Writer boundaries	passed	-
+reconciliation publication validates secret with authenticated Writer boundaries	passed	-
+a reconciled candidate retains one-shot owner-authorized Writer publication recovery	passed	-
+canonical current Step position is positive, unique and explicit	passed	-
+native ready events carry routing identity without allocating Step from their payload	passed	-
+one fresh ready event runs bounded implementation once	passed	-
+manual ready event publishes a copyable Issue handoff without a worker	passed	-
+one fresh ready event runs bounded remediation once	passed	-
+manual ready event publishes a copyable CR handoff without a worker	passed	-
+stale, removed, conflicting, unauthorized and rerun ready events fail without mutation	passed	-
+a consumed native event holds new admission until the original controller journal is terminal	passed	-
+the installed CLI cutover rejects stale launch commands without changing an admitted attempt	passed	-
+the installed CLI cutover leaves a retained unstarted CLI admission untouched	passed	-
+partial ready-label consumption is an uncertain native effect and never executes on replay	passed	-
+a label run cannot target an unrelated Issue even for a blocked Outcome	passed	-
+replacement ready events found after source reads are never consumed	passed	-
+a lost ready deletion response retains the exact admitted event and does not repeat deletion	passed	-
+workflow marker examples retain display but cannot downgrade the current broker to legacy admission	passed	-
+workflow exact LF and CRLF markers admit native work using the owner-maintained Step position	passed	-
+the App Server ready label without a target produces one pre-execution Outcome and allocates no Step	passed	-
+a current broker refuses legacy authority before checking obsolete Step display	passed	-
+workflow case-insensitive marker matching cannot admit malformed dedicated authority	passed	-
+native launch inputs preserve explicit Step and bind Task to an Issue number	passed	-
+missing and unsafe launch metadata cannot be replaced by a Step default	passed	-
+current envelopes require their admitted Step and do not reinterpret old event identities	passed	-
+a new Issue with no paths, base, branch or profile publishes task-required repository files on its default branch	passed	-
+native dispatch binds owner, workflow, main, target, phase, Task and Step before admission	passed	-
+same dispatch replay keeps its admitted Step; new owner dispatch advances the Issue position	passed	-
+both worker operations receive supplied launch metadata despite historical Markdown titles	passed	-
+remediation run uses linked Issue identity and supplied Step in PR metadata before publication	passed	-
+current Issue authority binds exact literal native bytes	passed	-
+current CR authority binds exact literal native bytes	passed	-
+current native target, reviewed head and trusted Reviewer checks remain fail-closed	passed	-
+collection transport carries a bounded bundle above ordinary receipt size	passed	-
+fresh v4 handoff keeps launch identity and profile in a compact prompt without authority boilerplate	passed	-
+CR continuation uses the admitted starting head while the original reviewed head remains outside the copyable prompt	passed	-
+non-source manual admission remains compact without inventing a branch or required Git head	passed	-
+the complete prompt is open and the complete canonical JSON is folded	passed	-
+real broker publishes bound manual Git Outcome before a verified native Ready transition	passed	-
+a manual submission cannot publish the automatic App Server delivery status	passed	-
+initial delayed manual result neutralizes its closing link while completed Outcome replay preserves a final owner designation	passed	-
+Writer binds a delayed manual PR by User and repairs missing admitted metadata before Outcome/Ready	passed	-
+Writer binds a delayed manual PR by Bot and repairs missing admitted metadata before Outcome/Ready	passed	-
+manual PR projection repairs different Step using the admitted native identity	passed	-
+manual PR projection repairs ambiguous Steps using the admitted native identity	passed	-
+manual PR projection repairs malformed Step using the admitted native identity	passed	-
+manual PR projection repairs conflicting title using the admitted native identity	passed	-
+manual successful Outcome remains review-ready under new Deliberative approval constraints, including replay	passed	-
+manual blocked Outcome stays Draft under amended authority	passed	-
+handoff still rejects changed starting pins after publishing one manual Outcome	passed	-
+explicit manual repository input error is specific and correctable before reservation	passed	-
+explicit manual Task input error is specific and correctable before reservation	passed	-
+explicit manual branch input error is specific and correctable before reservation	passed	-
+explicit manual base input error is specific and correctable before reservation	passed	-
+explicit manual head input error is specific and correctable before reservation	passed	-
+explicit manual PR number input error is specific and correctable before reservation	passed	-
+explicit manual target is author-neutral and ignores historical or unrelated open branch PRs	passed	-
+unresolved sibling publication blocks explicit manual reporting before a claim or Outcome is reserved	passed	-
+lost manual Outcome POST followed by a later Step replays the exact original result twice without another POST or Ready	passed	-
+real broker ignores optional admission marker edits after-outcome and completes native Ready	passed	-
+real broker ignores optional admission marker edits after-reservation and completes native Ready	passed	-
+direct manual v4 no-PR Issue publishes one Bot Outcome without an owner source comment	passed	-
+direct manual v4 closed disposable PR publishes one Bot Outcome without an owner source comment	passed	-
+manual exact Git head is independently bound to the admitted PR before Outcome publication	passed	-
+v4 explicit PR binds canonical identity despite absent or stale optional display digest	passed	-
+blocked manual Git outcome drafts before publishing and never marks Ready	passed	-
+manual Writer preserves the reported disposition: The three required reproductions returned negative results.	passed	-
+manual Writer preserves the reported disposition: The available validated samples support neither proposed cause.	passed	-
+manual Writer preserves the reported disposition: The requested comparison is complete and no source changes were warranted.	passed	-
+manual Writer preserves the reported disposition: The required installed comparison was not performed.	passed	-
+a late historical manual result reports its original hosted commit without changing sibling lifecycle	passed	-
+an implemented non-Git result on an open PR is rejected before irreversible publication	passed	-
+submitting changed claims after durable or uncertain delivery cannot replace the result	passed	-
+lost POST response reconciles the exact native Outcome without a second POST	passed	-
+uncertain POST with no discoverable native record stops instead of repeating it	passed	-
+live authority failure before publication leaves the claim correctable and publishes nothing	passed	-
+canonical result target, charter, attempt and admission bindings reject tampering before POST	passed	-
+durable native Outcome readback validates the Writer identity and complete body bytes	passed	-
+worker broker rejects a caller-supplied manual capability before any protected read	passed	-
+submission envelope is narrow and bounded rather than a generic Writer command	passed	-
+manual no-change remediation binds the exact PR head without a cosmetic commit	passed	-
+real broker publishes a manual cr result on its immutable existing PR without replacing automatic provenance	passed	-
+real broker publishes a manual continuation result on its immutable existing PR without replacing automatic provenance	passed	-
+manual existing-PR binding rejects different result parent before publishing or marking Ready	passed	-
+manual existing-PR binding rejects different Task linkage before publishing or marking Ready	passed	-
+manual existing-PR binding rejects different branch before publishing or marking Ready	passed	-
+manual existing-PR binding rejects different base branch before publishing or marking Ready	passed	-
+manual existing-PR binding rejects foreign head repository before publishing or marking Ready	passed	-
+manual existing-PR binding rejects foreign base repository before publishing or marking Ready	passed	-
+manual existing-PR binding rejects different exact result head before publishing or marking Ready	passed	-
+manual existing-PR binding rejects different admission digest before publishing or marking Ready	passed	-
+manual existing-PR binding rejects different authority digest before publishing or marking Ready	passed	-
+manual existing-PR binding rejects changed trusted CR source before publishing or marking Ready	passed	-
+manual existing-PR lifecycle rejects changed exact PR head after-outcome without a Ready mutation	passed	-
+manual existing-PR lifecycle rejects changed branch after-outcome without a Ready mutation	passed	-
+manual existing-PR lifecycle rejects changed configured base after-outcome without a Ready mutation	passed	-
+manual existing-PR lifecycle rejects changed CR source after-outcome without a Ready mutation	passed	-
+manual existing-PR lifecycle rejects changed exact PR head after-reservation without a Ready mutation	passed	-
+manual existing-PR lifecycle rejects changed branch after-reservation without a Ready mutation	passed	-
+manual existing-PR lifecycle rejects changed configured base after-reservation without a Ready mutation	passed	-
+manual existing-PR lifecycle rejects changed CR source after-reservation without a Ready mutation	passed	-
+lost manual existing-PR Outcome response recovers its exact original claim once	passed	-
+explicit existing PR ignores another branch PR at submission	passed	-
+explicit existing PR ignores another branch PR at after-outcome	passed	-
+explicit existing PR ignores another branch PR at after-reservation	passed	-
+historical Issue BLOCKED Outcome ignores a later Step PR and its pending effects=false	passed	-
+historical Issue BLOCKED Outcome ignores a later Step PR and its pending effects=true	passed	-
+lost historical Issue Outcome POST response recovers exact bytes once without successor mutation	passed	-
+historical Issue qualification success reports the original admission without changing successor readiness	passed	-
+uncertain historical Issue Outcome POST with no native record never retries delivery	passed	-
+historical Issue Outcome replay rejects caller changes and altered durable content	passed	-
+historical Issue Outcome does not bypass its own prIntent	passed	-
+historical Issue Outcome does not bypass its own prNumber	passed	-
+historical Issue Outcome does not bypass its own publicationIntent	passed	-
+historical Issue Outcome does not bypass its own publishedHead	passed	-
+historical Issue Outcome does not bypass its own lifecycleIntent	passed	-
+historical Issue Outcome does not bypass its own relationshipIntent	passed	-
+historical Issue Outcome does not bypass its own readinessIntent	passed	-
+historical Issue Outcome does not bypass its own successOutcomeIntent	passed	-
+historical Issue Outcome does not bypass its own commentIntent	passed	-
+historical Issue Outcome rejects its own open PR identified by digest	passed	-
+historical Issue Outcome rejects its own open PR identified by attempt	passed	-
+historical Issue Outcome rejects its own closed PR identified by digest	passed	-
+historical Issue Outcome rejects its own closed PR identified by attempt	passed	-
+historical Issue Outcome rejects ambiguous open PR artifacts before publication	passed	-
+historical Issue Outcome refuses an open PR with absent successor admission binding	passed	-
+historical Issue Outcome refuses an open PR with unknown successor admission binding	passed	-
+historical Issue Outcome refuses an open PR with wrong-task successor admission binding	passed	-
+historical Issue Outcome refuses an open PR with wrong-branch successor admission binding	passed	-
+historical Issue Outcome rejects successor prNumber bound to a different PR	passed	-
+historical Issue Outcome rejects successor target bound to a different PR	passed	-
+historical Issue Outcome rejects successor continuation bound to a different PR	passed	-
+historical Issue Outcome rejects successor existing_pr bound to a different PR	passed	-
+historical Issue Outcome rejects mismatched parent	passed	-
+historical Issue Outcome rejects mismatched task	passed	-
+historical Issue Outcome rejects mismatched admission	passed	-
+historical Issue Outcome rejects mismatched attempt	passed	-
+a closed unbound PR from branch history does not become the historical Issue Outcome parent	passed	-
+historical Issue Outcome replay propagates a failed native exact-comment read without another POST	passed	-
+historical Issue Outcome preserves native read failure at pulls	passed	-
+historical Issue Outcome preserves native read failure at /issues/42/comments	passed	-
+native socket sends exact complete JSON then reads a bounded split receipt	passed	-
+native socket bounds input before connection and accepts the full limit	passed	-
+native socket accepts 32 KiB receipt and rejects excess without returning a prefix	passed	-
+native socket timeout reports uncertainty and terminates the connection	passed	-
+client rejects unsafe internal socket paths and preserves unavailable transport	passed	-
+fixed client CLI rejects extra arguments and oversized streamed input with only a public error	passed	-
+native client preserves bounded private receipt metadata and redacts protected cause text	passed	-
+first invalid native receipt reaches protected stderr redacted while stdout stays generic	passed	-
+first OS socket failure reaches protected stderr without consumer bootstrap or claim echo	passed	-
+manual root helper refuses a nonroot caller before Writer access	passed	-
+installed pool admission classifies a foreign pending checkout without transferring Task authority	passed	-
+same run and Task numbers retain separate records, journals and Step lineage while sharing slot admission	passed	-
+request bootstrap rejects an unconfigured target before any Writer credential or network operation	passed	-
+one configured Writer identity targets each repository for publication and recovery and rejects foreign receipts	passed	-
+canonical no-change publication and recovery-state inspection keep the selected repository identity	passed	-
+legacy direct numeric state stays visible across every namespaced read and mutation boundary	passed	-
+diagnostic transport preserves the selected target, isolates equal execution IDs and rejects an unconfigured sink target	passed	-
+a contained BLOCKED attempt admits a fresh Step while its exact replay retains the original snapshot	passed	-
+a public BLOCKED Outcome cannot authorize a new execution when prior containment remains unknown	passed	-
+a fresh native Step continues exact Writer-published progress from a contained BLOCKED attempt	passed	-
+a same-base automatic Step can still follow a manual Issue Outcome with no PR	passed	-
+retry after no-change first Step handles unchanged base	passed	-
+retry after no-change first Step handles advanced base	passed	-
+retry after no-change first Step handles unexpected branch	passed	-
+retry after no-change first Step handles lookup failed	passed	-
+retry after no-change first Step handles malformed lookup	passed	-
+retry after no-change first Step handles unresolved intent	passed	-
+retry after no-change first Step handles ambiguous receipt	passed	-
+retry after no-change first Step handles standalone Step gap	passed	-
+retry after no-change first Step handles prior observed branch	passed	-
+retry after no-change first Step handles historical PR	passed	-
+retry after no-change first Step handles branch appeared after admission	passed	-
+fresh native Step resolves branch availability after a verified squash merge and branch deletion	passed	-
+fresh native Step resolves branch availability after a verified squash merge and recreation at the new base	passed	-
+fresh native Step resolves branch availability after a verified squash merge with the published ref retained	passed	-
+fresh native Step resolves branch availability after branch deletion without a merge	passed	-
+fresh native Step resolves branch availability when the historical PR was merged to the wrong base	passed	-
+an authorized starting ref cannot adopt a current PR targeting a different base	passed	-
+new trusted Decision starting-head authority takes precedence over implicit retained branch progress	passed	-
+a new profile Decision preserves exact contained Writer branch continuation	passed	-
+rejected native admission has no Step in its protected record, labels or public Outcome	passed	-
+native execution snapshot and envelope reject disagreement on exact source, run or attempt identity	passed	-
+trusted Decision profile and exact CR override resolve without preallocating a review Step	passed	-
+standalone v4 CR Draft transition reserves exact authority without allocating an admission or Step	passed	-
+concurrent delivery of one native command serializes through OS flock and admits it once	passed	-
+ready label admits charter-only work once, allocates Step under Writer reservation and publishes one bound Outcome	passed	-
+a new native manual admission preserves a later owner-maintained standalone Step position	passed	-
+manual handoff exposes exact public Outcome bindings without a private journal read	passed	-
+an incomplete stored Git start cannot be published as a ready manual handoff	passed	-
+native admission retains an explicitly authorized accepted ancestor when main moved before reserve	passed	-
+native Issue tolerates independent main advancement before-preflight and publishes the original task chain	passed	-
+native Issue tolerates independent main advancement before-checkout and publishes the original task chain	passed	-
+native Issue tolerates independent main advancement before-publication and publishes the original task chain	passed	-
+native base proof rejects diverged, foreign or malformed commit observations	passed	-
+native Issue main rewrite blocks before inference	passed	-
+Git checkout and publication distinguish exact refs from slash-delimited suffix matches	passed	-
+a Git server refusal on a precreated Issue branch keeps the original cause and stops retries	passed	-
+native replay of a pending intent with matching evidence	passed	-
+native replay of a pending intent with a changed remote ref	passed	-
+native replay of a pending intent with a changed collected head	passed	-
+native replay of a recorded publication with matching evidence	passed	-
+native replay of a recorded publication with a changed remote ref	passed	-
+native replay of a recorded publication with a changed collected head	passed	-
+native publication rejects external advancement of the task branch even while main advancement is allowed	passed	-
+native completed publication retains its exact candidate when later main movement changes mergeability	passed	-
+replacement during Step projection remains visible and is never deleted	passed	-
+replacement before-delete is diagnosed by event identity, including same-second transitions	passed	-
+replacement between-delete-and-get is diagnosed by event identity, including same-second transitions	passed	-
+ambiguous native DELETE never retries, even after a lost successful response	passed	-
+the original ready DELETE cause is recorded before a later Outcome failure	passed	-
+multiple labeled native events in one timestamp second require a fresh owner command	passed	-
+duplicate delivery of one native event does not invent a replacement	passed	-
+a later owner command admits a new immutable manual Step despite the original missing Outcome	passed	-
+categorical rejection survives the real helper serialization and routing boundary without worker or Outcome	passed	-
+old helper rejection without a reason remains supported; unknown or unrelated reasons never cross the boundary	passed	-
+Step authority failure preserves evidence and attempt identity for fresh reservation	passed	-
+Step authority failure preserves evidence and attempt identity for replay without proof	passed	-
+Step authority failure preserves evidence and attempt identity for controller fallback	passed	-
+"owner run predicates retain categorical reasons without reserving or mutating native state > run_id {""id"":100}"	passed	-
+"owner run predicates retain categorical reasons without reserving or mutating native state > repository {""repository"":{""full_name"":""other/repository""}}"	passed	-
+"owner run predicates retain categorical reasons without reserving or mutating native state > actor {""actor"":{""login"":""other-owner""}}"	passed	-
+"owner run predicates retain categorical reasons without reserving or mutating native state > triggering_actor {""triggering_actor"":{""login"":""other-owner""}}"	passed	-
+"owner run predicates retain categorical reasons without reserving or mutating native state > workflow_path {""path"":"".github/workflows/other.yml""}"	passed	-
+"owner run predicates retain categorical reasons without reserving or mutating native state > event {""event"":""workflow_dispatch""}"	passed	-
+"owner run predicates retain categorical reasons without reserving or mutating native state > head_branch {""head_branch"":""untrusted-branch""}"	passed	-
+"owner run predicates retain categorical reasons without reserving or mutating native state > run_attempt {""run_attempt"":2}"	passed	-
+"owner run predicates retain categorical reasons without reserving or mutating native state > run_title {""display_title"":""Auto implementation · Task 99 · codex-ready-auto""}"	passed	-
+"owner run predicates retain categorical reasons without reserving or mutating native state > run_title {""display_title"":""Manual handoff · Task 42 · codex-ready-manual""}"	passed	-
+"owner run predicates retain categorical reasons without reserving or mutating native state > run_title {""display_title"":""Auto implementation · Task 42 · Step 1""}"	passed	-
+"owner run predicates retain categorical reasons without reserving or mutating native state > run_title {""display_title"":""Auto implementation · Task 42 · codex-ready-auto · codex-ready-auto""}"	passed	-
+"owner run predicates retain categorical reasons without reserving or mutating native state > subject_number {""number"":99}"	passed	-
+"owner run predicates retain categorical reasons without reserving or mutating native state > issue_kind {""pull_request"":{""url"":""https://example.test/pull/42""}}"	passed	-
+owner run predicates retain categorical reasons without reserving or mutating native state	passed	-
+only an in-progress first native run may pass the owner status predicate > queued	passed	-
+only an in-progress first native run may pass the owner status predicate > pending	passed	-
+only an in-progress first native run may pass the owner status predicate > waiting	passed	-
+only an in-progress first native run may pass the owner status predicate > completed	passed	-
+only an in-progress first native run may pass the owner status predicate > missing status	passed	-
+only an in-progress first native run may pass the owner status predicate	passed	-
+automatic label admission reobserves the same queued run before allocating the admitted envelope	passed	-
+queued run reobservation checks authority again and stops if the run has ended	passed	-
+dispatch title rejection uses the same category as label title rejection	passed	-
+PR owner-run target predicates identify repository and branch mismatches > subject_number	passed	-
+PR owner-run target predicates identify repository and branch mismatches > pr_base_repository	passed	-
+PR owner-run target predicates identify repository and branch mismatches > pr_head_repository	passed	-
+PR owner-run target predicates identify repository and branch mismatches > pr_head_branch	passed	-
+PR owner-run target predicates identify repository and branch mismatches	passed	-
+owner-run reasons preserve first-failure precedence	passed	-
+an absent triggering actor retains the existing supported admission behavior	passed	-
+the incident-shaped Task 96 command-only title is supported without a Step in the run name	passed	-
+ready-event revalidation retains the subject-number rejection category	passed	-
+owner smoke cannot be mistaken for a native admission or supply executable Task fields	passed	-
+owner smoke execution uses fixed prompt/profile and no synthetic Issue, Task, Step or admission	passed	-
+owner smoke verifies exact installed caller, current head, root runuser and event scratch	passed	-
+owner smoke transport retains the normal dispatcher lifetime and finalization boundary	passed	-
+real dispatcher owner mode refuses an unauthenticated caller before any child	passed	-
+owner smoke reuses root helper manifest gate and reports exact failed authorization operation	passed	-
+owner smoke domain rejection retains safe observed binding without caller command text	passed	-
+concurrent same-run reservation writes exactly one immutable initial journal	passed	-
+same-run controller contention cannot prepare or infer twice and replay retains returned result	passed	-
+independent runs and separately configured repositories may hold journal locks concurrently	passed	-
+controller death releases its kernel lock but unknown reserved execution never infers again	passed	-
+concurrent diagnostic persistence and retention stay bounded without deleting partial writes	passed	-
+Outcome readback and protected terminal journal precede Ready even with conflict and failed checks	passed	-
+Ready failure resumes from the successful Outcome without reexecution, push or repost	passed	-
+lost Ready response is reconciled by exact native readback without repeating the mutation	passed	-
+lost successful Outcome response recovers its exact shortened body despite later integration changes	passed	-
+unproven journal blocks Ready success and preserves publication	passed	-
+unproven outcome blocks Ready success and preserves publication	passed	-
+unproven head blocks Ready success and preserves publication	passed	-
+unproven authority blocks Ready success and preserves publication	passed	-
+unproven ready-readback blocks Ready success and preserves publication	passed	-
+successful CR continuation drafts its exact target before remediation and completion returns Ready	passed	-
+CR Draft failure stops continuation and exact native replay repairs it	passed	-
+lost CR Draft response reconciles the same exact native target	passed	-
+CR lifecycle rejects review without mutation	passed	-
+CR lifecycle rejects head without mutation	passed	-
+CR lifecycle rejects identity without mutation	passed	-
+CR lifecycle rejects failed-publication without mutation	passed	-
+mergeable=null is PENDING for the candidate head	passed	-
+mergeable=undefined is PENDING for the candidate head	passed	-
+mergeable=false is BLOCKED for the candidate head	passed	-
+mergeable=true is READY for the candidate head	passed	-
+completed fresh Issue uses detailed mergeability rather than the PR list summary	passed	-
+completed Issue continuation uses detailed mergeability rather than the PR list summary	passed	-
+observing an already ready candidate does not draft it because the list omits mergeability	passed	-
+unresolved mergeability preserves published progress and successful orchestration	passed	-
+proven conflict preserves published progress and successful orchestration	passed	-
+one bounded observation resolves transient mergeability on the same Outcome without worker or push	passed	-
+later base movement refreshes a readiness snapshot while keeping the exact review candidate	passed	-
+observation cannot replace the exact published candidate or reconcile changed authority	passed	-
+an accepted readiness Outcome PATCH with a lost response reconciles its existing comment	passed	-
+a changed native candidate cannot be adopted by a readiness observation	passed	-
+readiness observations never mutate the native lifecycle	passed	-
+deployment-operator entrypoint refuses unprivileged callers and arguments before reading configuration	passed	-
+operator transport holds the existing Writer flock and passes only a bounded selected request	passed	-
+original slot journal lock uses protected envelope paths and real kernel exclusion without creating a journal	passed	-
+finalization requires an explicit compatible Writer fence before any protected mutation	passed	-
+the compatible Writer fence runs under the original controller lock and a refusal preserves the record	passed	-
+read-only predispatch authorization verifies exact owner binding without an installed fence or writes	passed	-
+operator finalizes only the original pre-dispatch reservation; no native mutations or fabricated execution	passed	-
+reject ready intent exists without changing protected state	passed	-
+reject ready consumed without changing protected state	passed	-
+reject projection completed without changing protected state	passed	-
+reject publication intent without changing protected state	passed	-
+reject journal exists without changing protected state	passed	-
+reject checkout exists without changing protected state	passed	-
+reject rerun without changing protected state	passed	-
+reject still running without changing protected state	passed	-
+reject wrong event without changing protected state	passed	-
+reject wrong head without changing protected state	passed	-
+reject wrong slot without changing protected state	passed	-
+changed record after authorization and forged/edited owner comments fail closed	passed	-
+controller contention and concurrent/repeated finalization never create a second receipt	passed	-
+bounded recovery request accepts only explicit inspect/finalize arguments	passed	-
+the old native event stays spent and a fresh owner event admits Step 3 in the same PR	passed	-
+atomic receipt write rejected before write reconciles without external mutation	passed	-
+atomic receipt write accepted with lost response reconciles without external mutation	passed	-
+wrong attempt and a foreign original run actor never authorize retirement	passed	-
+retire an uncertain ready DELETE only after exact removal evidence and no publication effects	passed	-
+consumed pending admission holds its resource until the original failed run is explicitly retired	passed	-
+ready reconciliation refuses missing removal, replacement and pending comment publication	passed	-
+reconciles a recorded uncertain DELETE without repeating it	passed	-
+ready recovery rechecks event evidence after owner authorization	passed	-
+read-only predispatch reconciliation verifies an existing Outcome from retained intent	passed	-
+read-only predispatch reconciliation verifies an existing Outcome from retained seal	passed	-
+read-only predispatch reconciliation verifies an existing Outcome from retained outcome	passed	-
+read-only predispatch reconciliation verifies an existing Outcome from retained outcome-only	passed	-
+uncertain predispatch Outcome rejects no native comment without native mutation	passed	-
+uncertain predispatch Outcome rejects duplicate native comment without native mutation	passed	-
+uncertain predispatch Outcome rejects changed body without native mutation	passed	-
+uncertain predispatch Outcome rejects foreign author without native mutation	passed	-
+uncertain predispatch Outcome rejects non-Bot author without native mutation	passed	-
+uncertain predispatch Outcome rejects mismatched immutable bot ID without native mutation	passed	-
+uncertain predispatch Outcome rejects foreign comment target without native mutation	passed	-
+uncertain predispatch Outcome rejects missing ready removal without native mutation	passed	-
+uncertain predispatch Outcome rejects replacement command without native mutation	passed	-
+uncertain predispatch Outcome rejects contradictory journal without native mutation	passed	-
+uncertain predispatch Outcome rejects existing checkout without native mutation	passed	-
+uncertain predispatch Outcome rejects original rerun without native mutation	passed	-
+uncertain predispatch Outcome rejects remote head changed without native mutation	passed	-
+uncertain predispatch Outcome rejects foreign intent target without native mutation	passed	-
+uncertain predispatch Outcome rejects wrong intent key without native mutation	passed	-
+uncertain predispatch Outcome rejects missing frozen comment body without native mutation	passed	-
+uncertain predispatch Outcome rejects contradictory seal without native mutation	passed	-
+uncertain predispatch Outcome rejects unfinished PR transition without native mutation	passed	-
+Outcome evidence is re-read after authorization and before the atomic recovery receipt	passed	-
+native comment list and individual read must agree exactly	passed	-
+old target is still permitted without retained markers	passed	-
+consumer smoke projection is permitted without relaxing product tree integrity	passed	-
+a product-tracked consumer smoke path remains part of the exact source tree	passed	-
+capability is bound to exact protected Git acquisition	passed	-
+capability is bound to exact staged tree	passed	-
+every lifecycle mutation checks fresh records and does not retarget the installed gate on refusal	passed	-
+an old independent installer without a source proof is fenced before quiesce, while a proved target completes	passed	-
+root target proof is optional on the existing CLI and bounded to lifecycle mutations	passed	-
+finalization fence follows actual installed current and exact wrapper, never a staged claim	passed	-
+installed 0aff reader blocks finalized receipt while staged candidate drains and advances	passed	-
+v4 prepublication inspection binds exact authority/admission and leaves all terminal evidence unchanged	passed	-
+human renderer header cannot bypass terminal digest, Writer identity or canonical target binding	passed	-
+retained v4 terminal hashes require the original Issue-bound seal and cannot mask an existing invalid outcome hash	passed	-
+even a body with matching protected digest must bind the admitted v4 Step, attempt and authority	passed	-
+changed original run, source authority or retained journal stops v4 inspection before recovery mutation	passed	-
+v4 inspection alone never authorizes collection or publication	passed	-
+uncertain prepublication retains separate native causes privately and never pushes on replay	passed	-
+terminal prepublication recovery publishes one successor for the original v4 admission and preserves the blocked history	passed	-
+terminal prepublication continuation binds and fast-forwards its exact original previous branch head	passed	-
+real broker v4 terminal current hashed outcome inspects and recovers without rewriting history	passed	-
+real broker v4 terminal retained four-field outcome inspects and recovers without rewriting history	passed	-
+a later Actions rerun cannot stand in for the original sealed first attempt	passed	-
+recovered PR rejects a changed native Writer id before Outcome and Ready	passed	-
+recovered PR rejects a changed native Writer type before Outcome and Ready	passed	-
+recovered PR rejects a changed native Writer login before Outcome and Ready	passed	-
+prepublication recovery requires a fresh exact owner-native comment and the original Writer Bot identity	passed	-
+prepublication recovery rejects failed-result before importing retained bytes	passed	-
+prepublication recovery rejects unknown-containment before importing retained bytes	passed	-
+prepublication recovery rejects missing-journal before importing retained bytes	passed	-
+prepublication recovery rejects collection before importing retained bytes	passed	-
+prepublication recovery rejects progress before importing retained bytes	passed	-
+prepublication recovery rejects intent before importing retained bytes	passed	-
+prepublication recovery rejects controller before importing retained bytes	passed	-
+prepublication recovery rejects changed authority without a Writer push	passed	-
+prepublication recovery rejects changed request without a Writer push	passed	-
+prepublication recovery rejects changed remote without a Writer push	passed	-
+prepublication recovery rejects changed candidate without a Writer push	passed	-
+prepublication recovery rejects changed dirty without a Writer push	passed	-
+prepublication recovery rejects changed incomplete without a Writer push	passed	-
+prepublication recovery applies the ordinary isolated importer to identity	passed	-
+prepublication recovery applies the ordinary isolated importer to mode	passed	-
+prepublication recovery applies the ordinary isolated importer to transient-secret	passed	-
+a failed prepublication push consumes its one durable authorization while the contained controller can drain	passed	-
+publication reservation failure performs zero pushes and preserves the original terminal state	passed	-
+a crash after reservation consumes the authorization without publishing or recollecting on replay	passed	-
+changed journal after object validation still blocks publication reservation	passed	-
+changed authorization after object validation still blocks publication reservation	passed	-
+changed last-ref after object validation still blocks publication reservation	passed	-
+a lost successor Outcome response resumes native observation without another publication push	passed	-
+successor Outcome rejects wrong-id at receipt and Ready, then resumes its original publication	passed	-
+successor Outcome rejects wrong-type at receipt and Ready, then resumes its original publication	passed	-
+successor Outcome rejects wrong-parent at receipt and Ready, then resumes its original publication	passed	-
+failed recovered Ready retains the successor Outcome and resumes handoff without a push or recollection	passed	-
+lost recovered Ready response is reconciled by exact native state without repeating the transition	passed	-
+owner recovery input keeps existing requests and makes prepublication an explicit bounded opt-in	passed	-
+owner recovery CLI rejects an implicit prepublication input before invoking the protected helper	passed	-
+prior Writer context is fetched by exact protected pointer and leaves immutable admission unchanged	passed	-
+unverified identity cannot become prior worker context	passed	-
+unverified parent cannot become prior worker context	passed	-
+unverified body cannot become prior worker context	passed	-
+unverified lineage cannot become prior worker context	passed	-
+bounded prior context retains final diagnostics with a visible UTF-8 clipping warning	passed	-
+context redacts secret values and preserves readable line boundaries	passed	-
+protected collection requires exact nonterminal contained admission and rejects caller paths	passed	-
+root Writer collects worker-private atomic replacements without changing modes, then publishes and readies	skip	requires native Linux root and distinct numeric worker/collector identities
+private-mode source survives failed publication and explicit same-attempt recovery without worker replay	skip	requires native Linux root
+real bounded dispatcher process returns the same attempt envelope without publication credentials	passed	-
+a failed process with unparseable stderr retains unknown child evidence	passed	-
+native process timeout is bounded and cannot be relabeled not_started	passed	-
+cancellation without model-UID acknowledgement retains unknown containment	passed	-
+an unsupported required validation stops before the process boundary	passed	-
+cooperative cancellation requires the inner receipt before durable finalization	passed	-
+an already cancelled controller never launches another dispatcher	passed	-
+exit zero cannot replace an absent inner containment receipt	passed	-
+dispatcher refuses unresolved permission rather than supplying another default	passed	-
+specific safe worker failure and known cause survive the dispatcher	passed	-
+independent recorder notices do not obscure the final worker cause or containment envelope	passed	-
+dispatcher keeps a durable primary reference when fallback updates fail	passed	-
+dispatcher reports both unavailable recorders independently without replacing the execution failure	passed	-
+fallback admission fails closed before a dispatcher can start	passed	-
+synchronous spawn failure reaches finalization with safe OS evidence and no child	passed	-
+asynchronous missing executable proves no child and retires only after durable failure evidence	passed	-
+successful process cannot hide a cleanup failure	passed	-
+worker cause survives a later cleanup failure and both retain durable references	passed	-
+dispatcher process crash leaves an independently readable durable capsule	passed	-
+contained cleanup failure preserves the semantic result with an explicit retained-resource warning	passed	-
+automatic dispatch default follows the scrubbed worker budget rather than the controller environment	passed	-
+dispatch preserves malformed native output plus recorder failure before finalization and excludes it from public details	passed	-
+containment group probe exceptions survive as protected observations without proving absence	passed	-
+sealed unrelated missing record does not block a fresh independent manual admission	passed	-
+sealed unrelated corrupt record does not block a fresh independent manual admission	passed	-
+sealed unrelated incompatible record does not block a fresh independent manual admission	passed	-
+damaged publication with unproven ownership identifies its exact conflict	passed	-
+damaged publication with same Task ownership identifies its exact conflict	passed	-
+only successful same-Task native admissions select the latest display projection	passed	-
+uncertain sibling push/PR intent holds only its exact repository and ref	passed	-
+unknown lifecycle operation holds its exact PR while same-attempt recovery remains available	passed	-
+terminal-outcome cannot change a fresh Issue PR while a sibling owns its unresolved lifecycle operation	passed	-
+finish cannot change a fresh Issue PR while a sibling owns its unresolved lifecycle operation	passed	-
+complete-handoff retains its durable Outcome without Ready while a sibling lifecycle intent is unresolved	passed	-
+authorized original push recovery cannot bypass a sibling lifecycle hold on the same ref	passed	-
+a late automatic result on an independent branch reports its original PR without restoring Task projections	passed	-
+late current remediation BLOCKED Outcome cannot draft a newer native Step Ready PR	passed	-
+Writer stops a competing candidate before push	passed	-
+an uncertain sibling PR creation cannot fall back to an Issue Outcome	passed	-
+first authorized sibling publication uses current Step metadata without completing its newer sibling	passed	-
+recovery collection validates the exact unconsumed authorization without mutation or reservation	passed	-
+recovery collection retains native intent, owner, freshness and original-run gates	passed	-
+consumed recovery permits collection only for its exact published binding and receipt	passed	-
+ordinary uncertain publication and replay cannot authorize recovery or another push	passed	-
+Issue continuation recovery binds its admitted previous head and reuses the same PR	passed	-
+Issue publication recovery ignores a historical closed PR on the reused branch	passed	-
+Issue publication recovery ignores a historical merged PR on the reused branch	passed	-
+Issue recovery fails closed on multiple current PRs before another push	passed	-
+Issue recovery preserves a previously resolved PR when it is closed	passed	-
+Issue recovery preserves a previously resolved PR when it is replaced	passed	-
+label-launched publication recovery binds the consumed command and preserves its Step	passed	-
+fresh native owner authorization binds every intent coordinate and the completed original run	passed	-
+an original workflow rerun supplies no recovery authority, but a later fresh owner comment still can	passed	-
+recovery revalidates live Issue/PR/Reviewer authority before pushing	passed	-
+changed remote, changed candidate and missing bundle all block before recovery push	passed	-
+valid recovery reserves once, pushes the exact candidate once, reconciles and replays its receipt	passed	-
+explicit recovery excludes a simultaneous controller or recovery before reading the private journal	passed	-
+recovery does not push when the last authority/comment/ref observation changes or the reservation cannot be written	passed	-
+a valid linear candidate that does not descend from the recorded previous publication is blocked	passed	-
+a nonzero recovery push with an exact successful observation reconciles without another push	passed	-
+reconciled recovery retains original native cause only in protected record evidence	passed	-
+ambiguous observation after a successful recovery push retains diagnostics and cannot retry	passed	-
+ambiguous observation after a failed recovery push retains diagnostics and cannot retry	passed	-
+a crash after reservation consumes the authorization before any Git mutation	passed	-
+failed recovery requires a new owner decision and never discards earlier durable failure receipts	passed	-
+recovery retains trusted identity validation for the recorded exact candidate	passed	-
+recovery retains trusted path validation for the recorded exact candidate	passed	-
+recovery retains trusted file-mode validation for the recorded exact candidate	passed	-
+recovery retains trusted secret validation for the recorded exact candidate	passed	-
+recovery retains trusted merge validation for the recorded exact candidate	passed	-
+the explicit Issue recovery command continues the original readiness/Outcome without a new Codex call	passed	-
+the explicit Issue recovery command continues a handoff with generated residue without a new Codex call	passed	-
+the explicit PR recovery command continues the original readiness/Outcome without a new Codex call	passed	-
+the explicit PR recovery command continues a handoff with generated residue without a new Codex call	passed	-
+an ambiguous Outcome update resumes by observation of the same comment without another push	passed	-
+recovery failure preview survives the durable store, helper wire and terminal JSON with explicit truncation	passed	-
+safe Git projection keeps UTF-8 byte bounds and the original truncation metadata across repeated projections	passed	-
+a real rejecting Git remote supplies the sanitized durable recovery preview	passed	-
+recovery cannot finish a blocked child with meaningful dirty work or a changed candidate, and missing execution evidence cannot push	passed	-
+new admission Outcome binds protected snapshot instead of manufacturing a public Request	passed	-
+automatic Outcome keeps one canonical machine block and initially visible warnings	passed	-
+worker claims cannot inject human-facing headings, folded HTML, links or authority fences	passed	-
+unique Issue PR discovery returns fresh detail including native mergeability	passed	-
+only a verified Writer transition permits known predecessor/candidate propagation	passed	-
+Writer transition still rejects foreign head	passed	-
+Writer transition still rejects foreign linkage	passed	-
+Writer transition still rejects base rewrite	passed	-
+Issue PR discovery rejects changed head between list and detail	passed	-
+Issue PR discovery rejects changed branch between list and detail	passed	-
+Issue PR discovery rejects changed base head between list and detail	passed	-
+Issue PR discovery rejects changed base branch between list and detail	passed	-
+Issue PR discovery rejects changed head repository between list and detail	passed	-
+Issue PR discovery rejects changed base repository between list and detail	passed	-
+Issue PR discovery rejects changed Issue linkage between list and detail	passed	-
+Issue PR discovery rejects changed PR number between list and detail	passed	-
+Issue PR discovery rejects changed open state between list and detail	passed	-
+Issue PR discovery rejects changed merge state between list and detail	passed	-
+list/detail descendant main movement preserves PR identity and independent mergeability	passed	-
+derived title and Step label drift between list/detail reads is not a Task identity change	passed	-
+fresh Issue publication creates a current PR with none branch history	passed	-
+fresh Issue publication creates a current PR with closed branch history	passed	-
+fresh Issue publication creates a current PR with merged branch history	passed	-
+a matching current open PR reconciles idempotently alongside closed and merged history	passed	-
+a reconciled existing PR that later closes cannot authorize a replacement creation	passed	-
+a reconciled existing PR that later merges cannot authorize a replacement creation	passed	-
+a different compatible open PR cannot replace the already observed current publication target	passed	-
+multiple current PR candidates fail closed without choosing a compatible subset	passed	-
+an accepted PR POST with a lost response reconciles once despite historical branch reuse	passed	-
+uncertain PR creation rejects a replacement with missing binding	passed	-
+uncertain PR creation rejects a replacement with another attempt binding	passed	-
+uncertain PR creation rejects a replacement with matching prefix binding	passed	-
+an uncertain PR POST whose current result is absent never creates a duplicate	passed	-
+an uncertain PR POST whose current result is closed never creates a duplicate	passed	-
+an uncertain PR POST whose current result is merged never creates a duplicate	passed	-
+blocked Issue execution uses the Issue when only closed history exists	passed	-
+blocked Issue execution uses the Issue when only merged history exists	passed	-
+blocked publication targets and drafts only the current PR among historical branch matches	passed	-
+current PR resolution preserves the head repository binding	passed	-
+current PR resolution preserves the base repository binding	passed	-
+current PR resolution preserves the base branch binding	passed	-
+current PR resolution preserves the head branch binding	passed	-
+current PR resolution preserves the Issue linkage binding	passed	-
+current open PR resolution preserves the exact published-head readiness gate	passed	-
+production auto v4 dispatch verifies Draft before continuation	passed	-
+production auto v4 label verifies Draft before continuation	passed	-
+production auto Draft failed stops or reconciles before continuation	passed	-
+production auto Draft unconfirmed stops or reconciles before continuation	passed	-
+production auto Draft lost-readback stops or reconciles before continuation	passed	-
+production auto Draft lost-response stops or reconciles before continuation	passed	-
+production auto binds the Draft transition to the admitted authority snapshot	passed	-
+production auto rejects an untrusted native Reviewer identity before Draft or continuation	passed	-
+production manual v4 dispatch verifies Draft before continuation	passed	-
+production manual v4 label verifies Draft before continuation	passed	-
+production manual Draft failed stops or reconciles before continuation	passed	-
+production manual Draft unconfirmed stops or reconciles before continuation	passed	-
+production manual Draft lost-readback stops or reconciles before continuation	passed	-
+production manual Draft lost-response stops or reconciles before continuation	passed	-
+production manual binds the Draft transition to the admitted authority snapshot	passed	-
+production manual rejects an untrusted native Reviewer identity before Draft or continuation	passed	-
+production manual handoff rechecks Draft after admission and recovers without republishing authority	passed	-
+repository Git paths reject traversal, metadata escape and malformed components	passed	-
+Writer preserves original commit attribution for repository-wide changes, remediation=false	passed	-
+Writer preserves original commit attribution for repository-wide changes, remediation=true	passed	-
+Writer accepts a non-linear unpublished task commit with truthful attribution	passed	-
+Writer rejects symlink and gitlink file modes on any repository path	passed	-
+Writer does not follow a symlink-style Git metadata handoff	passed	-
+Writer cannot import a task checkout with a changed branch identity	passed	-
+Writer rejects malformed repository paths in imported commits	passed	-
+known malformed unrelated records hold only their Task and physical slot	passed	-
+contained preserved work releases its slot before publication (clean=true)	passed	-
+contained preserved work releases its slot before publication (clean=false)	passed	-
+unproven resource release remains scoped (unknown-child)	passed	-
+unproven resource release remains scoped (unknown-containment)	passed	-
+unproven resource release remains scoped (no-preservation)	passed	-
+unproven resource release remains scoped (different-envelope)	passed	-
+manual handoff does not reserve a physical slot and trusted legacy completion needs no new journal field	passed	-
+scanning preserves corrupt identities and unidentifiable records cannot be assumed to use another slot	passed	-
+an unreadable journal reports the exact held resource and does not affect another slot	passed	-
+parseable records without an execution identity remain explicit uncertainty	passed	-
+a corrupt other-repository namespace does not block a known independent Task check	passed	-
+a live reservation keeps bounded drain while a contained controller leaves publication recovery intact	passed	-
+auto admission continues Issue Step absent / Writer Step absent as 1	passed	-
+auto admission continues Issue Step absent / Writer Step 3 as 4	passed	-
+auto admission continues Issue Step 3 / Writer Step 3 as 4	passed	-
+auto admission continues Issue Step 5 / Writer Step 3 as 6	passed	-
+auto admission continues Issue Step 5 / Writer Step absent as 6	passed	-
+auto rejects step-2 without allocating or projecting a Step	passed	-
+auto rejects step-3, step-5 without allocating or projecting a Step	passed	-
+auto rejects step-invalid without allocating or projecting a Step	passed	-
+auto rejects step-9007199254740991 without allocating or projecting a Step	passed	-
+manual admission continues Issue Step absent / Writer Step absent as 1	passed	-
+manual admission continues Issue Step absent / Writer Step 3 as 4	passed	-
+manual admission continues Issue Step 3 / Writer Step 3 as 4	passed	-
+manual admission continues Issue Step 5 / Writer Step 3 as 6	passed	-
+manual admission continues Issue Step 5 / Writer Step absent as 6	passed	-
+manual rejects step-2 without allocating or projecting a Step	passed	-
+manual rejects step-3, step-5 without allocating or projecting a Step	passed	-
+manual rejects step-invalid without allocating or projecting a Step	passed	-
+manual rejects step-9007199254740991 without allocating or projecting a Step	passed	-
+a changed Issue numbering position during admission stops before durable reservation or projection	passed	-
+an owner position change after durable admission leaves a recoverable same-attempt projection refusal	passed	-
+quiet orchestration reports its real operation, periodic wait and terminal transition without payloads	passed	-
+failed orchestration reports failure, preserves original rejection and never serializes it	passed	-
+an unavailable progress output surface cannot duplicate or replace an operation	passed	-
+colliding Task, PR and run numbers from a foreign repository cannot reserve a child or reach Writer mutation	passed	-
+a foreign native run with identical numeric identities cannot create an admission or consume its ready label	passed	-
+a SERIAL physical slot is exclusive across Tasks, while independent manual work may proceed	passed	-
+cancelled-unknown predecessor holds its actual resource without occupying an independent manual identity	passed	-
+interrupted-no-journal predecessor holds its actual resource without occupying an independent manual identity	passed	-
+recovery-pending predecessor holds its actual resource without occupying an independent manual identity	passed	-
+drain waits for every admitted controller and preserves inert recovery records	passed	-
+waiting beyond two minutes preserves a ready event bound at native run creation	passed	-
+run-creation freshness stays bounded even after a valid queue wait	passed	-
+a waiting run cannot consume a removed or replacement ready command	passed	-
+a canceled pending run or native rerun cannot create a fresh admission	passed	-
+new gate initialization and lifecycle preserve the sealed original gate and original records	passed	-
+both stores contribute pending Task and slot checks without conflating independent Tasks	passed	-
+unknown original containment remains visible and prevents drain or verified resume	passed	-
+active old-digest work holds its concrete resource while independent admission stays available > original store	passed	-
+active old-digest work holds its concrete resource while independent admission stays available > current store	passed	-
+active old-digest work holds its concrete resource while independent admission stays available	passed	-
+malformed lifecycle holds its own Task and slot without blocking an unrelated resource	passed	-
+compatibility verification failure precedes creation and mutation of a new gate	passed	-
+state selection is a fixed internal allowlist and legacy default retains its original file	passed	-
+plural migration binds raw installation digest and namespaces current records while retaining flat originals	passed	-
+SERIAL compatibility keeps original primary evidence and inspects foreign pending work in the current pool	passed	-
+plural compatibility composes actual process-selected publication store for every configured repository	passed	-
+plural compatibility rejects hidden flat or unconfigured current records before a filtered lookup	passed	-
+plural compatibility permits an empty new store but never a selected-view receipt digest	passed	-
+plural migration does not accept changed runtime identity, trust fields or a missing original anchor	passed	-
+ordinary consumers without a compatibility receipt preserve existing path semantics	passed	-
+fixed retained bundle survives same-revision target snapshot changes and rejects mixed bundle paths	passed	-
+previous canonical-release receipt paths remain readable through their exact original context	passed	-
+configured deployment links retain exact canonical targets and original inventory	passed	-
+source tree hash uses distinct raw-target link rows and preserves the plain-file recipe	passed	-
+configured source links reject changed-target	passed	-
+configured source links reject escape-target	passed	-
+configured source links reject relative-target	passed	-
+configured source links reject unknown-link	passed	-
+configured source links reject target-symlink	passed	-
+configured source links reject target-mode	passed	-
+configured source links reject missing-link	passed	-
+receipt link declarations use the exact bounded deployment alias contract	passed	-
+declared aliases require the protected root owner even when target bytes match	skip	Requires root-owned and non-root-owned aliases in the same fixture
+original complete/legacy/manual/unexecuted refusal records retain their exact context and bytes	passed	-
+original validator rejects malformed sealed envelopes and missing legacy evidence remains unknown	passed	-
+complete inventories reject extra, duplicate and altered historical/current identities	passed	-
+old-digest pool handoffs retain structural read access without historical disposition	passed	-
+a refused PR admission remains readable before its canonical Task could be resolved	passed	-
+sealed ownership remains strict on primary while distinct managed resource ignores unrelated history	passed	-
+original active and unknown containment remain visible through the original classifier	passed	-
+source, configuration, original gate and target digest are independently immutable	passed	-
+public selection works without private checks; root publication revalidates private evidence	passed	-
+capacity changes keep context while consumer identity changes remain blocked	passed	-
+protected compatibility reads reject receipt-mode	passed	-
+protected compatibility reads reject receipt-symlink	passed	-
+protected compatibility reads reject consumer-hardlink	passed	-
+protected compatibility reads reject source-symlink	passed	-
+protected compatibility reads reject store-symlink	passed	-
+protected compatibility reads reject parent-mode	passed	-
+original SERIAL history retains Task publication checks while maintenance follows containment	passed	-
+a retained pre-admission refusal is idle only before any execution or publication effect	passed	-
+current effect overlay clears an original manual PR refusal without rewriting frozen history	passed	-
+Git profile update preserves immutable SERIAL target and completed pool history while new rows use live digest	passed	-
+old pool rows remain structurally readable without substituting for exact original terminal journal proof	passed	-
+completed prior manual pool result remains readable without manufacturing a worker journal	passed	-
+retained pool refusals and both original v3 manual receipts remain read-only after a Git profile change	passed	-
+changed Git config cannot replace the immutable receipt target or dispense with its frozen snapshot	passed	-
+ordinary root loading binds the live pool gate and allows old digest only inside exact transition operation	passed	-
+frozen target does not authorize changes to live resource paths or Unix identities	passed	-
+sealed unrelated history does not block an independent managed attempt (missing)	passed	-
+sealed unrelated history does not block an independent managed attempt (corrupt)	passed	-
+sealed unrelated history does not block an independent managed attempt (blocked-lifecycle)	passed	-
+scoped current operations preserve corrupt and incompatible unrelated rows for inspection	passed	-
+current historical-program dispatch does not classify unrelated logical state	passed	-
+unsealed original ownership remains a global migration boundary	passed	-
+a missing sealed record may recover only immutable ownership from its exact original journal	passed	-
+scoped plural lookup preserves the protected store-root boundary	passed	-
+plural original dispatch stays bound to the original repository with unchanged historical envelopes	passed	-
+fixed original program preserves duplicate receipts and only recreates the permitted environment	passed	-
+malformed original receipt is rejected ([]) without diagnostic leakage	passed	-
+malformed original receipt is rejected (null) without diagnostic leakage	passed	-
+malformed original receipt is rejected (true) without diagnostic leakage	passed	-
+"malformed original receipt is rejected (""private dia) without diagnostic leakage"	passed	-
+malformed original receipt is rejected ({}\\nnot-json) without diagnostic leakage	passed	-
+"malformed original receipt is rejected ({""status"":""o) without diagnostic leakage"	passed	-
+failed original programs expose only fixed public codes; bounds terminate the subprocess	passed	-
+historical root dispatch validates both stores, strips only the transport slot, and leaves current runs for current Writer	passed	-
+old inference, ordinary automatic completion and wrong caller UID never invoke original programs	passed	-
+own historical predispatchPending=record blocks mutations while preserving read-only inspection	passed	-
+own historical predispatchPending=null blocks mutations while preserving read-only inspection	passed	-
+own historical predispatchRecovery=record blocks mutations while preserving read-only inspection	passed	-
+own historical predispatchRecovery=null blocks mutations while preserving read-only inspection	passed	-
+a retained manual marker blocks native manual publication before invoking the archived helper	passed	-
+manual socket route preserves original duplicate result without granting ordinary Writer the capability	passed	-
+unprivileged recovery uses public membership without opening private stores	passed	-
+actual archived recovery entrypoint rejects invalid requests without launching inference	passed	-
+real archived Writer broker reads and replays the original envelope in its isolated module graph	passed	-
+retained release containing the adapter verifies its exact graph before preserving original SERIAL context	passed	-
+seven retained SERIAL receipts allow v4 CR-140-001 Draft, exact replay and lost response without altering history	passed	-
+current uncertain intent resumes only the exact binding; retained completed replay is read-only	passed	-
+four configured repositories isolate equal review IDs and retain flat ownership at the anchor	passed	-
+unknown ownership, unresolved old intent, corrupt/foreign/mixed records and collisions fail before Draft > foreign original	passed	-
+unknown ownership, unresolved old intent, corrupt/foreign/mixed records and collisions fail before Draft > wrong original ID	passed	-
+unknown ownership, unresolved old intent, corrupt/foreign/mixed records and collisions fail before Draft > unknown original binding	passed	-
+unknown ownership, unresolved old intent, corrupt/foreign/mixed records and collisions fail before Draft > active original intent	passed	-
+unknown ownership, unresolved old intent, corrupt/foreign/mixed records and collisions fail before Draft > uncertain original intent	passed	-
+unknown ownership, unresolved old intent, corrupt/foreign/mixed records and collisions fail before Draft > corrupt original	passed	-
+unknown ownership, unresolved old intent, corrupt/foreign/mixed records and collisions fail before Draft > mixed envelope	passed	-
+unknown ownership, unresolved old intent, corrupt/foreign/mixed records and collisions fail before Draft > anchor collision	passed	-
+unknown ownership, unresolved old intent, corrupt/foreign/mixed records and collisions fail before Draft > foreign namespace	passed	-
+unknown ownership, unresolved old intent, corrupt/foreign/mixed records and collisions fail before Draft > wrong namespace binding	passed	-
+unknown ownership, unresolved old intent, corrupt/foreign/mixed records and collisions fail before Draft > nonnumeric file	passed	-
+unknown ownership, unresolved old intent, corrupt/foreign/mixed records and collisions fail before Draft	passed	-
+current Task executes its trusted Decision and ignores obsolete body execution prose/lookalike comments	passed	-
+closing authorization remains explicit rather than a PR auto-closing keyword	passed	-
+typed relationship projection removes all canonical GitHub closing forms without changing unrelated prose	passed	-
+typed semantic authority failures are visible domain blockers	passed	-
+contained no-change Task completion publishes one Issue Outcome with immutable request/result binding and no PR	passed	-
+Task source publication binds its typed Outcome to the unique durable PR	passed	-
+Task blocked without progress publishes an Issue Outcome without creating a review artifact	passed	-
+manual non-source Task creates a handoff without requiring a meaningless Git head	passed	-
+current PR remediation publishes a new head under its exact native CR admission	passed	-
+a descriptive title drift does not invalidate the native result binding	passed	-
+current remediation can rebut a finding without a cosmetic commit or self-approval	passed	-
+safe worker BLOCKED without progress reports a failed job without replaying execution	passed	-
+safe worker BLOCKED with published progress reports a failed job without replaying execution	passed	-
+known contained worker CODEX_RESULT_MISSING preserves progress once and retains domain classification with a failed job	passed	-
+known contained worker CODEX_RESULT_INVALID preserves progress once and retains domain classification with a failed job	passed	-
+known contained worker CODEX_JSON_INVALID preserves progress once and retains domain classification with a failed job	passed	-
+known contained worker CODEX_NONZERO_EXIT preserves progress once and retains domain classification with a failed job	passed	-
+known contained worker CODEX_OUTPUT_TOO_LARGE preserves progress once and retains domain classification with a failed job	passed	-
+known contained worker CODEX_RUNTIME_TIMEOUT preserves progress once and retains domain classification with a failed job	passed	-
+physical INTERNAL_FAILURE stays red even with known containment and a published Outcome	passed	-
+physical DISPATCH_NOT_STARTED stays red even with known containment and a published Outcome	passed	-
+physical PROCESS_START_FAILED stays red even with known containment and a published Outcome	passed	-
+physical WRITER_HELPER_TIMEOUT stays red even with known containment and a published Outcome	passed	-
+physical TRUSTED_GIT_FAILED stays red even with known containment and a published Outcome	passed	-
+blocked remediation is draft, including a no-progress result	passed	-
+uncommitted work remains a physical preservation failure with no commits	passed	-
+uncommitted work remains a physical preservation failure with some commits	passed	-
+contained successful handoff with generated residue stays green with a durable actionable warning on replay	passed	-
+replay restores the Writer warning receipt when completion preceded the runner terminal journal write	passed	-
+a failed terminal journal write remains red on replay even after Writer persisted successful handoff with a warning	passed	-
+successful worker with generated residue stays red when collection is uncertain or failed	passed	-
+successful worker with generated residue stays red when clean-observation is uncertain or failed	passed	-
+successful worker with generated residue stays red when publication is uncertain or failed	passed	-
+successful worker with generated residue stays red when authority is uncertain or failed	passed	-
+successful worker with generated residue stays red when containment is uncertain or failed	passed	-
+successful worker with generated residue stays red when outcome is uncertain or failed	passed	-
+successful worker with generated residue stays red when journal is uncertain or failed	passed	-
+known current success without source changes publishes its no-PR result once	passed	-
+a domain-looking code cannot hide unknown execution, containment or publication	passed	-
+loss of scope with an unknown reserved execution remains red	passed	-
+failure at collection cannot turn a worker domain result green	passed	-
+failure at publication cannot turn a worker domain result green	passed	-
+failure at outcome cannot turn a worker domain result green	passed	-
+failure at journal cannot turn a worker domain result green	passed	-
+failure at draft cannot turn a worker domain result green	passed	-
+defaulted base remains immutable when live main advances after admission	passed	-
+resumed admission revalidates authority within the normal terminal boundary	passed	-
+CLI reporting emits an error and nonzero exit for a handled domain block or internal failure	passed	-
+a worker capability blocker reaches the Outcome as a bounded redacted claim	passed	-
+original execution failure survives dirty checkout and retains warning on replay	passed	-
+original execution failure survives incomplete observation and retains warning on replay	passed	-
+trusted fetch finishes without detached maintenance before checkout access is transferred	passed	-
+same-UID mode-0600 tracked and untracked artifacts are fully observed without permission repair	passed	-
+collection never invokes worker filters, fsmonitor, hooks, or copied nested metadata	passed	-
+trusted ignore copies retain nested patterns, negation, and raw pathname handling	passed	-
+copied attributes preserve safe line-ending normalization while raw source bytes stay intact	passed	-
+ignored and non-ignored empty directories retain the existing clean-tree meaning	passed	-
+checkout acquisition rejects symlinks in any absolute ancestor	passed	-
+object import rejects unsafe selected refs and ignores unreachable object residue	passed	-
+worktree observation preserves candidates with unknown hardlink or inaccessible residue	passed	-
+symlink residue is observed without opening its external target	passed	-
+distinct Linux UIDs preserve private package-lock.json while recording an actionable collection frontier	skip	requires native root test identity for disposable synthetic UID separation; no escalation attempted
+distinct Linux UIDs preserve private vibevm/vibespecs/boot/INDEX.md while recording an actionable collection frontier	skip	requires native root test identity for disposable synthetic UID separation; no escalation attempted
+a read-only trusted scratch filesystem reports EROFS separately from source-read denial	skip	requires native root and a disposable private mount namespace; no escalation attempted
+collection distinguishes ignored generated cache from tracked and non-ignored work without reconciling it	passed	-
+an unreadable generated regular file preserves the candidate with unknown observation and unchanged bytes	passed	-
+an unreadable ignored cache is irrelevant while inaccessible non-ignored work preserves an unknown observation	passed	-
+tracked permission failures preserve the candidate without classifying unreadable changes as a diff	passed	-
+an expected diff status never swallows a fatal trusted Git failure	passed	-
+attempt journal parsing preserves original exception through direct reads and handled scans	passed	-
+original compatibility process failure retains native output, exit and signal behind unchanged public code	passed	-
+compatibility process spawn and stream exceptions preserve their original native cause	passed	-
+compatibility and bootstrap wrappers preserve a final native code after diagnostic or progress notices	passed	-
+predispatch target wrapper preserves the protected filesystem failure without exposing it as public code	passed	-
+consumer bootstrap internal program retains original process output while keeping its domain classification	passed	-
+lock helper failure preserves original stderr and exit without running the protected action	passed	-
+lock release keeps a stream failure and an earlier action cause independently	passed	-
+Writer publication token requests exactly the admitted permissions plus workflow writes	passed	-
+historical Task reads include private PR authority without any publication permission	passed	-
+protected Developer issuer: exact scope	passed	-
+protected Developer issuer: missing CI permission	passed	-
+protected Developer issuer: additional write permission	passed	-
+protected Developer issuer: additional repository	passed	-
+protected Developer issuer: different repository	passed	-
+protected Developer issuer: membership unreadable	passed	-
+execution and cleanup select only the frozen installation work group, including secondary slots	passed	-
+one native session-total snapshot preserves all supported counters without deriving totals	passed	-
+missing or unsafe native counters remain individually unavailable without coercion	passed	-
+missing, malformed, truncated or ambiguous native streams never select or sum usage	passed	-
+worker prose and semantic claims cannot establish native usage	passed	-
+native usage survives semantic validation failure and nonzero child exit	passed	-
+successful runtime durably prepares evidence then cleans only after outer containment	passed	-
+failures before child, child nonzero, parsing and runtime finalization persist independently > config	passed	-
+failures before child, child nonzero, parsing and runtime finalization persist independently > arguments	passed	-
+failures before child, child nonzero, parsing and runtime finalization persist independently > spawn	passed	-
+failures before child, child nonzero, parsing and runtime finalization persist independently > child	passed	-
+failures before child, child nonzero, parsing and runtime finalization persist independently > parse	passed	-
+failures before child, child nonzero, parsing and runtime finalization persist independently	passed	-
+diagnostic capture and primary store failure retain sandbox plus an independent durable capsule > capture	passed	-
+diagnostic capture and primary store failure retain sandbox plus an independent durable capsule > store	passed	-
+diagnostic capture and primary store failure retain sandbox plus an independent durable capsule	passed	-
+cleanup EACCES and EPERM survive as cleanup causes, with safe OS context and retained artifacts > EACCES	passed	-
+cleanup EACCES and EPERM survive as cleanup causes, with safe OS context and retained artifacts > EPERM	passed	-
+cleanup EACCES and EPERM survive as cleanup causes, with safe OS context and retained artifacts	passed	-
+primary and cleanup-store failure still leave cleanup cause in independent capsule	passed	-
+unknown containment and failure of fallback update prohibit deletion	passed	-
+existing protected sandbox is never adopted, chmodded or deleted by another invocation	passed	-
+fallback update failure during finalization leaves the preceding durable operation intact	passed	-
+more than eight contained preflight failures retire diagnostic capacity without deleting retained resources	passed	-
+contained cleanup failures preserve resources and final inode evidence while reclaiming diagnostic capacity	passed	-
+unknown cleanup processes and unproven final diagnostic persistence keep their active capsules > unknown-cleanup	passed	-
+unknown cleanup processes and unproven final diagnostic persistence keep their active capsules > archive-store-failed	passed	-
+unknown cleanup processes and unproven final diagnostic persistence keep their active capsules > archive-store-unproven	passed	-
+unknown cleanup processes and unproven final diagnostic persistence keep their active capsules	passed	-
+final diagnostic retirement preserves the configured debug store mode	passed	-
+no-child dispatch retirement never replaces unknown or pending actual runtime evidence > unknown-child	passed	-
+no-child dispatch retirement never replaces unknown or pending actual runtime evidence > unknown-containment	passed	-
+no-child dispatch retirement never replaces unknown or pending actual runtime evidence > sandbox-created	passed	-
+no-child dispatch retirement never replaces unknown or pending actual runtime evidence > input-created	passed	-
+no-child dispatch retirement never replaces unknown or pending actual runtime evidence > runtime-stage	passed	-
+no-child dispatch retirement never replaces unknown or pending actual runtime evidence > runtime-child	passed	-
+no-child dispatch retirement never replaces unknown or pending actual runtime evidence > persistence-failed	passed	-
+no-child dispatch retirement never replaces unknown or pending actual runtime evidence	passed	-
+normal runtime retains original parse output and code-less exceptions while public details remain bounded references > invalid-json	passed	-
+normal runtime retains original parse output and code-less exceptions while public details remain bounded references > uncoded-exception	passed	-
+normal runtime retains original parse output and code-less exceptions while public details remain bounded references	passed	-
+original child evidence and independent recorder failure both survive a primary serializer failure	passed	-
+native structured errors without a message survive normal capture independently of semantic result	passed	-
+runtime stream errors are captured with their original cause and retain unknown containment	passed	-
+observed native errors remain durable after successful recovery without changing semantic success	passed	-
+final retirement keeps original runtime evidence primary and cleanup evidence separate	passed	-
+a non-Error exception cannot break runtime failure finalization	passed	-
+failure of both runtime recorders emits an independent safe evidence-gap notice	passed	-
+CLI reports a dropped native Fast tier even if the worker emitted a successful result	passed	-
+long event streams retain a small late result and native usage without a lifetime capture limit	passed	-
+record overflow and late malformed records fail without accepting an earlier good result	passed	-
+Unicode result limits use the same codepoint units as JSON Schema including split UTF-8	passed	-
+late diagnostic errors retain bounded redacted messages independently of tool output	passed	-
+governed runtime keeps semantic result and late diagnostic errors after capture clipping	passed	-
+runtime budget resolution preserves supported overrides and safe defaults	passed	-
+a near-limit record in one-byte fragments keeps bounded retained heap	passed	-
+native timeout preserves reaped inner containment evidence	passed	-
+native timeout preserves missing inner containment evidence	passed	-
+native timeout preserves invalid inner containment evidence	passed	-
+worker arguments resolve absent profiles and preserve explicit unknown identifiers	passed	-
+workspace preflight needs no path list and preserves sandbox and symlink containment	passed	-
+disposable preflight probe cleanup retains its original warning without changing successful preflight	passed	-
+missing and malformed diagnostics cannot prove the child did not start	passed	-
+explicit launcher observations preserve each child state	passed	-
+launcher diagnostics preserve bounded inner child exits and safe signals	passed	-
+invalid inner child exit metadata remains unknown without discarding the causal diagnostic	passed	-
+semantic result contains no model-managed deterministic metadata	passed	-
+Codex child exit remains an execution exit and is not confused with publication exit	passed	-
+fresh task OpenSSL config remains group-readable under a private deployment umask	passed	-
+sandbox identity capture rejects redirected roots and preserves integer precision	passed	-
+hung cleanup force-settles without claiming descendant containment or retrying	passed	-
+cleanup crosses only the fixed runtime UID boundary with bounded sanitized failures	passed	-
+cleanup helper malformed receipt and stderr keep protected original evidence without changing public error fields	passed	-
+same-UID overlapping runtimes isolate state and cancellation/finalization to their own attempt	passed	-
