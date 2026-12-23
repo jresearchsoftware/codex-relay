@@ -79,7 +79,7 @@ test('one team admission holds Writer and drain until the original attempt settl
     execute: async (_envelope, { mode, saveCheckpoint, checkpoint: retained }) => {
       assert.equal(mode, 'reconcile');
       assert.deepEqual(retained, checkpoint);
-      await saveCheckpoint(finalCheckpoint(report));
+      await saveCheckpoint(finalCheckpoint(report, { nativeReportTurnId: checkpoint.turnId, nativeReportSettledTurnId: finalTurn }));
       return returned(report);
     }
   });

@@ -1,10 +1,10 @@
 import { executionEnded, nativeReportHandoff } from './execution-completion.mjs';
-import { NATIVE_REPORT_BYTES } from './app-server-report.mjs';
+import { NATIVE_REPORT_BYTES, reportMatchesSettlement } from './app-server-report.mjs';
 
 export function attributableNativeReport(envelope, execution) {
   const native = execution?.appServer;
   if (nativeReportHandoff(envelope) && execution?.child === 'started' && executionEnded(envelope, execution)
-    && native.nativeReportTurnId === (native.latestTurnId ?? native.turnId)
+    && reportMatchesSettlement(native)
     && typeof native.nativeReport === 'string' && native.nativeReport.trim()
     && Buffer.byteLength(native.nativeReport) <= NATIVE_REPORT_BYTES) return native.nativeReport;
   return undefined;
