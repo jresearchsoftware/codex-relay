@@ -32,8 +32,10 @@ Replace the example IDs, body and commit SHA with the authorized values. Use
 `gh api` to update a Draft PR if the installed CLI's PR edit calls deprecated
 GraphQL fields. The wrapper supports Git commands and the built-in `gh api`,
 `pr`, `run`, `issue`, `repo` and `workflow` groups. Git uses an HTTPS credential
-helper limited to the selected GitHub path. Use a checkout whose local Git
-configuration and hooks you trust. Git authentication commands, shared `gh`
+helper limited to the selected GitHub path. Run Git in a checkout owned by the
+calling OS account, with trusted local configuration and hooks. The wrapper's
+isolated Git configuration does not carry over `safe.directory` exceptions.
+Git authentication commands, shared `gh`
 login/configuration, gh aliases and extensions are outside the wrapper contract.
 Use explicit command arguments and body input. Keep any mutating command's
 readback and replay decisions with the caller.

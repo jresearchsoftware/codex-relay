@@ -1,10 +1,10 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import test from 'node:test';
 import { createBroker, reviewerPermissions } from '../../deploy/native-github/broker.mjs';
 import { readMessage, sendMessage } from '../../deploy/native-github/protocol.mjs';
@@ -196,8 +196,12 @@ test('real command wrapper preserves child status and confirms credential retire
 test('cancelling an active Git command retires its credential', async t => {
   const revoked = [];
   const { root, socketPath } = await fixture(t, { revoke: async value => revoked.push(value.token) });
-  const child = spawn(process.execPath, ['deploy/native-github/client.mjs', 'writer', repository, 'git', 'cat-file', '--batch'], {
-    env: { ...process.env, RELAY_NATIVE_GITHUB_SOCKET: socketPath }
+  // The client isolates Git configuration, including safe.directory.
+  const checkout = join(root, '..', 'checkout');
+  execFileSync('/usr/bin/git', ['init', '--quiet', checkout]);
+  const child = spawn(process.execPath, [resolve('deploy/native-github/client.mjs'), 'writer', repository, 'git', 'cat-file', '--batch'], {
+    cwd: checkout,
+    env: { ...process.env, RELAY_NATIVE_GITHUB_SOCKET: relative(checkout, resolve(socketPath)) }
   });
   t.after(() => child.kill('SIGTERM'));
   const closed = once(child, 'close');
