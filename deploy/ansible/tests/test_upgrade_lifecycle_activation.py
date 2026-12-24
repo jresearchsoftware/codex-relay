@@ -11,6 +11,7 @@ import unittest
 from jinja2 import Environment, StrictUndefined
 import yaml
 
+from test_developer_github_preflight import copy_qualification_tasks
 from test_general_runner import instance
 
 
@@ -240,8 +241,7 @@ class UpgradeActivationTests(unittest.TestCase):
                     'app-server-control.socket': socket_state(active=True, enabled='enabled')}
                 final = {**initial, 'app-server.service': service(52, active=True)}
                 tasks, values, _ = self.app_server_fixture(root, initial, final, changed=True)
-                qualification = root / 'preflight-developer-github.yml'
-                shutil.copyfile(ROOT / 'tasks' / qualification.name, qualification)
+                qualification = copy_qualification_tasks(root / 'preflight-developer-github.yml')
                 stage = root / 'stage'
                 release = root / 'release'
                 (root / 'current').symlink_to(release)
