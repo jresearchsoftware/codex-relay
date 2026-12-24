@@ -251,7 +251,7 @@ def test_native_config_rpc_tracks_managed_policy_across_project_trust_changes(tm
                         'allowedPermissionProfiles': {':danger-full-access': True}, **requirements}
         config = {'default_permissions': ':danger-full-access', **config}
         shared = Path(__file__).parents[2] / 'controller/src/app-server-connection.mjs'
-        client.write_text('export { verifyManagedTarget } from ' + json.dumps(shared.as_uri()) + ';\n'
+        client.write_text('export { MANAGED_PERMISSION_PROFILE, verifyManagedTarget } from ' + json.dumps(shared.as_uri()) + ';\n'
             + 'export async function connectAppServer() { return { codexHome: "/fixture/codex-home", '
             + 'async request(method, params) { switch (method) {'
             + 'case "configRequirements/read": return ' + json.dumps({'requirements': requirements}) + ';'
@@ -268,14 +268,21 @@ def test_native_config_rpc_tracks_managed_policy_across_project_trust_changes(tm
                     {'projects': {'/fixture/new': {'trust_level': 'trusted'}}})
     assert trusted == first
     assert probe({'nested': {'profiles': ['two', 'one'], 'allow': True}}, {}) != first
-    for requirements, config in [({'defaultPermissions': None}, {}),
-                                 ({'allowedPermissionProfiles': {':danger-full-access': False}}, {}),
-                                 ({}, {'default_permissions': 'different'}),
-                                 ({}, {'sandbox_mode': 'workspace-write'})]:
-        with pytest.raises(subprocess.CalledProcessError):
+    for requirements, config, diagnostic in [
+            ({'defaultPermissions': None}, {}, 'PROFILE_MISMATCH;expected=:danger-full-access;observed=unknown'),
+            ({'defaultPermissions': 'relay-developer'}, {},
+             'PROFILE_MISMATCH;expected=:danger-full-access;observed=relay-developer'),
+            ({'allowedPermissionProfiles': {':danger-full-access': False}}, {},
+             'PROFILE_MISMATCH;expected=:danger-full-access;observed=:danger-full-access'),
+            ({}, {'default_permissions': 'different'}, 'PROFILE_MISMATCH;expected=:danger-full-access;observed=unknown'),
+            ({}, {'sandbox_mode': 'workspace-write'}, 'CONFIG_UNPROVEN')]:
+        with pytest.raises(subprocess.CalledProcessError) as failed:
             probe(requirements, config)
-    with pytest.raises(subprocess.CalledProcessError):
+        assert failed.value.stderr == f'APP_SERVER_{diagnostic}\n'
+    with pytest.raises(subprocess.CalledProcessError) as failed:
         probe({}, {}, uid=0)
+    assert failed.value.stderr == 'APP_SERVER_IDENTITY_UNPROVEN\n'
+
 
 
 def test_unchanged_input_metadata_does_not_change_loaded_runtime_fingerprint(selected):

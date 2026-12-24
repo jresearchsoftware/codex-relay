@@ -35,11 +35,16 @@ def test_effective_developer_capability_gates_activation(tmp_path, direct, usabl
     tasks = [
         {**GATE, 'ansible.builtin.include_tasks': str(ROOT / 'tasks/preflight-developer-github.yml')},
         {'name': 'Activate synthetic desired route',
-         'ansible.builtin.copy': {'dest': str(mode), 'content': 'developer\n' if direct else 'writer\n'}},
+         'ansible.builtin.command': {'argv': ['/usr/bin/python3', '-c',
+             'from pathlib import Path; import sys; Path(sys.argv[1]).write_text(sys.argv[2])',
+             str(mode), 'developer\n' if direct else 'writer\n']}},
     ]
     playbook = tmp_path / 'play.yml'
     playbook.write_text(yaml.safe_dump([{'hosts': 'localhost', 'gather_facts': False, 'connection': 'local',
-        'vars': {'relay_intent_stage_root': str(stage), 'relay_repository_app_server_targets': {'example-org/example': target}},
+        'vars': {'relay_intent_stage_root': str(stage), 'relay_repository_app_server_targets': {'example-org/example': target},
+                 'relay_deployment_profile': 'production', 'relay_production_operation_phase': 'apply',
+                 'relay_app_server_manage': True, 'relay_app_server_control_socket': target['socketPath'],
+                 'relay_upgrade_lifecycle_managed': False},
         'tasks': tasks}]))
     env = {**os.environ, 'ANSIBLE_LOCAL_TEMP': str(tmp_path / 'ansible-local'),
            'ANSIBLE_REMOTE_TEMP': str(tmp_path / 'ansible-remote'), 'ANSIBLE_NOCOLOR': '1'}

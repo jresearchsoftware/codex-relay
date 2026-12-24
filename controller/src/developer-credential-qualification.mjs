@@ -3,12 +3,28 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { assertRootConsumer, resolveAppServerTarget } from '../../consumer/consumer-config.mjs';
 import { CONSUMER } from '../../consumer/consumer.mjs';
-import { appServerCommandPermissions, connectAppServer, selectAppServerPermissionProfile, verifyTargetIdentity } from './app-server-connection.mjs';
+import { appServerCommandPermissions, connectAppServer, MANAGED_PERMISSION_PROFILE, verifyManagedRequirements,
+  verifyTargetIdentity } from './app-server-connection.mjs';
 import { bindDeveloperCredential, developerCredentialEnvironment, installDeveloperCredentialClient,
   verifyDeveloperCredentialAccess } from './developer-credential-binding.mjs';
 import { developerCredential, revokeDeveloperCredential } from './writer-auth.mjs';
 
-const fail = code => { throw Object.assign(new Error(code), { code }); };
+const fail = (code, observedProfile) => { throw Object.assign(new Error(code), { code, observedProfile }); };
+const PREDECESSOR_PROFILE = 'relay-developer';
+
+async function permissionProfile(connection, preparing) {
+  const requirements = (await connection.request('configRequirements/read', {})
+    .catch(() => fail('DEVELOPER_GITHUB_SERVICE_CONNECTIVITY_UNVERIFIED')))?.requirements;
+  const allowed = requirements?.allowedPermissionProfiles;
+  // Only the managed predecessor's unambiguous requirements are accepted
+  // as migration input. No attempt is launched with this profile.
+  if (preparing && requirements?.defaultPermissions === PREDECESSOR_PROFILE &&
+      isDeepStrictEqual(allowed, { [PREDECESSOR_PROFILE]: true })) return PREDECESSOR_PROFILE;
+  if (preparing && allowed?.[PREDECESSOR_PROFILE] === true)
+    fail('DEVELOPER_GITHUB_PROFILE_MISMATCH', requirements?.defaultPermissions);
+  try { return verifyManagedRequirements(requirements).defaultPermissions; }
+  catch (error) { fail('DEVELOPER_GITHUB_PROFILE_MISMATCH', error.observedProfile); }
+}
 
 async function verifyNoCredentialSocket(connection, { cwd, scratch, permissions, code }) {
   const response = await connection.request('command/exec', {
@@ -21,9 +37,12 @@ async function verifyNoCredentialSocket(connection, { cwd, scratch, permissions,
 }
 
 async function prove() {
-  const [, , serializedTarget, action, environment = 'standard'] = process.argv;
-  if (process.getuid() !== 0 || !serializedTarget || !['install', 'verify'].includes(action) ||
-      !['standard', 'privileged'].includes(environment)) fail('DEVELOPER_GITHUB_QUALIFICATION_UNAVAILABLE');
+  const [, , serializedTarget, action, environment = 'standard', serviceUser, serviceHome] = process.argv;
+  const preparing = action === 'prepare' || action === 'prepare-recovery';
+  if (process.getuid() !== 0 || !serializedTarget || !['install', 'verify', 'prepare', 'prepare-recovery'].includes(action) ||
+      !['standard', 'privileged'].includes(environment) ||
+      (preparing && (environment !== 'standard' || !serviceUser || serviceUser === 'root' || !serviceHome)))
+    fail('DEVELOPER_GITHUB_QUALIFICATION_UNAVAILABLE');
   assertRootConsumer(process.env.RELAY_CONSUMER_CONFIG);
   const target = resolveAppServerTarget(CONSUMER, CONSUMER.repository, environment);
   const desired = JSON.parse(serializedTarget);
@@ -34,17 +53,38 @@ async function prove() {
   const workspace = await lstat(workspaceRoot).catch(() => null);
   if (!workspace?.isDirectory() || workspace.mode & 0o022 || !(workspace.mode & 0o2000) ||
       await realpath(workspaceRoot) !== workspaceRoot) fail('DEVELOPER_GITHUB_WORKSPACE_UNAVAILABLE');
+  try { await lstat('/usr/bin/gh'); }
+  catch { fail('DEVELOPER_GITHUB_CLI_UNAVAILABLE'); }
+  if (action === 'prepare-recovery') {
+    // The protected retained activity check allows explicitly authorized
+    // recovery from a stopped service. Activation must still prove the target.
+    await installDeveloperCredentialClient();
+    process.stdout.write('DEVELOPER_GITHUB_CLIENT_PREPARED\n');
+    return;
+  }
   let connection, cwd, unrelated, binding;
   const credentials = [];
   let expiryShift = 0;
   try {
     connection = await connectAppServer(socketPath, { onNotification() {}, ownsRequest: () => false })
-      .catch(() => fail('DEVELOPER_GITHUB_SERVICE_CONTEXT_UNVERIFIED'));
-    verifyTargetIdentity(connection, target);
-    const permissionProfile = await selectAppServerPermissionProfile(connection, target)
-      .catch(() => fail('DEVELOPER_GITHUB_SERVICE_CONTEXT_UNVERIFIED'));
-    try { await lstat('/usr/bin/gh'); }
-    catch { fail('DEVELOPER_GITHUB_CLI_UNAVAILABLE'); }
+      .catch(error => fail(error.code === 'APP_SERVER_PLATFORM_UNSUPPORTED'
+        ? 'DEVELOPER_GITHUB_SERVICE_IDENTITY_UNVERIFIED' : 'DEVELOPER_GITHUB_SERVICE_CONNECTIVITY_UNVERIFIED'));
+    try {
+      verifyTargetIdentity(connection, target);
+      if (preparing) verifyTargetIdentity(connection, { codexHome: serviceHome });
+    } catch { fail('DEVELOPER_GITHUB_SERVICE_IDENTITY_UNVERIFIED'); }
+    const profile = environment === 'privileged' ? undefined : await permissionProfile(connection, preparing);
+    if (preparing) {
+      const identity = await connection.request('command/exec', {
+        cwd: workspaceRoot, ...appServerCommandPermissions(profile), timeoutMs: 5_000,
+        outputBytesCap: 128, command: ['/usr/bin/id', '-un']
+      }).catch(() => fail('DEVELOPER_GITHUB_SERVICE_IDENTITY_UNVERIFIED'));
+      if (identity?.exitCode !== 0 || identity.stdout !== serviceUser + '\n' || identity.stderr !== '')
+        fail('DEVELOPER_GITHUB_SERVICE_IDENTITY_UNVERIFIED');
+      await installDeveloperCredentialClient();
+      process.stdout.write('DEVELOPER_GITHUB_CLIENT_PREPARED\n');
+      return;
+    }
     cwd = await mkdtemp(join(workspaceRoot, '.relay-developer-proof-'));
     unrelated = await mkdtemp(join(workspaceRoot, '.relay-developer-isolation-'));
     const metadata = join(cwd, '.git');
@@ -76,12 +116,14 @@ async function prove() {
       GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: cwd
     });
-    await verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile, checkPush: true });
+    await verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile: profile, checkPush: true });
+    if (credentials.length !== 1) fail('DEVELOPER_GITHUB_ACCESS_UNVERIFIED');
     expiryShift = credentials[0].expiresAt - Date.now() + 1;
-    await verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile });
+    await verifyDeveloperCredentialAccess(connection, { cwd, env, permissionProfile: profile })
+      .catch(() => fail('DEVELOPER_GITHUB_RENEWAL_UNVERIFIED'));
     if (credentials.length !== 2 || credentials[0].token === credentials[1].token)
       fail('DEVELOPER_GITHUB_RENEWAL_UNVERIFIED');
-    const permissions = appServerCommandPermissions(permissionProfile);
+    const permissions = appServerCommandPermissions(profile);
     // A separate attempt has no lease of its own. Both targets must lose
     // access to the original endpoint when the binding is retired.
     await verifyNoCredentialSocket(connection, {
@@ -105,7 +147,15 @@ async function prove() {
 
 try { await prove(); }
 catch (error) {
-  process.stderr.write((/^DEVELOPER_GITHUB_[A-Z_]{1,60}$/.test(error?.code ?? '') ? error.code
-    : 'DEVELOPER_GITHUB_QUALIFICATION_UNAVAILABLE') + '\n');
+  const code = /^DEVELOPER_GITHUB_[A-Z_]{1,60}$/.test(error?.code ?? '') ? error.code
+    : 'DEVELOPER_GITHUB_QUALIFICATION_UNAVAILABLE';
+  process.stderr.write(code + '\n');
+  if (code === 'DEVELOPER_GITHUB_PROFILE_MISMATCH') {
+    const expected = process.argv[3] === 'prepare'
+      ? MANAGED_PERMISSION_PROFILE + ',' + PREDECESSOR_PROFILE : MANAGED_PERMISSION_PROFILE;
+    const observed = [MANAGED_PERMISSION_PROFILE, PREDECESSOR_PROFILE].includes(error.observedProfile)
+      ? error.observedProfile : 'unknown';
+    process.stderr.write(`expected=${expected};observed=${observed}\n`);
+  }
   process.exitCode = 1;
 }

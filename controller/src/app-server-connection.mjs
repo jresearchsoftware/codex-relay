@@ -262,18 +262,25 @@ export function verifyTargetIdentity(connection, target) {
   }
 }
 
-export async function verifyManagedTarget(connection) {
-  const requirements = (await connection.request('configRequirements/read', {}))?.requirements;
-  const profile = ':danger-full-access';
+export const MANAGED_PERMISSION_PROFILE = ':danger-full-access';
+
+export function verifyManagedRequirements(requirements) {
+  const profile = MANAGED_PERMISSION_PROFILE;
   const modes = requirements?.allowedSandboxModes;
   if (requirements?.defaultPermissions !== profile ||
       requirements.allowedPermissionProfiles?.[profile] !== true ||
       (modes != null && (!Array.isArray(modes) || !modes.includes('danger-full-access')))) {
     throw Object.assign(new Error(
       'Configure the dedicated Relay App Server with the managed :danger-full-access permissions before launching Standard'),
-      { code: 'APP_SERVER_TARGET_UNQUALIFIED' });
+      { code: 'APP_SERVER_TARGET_UNQUALIFIED', observedProfile:
+        [profile, 'relay-developer'].includes(requirements?.defaultPermissions)
+          ? requirements.defaultPermissions : 'unknown' });
   }
   return requirements;
+}
+
+export async function verifyManagedTarget(connection) {
+  return verifyManagedRequirements((await connection.request('configRequirements/read', {}))?.requirements);
 }
 
 // Standard uses the managed profile under its dedicated Unix identity. The

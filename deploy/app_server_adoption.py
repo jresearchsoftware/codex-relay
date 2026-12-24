@@ -178,24 +178,43 @@ def native_socket(payload, pid):
     return {'path': target, 'device': info.st_dev, 'inode': info.st_ino}
 
 
+# Only the probe's closed diagnostic vocabulary may cross into Ansible.
+PROBE_DIAGNOSTIC = (
+    r'APP_SERVER_(?:PROBE_CONNECTIVITY_UNVERIFIED|IDENTITY_UNPROVEN|HOME_MISMATCH|CONFIG_UNPROVEN|'
+    r'PROFILE_MISMATCH;expected=:danger-full-access;observed=(?:relay-developer|:danger-full-access|unknown))'
+)
+
+
+class ProbeFailure(ValueError):
+    pass
+
+
 PROBE = r'''
 import { realpath } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 let text = ''; for await (const chunk of process.stdin) text += chunk;
 const p = JSON.parse(text);
-const { connectAppServer, verifyManagedTarget } = await import(pathToFileURL(p.clientModule).href);
-const connection = await connectAppServer(p.direct ? await realpath(p.nativeSocket) : p.controlSocket,
-  { onNotification() {}, ownsRequest() { return false; } });
+const { connectAppServer, MANAGED_PERMISSION_PROFILE, verifyManagedTarget } = await import(pathToFileURL(p.clientModule).href);
+let connection;
+try {
+  connection = await connectAppServer(p.direct ? await realpath(p.nativeSocket) : p.controlSocket,
+    { onNotification() {}, ownsRequest() { return false; } });
+} catch {
+  process.stderr.write('APP_SERVER_PROBE_CONNECTIVITY_UNVERIFIED\n');
+  process.exit(1);
+}
 try {
   if (connection.codexHome !== p.codexHome) throw new Error('APP_SERVER_HOME_MISMATCH');
   const requirements = await verifyManagedTarget(connection);
   const config = await connection.request('config/read', { includeLayers: false });
   const defaultPermissions = config?.config?.default_permissions;
-  if (defaultPermissions !== ':danger-full-access' ||
-      (config.config.sandbox_mode != null && config.config.sandbox_mode !== 'danger-full-access')) {
-    throw new Error('APP_SERVER_CONFIG_UNPROVEN');
+  if (defaultPermissions !== MANAGED_PERMISSION_PROFILE) {
+    throw Object.assign(new Error('APP_SERVER_CONFIG_UNPROVEN'),
+      { code: 'APP_SERVER_TARGET_UNQUALIFIED', observedProfile: defaultPermissions });
   }
+  if (config.config.sandbox_mode != null && config.config.sandbox_mode !== 'danger-full-access')
+    throw new Error('APP_SERVER_CONFIG_UNPROVEN');
   const identity = await connection.request('command/exec', {
     cwd: p.home, permissionProfile: defaultPermissions, timeoutMs: 5000,
     outputBytesCap: 128, command: ['/usr/bin/id', '-u']
@@ -208,6 +227,16 @@ try {
   const hash = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
   process.stdout.write(JSON.stringify({ codexHome: connection.codexHome,
     requirements: hash(requirements), defaultPermissions }));
+} catch (error) {
+  const identityCodes = ['APP_SERVER_HOME_MISMATCH', 'APP_SERVER_IDENTITY_UNPROVEN', 'APP_SERVER_CONFIG_UNPROVEN'];
+  let code = identityCodes.includes(error.message) ? error.message : 'APP_SERVER_PROBE_CONNECTIVITY_UNVERIFIED';
+  if (error.code === 'APP_SERVER_TARGET_UNQUALIFIED') {
+    const observed = [':danger-full-access', 'relay-developer'].includes(error.observedProfile)
+      ? error.observedProfile : 'unknown';
+    code = `APP_SERVER_PROFILE_MISMATCH;expected=:danger-full-access;observed=${observed}`;
+  }
+  process.stderr.write(code + '\n');
+  process.exitCode = 1;
 } finally { connection.close(); }
 '''
 
@@ -217,8 +246,11 @@ def probe(payload, pid, direct):
     if direct:
         command = ['/usr/bin/nsenter', '--target', str(pid), '--mount', '--', *command]
     result = subprocess.run(command, input=canonical({**payload, 'direct': direct, 'uid': pwd.getpwnam(payload['user']).pw_uid}),
-                            capture_output=True, check=True,
+                            capture_output=True,
                             timeout=max(0.01, min(20, payload.get('_probeDeadline', time.monotonic() + 20) - time.monotonic())))
+    if result.returncode:
+        reason = result.stderr.decode(errors='replace').strip()
+        raise ProbeFailure(reason if re.fullmatch(PROBE_DIAGNOSTIC, reason) else 'APP_SERVER_PROBE_CONNECTIVITY_UNVERIFIED')
     require(len(result.stdout) <= 8192)
     return json.loads(result.stdout)
 
@@ -346,6 +378,8 @@ def observe(payload):
         if payload.get('before') is not None:
             require(proof == payload['before'])
         return {'eligible': True, 'proof': proof}
+    except ProbeFailure as error:
+        return {'eligible': False, 'reason': str(error)}
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError):
         return {'eligible': False, 'reason': 'APP_SERVER_LOADED_INPUTS_UNPROVEN'}
 
@@ -373,11 +407,15 @@ def replace_active(payload, native_matches):
         if payload['socketWasActive']:
             systemctl('start', payload['socketUnit'])
         deadline = time.monotonic() + 30
+        observed = {'reason': 'APP_SERVER_ACTIVATION_UNPROVEN'}
         while time.monotonic() < deadline:
             observed = observe({**payload, 'socketActive': payload['socketWasActive'], '_probeDeadline': deadline})
             if observed['eligible']:
                 return observed
             time.sleep(1)
+        reason = observed.get('reason', '')
+        if re.fullmatch(PROBE_DIAGNOSTIC, reason):
+            raise ProbeFailure(reason)
         raise ValueError('APP_SERVER_ACTIVATION_UNPROVEN')
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError):
         # A failed native launch can otherwise remain in systemd auto-restart
@@ -456,7 +494,7 @@ def main():
         print(json.dumps(result, sort_keys=True))
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
         message = str(error)
-        print(message if re.fullmatch('APP_SERVER_[A-Z_]+', message) else 'APP_SERVER_ACTIVATION_FAILED', file=sys.stderr)
+        print(message if re.fullmatch('APP_SERVER_[A-Z_]+|' + PROBE_DIAGNOSTIC, message) else 'APP_SERVER_ACTIVATION_FAILED', file=sys.stderr)
         raise SystemExit(1)
 
 
