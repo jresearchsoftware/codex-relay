@@ -1,0 +1,12 @@
+[Unit]
+Description=Codex Relay Native GitHub App credential socket
+
+[Socket]
+ListenStream=/run/codex-relay-native-github.sock
+SocketUser=root
+SocketGroup=codex-relay-native-github
+SocketMode=0660
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

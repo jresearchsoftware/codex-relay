@@ -2295,6 +2295,26 @@ implicitly starts inactive components. Existing operation/recovery evidence bloc
 an upgrade; diagnose it through the existing recovery interface. Failed or
 ambiguous apply/activation/verification never becomes a successful upgrade receipt.
 
+During a managed Standard App Server upgrade with Developer GitHub
+publication configured, the installer checks the existing dedicated service
+identity and recognizes the exact managed `relay-developer` predecessor or the
+current `:danger-full-access` profile. The predecessor is accepted only during
+preparation. Even with the current default, a service that also enables
+`relay-developer` fails qualification. The selected release installs its credential
+client before changing the service. Qualification against the running target checks the current managed
+profile, repository access, push dry-run, credential renewal, isolation and
+revocation after activation. Other Standard endpoints and the privileged route
+retain their existing preflight.
+
+The consumer snapshot can be reconciled while Writer is quiesced and drained.
+Direct publication requires an active admitted attempt, and Writer reopens only
+after successful target qualification and final lifecycle proof. A failed
+qualification leaves admission closed and retains the original service activity
+for the existing authorized recovery operation. Diagnostics identify the phase and
+distinguish service connectivity, identity, permission profile, access and
+renewal failures. Profile diagnostics report recognized identifiers and use
+`unknown` for unexpected service-supplied values.
+
 The installed owner lifecycle coordinator verifies frozen consumer workflow
 bytes before quiescing, using the selected target's verifier and configuration
 canonicalization in an isolated process. The installed renderer cannot prove

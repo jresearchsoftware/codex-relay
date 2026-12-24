@@ -18,6 +18,18 @@
   ansible.builtin.include_tasks: intent-verify-package.yml
   when: relay_intent_stage_root is defined
 
+# The artifact role has installed the selected code. Observe the source App
+# Server before this role changes its package, unit or requirements.
+- name: Prepare the managed Standard Developer client before App Server changes
+  ansible.builtin.include_tasks: '{{ playbook_dir }}/tasks/preflight-developer-github.yml'
+  vars:
+    relay_developer_github_phase: prepare
+  when:
+    - not ansible_check_mode | bool
+    - relay_upgrade_lifecycle_managed | default(false) | bool
+    - relay_app_server_manage | default(false) | bool
+    - relay_repository_app_server_targets | default({}) | length > 0
+
 - name: Create the dedicated Codex primary group
   ansible.builtin.group:
     name: '{{ relay_codex_group }}'

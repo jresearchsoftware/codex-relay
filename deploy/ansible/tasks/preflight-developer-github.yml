@@ -1,30 +1,42 @@
 ---
-- name: Exercise repository-scoped GitHub access and renewal through the managed App Server
+- name: Prepare or qualify the selected Developer GitHub target
   ansible.builtin.command:
-    argv:
-      - /usr/bin/node
-      - '{{ (relay_intent_stage_root ~ "/release" if staged else relay_install_root ~ "/current")
-        ~ "/reviewed-source/controller/src/developer-credential-qualification.mjs" }}'
-      - '{{ target | to_json }}'
-      - '{{ "verify" if relay_developer_github_qualify_installed | default(false) | bool else "install" }}'
-      - '{{ item.1 }}'
+    argv: >-
+      {{ ['/usr/bin/node', source ~ '/reviewed-source/controller/src/developer-credential-qualification.mjs',
+          target | to_json, qualification_action, item.1] +
+         ([relay_app_server_user, relay_app_server_codex_home] if phase == 'prepare' else []) }}
   environment:
-    RELAY_CONSUMER_CONFIG: '{{ relay_intent_stage_root ~ "/consumer.json" if staged
-      else relay_consumer_config_path }}'
+    RELAY_CONSUMER_CONFIG: '{{ relay_intent_stage_root ~ "/consumer.json" if staged else relay_consumer_config_path }}'
     RELAY_REPOSITORY: '{{ item.0.key }}'
   vars:
-    staged: '{{ relay_intent_stage_root is defined and not relay_developer_github_qualify_installed | default(false) | bool }}'
+    phase: '{{ relay_developer_github_phase | default("preflight") }}'
+    staged: '{{ relay_intent_stage_root is defined and phase != "activated" }}'
+    source: >-
+      {{ relay_release_path if phase == 'prepare' else
+         relay_intent_stage_root ~ '/release' if staged else relay_install_root ~ '/current' }}
+    qualification_action: >-
+      {{ ('prepare-recovery' if relay_admission_recovery_authorized | default(false) | bool and
+             not relay_upgrade_lifecycle_observed_activity.appServer.active | bool else 'prepare')
+         if phase == 'prepare' else 'verify' if phase == 'activated' else 'install' }}
     target: '{{ item.0.value.privileged | default({}) if item.1 == "privileged"
       else item.0.value | dict2items | rejectattr("key", "equalto", "privileged") | items2dict }}'
     uses_provisioned_proxy: >-
       {{ item.1 == 'privileged' and relay_owner_app_server_proxy_manage | default(false) | bool
          and target.socketPath | default('') == relay_owner_app_server_proxy_socket | default('') }}
+    managed_standard: >-
+      {{ item.1 == 'standard' and relay_app_server_manage | default(false) | bool and
+         relay_upgrade_lifecycle_managed | default(false) | bool and
+         relay_deployment_profile | default('') == 'production' and
+         relay_production_operation_phase | default('') == 'apply' and
+         target.socketPath | default('') == relay_app_server_control_socket | default('') }}
   loop: '{{ relay_repository_app_server_targets | default({}) | dict2items | product(["standard", "privileged"]) | list }}'
   when:
     - target.developerPublication is defined
     - >-
-      (relay_developer_github_qualify_installed | default(false) | bool) or
-      (uses_provisioned_proxy | bool) == (relay_developer_github_qualify_proxy | default(false) | bool)
+      phase == 'activated' or
+      (phase == 'prepare' and managed_standard | bool) or
+      (phase == 'preflight' and not managed_standard | bool and
+       (uses_provisioned_proxy | bool) == (relay_developer_github_qualify_proxy | default(false) | bool))
   loop_control:
     label: '{{ item.0.key }} / {{ item.1 }}'
   register: relay_developer_github_qualification
@@ -32,15 +44,20 @@
   failed_when: false
   no_log: true
 
-- name: Require effective Developer GitHub provisioning before publication-mode activation
+- name: Require Developer GitHub preparation or effective qualification for this phase
   ansible.builtin.assert:
     that:
       - result.rc == 0
-      - result.stdout | trim == 'DEVELOPER_GITHUB_SERVICE_QUALIFIED'
+      - result.stdout | trim == ('DEVELOPER_GITHUB_CLIENT_PREPARED' if phase == 'prepare' else 'DEVELOPER_GITHUB_SERVICE_QUALIFIED')
     fail_msg: >-
+      phase={{ phase }};
       {{ (result.stderr | default('') | regex_findall('(?m)^DEVELOPER_GITHUB_[A-Z_]{1,60}$')
           | first | default('DEVELOPER_GITHUB_QUALIFICATION_UNAVAILABLE')) }}
+      {{ (result.stderr | default('') |
+          regex_findall('(?m)^expected=:danger-full-access(?:,relay-developer)?;observed=(?::danger-full-access|relay-developer|unknown)(?:;alsoEnabled=relay-developer)?$')
+          | first | default('')) }}
   vars:
+    phase: '{{ relay_developer_github_phase | default("preflight") }}'
     result: '{{ relay_developer_github_qualification.results[item] }}'
   loop: '{{ range(relay_developer_github_qualification.results | length) | list }}'
   when: not result.skipped | default(false) | bool
