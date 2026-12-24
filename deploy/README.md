@@ -2299,8 +2299,9 @@ During a managed Standard App Server upgrade with Developer GitHub
 publication configured, the installer checks the existing dedicated service
 identity and recognizes the exact managed `relay-developer` predecessor or the
 current `:danger-full-access` profile. The predecessor is accepted only during
-preparation. The selected release installs its credential client before changing
-the service. Qualification against the running target checks the current managed
+preparation. Even with the current default, a service that also enables
+`relay-developer` fails qualification. The selected release installs its credential
+client before changing the service. Qualification against the running target checks the current managed
 profile, repository access, push dry-run, credential renewal, isolation and
 revocation after activation. Other Standard endpoints and the privileged route
 retain their existing preflight.

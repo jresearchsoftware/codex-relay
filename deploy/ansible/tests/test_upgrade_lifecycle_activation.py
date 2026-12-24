@@ -100,6 +100,7 @@ class UpgradeActivationTests(unittest.TestCase):
             'output=await gate.snapshot({operationId,services});}\n'
             'else if(action==="phase" && phaseFlag==="--phase") output=await gate.phase({operationId,phase,revision:phase==="verified"?' + json.dumps(target) + ':undefined});\n'
             'else if(action==="resume") output=await gate.resume({operationId});\n'
+            'else if(action==="assert-open") await gate.assertOpen();\n'
             'else throw Error("fixture action invalid");\nconsole.log(JSON.stringify(output));\n')
         gate_helper = root / 'relay-admission'
         consumer_fixture = root / 'consumer.json'
@@ -226,21 +227,28 @@ class UpgradeActivationTests(unittest.TestCase):
                              if t.get('vars', {}).get('relay_developer_github_phase') == 'prepare')
         self.assertLess(prepare_index, next(i for i, t in enumerate(runtime)
                                            if t.get('ansible.builtin.include_tasks') == 'app-server.yml'))
-        for source, active, failure in (
-                ('relay-developer', ':danger-full-access', None),
-                (':danger-full-access', ':danger-full-access', None),
-                ('unknown', ':danger-full-access', 'PROFILE_MISMATCH'),
-                ('relay-developer', 'relay-developer', 'PROFILE_MISMATCH'),
-                ('relay-developer', ':danger-full-access', 'GIT_ACCESS_UNVERIFIED'),
-                ('relay-developer', ':danger-full-access', 'RENEWAL_UNVERIFIED')):
+        target_profile = ':danger-full-access'
+        predecessor = 'relay-developer'
+        mixed = 'mixed'
+        verifier = ROOT.parents[1] / 'controller/src/app-server-connection.mjs'
+        for source, active, failure, failure_phase in (
+                (predecessor, target_profile, None, None),
+                (target_profile, target_profile, None, None),
+                ('unknown', target_profile, 'PROFILE_MISMATCH', 'prepare'),
+                (mixed, target_profile, 'PROFILE_MISMATCH', 'prepare'),
+                (predecessor, predecessor, 'PROFILE_MISMATCH', 'activated'),
+                (predecessor, mixed, 'PROFILE_MISMATCH', 'activated'),
+                (predecessor, target_profile, 'GIT_ACCESS_UNVERIFIED', 'activated'),
+                (predecessor, target_profile, 'RENEWAL_UNVERIFIED', 'activated')):
             with self.subTest(source=source, active=active, failure=failure), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 initial = {'reviewer.service': service(), 'production.service': service(), 'general.service': service(),
                     'codex-relay-relay-manual-outcome.socket': socket_state(),
                     'app-server.service': service(51, active=True),
                     'app-server-control.socket': socket_state(active=True, enabled='enabled')}
-                final = {**initial, 'app-server.service': service(52, active=True)}
-                tasks, values, _ = self.app_server_fixture(root, initial, final, changed=True)
+                changing = source != target_profile
+                final = {**initial, 'app-server.service': service(52, active=True)} if changing else initial
+                tasks, values, _ = self.app_server_fixture(root, initial, final, changed=changing)
                 qualification = copy_qualification_tasks(root / 'preflight-developer-github.yml')
                 stage = root / 'stage'
                 release = root / 'release'
@@ -251,12 +259,14 @@ class UpgradeActivationTests(unittest.TestCase):
                     relay_upgrade_lifecycle_managed=True, relay_intent_stage_root=str(stage),
                     relay_release_path=str(release), relay_consumer_config_path=str(root / 'consumer.json'),
                     relay_repository_app_server_targets={'example-org/example': target})
+                github_failure = failure if failure != 'PROFILE_MISMATCH' else None
                 for prefix in (stage / 'release', release):
                     script = prefix / 'reviewed-source/controller/src/developer-credential-qualification.mjs'
                     script.parent.mkdir(parents=True)
                     script.write_text(
                         'import assert from "node:assert/strict";\n'
                         'import { appendFileSync, existsSync, readFileSync } from "node:fs";\n'
+                        f'import {{ verifyManagedRequirements }} from {json.dumps(verifier.as_uri())};\n'
                         'const [action, route] = process.argv.slice(3); assert.equal(route, "standard");\n'
                         f'assert.equal(action === "install", {json.dumps(prefix != release)});\n'
                         f'assert.equal(process.env.RELAY_CONSUMER_CONFIG, action === "verify" ? '
@@ -269,13 +279,27 @@ class UpgradeActivationTests(unittest.TestCase):
                         'appendFileSync(trace, action + ":" + profile + String.fromCharCode(10));\n'
                         'if (action !== "install") assert.equal(JSON.parse(readFileSync(gate)).phase, "applying");\n'
                         'if (action === "verify") assert(activated); else assert(!activated);\n'
-                        'const allowed = action === "prepare" && profile === "relay-developer" || profile === ":danger-full-access";\n'
-                        f'const failure = allowed ? (action === "verify" ? {json.dumps(failure if failure != "PROFILE_MISMATCH" else None)} : null) : "PROFILE_MISMATCH";\n'
+                        'const defaultProfile = profile === "mixed" ? ":danger-full-access" : profile;\n'
+                        'const allowed = { [defaultProfile]: true };\n'
+                        'if (profile === "mixed") allowed["relay-developer"] = true;\n'
+                        'let failure;\n'
+                        'try {\n'
+                        '  if (!(action === "prepare" && profile === "relay-developer"))\n'
+                        '    verifyManagedRequirements({ defaultPermissions: defaultProfile, allowedPermissionProfiles: allowed });\n'
+                        f'  if (action === "verify") failure = {json.dumps(github_failure)};\n'
+                        '} catch (error) {\n'
+                        '  assert.equal(error.code, "APP_SERVER_TARGET_UNQUALIFIED");\n'
+                        '  console.error("DEVELOPER_GITHUB_PROFILE_MISMATCH");\n'
+                        '  const expected = action === "prepare" ? ":danger-full-access,relay-developer" : ":danger-full-access";\n'
+                        '  const conflict = error.predecessorEnabled && error.observedProfile !== "relay-developer" ? ";alsoEnabled=relay-developer" : "";\n'
+                        '  console.error("expected=" + expected + ";observed=" + error.observedProfile + conflict);\n'
+                        '  process.exit(1);\n'
+                        '}\n'
                         'if (failure) { console.error("DEVELOPER_GITHUB_" + failure); process.exitCode = 1; }\n'
                         'else console.log(action === "prepare" ? "DEVELOPER_GITHUB_CLIENT_PREPARED" : "DEVELOPER_GITHUB_SERVICE_QUALIFIED");\n')
                 early_task = {**early, 'ansible.builtin.include_tasks': str(qualification)}
                 # Reproduce the original staged-code gate with old requirements.
-                if source == 'relay-developer' and active == ':danger-full-access' and failure is None:
+                if source == predecessor and active == target_profile and failure is None:
                     original = self.run_play(root, [early_task], {**values, 'relay_upgrade_lifecycle_managed': False})
                     self.assertNotEqual(original.returncode, 0)
                     self.assertIn('phase=preflight; DEVELOPER_GITHUB_PROFILE_MISMATCH', original.stdout)
@@ -288,17 +312,26 @@ class UpgradeActivationTests(unittest.TestCase):
                 ], values)
                 gate = json.loads((root / 'gate/admission-v1.json').read_text())
                 calls = (root / 'qualification-calls').read_text().splitlines()
-                self.assertEqual(calls, ['prepare:' + source] + ([] if source == 'unknown' else ['verify:' + active]))
+                self.assertEqual(calls, ['prepare:' + source] + ([] if failure_phase == 'prepare' else ['verify:' + active]))
+                self.assertEqual((root / 'app-server-calls').exists(), failure_phase != 'prepare')
                 if failure:
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertIn('DEVELOPER_GITHUB_' + failure, result.stdout)
+                    self.assertIn(f'phase={failure_phase}; DEVELOPER_GITHUB_{failure}', result.stdout)
+                    if mixed in (source, active):
+                        expected = target_profile + (',' + predecessor if failure_phase == 'prepare' else '')
+                        self.assertIn(f'expected={expected};observed={target_profile};alsoEnabled={predecessor}', result.stdout)
                     self.assertNotIn('RELAY_UPGRADE_ACTIVATION_VALIDATED=', result.stdout)
                     self.assertEqual(gate['phase'], 'applying')
                     self.assertTrue(gate['previousActive']['appServer']['active'])
+                    for action, error in [('resume', 'ADMISSION_VERIFICATION_REQUIRED'), ('assert-open', 'ADMISSION_QUIESCED')]:
+                        denied = subprocess.run([gate_helper, action, '--operation', OPERATION], text=True, capture_output=True)
+                        self.assertNotEqual(denied.returncode, 0)
+                        self.assertIn(error, denied.stderr)
                 else:
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertIn('RELAY_UPGRADE_ACTIVATION_VALIDATED=', result.stdout)
                     self.assertEqual(gate['phase'], 'open')
+                    subprocess.run([gate_helper, 'assert-open', '--operation', OPERATION], check=True, capture_output=True)
 
     def test_managed_app_server_failed_restart_retains_original_intent_for_authorized_recovery(self):
         with tempfile.TemporaryDirectory() as temporary:

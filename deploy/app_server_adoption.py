@@ -181,7 +181,8 @@ def native_socket(payload, pid):
 # Only the probe's closed diagnostic vocabulary may cross into Ansible.
 PROBE_DIAGNOSTIC = (
     r'APP_SERVER_(?:PROBE_CONNECTIVITY_UNVERIFIED|IDENTITY_UNPROVEN|HOME_MISMATCH|CONFIG_UNPROVEN|'
-    r'PROFILE_MISMATCH;expected=:danger-full-access;observed=(?:relay-developer|:danger-full-access|unknown))'
+    r'PROFILE_MISMATCH;expected=:danger-full-access;observed=(?:relay-developer|:danger-full-access|unknown)'
+    r'(?:;alsoEnabled=relay-developer)?)'
 )
 
 
@@ -195,7 +196,7 @@ import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 let text = ''; for await (const chunk of process.stdin) text += chunk;
 const p = JSON.parse(text);
-const { connectAppServer, MANAGED_PERMISSION_PROFILE, verifyManagedTarget } = await import(pathToFileURL(p.clientModule).href);
+const { connectAppServer, MANAGED_PERMISSION_PROFILE, PREDECESSOR_PERMISSION_PROFILE, verifyManagedTarget } = await import(pathToFileURL(p.clientModule).href);
 let connection;
 try {
   connection = await connectAppServer(p.direct ? await realpath(p.nativeSocket) : p.controlSocket,
@@ -231,9 +232,11 @@ try {
   const identityCodes = ['APP_SERVER_HOME_MISMATCH', 'APP_SERVER_IDENTITY_UNPROVEN', 'APP_SERVER_CONFIG_UNPROVEN'];
   let code = identityCodes.includes(error.message) ? error.message : 'APP_SERVER_PROBE_CONNECTIVITY_UNVERIFIED';
   if (error.code === 'APP_SERVER_TARGET_UNQUALIFIED') {
-    const observed = [':danger-full-access', 'relay-developer'].includes(error.observedProfile)
+    const observed = [MANAGED_PERMISSION_PROFILE, PREDECESSOR_PERMISSION_PROFILE].includes(error.observedProfile)
       ? error.observedProfile : 'unknown';
-    code = `APP_SERVER_PROFILE_MISMATCH;expected=:danger-full-access;observed=${observed}`;
+    const conflict = error.predecessorEnabled && observed !== PREDECESSOR_PERMISSION_PROFILE
+      ? ';alsoEnabled=' + PREDECESSOR_PERMISSION_PROFILE : '';
+    code = `APP_SERVER_PROFILE_MISMATCH;expected=${MANAGED_PERMISSION_PROFILE};observed=${observed}${conflict}`;
   }
   process.stderr.write(code + '\n');
   process.exitCode = 1;

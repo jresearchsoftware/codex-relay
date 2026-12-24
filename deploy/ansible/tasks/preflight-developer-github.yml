@@ -54,7 +54,7 @@
       {{ (result.stderr | default('') | regex_findall('(?m)^DEVELOPER_GITHUB_[A-Z_]{1,60}$')
           | first | default('DEVELOPER_GITHUB_QUALIFICATION_UNAVAILABLE')) }}
       {{ (result.stderr | default('') |
-          regex_findall('(?m)^expected=:danger-full-access(?:,relay-developer)?;observed=(?::danger-full-access|relay-developer|unknown)$')
+          regex_findall('(?m)^expected=:danger-full-access(?:,relay-developer)?;observed=(?::danger-full-access|relay-developer|unknown)(?:;alsoEnabled=relay-developer)?$')
           | first | default('')) }}
   vars:
     phase: '{{ relay_developer_github_phase | default("preflight") }}'

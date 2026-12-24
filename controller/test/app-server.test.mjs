@@ -1253,6 +1253,7 @@ for (const requirements of [
   { allowedPermissionProfiles: { ':danger-full-access': true } },
   { defaultPermissions: ':danger-full-access', allowedPermissionProfiles: { ':danger-full-access': true }, allowedSandboxModes: ['workspace-write'] },
   { defaultPermissions: 'relay-developer', allowedPermissionProfiles: { 'relay-developer': true } },
+  { defaultPermissions: ':danger-full-access', allowedPermissionProfiles: { ':danger-full-access': true, 'relay-developer': true } },
   { defaultPermissions: ':workspace', allowedPermissionProfiles: { ':danger-full-access': true } },
   { defaultPermissions: ':danger-full-access', allowedPermissionProfiles: { ':danger-full-access': false } }
 ]) test(`an unqualified target cannot substitute a user or project profile: ${JSON.stringify(requirements)}`, async t => {

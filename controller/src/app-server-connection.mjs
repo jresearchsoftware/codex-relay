@@ -263,18 +263,22 @@ export function verifyTargetIdentity(connection, target) {
 }
 
 export const MANAGED_PERMISSION_PROFILE = ':danger-full-access';
+export const PREDECESSOR_PERMISSION_PROFILE = 'relay-developer';
 
 export function verifyManagedRequirements(requirements) {
   const profile = MANAGED_PERMISSION_PROFILE;
+  const allowed = requirements?.allowedPermissionProfiles;
+  const predecessorEnabled = allowed?.[PREDECESSOR_PERMISSION_PROFILE] === true;
   const modes = requirements?.allowedSandboxModes;
   if (requirements?.defaultPermissions !== profile ||
-      requirements.allowedPermissionProfiles?.[profile] !== true ||
+      allowed?.[profile] !== true || predecessorEnabled ||
       (modes != null && (!Array.isArray(modes) || !modes.includes('danger-full-access')))) {
+    const observed = requirements?.defaultPermissions;
     throw Object.assign(new Error(
       'Configure the dedicated Relay App Server with the managed :danger-full-access permissions before launching Standard'),
       { code: 'APP_SERVER_TARGET_UNQUALIFIED', observedProfile:
-        [profile, 'relay-developer'].includes(requirements?.defaultPermissions)
-          ? requirements.defaultPermissions : 'unknown' });
+        [profile, PREDECESSOR_PERMISSION_PROFILE].includes(observed) ? observed : 'unknown',
+        predecessorEnabled });
   }
   return requirements;
 }

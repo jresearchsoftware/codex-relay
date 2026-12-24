@@ -3,14 +3,13 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { assertRootConsumer, resolveAppServerTarget } from '../../consumer/consumer-config.mjs';
 import { CONSUMER } from '../../consumer/consumer.mjs';
-import { appServerCommandPermissions, connectAppServer, MANAGED_PERMISSION_PROFILE, verifyManagedRequirements,
-  verifyTargetIdentity } from './app-server-connection.mjs';
+import { appServerCommandPermissions, connectAppServer, MANAGED_PERMISSION_PROFILE,
+  PREDECESSOR_PERMISSION_PROFILE, verifyManagedRequirements, verifyTargetIdentity } from './app-server-connection.mjs';
 import { bindDeveloperCredential, developerCredentialEnvironment, installDeveloperCredentialClient,
   verifyDeveloperCredentialAccess } from './developer-credential-binding.mjs';
 import { developerCredential, revokeDeveloperCredential } from './writer-auth.mjs';
 
-const fail = (code, observedProfile) => { throw Object.assign(new Error(code), { code, observedProfile }); };
-const PREDECESSOR_PROFILE = 'relay-developer';
+const fail = (code, details) => { throw Object.assign(new Error(code), { code }, details); };
 
 async function permissionProfile(connection, preparing) {
   const requirements = (await connection.request('configRequirements/read', {})
@@ -18,12 +17,12 @@ async function permissionProfile(connection, preparing) {
   const allowed = requirements?.allowedPermissionProfiles;
   // Only the managed predecessor's unambiguous requirements are accepted
   // as migration input. No attempt is launched with this profile.
-  if (preparing && requirements?.defaultPermissions === PREDECESSOR_PROFILE &&
-      isDeepStrictEqual(allowed, { [PREDECESSOR_PROFILE]: true })) return PREDECESSOR_PROFILE;
-  if (preparing && allowed?.[PREDECESSOR_PROFILE] === true)
-    fail('DEVELOPER_GITHUB_PROFILE_MISMATCH', requirements?.defaultPermissions);
+  if (preparing && requirements?.defaultPermissions === PREDECESSOR_PERMISSION_PROFILE &&
+      isDeepStrictEqual(allowed, { [PREDECESSOR_PERMISSION_PROFILE]: true })) return PREDECESSOR_PERMISSION_PROFILE;
   try { return verifyManagedRequirements(requirements).defaultPermissions; }
-  catch (error) { fail('DEVELOPER_GITHUB_PROFILE_MISMATCH', error.observedProfile); }
+  catch ({ observedProfile, predecessorEnabled }) {
+    fail('DEVELOPER_GITHUB_PROFILE_MISMATCH', { observedProfile, predecessorEnabled });
+  }
 }
 
 async function verifyNoCredentialSocket(connection, { cwd, scratch, permissions, code }) {
@@ -152,10 +151,12 @@ catch (error) {
   process.stderr.write(code + '\n');
   if (code === 'DEVELOPER_GITHUB_PROFILE_MISMATCH') {
     const expected = process.argv[3] === 'prepare'
-      ? MANAGED_PERMISSION_PROFILE + ',' + PREDECESSOR_PROFILE : MANAGED_PERMISSION_PROFILE;
-    const observed = [MANAGED_PERMISSION_PROFILE, PREDECESSOR_PROFILE].includes(error.observedProfile)
+      ? MANAGED_PERMISSION_PROFILE + ',' + PREDECESSOR_PERMISSION_PROFILE : MANAGED_PERMISSION_PROFILE;
+    const observed = [MANAGED_PERMISSION_PROFILE, PREDECESSOR_PERMISSION_PROFILE].includes(error.observedProfile)
       ? error.observedProfile : 'unknown';
-    process.stderr.write(`expected=${expected};observed=${observed}\n`);
+    const conflict = error.predecessorEnabled && observed !== PREDECESSOR_PERMISSION_PROFILE
+      ? ';alsoEnabled=' + PREDECESSOR_PERMISSION_PROFILE : '';
+    process.stderr.write(`expected=${expected};observed=${observed}${conflict}\n`);
   }
   process.exitCode = 1;
 }

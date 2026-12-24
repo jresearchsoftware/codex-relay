@@ -48,7 +48,7 @@
     fail_msg: >-
       RELAY_UPGRADE_APP_SERVER_ADOPTION_UNPROVEN (phase={{ relay_upgrade_app_server_action }}):
       {{ relay_upgrade_app_server_result.stderr | default('') |
-         regex_findall('(?m)^APP_SERVER_(?:[A-Z_]{1,96}|PROFILE_MISMATCH;expected=:danger-full-access;observed=(?:relay-developer|:danger-full-access|unknown))$') | join(',') }}
+         regex_findall('(?m)^APP_SERVER_(?:[A-Z_]{1,96}|PROFILE_MISMATCH;expected=:danger-full-access;observed=(?:relay-developer|:danger-full-access|unknown)(?:;alsoEnabled=relay-developer)?)$') | join(',') }}
 
 - name: Retain bounded non-secret managed App Server adoption evidence
   ansible.builtin.set_fact:

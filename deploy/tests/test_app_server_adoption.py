@@ -251,7 +251,8 @@ def test_native_config_rpc_tracks_managed_policy_across_project_trust_changes(tm
                         'allowedPermissionProfiles': {':danger-full-access': True}, **requirements}
         config = {'default_permissions': ':danger-full-access', **config}
         shared = Path(__file__).parents[2] / 'controller/src/app-server-connection.mjs'
-        client.write_text('export { MANAGED_PERMISSION_PROFILE, verifyManagedTarget } from ' + json.dumps(shared.as_uri()) + ';\n'
+        client.write_text('export { MANAGED_PERMISSION_PROFILE, PREDECESSOR_PERMISSION_PROFILE, verifyManagedTarget } from '
+            + json.dumps(shared.as_uri()) + ';\n'
             + 'export async function connectAppServer() { return { codexHome: "/fixture/codex-home", '
             + 'async request(method, params) { switch (method) {'
             + 'case "configRequirements/read": return ' + json.dumps({'requirements': requirements}) + ';'
@@ -274,11 +275,15 @@ def test_native_config_rpc_tracks_managed_policy_across_project_trust_changes(tm
              'PROFILE_MISMATCH;expected=:danger-full-access;observed=relay-developer'),
             ({'allowedPermissionProfiles': {':danger-full-access': False}}, {},
              'PROFILE_MISMATCH;expected=:danger-full-access;observed=:danger-full-access'),
+            ({'allowedPermissionProfiles': {':danger-full-access': True, 'relay-developer': True}}, {},
+             'PROFILE_MISMATCH;expected=:danger-full-access;observed=:danger-full-access;alsoEnabled=relay-developer'),
             ({}, {'default_permissions': 'different'}, 'PROFILE_MISMATCH;expected=:danger-full-access;observed=unknown'),
             ({}, {'sandbox_mode': 'workspace-write'}, 'CONFIG_UNPROVEN')]:
         with pytest.raises(subprocess.CalledProcessError) as failed:
             probe(requirements, config)
         assert failed.value.stderr == f'APP_SERVER_{diagnostic}\n'
+        if diagnostic.startswith('PROFILE_MISMATCH'):
+            assert adoption.re.fullmatch(adoption.PROBE_DIAGNOSTIC, failed.value.stderr.strip())
     with pytest.raises(subprocess.CalledProcessError) as failed:
         probe({}, {}, uid=0)
     assert failed.value.stderr == 'APP_SERVER_IDENTITY_UNPROVEN\n'

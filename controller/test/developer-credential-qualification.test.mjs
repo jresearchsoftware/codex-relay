@@ -37,7 +37,7 @@ registerHooks({
           '; export function assertRootConsumer() {}';
         break;
       case './app-server-connection.mjs':
-        source = 'export { appServerCommandPermissions, MANAGED_PERMISSION_PROFILE, verifyManagedRequirements, verifyTargetIdentity } from ' + JSON.stringify(original) + ';' + \`
+        source = 'export { appServerCommandPermissions, MANAGED_PERMISSION_PROFILE, PREDECESSOR_PERMISSION_PROFILE, verifyManagedRequirements, verifyTargetIdentity } from ' + JSON.stringify(original) + ';' + \`
           import assert from 'node:assert/strict';
           import { appendFileSync, existsSync } from 'node:fs';
           import { open } from 'node:fs/promises';
@@ -59,7 +59,7 @@ registerHooks({
                 if (method === 'configRequirements/read') {
                   trace('managed');
                   return { requirements: {
-                    defaultPermissions: profile, allowedPermissionProfiles: mode === 'ambiguous'
+                    defaultPermissions: profile, allowedPermissionProfiles: mode?.startsWith('ambiguous')
                       ? { 'relay-developer': true, ':danger-full-access': true } : { [profile]: true }
                   } };
                 }
@@ -171,8 +171,12 @@ test('Developer GitHub qualification entrypoint installs and verifies each selec
     ['prepare-recovery', 'offline', null, ['install']],
     ['prepare', 'unexpected', 'PROFILE_MISMATCH', ['connect', 'managed', 'disconnect'], 'unknown'],
     ['prepare', 'ambiguous', 'PROFILE_MISMATCH', ['connect', 'managed', 'disconnect'], 'relay-developer'],
+    ['prepare', 'ambiguous-target', 'PROFILE_MISMATCH', ['connect', 'managed', 'disconnect'],
+      ':danger-full-access;alsoEnabled=relay-developer'],
     ['prepare', 'wrong-user', 'SERVICE_IDENTITY_UNVERIFIED', ['connect', 'managed', 'identity', 'disconnect']],
     ['verify', 'legacy', 'PROFILE_MISMATCH', ['connect', 'managed', 'disconnect'], 'relay-developer'],
+    ['verify', 'ambiguous-target', 'PROFILE_MISMATCH', ['connect', 'managed', 'disconnect'],
+      ':danger-full-access;alsoEnabled=relay-developer'],
     ['verify', 'offline', 'SERVICE_CONNECTIVITY_UNVERIFIED', ['connect']],
     ['verify', 'wrong-home', 'SERVICE_IDENTITY_UNVERIFIED', ['connect', 'disconnect']],
     ['verify', 'access-failed', 'GIT_ACCESS_UNVERIFIED', ['connect', 'managed', 'push', 'disconnect']],
