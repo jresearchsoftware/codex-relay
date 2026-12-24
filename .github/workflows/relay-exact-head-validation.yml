@@ -86,13 +86,13 @@ jobs:
       - name: Test Reviewer
         run: cargo test --manifest-path reviewer/Cargo.toml --locked
 
-      - name: Verify Developer GitHub deployment and admission ordering
+      - name: Verify Developer GitHub deployment ordering and the installed-state catalogue
         run: |
           python3 -m pip install ansible-core==2.17.14
           python3 -m pytest -q deploy/ansible/tests/test_developer_github_preflight.py \
             deploy/ansible/tests/test_upgrade_lifecycle_activation.py::UpgradeActivationTests::test_managed_standard_qualification_gates_the_real_activation_tasks_and_admission \
             deploy/ansible/tests/test_upgrade_lifecycle_activation.py::UpgradeActivationTests::test_managed_app_server_failed_restart_retains_original_intent_for_authorized_recovery \
-            deploy/tests/test_app_server_adoption.py deploy/tests/test_upgrade.py
+            deploy/tests/test_app_server_adoption.py deploy/tests/test_upgrade.py deploy/tests/test_installed_state.py
 
       - name: Qualify paired Project Root refresh across installed identities
         run: |
