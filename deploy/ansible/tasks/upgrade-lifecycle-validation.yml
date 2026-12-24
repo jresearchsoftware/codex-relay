@@ -12,7 +12,7 @@
 - name: Reprove Developer GitHub access against the installed target before reopening admission
   ansible.builtin.include_tasks: preflight-developer-github.yml
   vars:
-    relay_developer_github_qualify_installed: true
+    relay_developer_github_phase: activated
   when:
     - relay_repository_app_server_targets | default({}) | length > 0
 

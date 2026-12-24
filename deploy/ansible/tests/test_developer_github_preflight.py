@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -10,6 +11,16 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 PRE_TASKS = yaml.safe_load((ROOT / 'site.yml').read_text())[1]['pre_tasks']
 GATE = next(task for task in PRE_TASKS if task.get('ansible.builtin.include_tasks') == 'tasks/preflight-developer-github.yml')
+
+
+def copy_qualification_tasks(destination):
+    # Production fixes /usr/bin/node. A CI runner can supply the selected
+    # Node version on PATH without installing it at that protected location.
+    node = shutil.which('node')
+    assert node, 'Node is required for the qualification fixture'
+    tasks = (ROOT / 'tasks/preflight-developer-github.yml').read_text()
+    destination.write_text(tasks.replace("'/usr/bin/node'", json.dumps(node)))
+    return destination
 
 
 @pytest.mark.parametrize(('direct', 'usable'), [(False, False), (True, False), (True, True)])
@@ -32,14 +43,20 @@ def test_effective_developer_capability_gates_activation(tmp_path, direct, usabl
     target = {'socketPath': '/run/example/control.sock', 'workspaceRoot': '/srv/example/work'}
     if direct:
         target['developerPublication'] = 'github-native-v1'
+    qualification = copy_qualification_tasks(tmp_path / 'preflight-developer-github.yml')
     tasks = [
-        {**GATE, 'ansible.builtin.include_tasks': str(ROOT / 'tasks/preflight-developer-github.yml')},
+        {**GATE, 'ansible.builtin.include_tasks': str(qualification)},
         {'name': 'Activate synthetic desired route',
-         'ansible.builtin.copy': {'dest': str(mode), 'content': 'developer\n' if direct else 'writer\n'}},
+         'ansible.builtin.command': {'argv': ['/usr/bin/python3', '-c',
+             'from pathlib import Path; import sys; Path(sys.argv[1]).write_text(sys.argv[2])',
+             str(mode), 'developer\n' if direct else 'writer\n']}},
     ]
     playbook = tmp_path / 'play.yml'
     playbook.write_text(yaml.safe_dump([{'hosts': 'localhost', 'gather_facts': False, 'connection': 'local',
-        'vars': {'relay_intent_stage_root': str(stage), 'relay_repository_app_server_targets': {'example-org/example': target}},
+        'vars': {'relay_intent_stage_root': str(stage), 'relay_repository_app_server_targets': {'example-org/example': target},
+                 'relay_deployment_profile': 'production', 'relay_production_operation_phase': 'apply',
+                 'relay_app_server_manage': True, 'relay_app_server_control_socket': target['socketPath'],
+                 'relay_upgrade_lifecycle_managed': False},
         'tasks': tasks}]))
     env = {**os.environ, 'ANSIBLE_LOCAL_TEMP': str(tmp_path / 'ansible-local'),
            'ANSIBLE_REMOTE_TEMP': str(tmp_path / 'ansible-remote'), 'ANSIBLE_NOCOLOR': '1'}
