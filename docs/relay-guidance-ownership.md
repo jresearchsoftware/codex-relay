@@ -171,6 +171,18 @@ manual/component contracts and old-attempt compatibility. Shared Context Loading
 owns startup/JIT/completeness/refresh; AGENTS retains concrete architecture,
 component, environment and runtime entrypoints.
 
+## Relay-local Native workflow binding
+
+The [Native source-PR procedure](codex/native-workflow.md) owns the local
+pilot route, ordinary publication, independent verdict and owner continuation
+evidence. Root AGENTS resolves TH-001 applicability before workflow-specific
+instructions. Controller and its existing standalone binding retain their
+original provenance and capability checks. The local Native Skill and role
+definitions ship as committed Project Root guidance and are outside the
+versioned portable Relay Skill export. Project Root refresh picks up the
+accepted revision. No Shared, Landscape or portable Relay package selection
+changes for this local pilot.
+
 ## Small Improvements binding
 
 Relay development adopts the complete [SI-001–SI-008 protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/small-improvements.md)

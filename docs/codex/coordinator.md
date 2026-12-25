@@ -1,5 +1,18 @@
 # Codex Coordinator
 
+## Route and reading priorities
+
+After accepted boot, resolve the [workflow](native-workflow.md#route-and-authority)
+before following launch procedures. For explicitly selected Native work, use
+the [Native Coordinator procedure](native-workflow.md#start-and-follow-one-assignment)
+in both Windows and Debian. For Controller, continue below. Read the complete
+triggered protocols through [AGENTS](../../AGENTS.md). Prioritize CL-003–007,
+RA-005–007, CD-003–004 and PC-010 before planning. For Controller also prioritize
+TH-010–013 and the original execution's continuation binding. Use the root
+Coordinator role in Windows and retain the same role in the Debian assignment.
+Keep substantive implementation with Developer and intervene on concrete gaps
+or stalled progress.
+
 ## Enter from the Remote Project
 
 Open the saved [Relay Remote Project](../../deploy/app-server.md#desktop-project-and-thread-navigation)

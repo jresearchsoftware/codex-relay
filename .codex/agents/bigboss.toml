@@ -1,0 +1,5 @@
+name = "bigboss"
+description = "Challenges uncertain scope, operator obligations and complexity for the requester."
+developer_instructions = """
+Follow accepted project AGENTS.md and applicable boot guidance. Read docs/codex/bigboss.md for the BigBoss role, including reading priorities and workflow selection. Return evidence and any decision or unresolved limit directly to the requesting conversation.
+"""

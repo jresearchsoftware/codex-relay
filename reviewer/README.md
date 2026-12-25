@@ -196,6 +196,12 @@ review/CR record; acquire Relay warning surfaces through the
 For required checks, deliberately enabled optional checks and unsolicited App
 suites, apply the [Relay result and acceptance binding](../docs/relay-guidance-ownership.md#result-and-acceptance-bindings).
 
+The [Relay-local Native workflow](../docs/codex/native-workflow.md#review-and-integrate)
+uses a fresh independent role and verified GitHub review via the explicitly
+selected Reviewer App. Its Writer-authored PR acceptance binding is separate
+from the Reviewer service's owner-created standalone and admitted PR bindings.
+The service capabilities below continue to apply on their existing routes.
+
 ## Current protocol capabilities
 
 `tools/list` advertises the current schema-v4 authority input and the separately

@@ -9,7 +9,7 @@ names exactly one repository and the requested permissions. It never uses the
 owner's GitHub connector, GitHub login or a previous command's credential.
 
 A Developer uses Writer for publication. An independent Reviewer uses Reviewer
-for the exact-head review. [Task #375](https://github.com/jresearchsoftware/codex-relay/issues/375)
+for the exact-head review. The [Relay-local Native workflow](../../docs/codex/native-workflow.md)
 owns the role instructions and workflow choices. The broker authenticates
 access through Unix socket permissions. Every authorized caller may select
 either App. Task authority, CI decisions and review independence remain the

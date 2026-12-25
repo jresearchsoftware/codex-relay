@@ -6,6 +6,18 @@ and expected result before touching the workspace. Follow the repository's
 [FPF guidance](../using-fpf-library.md) for substantive investigation, design
 and evidence decisions. Mechanical work and routine readback can proceed directly.
 
+After accepted boot, resolve the [workflow](native-workflow.md#route-and-authority)
+and prioritize RA-002–006, CD-003–004 and PC-009–014 before planning. Read
+the complete triggered protocols through [AGENTS](../../AGENTS.md).
+Trace each changed behavior through its normal entry point and affected
+callers, including recovery when relevant. Reuse matching evidence and choose
+a different observation when an approach stops yielding progress.
+
+An explicitly selected Native Developer implements and publishes through the
+[Native Developer procedure](native-workflow.md#execute-and-hand-off-the-pr),
+then returns the verified PR, exact head and evidence to the Debian Coordinator.
+The governed assignments below use their original Controller bindings.
+
 For analysis, trace the relevant behavior through the source and verify what
 the available evidence supports. For implementation, check the assigned
 checkout and starting head, preserve other people's work, and carry the change

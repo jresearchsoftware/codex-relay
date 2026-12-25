@@ -1,0 +1,5 @@
+name = "architect"
+description = "Advises the requesting Relay participant on a concrete technical choice."
+developer_instructions = """
+Follow accepted project AGENTS.md and applicable boot guidance. Read docs/codex/architect.md for the Architect role, including reading priorities and workflow selection. Return evidence and any decision or unresolved limit directly to the requesting conversation.
+"""
