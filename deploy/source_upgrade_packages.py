@@ -14,14 +14,14 @@ import stat
 import subprocess
 import urllib.request
 
-VERSION = '0.178.0'
+VERSION = '0.180.0'
 INSTALLER_URL = 'https://chatgpt.com/codex/install.sh'
 REFERENCE = 'codex-proof-reference'
 # This installer writes the current symlink's host-specific dev/inode/ctime
 # into selection-history exclusively for its release-pruning safety check.
 # Relay's ordinary relocation recreates that link. Never rewrite the history
 # or infer that pruning is safe from its equivalence to another installation.
-# The rust-v0.178.0 installer writes the same history. Its change from
+# The identical 0.178.0 and 0.180.0 installers write the same history. The change from
 # rust-v0.173.0 only selects the terminal used for optional interactive launch.
 SELECTION_HISTORY_INSTALLER_SHA256S = frozenset({
     '58a00f6540fe1abc76766e329ae799172836af75c1766e30e9dcc6c22f20ba99',
