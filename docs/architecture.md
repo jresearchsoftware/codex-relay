@@ -16,8 +16,11 @@ New installations and executions use one managed General Runner pool and the
 current github-native-v1/schema-v4 model. Capacity one uses the same pool.
 Fresh SERIAL installation, migration and scheduling paths are retired.
 
-This document describes the current source design. It does not establish that
-an existing paired runtime was upgraded or qualified. Already-admitted native
+This document describes the Controller source design. The Relay-local
+[Native source-PR workflow](codex/native-workflow.md) runs directly in Codex App
+and uses ordinary GitHub evidence with explicitly selected App identities.
+It does not enter the Controller flow below. Source support does not establish
+that an existing paired runtime was upgraded or qualified. Already-admitted native
 schema-v3 or legacy attempts retain exact completion, publication and recovery
 through their frozen original source. A paired, qualified v4 installation gates fresh
 execution and new durable Decision/CR publication to the current v4 path;
