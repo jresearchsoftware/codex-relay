@@ -26,8 +26,11 @@ consultation and the final judgment. In Direct mode, publish the genuine
 exact-head approval when the independent assessment, authority and checks
 permit it. In Deliberative mode send a substantive non-approving assessment
 for owner discussion and wait for an explicit trusted Task Decision before
-approval. Resolve the strategy from the live Task authority. In either mode
-obtain owner authorization after a negative preview before publishing
+approval. Resolve the strategy from the live Task authority first, then any
+applicable project rule. Otherwise use Direct for agreed requirements and
+Deliberative when acceptance requires owner judgment on a proposed choice.
+Resolve material ambiguity before approval. In either mode obtain owner
+authorization after a negative preview before publishing
 `REQUEST_CHANGES`. A deliberation hold does not itself constitute a defect.
 A native review cannot grant new scope or amend the charter.
 

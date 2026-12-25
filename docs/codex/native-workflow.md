@@ -21,7 +21,11 @@ the existing explicit authorization for privileged capabilities. Reconcile
 conflicting or uncertain activity before starting, resuming or transferring.
 Other Tasks can use either route concurrently in their own work areas.
 To stop choosing Native, use Controller for future work while following
-existing assignments through their original procedure.
+existing assignments through their original procedure. Resolve each Native
+participant's execution profile separately through authorized Codex configuration
+and project selection policy. Role choice does not modify the profile or
+override delegation restrictions. Report a capability the assigned role needs
+when the selected client or environment does not supply it.
 
 Under [TH-001](../../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/task-handoff.md#TH-001),
 Relay adopts the Shared Task Handoff lifecycle for Controller work. This
