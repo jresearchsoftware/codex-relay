@@ -2632,7 +2632,7 @@ A reachable General or foreign unit refuses before restart, including indirect
 paths. The integration tests direct foreign `PartOf` and foreign-to-General
 chains with unchanged process identities, then the permitted adoption path.
 
-Relay pins Codex **0.178.0** for the managed App Server and standalone
+Relay pins Codex **0.180.0** for the managed App Server and standalone
 operator smoke. Automatic Task execution uses App Server. The fixed standalone
 dispatcher accepts the operator smoke and its runtime probe. Retained
 automatic CLI recovery continues to use the original attempt binding and

@@ -1,8 +1,19 @@
 # Governed Codex CLI integration
 
-Relay pins **0.178.0** for the managed App Server and standalone CLI smoke.
+Relay pins **0.180.0** for the managed App Server and standalone CLI smoke.
 Installation selects the exact release with `--release` and verifies the
 reported version. Routine source maintenance follows the policy below.
+
+The [0.179.0 release](https://github.com/openai/codex/releases/tag/rust-v0.179.0)
+adds optional App Server launch and dynamic tool controls. The
+[0.180.0 release](https://github.com/openai/codex/releases/tag/rust-v0.180.0)
+adds optional exec flags, changes automatic review for eligible workspace-write
+sessions and fixes Linux sandbox enforcement across links and mounts.
+Relay retains its explicit approval policy and managed profile. The official
+0.180.0 Linux probe passed effective policy checks, deterministic CLI success
+and failure cases, Unix App Server turns, linked worktree access checks and
+history readback after restart. This routine check leaves the capability
+review baseline unchanged. Deployment requires separate owner-controlled Apply.
 
 Task #354 compared the original supported CLI launch on 0.173.0 and official
 stable [0.178.0](https://github.com/openai/codex/releases/tag/rust-v0.178.0).
@@ -24,11 +35,11 @@ Task execution uses App Server. Retained automatic CLI recovery uses the
 original attempt binding and runtime. It never relaunches an old attempt through this pin.
 [Recovery contract](../../controller/README.md#retained-automatic-cli-attempts)
 
-The public installer matches the 0.178.0 release-tagged installer and its
+The public installer matches the 0.180.0 release-tagged installer and its
 already-recognized selection-history digest. The difference from the 0.173.0
 installer selects the controlling terminal for optional interactive launch.
 The three-line selection-history format and independent package check are
-unchanged. [Pinned installer](https://github.com/openai/codex/blob/rust-v0.178.0/scripts/install/install.sh)
+unchanged. [Pinned installer](https://github.com/openai/codex/blob/rust-v0.180.0/scripts/install/install.sh)
 
 The native App Server check uses the managed named profile on fresh and
 preconfigured homes, including a conflicting project default. It runs the
@@ -42,7 +53,7 @@ selection and additive history fields used by Relay. The adapter recovers
 dispatched turns by reading their history. Upstream's new replay of unfinished
 items after `thread/resume` is outside that controller path.
 [Override validation](https://github.com/openai/codex/pull/67348)
-· [Pinned turn protocol](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/app-server-protocol/src/protocol/v2/turn.rs)
+· [Pinned turn protocol](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/app-server-protocol/src/protocol/v2/turn.rs)
 · [Resume replay](https://github.com/openai/codex/pull/67320)
 
 Task #310 selected official stable [0.173.0](https://github.com/openai/codex/releases/tag/rust-v0.173.0)
@@ -162,7 +173,7 @@ every technical upgrade. Maintain these distinct facts in their existing owners:
 
 | Fact | Current evidence and owner |
 | --- | --- |
-| Selected/qualified CLI dependency | Exact **0.178.0**, selected by `relay_codex_cli_version` in the deployment variables linked above. The historical integration evidence and qualification limits below describe what was checked. |
+| Selected/qualified CLI dependency | Exact **0.180.0**, selected by `relay_codex_cli_version` in the deployment variables linked above. The historical integration evidence and qualification limits below describe what was checked. |
 | Capabilities reviewed through version X | **Unknown / not yet established.** The accepted integration evidence below establishes bounded compatibility and selected capability decisions, not a complete historical review interval. No evidenced reviewed-through version or review date is established here. |
 | Installed-host version | A separate observed fact from the specific host's installation/version evidence; neither source selection nor capability review proves it. |
 
