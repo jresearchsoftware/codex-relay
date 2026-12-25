@@ -5,6 +5,9 @@
   ansible.builtin.stat:
     path: '{{ item }}'
     follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
   loop: >-
     {{ relay_repository_work_paths | default([
          relay_dispatch_work_root ~ '/repositories',

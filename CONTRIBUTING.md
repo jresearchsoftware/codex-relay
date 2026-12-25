@@ -71,23 +71,80 @@ directory. A shared checkout used as `TMPDIR` can lack that capability, in which
 case the test reports a skip. The unprivileged publication, reconciliation and
 unsafe-workspace rejection tests still run.
 
-The deployment suite exercises real Ansible templates and projection boundaries.
-Use private writable Ansible temporary directories and a test temporary directory
-outside the candidate checkout. A restricted runner can use sibling directories
-for an exact candidate checkout and its fixtures under the same allowed root.
-Use the ordinary test umask `022` and a temporary root without inherited setgid
-for the synthetic file-mode tests. Run native systemd verification on Linux with
-`systemd-analyze` and its offline manager scratch under `/tmp`.
+The deployment suites require pytest, PyYAML, Jinja2 and Ansible Core. Install
+them into the Python environment used to run the test command. The public CI
+versions are pytest 8.3.5, PyYAML 6.0.2, Jinja2 3.1.6 and Ansible Core 2.17.14.
+Run the standard commands as an ordinary Linux user. On restricted workers
+set `TMPDIR` to an allowed writable directory. The deployment entrypoint
+creates private scratch with no inherited setgid and uses umask `022`.
+Run native systemd verification with `systemd-analyze` and writable `/tmp`
+for its offline manager scratch, including when `TMPDIR` points elsewhere.
+When the sandbox mounts `/tmp` read-only, run the three offline cases with
+the same candidate and ordinary UID on a native Linux executor with writable
+`/tmp`.
 
 ```sh
 npm test
-python3 -m pytest -q deploy/tests deploy/ansible/tests
+npm run test:deployment
+python3 scripts/test-deployment.py
 cargo fmt --manifest-path reviewer/Cargo.toml --check
 cargo test --manifest-path reviewer/Cargo.toml --locked
 python3 scripts/qualify.py
 python3 scripts/check-candidate.py
 git diff --check
 ```
+
+The deployment entrypoint executes both pytest trees by default and reports
+skip reasons. Before a whole-tree run it checks the actual POSIX semaphore
+operation Ansible needs in `/dev/shm` and the offline systemd prerequisites. It
+also checks that installed recovery fixtures can reach `ansible-playbook` on
+their fixed `/usr/local/bin:/usr/bin:/bin` path. Disposable TEST requires
+`/usr/bin/ansible-playbook` for the installed root bridge. Expose the qualified
+Ansible installation on the relevant fixed path in the test environment.
+The Deployment Node command probes Bubblewrap and exercises the C compiler,
+linker, `awk` and OpenSSL inside the native sandbox before starting the suite.
+On Debian, install `build-essential` for the C toolchain. A failed prerequisite
+check exits with status 2. A whole-suite result requires an executor with
+those capabilities.
+Reporting options passed after `--` keep the default pytest scope.
+For collection or a focused run, pass pytest options after `--` and name the
+trees, files or cases to run. Focused runs retain their own case requirements.
+
+```sh
+python3 scripts/test-deployment.py --case-report collection.json -- --collect-only
+python3 scripts/test-deployment.py --case-report results.json -- -vv
+python3 scripts/test-deployment.py -- deploy/tests/test_transport_causal_evidence.py
+node --import ./consumer/test-support/consumer-env.mjs --test \
+  --test-name-pattern='isolated namespace reconstructs' deploy/ansible/tests/codex-isolation-tools.test.mjs
+python3 scripts/test-deployment.py -- \
+  deploy/tests/test_app_server_service.py::test_rendered_native_daemon_proxy_units_are_accepted_by_systemd \
+  deploy/ansible/tests/test_reinstall_timer_continuation.py::test_rendered_timer_has_independent_start_anchor_and_valid_fixed_unit
+```
+
+Treat every failure, setup error, unexpected pass or unqualified skip as
+unresolved, including failures also seen on an earlier revision. Preserve
+the test command's exit status when capturing logs. Record excluded coverage
+by suite and capability, then run each applicable group on its capable
+executor. See [disposable TEST qualification](deploy/README.md#qualification)
+for root-owned filesystem, mount, Docker/systemd and installed-runtime work.
+
+When a Task requires identical unit coverage on both App Server routes, run
+the complete unit suite in each actual environment at the same candidate SHA
+and reconcile their case inventories. Preserve pytest's `--case-report`
+JSON, Node TAP and Cargo's locked test list and per-test output alongside the
+revision, environment, commands and exit statuses. Use pytest collection on
+each route even when preflight prevents execution. A selected case with no
+execution phases is only a collection record. A local UID switch can exercise a
+permission-dependent case. The Task still needs evidence from each App Server
+route. Run integration and system cases in the environments that supply their
+prerequisites.
+
+Use the assertion and the exercised boundary to classify a case. A fixture
+that calls real Ansible to compare deployment output still exercises Ansible
+integration when its inventory, services and inputs are synthetic. A test of
+routing logic can supply the caller identity at its lookup boundary and keep
+the receipt and storage assertions intact. Tests that assert kernel access
+denial, process identity or namespace setup need those actual OS effects.
 
 The candidate scanner reads tracked working-tree files, so stage intended new
 files before running it. It checks JSON syntax, local Markdown links and bounded
@@ -121,9 +178,12 @@ Codex starts as the ordinary runner user and creates its native sandbox there. I
 hosted disposable infrastructure and mock transport. A second probe on that
 runner uses the Standard App Server install tasks and real systemd, then checks
 the loaded service, native managed profile and matching command UID. Both use
-the pinned official binary without consumer credentials or model calls. The full
-deployment suite and [disposable installed-runtime proof](deploy/README.md#qualification)
-retain their separate validation scope and execution requirements.
+the pinned official binary without consumer credentials or model calls. The
+`Installed runtime proof` job runs
+the installed-runtime script and its Node fixture for the exact candidate on
+disposable GitHub-hosted infrastructure. The full deployment pytest suite
+retains its separate qualification route and coverage requirements. See
+[disposable TEST qualification](deploy/README.md#qualification).
 
 The repository's separate [self-dogfood control workflows](docs/self-dogfood-workflows.md)
 use an accepted installed Relay revision. Their presence does not qualify public
@@ -145,6 +205,7 @@ node --import ./consumer/test-support/consumer-env.mjs --test consumer/test/secu
 | --- | --- |
 | Routing, publication, recovery | `controller/README.md`, controller tests |
 | Launcher/results/isolation | `runtime/README.md`, runtime and security-contract tests |
+| Ansible recipes used by source-only upgrade | `deploy/tests/test_installed_state.py` and the reviewed recipe fingerprint in `deploy/installed_state.py` |
 | Task/Decision/CR authority or validation policy | `contracts/README.md`, Node authority/CR tests, Reviewer tests and `scripts/qualify.py` |
 | Reviewer config/transport/publication | `reviewer/README.md`, Cargo fmt/tests and qualification |
 | Consumer config/examples/docs | `consumer/README.md`, portability tests, qualification, candidate scan |

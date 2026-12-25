@@ -21,6 +21,7 @@ from test_model_consumer import installed as installed_model, native_read
 import config as configuration
 import installed_config
 from git_source_locator import expected_locator, resume_receipt
+from workflow_fixture import copy_workflow_source
 
 spec = importlib.util.spec_from_file_location('locator_backend', ROOT / 'deploy/relay-deploy.py')
 backend = importlib.util.module_from_spec(spec)
@@ -283,6 +284,7 @@ def resume_cli(tmp_path, monkeypatch):
     config['environment']['localApply'] = {'source': 'git', 'repository': 'example-org/private-config',
                                          'configPath': 'test/relay.json'}
     config_path = tmp_path / 'desired.json'
+    source = copy_workflow_source(tmp_path / 'source')
     consumer = tmp_path / 'consumer'
     consumer.mkdir()
     lock_path = tmp_path / 'synthetic-host.lock'
@@ -366,7 +368,7 @@ def resume_cli(tmp_path, monkeypatch):
             subprocess.run(['git', '-C', str(consumer), *args], check=True, env=env, capture_output=True)
         state['consumer_revision'] = backend.clean_git(consumer)
         state['mismatch'] = mismatch
-        proposed = workflow_projection.integration(config, HEAD, ROOT, consumer, tmp_path / 'integration')
+        proposed = workflow_projection.integration(config, HEAD, source, consumer, tmp_path / 'integration')
         assert proposed['compatibility'] == integration
         # Demonstrate that the obsolete strict gate rejects this real baseline.
         with pytest.raises(configuration.InvalidConfig, match='workflow-projection-target-mismatch'):

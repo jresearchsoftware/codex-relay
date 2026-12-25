@@ -5,8 +5,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { fixture } from './fixture.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fixture, stageCollectionLibrary } from './fixture.mjs';
 import { collectProgress } from '../src/trusted-git.mjs';
 import { safeFailureDiagnosticReference } from '../src/diagnostics.mjs';
 
@@ -184,14 +184,10 @@ test(`distinct Linux UIDs preserve private ${artifactName} while recording an ac
   const config = join(scratch, 'consumer.json');
   await writeFile(config, await readFile(fileURLToPath(new URL('../../consumer/fixtures/example.json', import.meta.url))), { mode: 0o600 });
   await chown(config, collectorUid, sharedGid);
-  const library = join(scratch, 'library'); await mkdir(library);
-  for (const path of ['controller/src', 'runtime/src', 'contracts', 'consumer']) {
-    await cp(fileURLToPath(new URL('../../' + path, import.meta.url)), join(library, path), { recursive: true });
-  }
-  await mkdir(join(library, 'reviewer/src'), { recursive: true });
-  await cp(fileURLToPath(new URL('../../reviewer/src/executable-cr-v2.json', import.meta.url)), join(library, 'reviewer/src/executable-cr-v2.json'));
+  const library = join(f.root, 'library');
+  await stageCollectionLibrary(library, sharedGid);
   const script = join(scratch, 'observe.mjs');
-  await writeFile(script, `import { collectProgress } from ${JSON.stringify(new URL('file://' + join(library, 'controller/src/trusted-git.mjs')).href)};
+  await writeFile(script, `import { collectProgress } from ${JSON.stringify(pathToFileURL(join(library, 'controller/src/trusted-git.mjs')).href)};
 try { console.log(JSON.stringify({ progress: await collectProgress(${JSON.stringify(f.cwd)}, ${JSON.stringify(f.envelope)}, ${JSON.stringify({ root: scratch, remote })}) })); }
 catch (error) { console.log(JSON.stringify({ error: { code: error.code, details: error.details } })); }
 `, { mode: 0o600 });
@@ -276,7 +272,7 @@ try {
 finally { spawnSync('umount', [scratch], { encoding: 'utf8' }); }
 `);
   const result = JSON.parse((await exec('unshare', ['--mount', '--propagation', 'private', process.execPath, script], {
-    env: { PATH: process.env.PATH, RELAY_CONSUMER_CONFIG: fileURLToPath(new URL('../../consumer/fixtures/example.json', import.meta.url)) }
+    env: { PATH: process.env.PATH, RELAY_CONSUMER_CONFIG: process.env.RELAY_CONSUMER_CONFIG }
   })).stdout);
   if (result.unavailable) { t.skip('private read-only bind unavailable; no EROFS proof claimed'); return; }
   assert.equal(result.error.code, 'TRUSTED_GIT_FAILED');

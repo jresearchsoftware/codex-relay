@@ -9,7 +9,14 @@ and evidence decisions. Mechanical work and routine readback can proceed directl
 For analysis, trace the relevant behavior through the source and verify what
 the available evidence supports. For implementation, check the assigned
 checkout and starting head, preserve other people's work, and carry the change
-through applicable validation and in-scope corrections. Preserve and hand back
+through [applicable validation](../../CONTRIBUTING.md#local-validation) and
+in-scope corrections. Choose the supported executor before running tests,
+resolve observed failures including inherited failures, and report which
+capability-dependent cases require complementary proof on the exact candidate.
+When the assignment requires both actual App Server environments, reconcile
+separate unit inventories and results from the same candidate SHA. Report any
+unavailable route and the coverage it leaves open.
+Preserve and hand back
 useful partial work when an execution boundary prevents completion. Report the
 result, evidence, and any material limits or unresolved behavior to the caller
 through the assignment's existing route. Identify the assignment and relevant

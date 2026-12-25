@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough, Writable } from 'node:stream';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { chmod, copyFile, readFile, rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { historicalProgram, originalProgram } from '../src/serial-pool-program.mjs';
@@ -235,9 +235,12 @@ test('manual socket route preserves original duplicate result without granting o
     { code: 'MANUAL_CAPABILITY_REQUIRED' });
 });
 
-test('unprivileged recovery uses public membership without opening private stores', { skip: !linux || process.getuid?.() === 0 }, async t => {
+test('unprivileged recovery uses public membership without opening private stores', { skip: !linux }, async t => {
   const f = await serialPoolFixture(t); const ctx = await f.load();
   await rm(ctx.original.storeRoot, { recursive: true }); await rm(ctx.current.storeRoot, { recursive: true }); await rm(f.gatePath);
+  // Select the original runner at the UID lookup boundary. The receipt and
+  // missing private stores still use the real filesystem.
+  t.mock.method(process, 'getuid', () => f.receipt.original.runnerUid);
   const expected = { repository: f.receipt.repository, runId: 99, attemptId: 'run-99' };
   assert.deepEqual(await historicalProgram({ ...route(f), kind: 'publication-recovery', request: { operation: 'inspect', runId: 99, attemptId: 'run-99' },
     invoke: async (_context, kind, input) => { assert.equal(kind, 'publication-recovery'); assert.equal(input.operation, 'inspect'); return expected; } }),
@@ -286,9 +289,8 @@ test('retained release containing the adapter verifies its exact graph before pr
   const f = await serialPoolFixture(t);
   for (const name of ['serial-pool-compatibility.mjs', 'transition-timing.mjs']) {
     const destination = join(f.sourceRoot, 'controller/src', name);
-    await copyFile(join(moduleRoot, 'controller/src', name), destination);
-    // Model the protected installed source, regardless of checkout modes.
-    await chmod(destination, 0o644);
+    // Materialize the source bytes with the installed fixture's owner and mode.
+    await f.write(destination, await readFile(join(moduleRoot, 'controller/src', name)), 0o644);
   }
   f.receipt.original.sourceTreeSha256 = await protectedSourceTreeSha256(f.sourceRoot, f.options);
   await f.write(f.receiptPath, f.receipt, 0o644);

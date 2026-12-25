@@ -5,6 +5,7 @@
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
-    "test": "node --import ./consumer/test-support/consumer-env.mjs --test controller/test/*.test.mjs runtime/test/*.test.mjs contracts/test/*.test.mjs consumer/test/*.test.mjs"
+    "test": "node --import ./consumer/test-support/consumer-env.mjs --test controller/test/*.test.mjs runtime/test/*.test.mjs contracts/test/*.test.mjs consumer/test/*.test.mjs",
+    "test:deployment": "node scripts/test-deployment-node.mjs && node --import ./consumer/test-support/consumer-env.mjs --test deploy/ansible/tests/codex-launcher-*.test.mjs deploy/ansible/tests/codex-isolation-tools.test.mjs deploy/ansible/tests/diagnostics-*.test.mjs deploy/ansible/tests/diagnostic-snapshot.test.mjs"
   }
 }

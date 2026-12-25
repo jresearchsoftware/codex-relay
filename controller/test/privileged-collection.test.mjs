@@ -66,7 +66,8 @@ test('root Writer collects worker-private atomic replacements without changing m
       // The producer really creates and atomically replaces the source as its
       // own UID/GID. Neither the runner nor Writer repairs the file afterward.
       await exec('setpriv', ['--reuid', '983', '--regid', '980', '--clear-groups', process.execPath, '--input-type=module', '-e',
-        `import {writeFile,rename} from 'node:fs/promises'; await writeFile(${JSON.stringify(join(nested, 'next'))}, 'private-mode source\\n', {mode:0o600}); await rename(${JSON.stringify(join(nested, 'next'))}, ${JSON.stringify(join(nested, 'private.md'))});`]);
+        `import {writeFile,rename} from 'node:fs/promises'; await writeFile(${JSON.stringify(join(nested, 'next'))}, 'private-mode source\\n', {mode:0o600}); await rename(${JSON.stringify(join(nested, 'next'))}, ${JSON.stringify(join(nested, 'private.md'))});`],
+      { cwd: nested, env: { PATH: '/usr/bin:/bin' } });
       before = await lstat(join(nested, 'private.md'));
       await assert.rejects(exec('setpriv', ['--reuid', '985', '--regid', '982', '--clear-groups', '/usr/bin/cat', join(nested, 'private.md')]));
       return { version: VERSION, attemptId: e.attemptId, child: 'started', containment: 'reaped',

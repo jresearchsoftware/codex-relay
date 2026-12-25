@@ -4,7 +4,7 @@ import { chmod, chown, cp, lstat, mkdir, readFile, readdir, writeFile } from 'no
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const exec = promisify(execFile);
 const workerUid = 983; const workerPrivateGid = 980;
@@ -44,7 +44,7 @@ test('generated package staging and atomic replacement stay collectable across d
     throw error;
   }
 
-  const { fixture } = await import('./fixture.mjs');
+  const { fixture, stageCollectionLibrary } = await import('./fixture.mjs');
   const { safeFailureDiagnosticReference } = await import('../src/diagnostics.mjs');
   const f = await fixture(t); await f.prepare(f.envelope);
   const head = await f.commit('.gitignore', '.generated-cache/\n');
@@ -69,8 +69,10 @@ test('generated package staging and atomic replacement stay collectable across d
   const config = join(scratch, 'consumer.json');
   await writeFile(config, await readFile(fileURLToPath(new URL('../../consumer/fixtures/example.json', import.meta.url))));
   await chown(config, collectorUid, collectorPrivateGid); await chmod(config, 0o600);
+  const library = join(f.root, 'library');
+  await stageCollectionLibrary(library, collectorPrivateGid);
   const observer = join(scratch, 'observe.mjs');
-  await writeFile(observer, `import { collectProgress } from ${JSON.stringify(new URL('../src/trusted-git.mjs', import.meta.url).href)};
+  await writeFile(observer, `import { collectProgress } from ${JSON.stringify(pathToFileURL(join(library, 'controller/src/trusted-git.mjs')).href)};
 const identity = { uid: process.geteuid(), gid: process.getegid(), groups: process.getgroups() };
 try { console.log(JSON.stringify({ identity, progress: await collectProgress(${JSON.stringify(f.cwd)}, ${JSON.stringify(f.envelope)}, ${JSON.stringify({ root: scratch, remote })}) })); }
 catch (error) { console.log(JSON.stringify({ identity, error: { code: error.code, details: error.details } })); }

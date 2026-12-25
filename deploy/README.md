@@ -2550,15 +2550,66 @@ Use the [supported Node toolchain](../CONTRIBUTING.md#local-validation), Node
 22 or newer. The installed-runtime proof rejects an unavailable or unsupported
 active Node before downloading artifacts or entering its disposable namespaces.
 
-Run product/runtime tests and the deployment suites from the repository root:
+Run standard deployment checks from the repository root as an ordinary Linux
+user. Use both commands alongside the [ordinary candidate checks](../CONTRIBUTING.md#local-validation).
 
 ```sh
-python3 -m pytest -q deploy/tests deploy/ansible/tests
-bash deploy/ansible/tests/qualify_codex_cli.sh
-node --import ./consumer/test-support/consumer-env.mjs --test deploy/ansible/tests/codex-launcher-*.test.mjs \
-  deploy/ansible/tests/diagnostics-*.test.mjs deploy/ansible/tests/diagnostic-snapshot.test.mjs
-sudo python3 deploy/ansible/tests/installed_runtime_proof.py
+npm run test:deployment
+python3 scripts/test-deployment.py
 ```
+
+Use the automatic privileged App Server route for the complementary full
+run on an authorized, isolated disposable TEST host. The host needs private
+mount/PID/network namespaces, writable `/tmp`, `/run` and `/var/lib`,
+working POSIX semaphores in `/dev/shm` for Ansible, and working Bubblewrap with
+the C toolchain (`build-essential` on Debian), `awk` and OpenSSL for the native
+Deployment Node isolation case. It also needs
+an accessible disposable Docker daemon that can run privileged systemd
+containers, APT and Debian package tools (`apt-get`, `dpkg-deb`), GnuPG
+(`gpg`, `gpg-agent`, `gpgconf`) and the locked candidate Reviewer binary. The
+protected-path fixtures execute staged programs under `/run`. If TEST mounts it with
+`noexec`, use an executable bind mount in a private mount namespace for the
+test command.
+
+```sh
+unshare --mount --propagation private bash -ec '
+  mount --bind /run /run
+  mount -o remount,bind,exec,nosuid,nodev /run
+  export RELAY_TEST_REVIEWER_BINARY="$PWD/reviewer/target/debug/reviewer-mcp-http"
+  exec python3 scripts/test-deployment.py --disposable
+'
+```
+
+Use an ordinary UID for the CLI compatibility step and the already authorized
+root identity for the deployment and installed-runtime steps.
+
+```sh
+cargo build --manifest-path reviewer/Cargo.toml --locked
+# Run from the authorized root session in disposable TEST.
+TMPDIR=/tmp npm test
+TMPDIR=/tmp npm run test:deployment
+RELAY_TEST_REVIEWER_BINARY="$PWD/reviewer/target/debug/reviewer-mcp-http" \
+  python3 scripts/test-deployment.py --disposable --case-report deployment-results.json
+python3 deploy/ansible/tests/installed_runtime_proof.py
+# Run as the ordinary user on the disposable host.
+bash deploy/ansible/tests/qualify_codex_cli.sh
+```
+
+The root Node tests create their own isolated fixtures in `/tmp`. The numeric
+UIDs used by the fixtures need read and search access to the temporary
+directory's ancestors.
+
+Public CI runs the same installed-runtime script, including its installed-runtime
+Node fixture, in the `Installed runtime proof` job at the exact candidate SHA.
+The job uses disposable GitHub-hosted infrastructure and does not run the full
+deployment pytest suite or activate installed systemd services.
+
+Both `--disposable` and `--disposable -- -vv deploy/tests deploy/ansible/tests`
+select the full deployment qualification. They check the candidate Reviewer
+binary and Docker before collecting tests and enable the Runner upstream proof.
+Reporting options without paths also keep both trees. For focused execution,
+name a single tree, file, or case after `--`. `--collect-only` can inventory both
+trees without Docker or Reviewer preflight and supplies collection evidence.
 
 The retained Reviewer configuration integration uses a separate disposable
 systemd container and the actual candidate Reviewer binary. With Docker available,
@@ -2566,7 +2617,7 @@ run it explicitly from a native Linux build checkout:
 
 ```sh
 cargo build --manifest-path reviewer/Cargo.toml --locked
-RELAY_TEST_REVIEWER_BINARY="$PWD/reviewer/target/debug/reviewer-mcp-http" \
+RELAY_TEST_DISPOSABLE=1 RELAY_TEST_REVIEWER_BINARY="$PWD/reviewer/target/debug/reviewer-mcp-http" \
   python3 -m pytest -q deploy/ansible/tests/test_retained_reviewer_config_systemd.py
 ```
 

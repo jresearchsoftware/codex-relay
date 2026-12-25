@@ -92,7 +92,7 @@ def ansible_loader_available():
         return False
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         return True
-    sudo = shutil.which("sudo")
+    sudo = shutil.which("sudo") if os.environ.get("RELAY_TEST_DISPOSABLE") == "1" else None
     if sudo is None:
         return False
     return subprocess.run([sudo, "-n", "true"], capture_output=True, check=False).returncode == 0

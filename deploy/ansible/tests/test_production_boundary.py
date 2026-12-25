@@ -17,6 +17,8 @@ PRODUCTION_RUNNER = "relay-production-relay"
 
 
 def privileged_linux_fixture_available():
+    if os.environ.get("RELAY_TEST_DISPOSABLE") != "1":
+        return False
     if os.name == "nt" or shutil.which("bash") is None or shutil.which("sudo") is None:
         return False
     if subprocess.run(
@@ -143,13 +145,17 @@ class ProductionBoundaryTests(unittest.TestCase):
         """A real root helper must stage as root without consulting runner Git metadata."""
         self.run_local_apply_fixture(sandbox=False)
 
-    @unittest.skipUnless(privileged_linux_fixture_available(), "Linux passwordless sudo is required")
+    @unittest.skipUnless(privileged_linux_fixture_available(),
+                         "authorized disposable Linux TEST with passwordless sudo is required")
     def test_runner_mount_namespace_staging_and_privileged_host_apply(self):
         """Reproduce EROFS, expose just staging, retain DAC, then exercise the fixed helper."""
         self.run_local_apply_fixture(sandbox=True)
 
     def run_local_apply_fixture(self, *, sandbox):
-        with tempfile.TemporaryDirectory() as temporary_directory:
+        # The staged runner must reach its checkout through all fixture
+        # ancestors. Leave the entrypoint's general scratch permissions intact.
+        scratch = '/run' if os.geteuid() == 0 else None
+        with tempfile.TemporaryDirectory(prefix='relay-production-boundary-', dir=scratch) as temporary_directory:
             fixture_root = Path(temporary_directory)
             fixture_root.chmod(0o755)
             checkout_root = fixture_root / "checkout"

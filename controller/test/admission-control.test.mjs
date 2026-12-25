@@ -61,12 +61,14 @@ test('App Server settlement shares the deployed Writer mutex without rewriting i
     { code: 'STORE_LOCK_UNSAFE' });
 });
 
-test('a non-regular gate fails closed without waiting for a FIFO writer', { timeout: 2000 }, async t => {
+test('a non-regular gate fails closed without waiting for a FIFO writer', async t => {
   const { admission, root } = await control(t);
   const path = join(root, 'admission-v1.json');
   await rm(path);
   await exec('mkfifo', ['-m', '600', path]);
-  await assert.rejects(admission.read(), { code: 'ADMISSION_STATE_UNSAFE' });
+  await t.test('rejects the FIFO within the read deadline', { timeout: 2000 }, async () => {
+    await assert.rejects(admission.read(), { code: 'ADMISSION_STATE_UNSAFE' });
+  });
 });
 
 test('gate is durable, binds the owner operation and requires verified installed revision before reopening', async t => {

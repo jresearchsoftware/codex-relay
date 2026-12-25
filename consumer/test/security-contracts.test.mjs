@@ -68,6 +68,10 @@ test('launcher isolation can be recreated after an env-reset boundary, without i
   const hostHome = join(root, 'host-home'); await mkdir(hostHome);
   await writeFile(join(hostHome, '.gitconfig'), '[user]\nname = host-identity\n[credential]\nhelper = host-helper\n');
   const sandbox = join(root, 'checkout'); await mkdir(sandbox);
+  // A TMPDIR under the checkout must not turn its enclosing Git repository
+  // into part of the launcher fixture.
+  const initialized = spawnSync('git', ['init', '--quiet', '--template='], { cwd: sandbox, encoding: 'utf8' });
+  assert.equal(initialized.status, 0, initialized.stderr);
   const beforeSudo = buildCheckoutCodexEnvironment({ PATH: process.env.PATH,
     HOME: hostHome, GITHUB_TOKEN: 'synthetic', CODEX_ACCESS_TOKEN: 'synthetic', SSH_AUTH_SOCK: '/synthetic/agent',
     NODE_OPTIONS: '--require=untrusted', GIT_CONFIG_COUNT: '99' }, { checkoutRoot: sandbox });

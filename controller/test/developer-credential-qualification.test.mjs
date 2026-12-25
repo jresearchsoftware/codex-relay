@@ -137,7 +137,8 @@ test('Developer GitHub qualification entrypoint installs and verifies each selec
     await mkdir(workspaceRoot);
     await chmod(workspaceRoot, 0o2750);
     targets[environment] = {
-      workspaceRoot, socketPath: '/run/test-' + environment + '.sock', codexHome: join(root, environment + '-home'),
+      workspaceRoot, socketPath: '/run/relay-test-' + process.pid + '/' + environment + '.sock',
+      codexHome: join(root, environment + '-home'),
       projectRoot: join(root, environment + '-project'),
       teamWorkflow: 'coordinator-developer-v1', developerPublication: 'github-native-v1'
     };

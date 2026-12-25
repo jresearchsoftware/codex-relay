@@ -625,24 +625,24 @@ def qualify(managed_etc):
     assert not requirements.exists(), "Use a fresh managed policy fixture"
     variables = yaml.safe_load((REPO / "deploy/ansible/group_vars/all.yml").read_text())
     version = variables["relay_codex_cli_version"]
-    # Use native Linux /tmp, not a caller TMPDIR that may inherit a checkout's
-    # setgid bit/default ACL and invalidate the production umask probe.
-    with tempfile.TemporaryDirectory(prefix="codex-cli-qualification-", dir="/tmp") as temporary:
-        root = Path(temporary)
-        binary, home, env = install_official_codex(root, variables)
+    assert (managed_etc.parent / "tmp").samefile("/tmp"), "Use the isolated qualification scratch"
+    # The outer shell removes the scratch after the PID namespace has exited.
+    # A descendant that outlives its Codex parent must be gone before deletion.
+    root = Path(tempfile.mkdtemp(prefix="codex-cli-qualification-", dir="/tmp"))
+    binary, home, env = install_official_codex(root, variables)
 
-        def run(*args):
-            return subprocess.run([str(binary), *args], cwd=root, env=env, input="",
-                                  text=True, capture_output=True, check=True, timeout=30).stdout
+    def run(*args):
+        return subprocess.run([str(binary), *args], cwd=root, env=env, input="",
+                              text=True, capture_output=True, check=True, timeout=30).stdout
 
-        assert run("--version").strip() == f"codex-cli {version}"
-        # A poisonous installed-user config must not enter the task's new home.
-        # No existing user configuration or credentials are read or modified.
-        (home / "config.toml").write_text("invalid = [\n")
-        qualify_execution(binary, root, version, requirements)
-        assert (home / "config.toml").read_text() == "invalid = [\n"
-        assert not (home / "sessions").exists()
-        print(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; explicit-approval-and-sandbox-policy; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-turn-and-restart-readback; dynamic-linked-worktrees-standard-and-privileged-rpc-fixtures; model-call=none")
+    assert run("--version").strip() == f"codex-cli {version}"
+    # A poisonous installed-user config must not enter the task's new home.
+    # No existing user configuration or credentials are read or modified.
+    (home / "config.toml").write_text("invalid = [\n")
+    qualify_execution(binary, root, version, requirements)
+    assert (home / "config.toml").read_text() == "invalid = [\n"
+    assert not (home / "sessions").exists()
+    (managed_etc.parent / "result").write_text(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; explicit-approval-and-sandbox-policy; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-turn-and-restart-readback; dynamic-linked-worktrees-standard-and-privileged-rpc-fixtures; model-call=none")
 
 
 if __name__ == "__main__":

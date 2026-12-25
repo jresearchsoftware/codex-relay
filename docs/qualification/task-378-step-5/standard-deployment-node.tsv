@@ -1,0 +1,45 @@
+case	direct_outcome	focused_outcome	reason
+isolated namespace reconstructs only fixed public alternatives with resolved OS targets	passed	passed	-
+real isolated tools compile, process text and generate a task-local OpenSSL fixture	failed	not selected	Bubblewrap: Failed to mount tmpfs: No such file or directory
+preserves JSONL stdout delimiters while redacting the Codex token	passed	passed	-
+redacts synthetic child stderr before the launcher diagnostic leaves the boundary	passed	passed	-
+normalizes newline-terminated tokens and redacts split JSONL records	passed	passed	-
+rendered operator launcher preserves safe model and effort values	passed	passed	-
+rendered launcher rejects unsafe syntax before credential access or child start	passed	passed	-
+rendered launcher rejects retired Task arguments before accessing credentials	passed	passed	-
+rendered launcher still rejects outside workspaces and escaping input symlinks	passed	passed	-
+launcher forwards a long JSONL stream and scans each bounded record before forwarding	passed	passed	-
+launcher refuses an oversized record without forwarding its partial bytes	passed	passed	-
+launcher redaction preserves JSON punctuation and safe failure context	passed	passed	-
+launcher refuses raw multiline private-key output before any secret bytes cross to runner	passed	passed	-
+launcher redacts secret-bearing JSON property names and sensitive field values	passed	passed	-
+internal owner-smoke launcher mode needs no synthetic Task number	passed	passed	-
+safeRecord admits only field-specific bounded diagnostic values	passed	passed	-
+safeRecord retains stable claimId while omitting an oversized PR operation key	passed	passed	-
+safeRecord rejects malformed, oversized, control, path-like, and secret-like strings	passed	passed	-
+grouped diagnostic snapshot correlates claim and execution without protected bodies	passed	passed	-
+reads and atomically switches only the two supported runtime modes	passed	passed	-
+rejects invalid values and symlinked configuration paths	passed	passed	-
+does not accept an arbitrary configuration path through the command boundary	passed	passed	-
+keeps missing-file and JSON parser causes without publishing paths or configuration text	passed	passed	-
+a busy update retains the competing temporary file and its original cause	passed	passed	-
+normal diagnostics separate native errors from bounded protected output and public references	passed	passed	-
+native error diagnostics retain the first and three latest messages within UTF-8 byte bounds	passed	passed	-
+native error diagnostics reject malformed records and nested error lookalikes	passed	passed	-
+truncated stdout does not treat its unterminated final record as observed error evidence	passed	passed	-
+failed runtime persists late JSONL errors separately from early stderr without inferring causality	passed	passed	-
+persisted launcher diagnostics retain validated inner child evidence independently of the outer process exit > missing-linker	passed	passed	-
+persisted launcher diagnostics retain validated inner child evidence independently of the outer process exit > child-exit-range-min	passed	passed	-
+persisted launcher diagnostics retain validated inner child evidence independently of the outer process exit > child-exit-range-max	passed	passed	-
+persisted launcher diagnostics retain validated inner child evidence independently of the outer process exit > child-signal	passed	passed	-
+persisted launcher diagnostics retain validated inner child evidence independently of the outer process exit > launcher-signal	passed	passed	-
+persisted launcher diagnostics retain validated inner child evidence independently of the outer process exit > unknown-child-exit	passed	passed	-
+persisted launcher diagnostics retain validated inner child evidence independently of the outer process exit > invalid-child-exit	passed	passed	-
+persisted launcher diagnostics retain validated inner child evidence independently of the outer process exit > invalid-child-signal	passed	passed	-
+persisted launcher diagnostics retain validated inner child evidence independently of the outer process exit	passed	passed	-
+redacts exact Codex/GitHub credentials and boundary secret patterns	passed	passed	-
+debug bundle persists bounded redacted streams and safe metadata only	passed	passed	-
+root store rejects a request whose operator mode differs from configured mode	passed	passed	-
+primary retention always preserves the newly durable diagnostic and rejects an empty bound	passed	passed	-
+controller failure evidence stores a bounded redacted private stack and returns a safe reference	passed	passed	-
+controller failure evidence reports a bounded store failure without exposing the private stack	passed	passed	-

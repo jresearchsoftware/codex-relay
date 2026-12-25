@@ -163,7 +163,10 @@ class ControllerDiagnosticTests(unittest.TestCase):
 
 class PublishConsumerTests(unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory(prefix='relay-consumer-publication-')
+        # The native reader must traverse the fixture, including when the
+        # deployment entrypoint keeps its general scratch private.
+        scratch = '/run' if sys.platform == 'linux' and os.geteuid() == 0 else None
+        self.directory = tempfile.TemporaryDirectory(prefix='relay-consumer-publication-', dir=scratch)
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         self.source = self.root / 'source'

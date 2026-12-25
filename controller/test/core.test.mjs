@@ -356,13 +356,15 @@ test('remote head conflict remains distinct from transport uncertainty', async t
   });
   assert.equal(f.pushes(), 1);
 });
-test('trusted Git failure classifies and bounds safe causal evidence', async () => {
+test('trusted Git failure classifies and bounds safe causal evidence', async t => {
   assert.equal(classifyGitFailure({ code: 128, stderr: 'remote: Authentication failed' }), 'GIT_AUTHORIZATION_REJECTED');
   assert.equal(classifyGitFailure({ code: 1, stderr: 'non-fast-forward' }), 'GIT_REF_CONFLICT');
   assert.equal(classifyGitFailure({ code: 'ECONNRESET', stderr: 'connection reset by peer' }), 'GIT_TRANSPORT_FAILED');
   assert.equal(classifyGitFailure({ code: 'ETIMEDOUT', stderr: 'operation timed out' }), 'GIT_TIMEOUT');
   assert.equal(classifyGitFailure({ code: 1, stderr: 'something unexpected' }), 'GIT_UNKNOWN_FAILURE');
-  await assert.rejects(git(tmpdir(), ['rev-parse', 'HEAD']), error => {
+  const root = await mkdtemp(join(tmpdir(), 'relay-git-local-failure-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await assert.rejects(git(root, ['--git-dir', join(root, 'missing.git'), 'rev-parse', 'HEAD']), error => {
     assert.equal(error.code, 'TRUSTED_GIT_FAILED');
     assert.equal(error.details.failureDiagnostic.classification, 'GIT_LOCAL_FAILURE');
     assert.equal(error.details.failureDiagnostic.operation, 'rev-parse');

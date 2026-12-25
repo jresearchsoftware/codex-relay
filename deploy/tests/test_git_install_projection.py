@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'deploy'))
 from config import loads
 import workflow_projection as workflows
+from workflow_fixture import copy_workflow_source
 
 HEAD = 'a' * 40
 
@@ -42,7 +43,8 @@ def test_private_dispatcher_has_no_checkout_product_input_or_automatic_trigger()
 def test_missing_consumer_projection_produces_complete_artifact_without_rerun(tmp_path):
     consumer = tmp_path / 'consumer'
     consumer.mkdir()
-    result = workflows.integration(git_config(), HEAD, ROOT, consumer, tmp_path / 'artifacts')
+    source = copy_workflow_source(tmp_path / 'source')
+    result = workflows.integration(git_config(), HEAD, source, consumer, tmp_path / 'artifacts')
     assert result['compatibility'] == 'missing'
     assert not list(consumer.iterdir())
     assert (Path(result['directory']) / workflows.MANIFEST).is_file()
@@ -72,7 +74,8 @@ def test_known_abi_with_intact_older_baseline_is_stale_compatible(tmp_path):
     manifest = json.loads((consumer / workflows.MANIFEST).read_text())
     manifest['files'][path] = hashlib.sha256(older).hexdigest()
     (consumer / workflows.MANIFEST).write_text(json.dumps(manifest))
-    result = workflows.integration(config, HEAD, ROOT, consumer, tmp_path / 'artifacts')
+    source = copy_workflow_source(tmp_path / 'source')
+    result = workflows.integration(config, HEAD, source, consumer, tmp_path / 'artifacts')
     assert result['compatibility'] == 'stale-compatible'
 
 

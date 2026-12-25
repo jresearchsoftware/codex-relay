@@ -1,7 +1,7 @@
 import { CONSUMER, CONSUMER_DIGEST } from '../../consumer/consumer.mjs';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { chmod, chown, cp, lstat, mkdtemp, mkdir, readdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { createPublicationBroker } from '../src/publication-broker.mjs';
@@ -16,6 +16,33 @@ const exec = promisify(execFile);
 const copy = v => structuredClone(v);
 const installedFixtureEventBase = Number.parseInt(process.env.INSTALLED_FIXTURE_EVENT_BASE ?? '1000', 10);
 let nextInstalledFixtureEventOffset = 0;
+
+export async function stageCollectionLibrary(destination, collectorGroup) {
+  await mkdir(destination, { mode: 0o700 });
+  const inputs = ['controller/src', 'runtime/src', 'contracts', 'consumer', 'reviewer/src/executable-cr-v2.json'];
+  for (const path of inputs) {
+    const target = join(destination, path);
+    await mkdir(dirname(target), { recursive: true });
+    await cp(new URL(`../../${path}`, import.meta.url), target, {
+      recursive: true, filter: async source => !(await lstat(source)).isSymbolicLink()
+    });
+  }
+
+  // The staged code stays root-owned. Grant the collector's group read access
+  // only after copying and securing the contents in a private directory.
+  async function allowCollectorRead(path) {
+    const stat = await lstat(path);
+    if (stat.isDirectory()) {
+      for (const entry of await readdir(path)) await allowCollectorRead(join(path, entry));
+    } else if (!stat.isFile()) {
+      throw new Error('Invalid collection fixture source type');
+    }
+    await chown(path, process.getuid(), collectorGroup);
+    await chmod(path, stat.isDirectory() ? 0o750 : 0o640);
+  }
+  await allowCollectorRead(destination);
+}
+
 // Pure current-runtime envelope for process/transport tests that need no Git
 // fixture. Its immutable request is built by the owning v4 resolver/snapshot.
 export function currentEnvelope(fields = {}) {

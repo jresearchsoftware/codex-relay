@@ -272,7 +272,7 @@ def test_outer_install_allows_authenticated_open_gate_profile_drift_repair(invoc
     import intent_install
     import inventory
     from test_intent_install import observed, CONTRACT
-    node = Path('/home/hortonolite/.nvm/versions/node/v22.20.0/bin/node')
+    node = Path(os.environ.get('RELAY_QUALIFIED_NODE') or shutil.which('node') or '/usr/bin/node')
     if not node.is_file():
         pytest.skip('qualified Node 22 is unavailable')
     namespace_probe = subprocess.run(['unshare', '--mount', '--fork', 'true'], capture_output=True)

@@ -157,6 +157,39 @@ jobs:
             deploy.ansible.tests.test_production_diagnostic
           node --import ./consumer/test-support/consumer-env.mjs --test deploy/ansible/tests/codex-launcher-*.test.mjs deploy/ansible/tests/diagnostics-*.test.mjs deploy/ansible/tests/diagnostic-snapshot.test.mjs
 
+  installed-runtime:
+    name: Installed runtime proof
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Exercise installed runtime and Node fixture on disposable Debian
+        run: |
+          docker run --rm --privileged \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/candidate,readonly" \
+            node:22.20.0-bookworm@sha256:915acd9e9b885ead0c620e27e37c81b74c226e0e1c8177f37a60217b6eabb0d7 \
+            bash -euc '
+              apt-get update -qq
+              apt-get install -y --no-install-recommends python3-venv python3-yaml python3-jinja2 sudo
+              python3 -m venv --system-site-packages /usr/local/lib/relay-proof
+              /usr/local/lib/relay-proof/bin/pip install ansible-core==2.17.14
+              # The proof masks /opt and exercises installed commands with /usr/bin:/bin.
+              ln -s /usr/local/bin/node /usr/bin/node
+              ln -s /usr/local/lib/relay-proof/bin/ansible-playbook /usr/bin/ansible-playbook
+              # The script writes candidate Git objects while leaving the source index intact.
+              mkdir /work
+              cp -a --no-preserve=ownership /candidate/. /work
+              cd /work
+              git rev-parse HEAD
+              /usr/local/lib/relay-proof/bin/python3 deploy/ansible/tests/installed_runtime_proof.py
+            '
+
   publisher-readiness:
     name: Guidance publisher readiness
     runs-on: ubuntu-24.04

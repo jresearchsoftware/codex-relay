@@ -49,7 +49,7 @@ class RetainedReviewerSystemd(DisposableSystemdLifecycle):
             'run', '--detach', '--privileged', '--cgroupns=host', '--name', self.name,
             '--tmpfs', '/run:exec', '--tmpfs', '/run/lock', '--tmpfs', '/tmp',
             '--volume', '/sys/fs/cgroup:/sys/fs/cgroup:rw', 'debian:12', 'bash', '-c',
-            'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq '
+            'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends '
             'systemd systemd-sysv dbus iproute2 passwd procps python3 python3-yaml '
             'python3-jinja2 python3-pytest ansible-core ca-certificates && exec /lib/systemd/systemd',
         ], timeout=120)
@@ -62,7 +62,8 @@ class RetainedReviewerSystemd(DisposableSystemdLifecycle):
                 raise AssertionError(self._run_docker(['logs', self.name]).stdout)
             time.sleep(.5)
         else:
-            raise AssertionError('disposable TEST systemd did not start')
+            logs = self._run_docker(['logs', '--tail', '30', self.name])
+            raise AssertionError(f'disposable TEST systemd did not start:\n{logs.stdout}{logs.stderr}')
         self._run_docker(['cp', str(self.root), self.name + ':/opt/lifecycle'])
         self._exec_shell('mkdir -p /opt/task202-step11-source')
         self._run_docker(['cp', str(REPOSITORY / 'deploy'), self.name + ':' + (SOURCE / 'deploy').as_posix()])
@@ -156,11 +157,15 @@ def _play(state, tasks, extra=None):
     return result.stdout
 
 
-def _render_tasks():
+def _render_tasks(*, include_units=False):
     role = SOURCE / 'deploy/ansible/roles/relay_runtime'
     authored = yaml.safe_load((role / 'tasks/main.yml').read_text())
+    names = ['Install secret-free relay environment contract', 'Install reviewer configuration contract']
+    if include_units:
+        names.extend(['Install Reviewer MCP service unit', 'Install the retained private Reviewer listener',
+                      'Install bounded root-only Reviewer maintenance control'])
     tasks = []
-    for name in ('Install secret-free relay environment contract', 'Install reviewer configuration contract'):
+    for name in names:
         task = copy.deepcopy(next(item for item in authored if item.get('name') == name))
         task['ansible.builtin.template']['src'] = str(role / 'templates' / task['ansible.builtin.template']['src'])
         tasks.append(task)
@@ -203,7 +208,11 @@ def _inside_setup():
         relay_reviewer_bind_mode='a_only_loopback', relay_reviewer_bind_network='',
         relay_reviewer_gateway_validated=False,
         relay_reviewer_exec_start='/opt/lifecycle/current/bin/reviewer-mcp-http --config /etc/lifecycle/reviewer-mcp.json',
+        relay_reviewer_credential_root='/opt/lifecycle',
+        relay_reviewer_credential_env_file='/opt/lifecycle/reviewer-app.env',
+        relay_reviewer_start_guard_path='/usr/local/libexec/relay-reviewer-start-guard',
         relay_reviewer_operation_restart_path='/usr/local/libexec/relay-reviewer-operation-restart',
+        relay_reviewer_stop_runner_path='/usr/local/libexec/relay-reviewer-stop-runner',
         relay_reviewer_relay_enabled=False, relay_tls_client_ca_file='/etc/lifecycle/synthetic-ca.pem',
         relay_upgrade_lifecycle_managed=True, relay_production_defer_lifecycle=False,
         relay_production_runner_service_name='relay-runner.service',
@@ -227,18 +236,16 @@ def _inside_setup():
     Path('/opt/lifecycle/current').symlink_to('releases/' + ORIGINAL)
     state = {'config': config, 'variables': variables}
     Path('/etc/lifecycle').mkdir(mode=0o755)
-    _play(state, [*_identity_tasks(), *_render_tasks()])
+    proof_root = Path('/run/lifecycle/runtime/reviewer-proof')
+    proof_root.mkdir(mode=0o700)
+    shutil.chown(proof_root, 'relay-reviewer', 'relay-reviewer')
+    _play(state, [*_identity_tasks(), *_render_tasks(include_units=True)])
     original = Path('/etc/lifecycle/reviewer-mcp.json').read_text()
     assert json.loads(original)['artifact'] == {'commit': ORIGINAL, 'sha256': 'a' * 64}
     _write('/etc/lifecycle/reviewer-activation-authorized', 'authorized\n')
     _write('/etc/lifecycle/synthetic-ca.pem', 'synthetic readable CA; no request is made\n', 0o644)
     _write('/opt/lifecycle/reviewer-app.env', 'GITHUB_APP_ID=' + str(variables['relay_reviewer_app_id']) +
         '\nGITHUB_APP_INSTALLATION_ID=' + str(variables['relay_reviewer_app_installation_id']) + '\n', 0o644)
-    unit = Path('/etc/systemd/system/reviewer-mcp.service')
-    text = unit.read_text().replace('EnvironmentFile=/opt/lifecycle/relay.env',
-        'EnvironmentFile=/etc/lifecycle/relay.env\nEnvironmentFile=/opt/lifecycle/reviewer-app.env')
-    text = text.replace('ExecStart=/usr/local/libexec/reviewer-process', 'ExecStart=' + variables['relay_reviewer_exec_start'])
-    unit.write_text(text)
     _write('/etc/systemd/system/lifecycle-relay-manual-outcome.socket',
         '[Unit]\nDescription=Disposable inactive manual outcome socket\n[Socket]\n'
         'ListenStream=/run/lifecycle/manual.sock\n[Install]\nWantedBy=sockets.target\n', 0o644)
@@ -254,13 +261,13 @@ def _inside_setup():
             'user': identity['user'], 'group': identity['group'], 'work': identity['work'], 'disableUpdate': False}
     subprocess.run(['/bin/systemctl', 'daemon-reload'], check=True)
     subprocess.run(['/bin/systemctl', 'enable', '--now', 'reviewer-mcp.service'], check=True)
-    # Reviewer binds asynchronously. The real start gate checks its listener.
-    deadline = time.monotonic() + 20
-    while '127.0.0.1:8787' not in _command(['/usr/bin/ss', '-H', '-ltn']):
-        if time.monotonic() >= deadline:
-            raise AssertionError('real Reviewer listener did not start\n' + _command([
-                '/bin/journalctl', '-u', 'reviewer-mcp.service', '--no-pager', '-n', '25']))
-        time.sleep(.1)
+    ready = subprocess.run(['/opt/lifecycle/relay-reviewer-maintenance', 'ready',
+                            '--expected-commit', ORIGINAL, '--timeout', '20'],
+                           text=True, capture_output=True, timeout=30)
+    assert ready.returncode == 0, ready.stderr + _command([
+        '/bin/journalctl', '-u', 'reviewer-mcp.service', '--no-pager', '-n', '25'])
+    assert _command(['/bin/systemctl', 'is-active', 'reviewer-mcp.socket']) == 'active'
+    assert '127.0.0.1:8787' in _command(['/usr/bin/ss', '-H', '-ltn'])
     subprocess.run(['/bin/systemctl', 'enable', '--now', *units.values()], check=True)
     off = {'active': False, 'enabled': 'enabled', 'load': 'loaded'}
     previous = {component: dict(off) for component in identities}
@@ -451,7 +458,7 @@ def _inside_run():
     # Only the external transport adapter is injected. Both production task
     # bodies retain their real stdin contract, decision, renderer and checks.
     maintained = yaml.safe_load((tasks_root / 'upgrade-maintained-runners.yml').read_text())
-    maintained[0]['ansible.builtin.command']['argv'] = proof_argv
+    next(task for task in maintained if 'ansible.builtin.command' in task)['ansible.builtin.command']['argv'] = proof_argv
     (tasks_root / 'retained-test-maintained.yml').write_text(yaml.safe_dump(maintained))
     adoption = yaml.safe_load((tasks_root / 'upgrade-reviewer-config-adoption.yml').read_text())
     next(task for task in adoption if 'ansible.builtin.command' in task)['ansible.builtin.command']['argv'] = proof_argv
@@ -460,7 +467,8 @@ def _inside_run():
     next(task for task in activate if task.get('ansible.builtin.include_tasks') ==
          'upgrade-reviewer-config-adoption.yml')['ansible.builtin.include_tasks'] = 'retained-test-adoption.yml'
     validation = yaml.safe_load((tasks_root / 'upgrade-lifecycle-validation.yml').read_text())
-    validation[0]['ansible.builtin.include_tasks'] = 'retained-test-maintained.yml'
+    next(task for task in validation if task.get('ansible.builtin.include_tasks') ==
+         'upgrade-maintained-runners.yml')['ansible.builtin.include_tasks'] = 'retained-test-maintained.yml'
     (tasks_root / 'retained-test-activate.yml').write_text(yaml.safe_dump(activate))
     (tasks_root / 'retained-test-validation.yml').write_text(yaml.safe_dump(validation))
     sequence = [*_identity_tasks(),
@@ -526,7 +534,7 @@ class RetainedReviewerConfigSystemdTests(unittest.TestCase):
     def test_production_render_adopts_real_reviewer_and_preserves_retained_authority(self):
         binary = os.environ.get('RELAY_TEST_REVIEWER_BINARY')
         if not docker_available() or not binary:
-            self.skipTest('Docker and candidate ELF RELAY_TEST_REVIEWER_BINARY are required')
+            self.skipTest('disposable TEST with Docker and candidate ELF RELAY_TEST_REVIEWER_BINARY is required')
         self.assertEqual(Path(binary).read_bytes()[:4], b'\x7fELF')
         with RetainedReviewerSystemd(binary) as fixture:
             fixture.write_activation_marker()

@@ -284,8 +284,8 @@ def test_requirements_install_is_idempotent_and_preserves_host_bytes(tmp_path, m
 def test_rendered_native_daemon_proxy_units_are_accepted_by_systemd(tmp_path):
     if not shutil.which('systemd-analyze'):
         pytest.skip('systemd-analyze unavailable')
-    if not Path('/tmp').is_dir():
-        pytest.skip('native systemd analyzer requires /tmp for offline manager scratch')
+    if not os.access('/tmp', os.W_OK | os.X_OK):
+        pytest.skip('native systemd analyzer requires writable /tmp for offline manager scratch')
     value = inputs(namespace='example-relay')
     values = variables(value)
     # Verification does not execute the command or require a host installation.

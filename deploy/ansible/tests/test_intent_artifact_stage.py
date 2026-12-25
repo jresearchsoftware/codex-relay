@@ -798,7 +798,8 @@ class IntentArtifactStageTests(unittest.TestCase):
         config_module = importlib.util.module_from_spec(config_spec)
         config_spec.loader.exec_module(config_module)
         config = config_module.load(product / 'deploy/example.json', product)
-        variables = config_module.compile_inputs(config)
+        with patch.object(sys, 'path', [str(product / 'deploy'), *sys.path]):
+            variables = config_module.compile_inputs(config)
         variables.update(relay_install_root=str(install), relay_release_root=str(install / 'releases'),
             relay_state_root=str(self.parent / 'state'), relay_config_root=str(self.parent / 'active-config'),
             relay_intent_stage_root=str(self.root), relay_intent_stage_operation=OP,

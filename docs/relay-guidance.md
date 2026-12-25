@@ -357,6 +357,7 @@ python3 scripts/build-relay-guidance.py --check
 python3 scripts/test-relay-guidance.py
 python3 scripts/qualify-vibevm.py
 python3 scripts/test-qualify-vibevm.py
+python3 scripts/download-vibevm.py --publication /absolute/path/to/verified/vibe
 python3 scripts/qualify-relay-guidance-vpm.py --vibe /absolute/path/to/verified/vibe
 python3 scripts/qualify-relay-skill-client.py --codex /absolute/path/to/codex --skill guidance/artifacts/standalone/codex-relay
 ```
