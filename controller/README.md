@@ -598,13 +598,26 @@ The automatic worker follows [progress-bounded execution](../docs/execution-poli
 it may iteratively diagnose, correct and validate any repository file required
 by the admitted goal. Writer identity, the task commit chain, safe Git paths and regular-file modes,
 repository sandboxing, secret scanning/redaction, starting-head/branch identity,
-and Writer/Reviewer authority separation remain enforced. It never publishes
-directly. The Writer publishes one terminal Outcome, including bounded and
-redacted worker summary/validation claims separately from observed Git metadata.
+and Writer/Reviewer authority separation remain enforced. On the Writer
+publication route, the worker hands its candidate to Writer. The Writer publishes
+one terminal Outcome, with bounded and redacted worker summary and validation
+claims separate from observed Git metadata.
 Actual model/effort remains `UNAVAILABLE` unless runtime evidence exposes it;
 claims never establish native CI success. Native exact-head CI, independent
 review, merge and Issue closure remain separate gates. Unavailable usage is reported
 as unavailable; it never authorizes another model call.
+
+Generated automatic handoffs leave routine root/sudo-only installed-runtime
+proof to native exact-head CI after publication, whether Writer or the Developer
+publishes. When the admitted Task explicitly authorizes functional work in
+disposable TEST, the executor uses existing administrative access to perform
+in-scope installation, configuration, service operations and rollback under
+the owning project's [TEST Environment Authority](../docs/execution-policy.md#test-environment-authority).
+A handoff supplies no privileges. Confirm TEST ownership and any required shared
+TEST claim, preserve PROD, non-TEST users, credentials and other active work,
+and report the specific blocked operation and redacted access evidence if a
+required capability is unavailable. Record observed TEST results independently
+of native CI status on the exact head.
 
 Before returning, the governed worker reconciles task-owned changes under its
 actual identity and permissions: preserve meaningful work in ordinary commits,

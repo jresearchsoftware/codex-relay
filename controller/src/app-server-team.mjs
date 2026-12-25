@@ -26,7 +26,7 @@ Assign the substantive work to one native developer agent with a fresh context.
 Select agent_type developer, task_name developer, fork_turns none, model ${profile.cliModelId},
 and reasoning_effort ${profile.effort}. Pass the full original assignment, including Task/Step,
 authority, scope, source, requested tests and result requirements. Name attempt ${attemptId}
-and the only authorized work area ${cwd}. The Developer follows the project's Developer and
+and the only authorized repository work area ${cwd}. The Developer follows the project's Developer and
 intellectual-work guidance. It implements, validates, preserves useful Git work and returns its
 ${nativeReport ? 'substantive report' : 'structured result'} directly to you through native collaboration. Its subagent permission comes
 from the admitted assignment.
