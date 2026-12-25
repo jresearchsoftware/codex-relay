@@ -21,7 +21,7 @@ Read primary checks and warning surfaces. Test actual behavior where evidence
 is insufficient. Explain every material unexamined path and what it means for
 the verdict. Distinguish binding defects, evidence gaps and optional improvements.
 
-Return findings and assessment to the Coordinator. Own any focused
+Return findings and assessment to Task Coordinator. Own any focused
 consultation and the final judgment. In Direct mode, publish the genuine
 exact-head approval when the independent assessment, authority and checks
 permit it. In Deliberative mode send a substantive non-approving assessment

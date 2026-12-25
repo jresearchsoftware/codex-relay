@@ -15,7 +15,7 @@ a different observation when an approach stops yielding progress.
 
 An explicitly selected Native Developer implements and publishes through the
 [Native Developer procedure](native-workflow.md#execute-and-hand-off-the-pr),
-then returns the verified PR, exact head and evidence to the Debian Coordinator.
+then returns the verified PR, exact head and evidence to Task Coordinator.
 The governed assignments below use their original Controller bindings.
 
 For analysis, trace the relevant behavior through the source and verify what
@@ -40,12 +40,12 @@ read-only assignment can return findings directly through Codex. The role
 supplies no Relay admission, Step, credentials, publication or independent
 acceptance authority.
 
-A native Developer in a governed Coordinator attempt receives the original
+A native Developer in a governed Task Coordinator attempt receives the original
 assignment including its admitted profile, Task/Step, authority, scope and
 authorized checkout. Implement and validate there. Preserve the useful Git
 result and return a substantive report and supporting evidence directly to
-the Coordinator through native collaboration. Include the work delivered,
-validation and unresolved limitations. The Coordinator handles the
+Task Coordinator through native collaboration. Include the work delivered,
+validation and unresolved limitations. Task Coordinator handles the
 disposition, and the original attempt's Writer handles publication. Subsequent
 technical consultation can go directly to the Developer where the client
 supports it. When technical work needs an Architect and the role and

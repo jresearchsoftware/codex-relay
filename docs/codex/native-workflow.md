@@ -48,20 +48,26 @@ or workflow choice grants no additional authority.
 
 ## Start and follow one assignment
 
+Resolve the role through accepted AGENTS independently of the workflow. The
+owner stays with [Project Manager](project-manager.md), who uses the App to
+start or resume one [Task Coordinator](task-coordinator.md) for the agreed
+Native assignment.
+
 For example, the owner says “Start Task #123 via Native on the Standard Debian
 project.” To re-enter, say “Follow the Native assignment for Task #123” in the
-original Windows conversation, or supply its known Debian thread or PR when
+original Project Manager conversation, or supply its known Debian thread or PR when
 several assignments match.
 
-1. The Windows Project Coordinator checks the live Task and prior assignments,
-   refs, PR and Controller records. Use the supported Codex App operation to
-   start the Debian Task Coordinator in the intended saved Remote Project with
-   `environment.type = worktree`. The start instruction identifies the Task
-   URL, Native selection, purpose and target. Verify the destination thread and
+1. Project Manager checks the live Task and prior assignments, refs, PR and
+   Controller records. Recheck [feasibility](project-manager.md#check-end-to-end-feasibility)
+   in the intended environment before dispatch. Use the supported Codex App operation to start one Task Coordinator in the
+   intended saved Remote Project with `environment.type = worktree`. The
+   start instruction explicitly assigns the Task Coordinator role and one
+   Task by URL, with Native selection, purpose and target. Verify the destination thread and
    actual assignment receipt. If App dispatch or readback is unavailable, state
    the missing operation and last verified boundary. A manual worktree or RPC
    probe cannot substitute for the managed App path.
-2. The Debian Coordinator verifies the actual linked workspace against the
+2. Task Coordinator verifies the actual linked workspace against the
    Project Root, including repository, target, HEAD, worktree path, Git admin
    directory and common directory. A worktree has a separate HEAD and index,
    and shares refs and objects. Use a distinct authorized Task branch, avoid
@@ -69,11 +75,11 @@ several assignments match.
    verifies branch, PR and exact starting head and enters Draft before source
    changes. Assign Developer the original Task, relevant authority, workspace,
    scope, publication permissions and applicable evidence.
-3. Track the Task URL, project/target, Coordinator and Developer identities,
+3. Track the Task URL, project/target, Task Coordinator and Developer identities,
    workspace and authorized branch in the conversation. Add PR and exact
-   revision as they become available. Developer returns evidence to Debian
-   Coordinator, who checks the result and relays it to the original Windows
-   Coordinator. Report the last verified boundary and next required action.
+   revision as they become available. Developer returns evidence to Task
+   Coordinator, who checks the result and relays it to the original Project
+   Manager. Report the last verified boundary and next required action.
 4. On lost returns or disconnects, read the original thread and children, local
    changes and commits, remote ref, PR and review history before any new effect.
    Resume or contact the same participant while viable. Associate delayed
@@ -84,7 +90,7 @@ several assignments match.
    Never repeat uncertain dispatch, publication, review or integration merely
    to recover a missing reply.
 
-Use the [role guides](coordinator.md) for role priorities and follow-up. Send the
+Use the [role cards](role-cards.md) for role priorities and follow-up. Send the
 main unresolved obligation to its responsible participant. When a return adds
 no substantive progress, identify the actual missing evidence or judgment and
 change the approach, seek focused advice or surface the concrete blocker.
@@ -93,10 +99,11 @@ next action is available.
 
 ### Clarification while work is active
 
-Accept a clarification in the Windows or active Debian Coordinator conversation.
-Match it to the original Task, thread and affected work. Windows forwards it
-to Debian. Debian confirms receipt, forwards it to the responsible participant
-in the same assignment and verifies understanding by receiving the participant's
+Accept a clarification in the Project Manager or active Task Coordinator conversation.
+Match it to the original Task, thread and affected work. Project Manager forwards
+it to Task Coordinator. Task Coordinator confirms receipt to the sender, forwards
+it to the responsible participant in the same assignment and verifies
+understanding by receiving the participant's
 interpretation and adjusted action. Record delivery and completion separately.
 Before handoff, review or integration, reconcile outstanding or late messages
 against current criteria and exact-head evidence. Reuse an acknowledged request
@@ -112,7 +119,7 @@ handling.
 
 The participant with the question speaks directly to [Architect](architect.md)
 or [BigBoss](bigboss.md), can challenge the answer and owns the disposition.
-For a technical issue in implementation, Coordinator asks Developer to work
+For a technical issue in implementation, Task Coordinator asks Developer to work
 with Architect and return the resolution. Reviewer owns consultations about
 review and retains independent judgment. Use neither advisor for routine work
 when no concrete question warrants one. Surface material disagreement or a
@@ -127,7 +134,7 @@ Draft PR or reuse the authorized Draft. Read back the configured Writer App
 author, repository, branch, PR, base, full head, Draft state and Task link.
 Use a non-closing link for keep-open Tasks. Identify the ordinary result in
 the PR body as **Execution workflow: Native**, with the canonical Task link
-and the original Debian Coordinator thread reference. Use ordinary text,
+and the original Task Coordinator thread reference. Use ordinary text,
 without Relay Controller authority markers. Confirm the result is this
 assignment's before an edit or a push. Authorship and a body line both require
 corroborating assignment evidence.
@@ -140,7 +147,7 @@ handoff state, then reads it back against the live PR. After verifying the
 completed durable handoff, Developer marks the same PR Ready and verifies the
 state and head. Keep an incomplete, blocked or uncertain handoff Draft.
 Recovery after an uncertain Ready call checks the original state before
-retry. The Coordinator independently matches the PR and handoff to the
+retry. Task Coordinator independently matches the PR and handoff to the
 assignment and verifies required coverage before assigning Reviewer. Ready
 describes the execution handoff. Current required checks and independent
 review separately control acceptance and integration.
@@ -152,7 +159,7 @@ itself is blocked, retain and return the handoff in the original conversation.
 
 ## Review and integrate
 
-Coordinator assigns a fresh independent [Reviewer](reviewer.md) the live Task
+Task Coordinator assigns a fresh independent [Reviewer](reviewer.md) the live Task
 and trusted authority, exact PR and SHA, evidence, warnings and prior findings.
 Reviewer examines the actual complete result and checks, selects the
 `reviewer` identity explicitly and publishes a native GitHub review as

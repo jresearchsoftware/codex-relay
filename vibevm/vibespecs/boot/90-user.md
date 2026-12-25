@@ -31,7 +31,9 @@ version/rollback semantics are in docs/codex/SUBAGENTS.md and docs/vibevm.md.
 Resolve the [execution workflow](../../../docs/codex/native-workflow.md#route-and-authority)
 through root AGENTS before workflow-specific reading. Use the existing
 Relay product Skill for Controller and the [local Native Skill](../../../.agents/skills/codex-relay-native/SKILL.md)
-for explicitly selected Native source-PR work in this repository.
+for explicitly selected Native source-PR work in this repository. Resolve
+conversation role through root AGENTS independently of route and target. The
+[six role cards](../../../docs/codex/role-cards.md) point to the owning guides.
 
 ## Preserve the product boundaries
 

@@ -66,7 +66,8 @@ explains the current human path.
 | Component | Owns | Does not own |
 | --- | --- | --- |
 | Consumer/owner | Task scope, model/effort policy, launch commands, deployment, merge and release decisions | Reviewer verdict identity |
-| Codex Coordinator | Owner-facing follow-through on one selected Task using native execution and result evidence | Task selection authority, Developer work, Writer publication or independent review |
+| Codex Project Manager | Owner-facing roadmap, feasible Task framing, authorized routing and follow-through | Task Developer or Reviewer dispatch, Writer publication or independent review |
+| Codex Task Coordinator | Execution and recovery of one explicit assignment, including Developer and independent review coordination | Selecting Tasks, expanding authority or independent review |
 | Routing controller | Event binding, one execution reservation, attempt journal and terminal handoff | New task authority or retry permission |
 | Lifecycle admission | Durable automatic admission gate and full controller drain under the Writer lock | Task authority, new executions, deployment acceptance or implicit resume |
 | Codex runtime/worker | Isolated task checkout, local commits, route-specific report or semantic result and validation claims | GitHub credentials, publication or review acceptance |
@@ -175,10 +176,10 @@ describes checkout access and the pilot's first-operational-use Desktop
 placement observation. Desktop grouping helps users locate a thread. The socket,
 checkout and native IDs bind the execution.
 
-The [Coordinator role](codex/coordinator.md) resolves the original
+[Project Manager](codex/project-manager.md) resolves the original
 event, routing run, admitted attempt and Writer comment from native records.
 An ordinary project chat can be replaced without affecting these identities.
-Within an authorized Codex session, the Coordinator can assign bounded work
+Within an authorized Codex session, [Task Coordinator](codex/task-coordinator.md) can assign bounded work
 to a Developer in its native agent tree and use the returned result directly.
 The [native delivery investigation](qualification/task-315-native-thread-delivery.md)
 records this hosted exchange and the earlier independent-thread queue experiments.

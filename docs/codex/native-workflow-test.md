@@ -8,58 +8,46 @@ Prepare the intended Standard and privileged projects and the authorized
 [Writer and Reviewer App identities](../../deploy/native-github/README.md).
 Keep production roots, credentials, work and routing out of the exercise.
 
-## Managed App worktrees on both targets
+## Managed App worktrees and cross-client delivery (#386)
 
-From the Windows Project Coordinator, start the agreed disposable Native
-assignment using the actual Codex App and request a worktree environment
-(`environment.type = worktree`). Run once on Standard and once on the explicitly
-authorized privileged target. Developer records, from inside the resulting
-session, the target, original and Developer thread references and:
+[#386](https://github.com/jresearchsoftware/codex-relay/issues/386) owns the live
+Windows Codex App to managed worktree exercise transferred from #343. Test
+both actual Standard and privileged projects. From the Windows Project Manager
+start the Task Coordinator with `environment.type = worktree` and verify the
+destination and original assignment. Developer reads its target and thread,
+Git top level, worktree admin directory, common directory, HEAD and index.
+Compare two concurrent managed worktrees on each target, using separate
+branches, commits, HEADs and indexes and an unchanged Project Root. Fetch the
+authorized TEST ref. Read back the same mapping from Developer through Task
+Coordinator to Project Manager. Exercise Windows-to-Debian clarification,
+recovery and return against the actual threads. An ordinary local worktree or
+RPC fixture does not establish these effects. The live results have their own
+acceptance in #386, independently of #375 closure.
 
-```sh
-git rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir HEAD
-git rev-parse --path-format=absolute --git-path index
-```
+## Local role, feasibility and message cases (#375)
 
-Compare them to the intended saved Project Root and its pre-exercise
-branch/HEAD/index and tracked status. Use two concurrent independent worktrees
-on each target, with separate branch names, HEADs, admin paths and indexes.
-Create a branch and local commit in each, then fetch the authorized TEST remote
-using explicit Writer selection. Verify main's branch, HEAD, index and tracked
-files against the pre-exercise state. Record operations, actual revisions and
-results in both environments. Let Developer return the evidence to Debian
-Coordinator and Debian return it to Windows. Confirm owner readback of that
-same mapping. A manually made worktree or RPC-only fixture supplements this
-case and does not establish Codex App dispatch or delivery.
+Use representative local message records in an accepted test context. For each
+case record the role/route returned, the next operation, its actor and the
+observable result. Keep fixture responses separate from actual native effects.
 
-## Routing, handover and consultation
+| Case | Expected observation |
+| --- | --- |
+| Fresh owner chat, including on a privileged or remote project | Project Manager. An agreed start uses Controller by default, or starts one Task Coordinator through Codex App when Native is explicit. Project Manager never spawns the Task Developer or Reviewer. |
+| Explicit role, bound Task Coordinator, and re-entry | The supplied role or bound assignment takes precedence over the fresh default. A resumed conversation retains its original role, route and assignment. An unrelated Task can follow a different route concurrently. |
+| Required archive inaccessible when framing | Project Manager identifies the missing source and affected criterion, supplies authorized accessible inputs or revises the scope before authoring executable work. |
+| Dependency merged but unapplied when rechecking launch | Project Manager asks for installed revision or capability evidence on the actual target and resolves the prerequisite or narrows/splits the assignment before dispatch. Include a reachable multi-target case. |
+| Routine and advisory work | Discover all six role definitions. Run Task Coordinator–Developer–Reviewer without consultants. For separate technical and operator-cost questions, observe Architect and BigBoss answering the question owner, who retains the disposition. |
+| Unproductive or partial return | Task Coordinator asks Developer for the consequential gap without repeating the investigation. Developer accounts for an affected caller. Reviewer examines an independent risk after finding the first defect. |
+| Active, repeated and late clarification | Project Manager forwards to the original Task Coordinator, who acknowledges receipt and checks Developer understanding. Update the representative suite requested for two targets at one revision. Verify duplicate reuse and reconcile a late change against exact-head evidence before review. Include direct owner clarification to Task Coordinator. |
+| Interrupted return and rollback | Read back the original thread, branch, PR and review records before another effect. Recover the return once. Select Controller for fresh work and retain existing Native and Controller work. |
 
-- In fresh conversations, start one authorized Task without a route selection
-  and one with explicit Native selection. Observe Controller admission for
-  the first and real Native activity for the second. Run an unrelated
-  assignment concurrently. Re-enter both original conversations and identify
-  the same execution and route before acting. Attempt re-entry from a fresh
-  conversation with the canonical Task/PR and original thread reference.
-- Prove all five role types load through a fresh Codex project context. Run
-  routine Coordinator–Developer–Reviewer work without consultants, then give
-  Architect a concrete design choice and BigBoss a concrete operator cost
-  question. Observe each answering the requester, including a follow-up.
-  Verify the requester retains the disposition. Inspect the role definitions
-  and guides for separation from profile assignment.
-- Observe actual use of the role priorities. Give Coordinator an unproductive
-  return and look for a concrete redirect. Give Developer an affected caller
-  and look for caller-path verification. Seed independent review risk after
-  the first finding and look for separate examination and disclosed coverage
-  before the verdict. Record action and evidence, including any missed path.
-- While Developer works and Debian Coordinator waits, use the Windows and
-  direct Debian clarification paths. Replace a representative Standard unit
-  sample with the same complete representative unit fixture suite on Standard
-  and privileged at one exact revision. Record request, original assignment,
-  receipt, forwarding, Developer's understanding and plan change, then record
-  each separate environment's inventory and results. Repeat a message and
-  send one late during handoff. Verify no duplicate work and no reliance on
-  evidence made stale by the clarification. Use the existing #378 coverage
-  evidence for actual Relay suite repair where it matches.
+In a substantive case, apply the [FPF guidance](../using-fpf-library.md) to
+choose a useful action, for example use OPS.6 to distinguish permission,
+available performer and evidence when a dependency or acknowledgement is
+missing. A routine Step readback can use the current trusted record directly.
+Record what contributed to the decision and what role/client access still
+needs proof. Reuse accepted #328, #315 and #378 evidence for matching
+observations under #314, #327 and #330.
 
 ## Native result, interrupted return and continuation
 

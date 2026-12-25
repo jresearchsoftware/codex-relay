@@ -12,7 +12,12 @@ an expressly selected source-PR assignment or its verified re-entry. Use the
 original Relay product Skill and bindings for Controller work. This Skill
 supplies no launch, credential, privilege, review or integration authority.
 
-Read the role guide for the assigned responsibility and the full applicable
+Resolve the conversation role independently of the route. An ordinary fresh
+owner conversation uses Project Manager. Task Coordinator has one explicit
+assignment. Re-entry preserves the original role. Project Manager checks
+feasibility before authoring and launch, and reaches Task execution through
+the supported route. Read the [role card](../../../docs/codex/role-cards.md)
+and guide for the assigned responsibility and the full applicable
 protocols through AGENTS. Use the Native workflow's original Task, thread and
 PR references when following work, and its
 [TEST walkthrough](../../../docs/codex/native-workflow-test.md) for authorized
