@@ -95,20 +95,11 @@ a change.
 
 ## Select the execution workflow
 
-Use the [local route binding](docs/codex/native-workflow.md#route-and-authority)
-before applying workflow-specific rules. Controller remains the default.
-Only the owner's explicit selection for an agreed source-PR assignment or
-readback of its original Native assignment enters the Native route. Reconcile
-existing activity before dispatch or re-entry. Standard versus privileged is
-a separate selection.
-
-The complete Shared Task Handoff lifecycle below applies to Controller work,
-including original attempts and admitted manual recovery. The Native local
-source-PR pilot is outside that lifecycle under TH-001. Follow its own result
-and PR state procedure. Shared topic adoption otherwise retains its applicable
-triggers, including authority, decision maintenance and independent review.
-Earlier standalone/manual paths retain their existing bindings. Native role
-and pilot guidance takes effect only after independent acceptance and integration.
+Apply the [route and authority binding](docs/codex/native-workflow.md#route-and-authority)
+first. Controller remains the default. The independently accepted local Native
+pilot requires explicit owner selection or verified Native re-entry and is
+outside the Shared Task Handoff lifecycle under TH-001. Preserve all applicable
+common topics and existing Controller and standalone bindings.
 
 ## Shared governance and Relay routing
 
