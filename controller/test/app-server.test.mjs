@@ -629,6 +629,21 @@ for (const suffix of ['', `\n${PREVIOUS_OUTCOME_REPORTING_GUIDANCE}`]) {
   });
 }
 
+test('native report recovers the checkpoint-bound assignment after validation wording changes', async t => {
+  const report = 'The original assignment finished.';
+  const f = await fixture(t, { nativeReport: true, rootResult: report, pauseAfterDispatch: true });
+  await assert.rejects(f.run(), { code: 'FIXTURE_CHECKPOINT_STOP' });
+  const checkpoint = f.checkpoints.at(-1);
+  const originalInput = f.args.inputText;
+  f.args.inputText = 'Admitted assignment with revised validation guidance';
+  await assert.rejects(f.run({ checkpoint, mode: 'reconcile' }), { code: 'APP_SERVER_CHECKPOINT_INVALID' });
+  f.args.previousInputText = originalInput;
+  const result = await f.run({ checkpoint, mode: 'reconcile' });
+  assert.equal(result.nativeReport, report);
+  assert.equal(result.appServer.inputSha256, checkpoint.inputSha256);
+  assert.equal(f.count('turn/start'), 1);
+});
+
 test('native report delivers an attributable limitation and retains native interruption separately', async t => {
   const report = 'The Developer failed to start the build. No validated change was produced.';
   const f = await fixture(t, { nativeReport: true, subagentsAllowed: true, continuationResult: report,

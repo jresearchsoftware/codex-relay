@@ -91,7 +91,7 @@ export async function prepareCheckout(e, { root, remote = REMOTE, token = proces
   await grantSharedCheckoutAccess(cwd);
   return cwd;
 }
-export function appServerAssignment(e) {
+export function appServerAssignment(e, { previousValidation = false } = {}) {
   if (typeof e.subagentsAllowed !== 'boolean') fail('SUBAGENTS_PERMISSION_INVALID');
   const remediation = e.target === 'pull_request';
   const launchMetadata = e.step === undefined ? '' : `\n\nSupplied launch metadata (display only):\nTask: #${e.issueNumber}\nStep: ${e.step}\nThread name: ${e.thread}\nUse this supplied Task/Step title for this launch. Old titles do not override it; do not infer or cross-check Step history. This metadata grants no additional task authority.`;
@@ -108,9 +108,14 @@ Read back the exact remote ref and PR before retrying an ambiguous or rejected m
   const handoff = nativeReport
     ? 'When the admitted work has settled, give a concise final report of what you accomplished, validation you performed, material limitations and any remaining blockers. Use commentary for progress. Deliver any separately requested large artifact through the Task’s authorized route. Writer will establish Git and publication metadata.'
     : 'Return only JSON with status (success or blocked), summary, validation (array of claims), and blockedReason. Keep the summary concise and decision-bearing. Record substantive validation evidence and material limitations. Deliver any separately requested large artifact through the Task’s authorized route. Do not reconstruct Git/publication metadata.';
+  // Keep the original text available for checkpoints that bind those exact bytes.
+  const validation = previousValidation
+    ? `Capability-owned validation: run applicable unprivileged local checks and report checks you cannot execute. Root/sudo-only installed-runtime proof belongs to native Exact-head CI after ${direct ? '' : 'Writer '}publication; do not attempt privilege escalation or claim that proof passed. Pending native proof alone does not block an otherwise completed local implementation.`
+    : `Capability-owned validation: run applicable unprivileged local checks and report checks you cannot execute. Leave routine root/sudo-only installed-runtime proof to native Exact-head CI after ${direct ? '' : 'Writer '}publication. Claim CI success only from observed native checks on the exact candidate. Pending native proof alone does not block an otherwise completed local implementation.
+Authorized disposable TEST work: when the admitted Task explicitly authorizes functional work in disposable TEST, perform the required installation, configuration, service operations and rollback under the owning project's TEST Environment Authority using only administrative access already available to this execution. Confirm the TEST target and ownership, and hold the required claim when using shared TEST. Confine effects to TEST and preserve PROD, other non-TEST users, credentials and other active work. This handoff grants no privileges. Do not attempt privilege escalation or bypass access controls. If required access is missing, report the specific blocked operation, missing capability and redacted evidence, and continue independent authorized work. Report the TEST operations and observations separately from native CI proof.`;
   return {
     profile: e.profile, cwd: checkoutPath(e), taskTitle: e.thread, attemptId: e.attemptId,
-    inputText: `${e.input}${launchMetadata}\n\nTrusted execution boundary:\nWork in the governed repository checkout toward the admitted task-branch result. The admitted goal permits changes to any repository file necessary to complete it. Preserve repository, security, and authority boundaries. Use local tools and task dependency downloads within this checkout and its contained environment. ${publication} Preserve useful commits even when blocked.${integration}\nCapability-owned validation: run applicable unprivileged local checks and report checks you cannot execute. Root/sudo-only installed-runtime proof belongs to native Exact-head CI after ${direct ? '' : 'Writer '}publication; do not attempt privilege escalation or claim that proof passed. Pending native proof alone does not block an otherwise completed local implementation.\nSubagents: ${e.subagentsAllowed === true ? 'On, within the resolved execution permission; use is discretionary and evidence-driven' : 'Off'}\n${handoff}`
+    inputText: `${e.input}${launchMetadata}\n\nTrusted execution boundary:\nWork in the governed repository checkout toward the admitted task-branch result. The admitted goal permits changes to any repository file necessary to complete it. Preserve repository, security, and authority boundaries. Use local tools and task dependency downloads within this checkout and its contained environment. ${publication} Preserve useful commits even when blocked.${integration}\n${validation}\nSubagents: ${e.subagentsAllowed === true ? 'On, within the resolved execution permission; use is discretionary and evidence-driven' : 'Off'}\n${handoff}`
   };
 }
 
@@ -118,11 +123,19 @@ export async function executeCodex(e, { signal, checkpoint, saveCheckpoint, mode
   if (e.backend !== 'app-server') fail('LEGACY_CLI_EXECUTION_RETIRED');
   const { executeAppServer } = await import('./app-server.mjs');
   const options = appServerAssignment(e);
-  // Older attempts retain the exact assignment bytes bound by their checkpoint.
+  const previous = checkpoint && appServerAssignment(e, { previousValidation: true });
+  const goalGuidance = '\nNative goals may continue this assignment across turns. Use the same admitted scope and ';
   if (e.appServerTarget?.handoffContract === NATIVE_REPORT_HANDOFF) {
-    options.inputText += '\nNative goals may continue this assignment across turns. Use the same admitted scope and reserve the final report for the settled result. Shared memories provide context. Use the current admission to determine which actions and resources are authorized.';
-  } else if (checkpoint?.inputSha256 !== sha256Body(options.inputText)) {
-    options.inputText += '\nNative goals may continue this assignment across turns. Use the same admitted scope and return the requested JSON when the work is finished. Shared memories provide context. Use the current admission to determine which actions and resources are authorized.';
+    const suffix = goalGuidance + 'reserve the final report for the settled result. Shared memories provide context. Use the current admission to determine which actions and resources are authorized.';
+    options.inputText += suffix;
+    if (previous) options.previousInputText = previous.inputText + suffix;
+  } else {
+    const suffix = goalGuidance + 'return the requested JSON when the work is finished. Shared memories provide context. Use the current admission to determine which actions and resources are authorized.';
+    if (checkpoint?.inputSha256 !== sha256Body(options.inputText)) options.inputText += suffix;
+    if (previous) {
+      options.previousInputText = checkpoint.inputSha256 === sha256Body(previous.inputText)
+        ? previous.inputText : previous.inputText + suffix;
+    }
   }
   const toolchainRoot = !checkpoint && !signal?.aborted && (mode === undefined || mode === 'execute')
     ? await readLauncherToolchainRoot(executionConsumer(e.executionSlot).paths.launcher) : undefined;

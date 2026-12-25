@@ -539,7 +539,7 @@ function resultFromCheckpoint(state) {
 // The caller binds this operation to the protected attempt lock and synchronously
 // persists every checkpoint before we send its corresponding write to the server.
 export async function executeAppServer(
-  { attemptId, target, cwd, taskTitle, profile, subagentsAllowed, inputText, toolchainRoot, repository, credentialOperation },
+  { attemptId, target, cwd, taskTitle, profile, subagentsAllowed, inputText, previousInputText, toolchainRoot, repository, credentialOperation },
   { checkpoint, saveCheckpoint, signal, onDeveloperActivity, mode = 'execute', connect = connectAppServer,
     pollMs = POLL_MS, recoveryMs = RECOVERY_MS } = {}
 ) {
@@ -569,10 +569,18 @@ export async function executeAppServer(
     if (handoffContract !== undefined && handoffContract !== NATIVE_REPORT_HANDOFF) {
       throw failure('APP_SERVER_EXECUTION_INVALID');
     }
-    // A checkpoint established before the wording change binds the original bytes.
-    if (handoffContract && state?.inputSha256 !== hash(inputText)) {
-      const previousInput = `${inputText}\n${PREVIOUS_OUTCOME_REPORTING_GUIDANCE}`;
-      inputText = state?.inputSha256 === hash(previousInput) ? previousInput : `${inputText}\n${OUTCOME_REPORTING_GUIDANCE}`;
+    // Recover only known assignment bytes matching the original checkpoint.
+    const currentInput = handoffContract ? `${inputText}\n${OUTCOME_REPORTING_GUIDANCE}` : inputText;
+    if (state) {
+      const candidates = [inputText, previousInputText].filter(text => typeof text === 'string');
+      if (handoffContract) {
+        for (const text of [...candidates]) {
+          candidates.push(`${text}\n${PREVIOUS_OUTCOME_REPORTING_GUIDANCE}`, `${text}\n${OUTCOME_REPORTING_GUIDANCE}`);
+        }
+      }
+      inputText = candidates.find(text => state.inputSha256 === hash(text)) ?? currentInput;
+    } else {
+      inputText = currentInput;
     }
     const teamWorkflow = appServerTeamEnabled(target, subagentsAllowed) ? target.teamWorkflow : undefined;
     const rootProfile = teamWorkflow ? COORDINATOR_PROFILE : profile;
