@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -19,6 +20,29 @@ builder_spec = importlib.util.spec_from_file_location("project_guidance_builder"
                                                     ROOT / "scripts/build-relay-guidance.py")
 builder = importlib.util.module_from_spec(builder_spec)
 builder_spec.loader.exec_module(builder)
+
+
+class LocalRoleRoutingTests(unittest.TestCase):
+    def test_native_roles_discover_the_same_guides_as_role_cards(self):
+        guides = {
+            "architect": "architect",
+            "bigboss": "bigboss",
+            "coordinator": "task-coordinator",
+            "developer": "developer",
+            "project_manager": "project-manager",
+            "reviewer": "reviewer",
+        }
+        definitions = ROOT / ".codex/agents"
+        cards = (ROOT / "docs/codex/role-cards.md").read_text()
+        self.assertEqual({path.stem for path in definitions.glob("*.toml")}, set(guides))
+        for role, filename in guides.items():
+            with self.subTest(role=role):
+                definition = tomllib.loads((definitions / f"{role}.toml").read_text())
+                guide = f"docs/codex/{filename}.md"
+                self.assertEqual(definition["name"], role)
+                self.assertIn(guide, definition["developer_instructions"])
+                self.assertTrue((ROOT / guide).is_file())
+                self.assertIn(f"]({filename}.md) | `{role}` |", cards)
 
 
 class ProjectionTests(unittest.TestCase):

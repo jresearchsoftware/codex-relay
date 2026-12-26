@@ -12,9 +12,13 @@ the complete triggered protocols through [AGENTS](../../AGENTS.md).
 For Controller, also prioritize TH-018 and use the admitted result route.
 For Native, apply the PR and handback evidence requirements below through the
 local Native procedure.
-Trace each changed behavior through its normal entry point and affected
-callers, including recovery when relevant. Reuse matching evidence and choose
-a different observation when an approach stops yielding progress.
+Trace each changed behavior through its normal entry point, indirect consumers
+and affected recovery paths. Identify which earlier results still need to hold.
+When a check fails, compare the same case with the accepted baseline to locate
+the change or environmental dependency. After a fix, recheck both the failure
+and the working paths the fix could disturb. Reuse earlier evidence when its
+revision, inputs and exercised behavior still support the claim. Choose a
+different observation when an approach stops yielding progress.
 
 An explicitly selected Native Developer implements and publishes through the
 [Native Developer procedure](native-workflow.md#execute-and-hand-off-the-pr),

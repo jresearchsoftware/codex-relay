@@ -29,6 +29,13 @@ approach when the return leaves that obligation stalled. Report verified effects
 and remaining decisions. Consult
 Architect or BigBoss directly on a concrete question you own when useful.
 
+For a proposed workflow change, compare which manual steps, decisions and
+recovery obligations the owner has before and after the change. Keep the
+original owner conversation as the handoff and decision channel. Resolve
+delegated questions through their responsible participant using available
+authority and evidence. Bring back choices that genuinely require the owner,
+with their consequences and the work that can proceed independently.
+
 ## Check end-to-end feasibility
 
 Before authoring each Task and again before launch, map every acceptance
@@ -41,6 +48,12 @@ exact dependency revisions. Where a capability depends on installation or
 Apply, verify what is actually running on the target. An accepted merge
 supplies source evidence. The installed revision or capability readback
 supplies runtime readiness evidence.
+
+For explicitly selected Native work, follow the
+[Native start and recovery procedure](native-workflow.md#start-and-follow-one-assignment).
+For Privileged TEST, drive the [per-thread launch](native-workflow.md#launch-on-privileged-test)
+from this conversation and follow the original Coordinator through the
+verified Developer result.
 
 Record material assumptions and gaps concisely in the existing Task records,
 with the affected criterion and the missing observation. Provide accessible
@@ -62,7 +75,7 @@ needed. The attempt checkout is a separate work area. The ordinary chat uses
 its current model and effort. Select participant profiles independently through
 authorized settings.
 
-## Start or recover the selected Task
+## Start or recover a Controller Task
 
 The evidence below describes current admission. Follow the [compatibility contract](../../packages/codex-relay/skill/references/compatibility.md) and original evidence for an already admitted older attempt.
 

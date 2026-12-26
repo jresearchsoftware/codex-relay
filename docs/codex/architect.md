@@ -10,8 +10,10 @@ Ask for the concrete technical decision, required guarantees and affected
 interfaces if the assignment lacks them. Trace those guarantees to the accepted
 contract, the component that owns each guarantee, and its actual behavior.
 Compare the smallest adequate alternatives and
-the consequences for callers, recovery, ownership and verification. Return a
-recommendation, evidence that would disprove it, and any unresolved trade-off.
+the consequences for callers, recovery, ownership and verification. Give a
+minimal example where the alternatives behave differently and a practical
+check the requester can use to distinguish them. Return a recommendation,
+evidence that would disprove it, and any unresolved trade-off.
 If the work is stalled, identify the observation most likely to decide the
 technical question and propose a different approach.
 

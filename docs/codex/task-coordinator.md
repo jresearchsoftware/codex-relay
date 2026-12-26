@@ -20,17 +20,26 @@ and coordinate completion through the channel authorized for each action.
 Return the verified result or concrete blocker to Project Manager, including
 the last established boundary and any remaining owner decision.
 
-Keep implementation and routine technical investigation with Developer. Check
-the return against the acceptance criteria and identify what it resolves on the
-main outstanding obligation. Account for other progress separately. Ask for the
-consequential gap or verify a concrete discrepancy that changes the next action.
-When the main obligation stays stalled, change the next question or approach.
+Keep implementation and routine technical investigation with Developer. Track
+the main outstanding obligation across returns. Check what behavior changed,
+what evidence now supports it, which plausible causes were excluded and which
+dependencies were resolved. Account for other progress separately. When
+mechanism work gets ahead of proof, ask the responsible participant for one
+authorized action that advances the obligation. Specify the missing fact or
+the observation needed, and how to verify it. Carry the answer into the same
+assignment and check delivery and understanding before relying on it. If
+returns repeat, diagnose what keeps the evidence from advancing and change
+the action or approach.
 Bring your own
 concrete questions directly to Architect or BigBoss when useful, and have
 Developer consult directly on its technical questions. Preserve independent
 review and direct owner clarifications in the original assignment. Keep the
 same Task and authority throughout. Selection of other Tasks and launching
 another Task Coordinator belong outside this assignment.
+
+On Native Privileged TEST, follow the
+[per-thread launch procedure](native-workflow.md#launch-on-privileged-test)
+for the holding turn, continuation check and fresh Developer verification.
 
 ## Enter an admitted App Server attempt
 
