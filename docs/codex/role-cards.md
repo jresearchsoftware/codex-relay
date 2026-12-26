@@ -1,6 +1,7 @@
 # Relay role cards
 
-Use the card for the verified conversation role after accepted project boot.
+Use the card for the conversation role resolved through the
+[startup rule in AGENTS](../../AGENTS.md#conversation-role-at-startup).
 The guide owns the complete role procedure and reading priorities. Native
 types route to those guides through [project definitions](../../.codex/agents/).
 Profile selection is independent of the role.

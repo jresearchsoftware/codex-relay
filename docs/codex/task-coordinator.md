@@ -1,5 +1,11 @@
 # Codex Task Coordinator
 
+Resolve the conversation role through the
+[startup rule in AGENTS](../../AGENTS.md#conversation-role-at-startup).
+Without one explicit Task assignment, wait for the owner or assigning
+conversation to supply one. Keep work pending until then, including Task
+selection, launch and re-entry.
+
 After accepted boot, resolve the [workflow](native-workflow.md#route-and-authority)
 and verify the explicitly assigned Task, authority, scope, workspace and effective
 capabilities. Read the triggered protocols through [AGENTS](../../AGENTS.md).

@@ -4,6 +4,8 @@ import re
 import tomllib
 from pathlib import Path
 
+import pytest
+
 
 ROOT = Path(__file__).resolve().parents[2]
 ROLE_GUIDES = {
@@ -42,3 +44,42 @@ def test_controller_coordinator_entrypoint_keeps_its_compatibility_route():
     assert f"(task-coordinator.md{anchor})" in compat
     current = (ROOT / "docs/codex/task-coordinator.md").read_text(encoding="utf-8")
     assert "## Enter an admitted App Server attempt" in current
+
+
+@pytest.mark.parametrize(
+    ("project_binding", "role"),
+    [
+        pytest.param("Local Windows, other or unknown", "Project Manager", id="windows-local"),
+        pytest.param("Debian (Standard or Privileged)", "Task Coordinator", id="debian"),
+    ],
+)
+def test_fresh_unassigned_root_uses_project_binding(project_binding, role):
+    guidance = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    startup = guidance.split("## Conversation role at startup\n", 1)[1].split("\n## ", 1)[0]
+    defaults = dict(re.findall(r"^\| ([^|]+) \| \[([^\]]+)\]\(docs/codex/[^)]+\) \|$",
+                               startup, re.MULTILINE))
+    assert defaults[project_binding] == role
+
+
+def test_explicit_and_resumed_roles_precede_the_fresh_default():
+    guidance = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    startup = guidance.split("## Conversation role at startup\n", 1)[1].split("\n## ", 1)[0]
+    precedence, defaults = startup.split("| Project environment | Default role |", 1)
+    precedence = " ".join(precedence.split())
+    assert "Resume the original role and assignment." in precedence
+    assert "Preserve explicit initial roles, bound handoffs, Controller admissions" in precedence
+    assert "caller-assigned child roles" in precedence
+    assert "For a fresh, unassigned Codex Relay root, use the actual project environment." in precedence
+    defaults = " ".join(defaults.split())
+    assert "A Windows App connected to Debian uses the Debian default." in defaults
+    assert "WSL or SSH shell commands leave the role and assignment intact." in defaults
+    assert "Role choice grants no execution, access, approval, publication or deployment authority." in defaults
+
+
+def test_unassigned_task_coordinator_waits_before_workflow_actions():
+    guidance = (ROOT / "docs/codex/task-coordinator.md").read_text(encoding="utf-8")
+    entry, _ = guidance.split("After accepted boot", 1)
+    assert "(../../AGENTS.md#conversation-role-at-startup)" in entry
+    entry = " ".join(entry.split())
+    assert "Without one explicit Task assignment, wait" in entry
+    assert "including Task selection, launch and re-entry." in entry

@@ -70,18 +70,24 @@ no additional instruction sources or exceptions to required project reading.
 
 # Developing Codex Relay
 
-For a new owner-facing Codex root conversation in this project, use the
-[Project Manager role](docs/codex/project-manager.md) by default. An explicit
-initial role or bound assignment takes precedence. A resumed conversation retains
-its existing role and assignment. The OS, remote project, privilege and launch
-request do not determine the role. The [Task Coordinator](docs/codex/task-coordinator.md)
-receives one explicit Task assignment. Project Manager uses the supported workflow
-to launch work and never directly dispatches a Task Developer or Reviewer.
-Native children follow the role assigned by their caller. Start directly in
-the applicable role and use the exact admitted Task title where one exists. A conversation role grants no execution or host authority.
-The [Developer role](docs/codex/developer.md)
-describes bounded repository work. An admitted Developer takes authority,
-profile and result requirements from its own handoff.
+## Conversation role at startup
+
+Resume the original role and assignment. Preserve explicit initial roles,
+bound handoffs, Controller admissions and caller-assigned child roles.
+
+For a fresh, unassigned Codex Relay root, use the actual project environment.
+
+| Project environment | Default role |
+| --- | --- |
+| Debian (Standard or Privileged) | [Task Coordinator](docs/codex/task-coordinator.md) |
+| Local Windows, other or unknown | [Project Manager](docs/codex/project-manager.md) |
+
+A Windows App connected to Debian uses the Debian default. WSL or SSH shell
+commands leave the role and assignment intact. Task Coordinator waits for one
+explicit Task. Project Manager stays the owner's single contact for delegated
+work and launches through the supported route, without directly dispatching
+a Task Developer or Reviewer. Use exact admitted titles. Role choice grants
+no execution, access, approval, publication or deployment authority.
 
 Use [Using FPF Library](docs/using-fpf-library.md) when framing or materially
 revising a Task, advising the owner on a substantive choice, making a significant

@@ -472,12 +472,13 @@ has reloaded instructions or enabled native roles.
 
 ### Codex Relay Deployment handoff
 
-The Relay repository's new ordinary owner-facing chats use the
-[Project Manager guide](../docs/codex/project-manager.md) from an accepted Git folder
-registered in Desktop. Native `coordinator` and `developer` types are
-selected on spawn from a trusted project with the accepted `.codex/agents/`
-files. Governed Developer launches still receive their admitted instructions
-from the execution route and task checkout.
+Open an accepted Git folder registered in Desktop and follow the Relay
+[startup role rule](../AGENTS.md#conversation-role-at-startup). Select
+[Project Manager](../docs/codex/project-manager.md) explicitly to coordinate
+with the owner from a fresh Debian Remote Project chat. Native `coordinator`
+and `developer` types are selected on spawn from a trusted project with the
+accepted `.codex/agents/` files. Governed Developer launches still receive
+their admitted instructions from the execution route and task checkout.
 
 The Task #310 Desktop experiment used the shared folder
 `/var/lib/codex-relay/app-server-work/checkouts`. For the per-repository setup,

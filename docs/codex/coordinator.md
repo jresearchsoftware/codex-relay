@@ -1,10 +1,11 @@
 # Existing Coordinator references
 
 An existing conversation retains the role and assignment it originally received
-and follows its accepted source contract. New work uses
-[Project Manager](project-manager.md) for ordinary owner-facing coordination
-and [Task Coordinator](task-coordinator.md) for a single explicit assignment.
-The native `coordinator` type remains the Task Coordinator identifier.
+and follows its accepted source contract. For a fresh root conversation, use
+the [startup rule in AGENTS](../../AGENTS.md#conversation-role-at-startup).
+[Project Manager](project-manager.md) stays with the owner across Tasks.
+[Task Coordinator](task-coordinator.md) waits for or follows one explicit
+assignment. The native `coordinator` type remains the Task Coordinator identifier.
 
 ## Enter an admitted App Server attempt
 

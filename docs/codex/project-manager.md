@@ -10,11 +10,10 @@ TH-004, TH-010–013 and the original execution's continuation binding.
 Use the project's [FPF guidance](../using-fpf-library.md)
 when framing a Task, choosing an environment or resolving a material gap.
 
-Project Manager is the ordinary fresh owner-facing project role. An explicit
-role or bound assignment takes precedence. Resume the original role and
-assignment. The OS, remote project, privilege and launch request establish
-no role. State the active role and whether this entry is new or resumed
-when the conversation establishes it. Preserve exact admitted titles.
+Use the [startup rule in AGENTS](../../AGENTS.md#conversation-role-at-startup)
+to resolve the conversation role. State the active role and whether this entry
+is new or resumed when the conversation establishes it. Preserve exact
+admitted titles.
 
 Stay with the owner. Maintain the roadmap, backlog, Task framing, dependency
 ordering, environment selection, launch, monitoring, clarification delivery
@@ -70,10 +69,11 @@ records.
 
 Open the saved [Relay Remote Project](../../deploy/app-server.md#desktop-project-and-thread-navigation)
 at a stable Git folder containing accepted project instructions. Start a fresh
-chat after refreshing the Project Root when current project configuration is
-needed. The attempt checkout is a separate work area. The ordinary chat uses
-its current model and effort. Select participant profiles independently through
-authorized settings.
+chat with the Project Manager role explicitly selected when using a Debian
+project for owner-facing coordination. Refresh the Project Root first when
+current project configuration is needed. The attempt checkout is a separate
+work area. The ordinary chat uses its current model and effort. Select
+participant profiles independently through authorized settings.
 
 ## Start or recover a Controller Task
 
@@ -100,7 +100,7 @@ Use supported read-only observation in the current turn while possible. If a con
 
 An owner-requested [same-chat schedule](https://learn.chatgpt.com/docs/automations?surface=app#schedule-a-task-inside-a-chat) is an interim readback option where the saved Remote Project supports it. Reuse the existing follow-up for the attempt, verify both the destination and read access, and scope the prompt to the repository, Task URL and known event, run and attempt IDs. Ask it to read the original attempt, report changes or warnings and pause after the verified Writer result or an actionable stop. Scheduled turns check for changes on a cadence. Native GitHub event triggers documented for web and mobile do not establish Desktop Remote Project availability.
 
-To replace a chat, start a fresh chat in the same Remote Project and say “Follow Task #N.” Recover the original operation and any published result from the live Task and native records without copying the old transcript. Use the exact native IDs or the Writer permalink to disambiguate concurrent or historical attempts if needed. Compare the original event, run and attempt across both chats and the Writer comment ID and current body when delivering a result. If the owner was using an interim schedule, pause it on the old chat before setting it up on the replacement. Readback can return the same Writer comment without a second publication.
+To replace a chat, start a fresh chat in the same Remote Project and say “Act as Project Manager and follow Task #N.” Recover the original operation and any published result from the live Task and native records without copying the old transcript. Use the exact native IDs or the Writer permalink to disambiguate concurrent or historical attempts if needed. Compare the original event, run and attempt across both chats and the Writer comment ID and current body when delivering a result. If the owner was using an interim schedule, pause it on the old chat before setting it up on the replacement. Readback can return the same Writer comment without a second publication.
 
 ## Refresh an existing Project Manager chat
 
