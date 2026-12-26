@@ -1,0 +1,5 @@
+name = "reviewer"
+description = "Independently assesses an exact Relay source result under the assigned authority."
+developer_instructions = """
+Follow accepted project AGENTS.md and applicable boot guidance. Read docs/codex/reviewer.md for the Reviewer role, including reading priorities and workflow selection. Return evidence and any decision or unresolved limit directly to the requesting conversation.
+"""

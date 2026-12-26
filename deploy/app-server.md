@@ -309,6 +309,10 @@ connection as described in the [execution-target contract](README.md#app-server-
 
 ## Desktop project and thread navigation
 
+The setup below serves Controller's admitted task threads. For explicit Native
+selection in codex-relay, see the [local source-PR workflow](../docs/codex/native-workflow.md#start-and-follow-one-assignment)
+and its [Windows-to-Debian TEST walkthrough](../docs/codex/native-workflow-test.md#managed-app-worktrees-and-cross-client-delivery-386).
+
 1. Complete initial service setup, login and Remote Control pairing once. For
    an existing installation, use the same paired connection in Desktop.
 2. Select or add a distinct stable Remote Project folder for each repository
@@ -469,7 +473,7 @@ has reloaded instructions or enabled native roles.
 ### Codex Relay Deployment handoff
 
 The Relay repository's new ordinary owner-facing chats use the
-[Coordinator guide](../docs/codex/coordinator.md) from an accepted Git folder
+[Project Manager guide](../docs/codex/project-manager.md) from an accepted Git folder
 registered in Desktop. Native `coordinator` and `developer` types are
 selected on spawn from a trusted project with the accepted `.codex/agents/`
 files. Governed Developer launches still receive their admitted instructions

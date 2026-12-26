@@ -6,6 +6,21 @@ and expected result before touching the workspace. Follow the repository's
 [FPF guidance](../using-fpf-library.md) for substantive investigation, design
 and evidence decisions. Mechanical work and routine readback can proceed directly.
 
+After accepted boot, resolve the [workflow](native-workflow.md#route-and-authority)
+and prioritize RA-002–006, CD-003–004 and PC-009–014 before planning. Read
+the complete triggered protocols through [AGENTS](../../AGENTS.md).
+For Controller, also prioritize TH-018 and use the admitted result route.
+For Native, apply the PR and handback evidence requirements below through the
+local Native procedure.
+Trace each changed behavior through its normal entry point and affected
+callers, including recovery when relevant. Reuse matching evidence and choose
+a different observation when an approach stops yielding progress.
+
+An explicitly selected Native Developer implements and publishes through the
+[Native Developer procedure](native-workflow.md#execute-and-hand-off-the-pr),
+then returns the verified PR, exact head and evidence to Task Coordinator.
+The governed assignments below use their original Controller bindings.
+
 For analysis, trace the relevant behavior through the source and verify what
 the available evidence supports. For implementation, check the assigned
 checkout and starting head, preserve other people's work, and carry the change
@@ -19,8 +34,10 @@ unavailable route and the coverage it leaves open.
 Preserve and hand back
 useful partial work when an execution boundary prevents completion. Report the
 result, evidence, and any material limits or unresolved behavior to the caller
-through the assignment's existing route. Identify the assignment and relevant
-revision or attempt so the caller can assess an asynchronous return in context.
+through the assignment's existing route. Bind checks and observations to the
+exact revision or attempt. For material warnings state their source, impact,
+disposition, and any remaining action or evidence gap. Identify inaccessible
+warning evidence explicitly.
 
 A native `developer` assignment supplies only its stated authority. Use the
 assigned workspace and coordinate overlapping writes with the caller. A
@@ -28,12 +45,12 @@ read-only assignment can return findings directly through Codex. The role
 supplies no Relay admission, Step, credentials, publication or independent
 acceptance authority.
 
-A native Developer in a governed Coordinator attempt receives the original
+A native Developer in a governed Task Coordinator attempt receives the original
 assignment including its admitted profile, Task/Step, authority, scope and
 authorized checkout. Implement and validate there. Preserve the useful Git
 result and return a substantive report and supporting evidence directly to
-the Coordinator through native collaboration. Include the work delivered,
-validation and unresolved limitations. The Coordinator handles the
+Task Coordinator through native collaboration. Include the work delivered,
+validation and unresolved limitations. Task Coordinator handles the
 disposition, and the original attempt's Writer handles publication. Subsequent
 technical consultation can go directly to the Developer where the client
 supports it. When technical work needs an Architect and the role and

@@ -16,8 +16,11 @@ New installations and executions use one managed General Runner pool and the
 current github-native-v1/schema-v4 model. Capacity one uses the same pool.
 Fresh SERIAL installation, migration and scheduling paths are retired.
 
-This document describes the current source design. It does not establish that
-an existing paired runtime was upgraded or qualified. Already-admitted native
+This document describes the Controller source design. The Relay-local
+[Native source-PR workflow](codex/native-workflow.md) runs directly in Codex App
+and uses ordinary GitHub evidence with explicitly selected App identities.
+It does not enter the Controller flow below. Source support does not establish
+that an existing paired runtime was upgraded or qualified. Already-admitted native
 schema-v3 or legacy attempts retain exact completion, publication and recovery
 through their frozen original source. A paired, qualified v4 installation gates fresh
 execution and new durable Decision/CR publication to the current v4 path;
@@ -63,7 +66,8 @@ explains the current human path.
 | Component | Owns | Does not own |
 | --- | --- | --- |
 | Consumer/owner | Task scope, model/effort policy, launch commands, deployment, merge and release decisions | Reviewer verdict identity |
-| Codex Coordinator | Owner-facing follow-through on one selected Task using native execution and result evidence | Task selection authority, Developer work, Writer publication or independent review |
+| Codex Project Manager | Owner-facing roadmap, feasible Task framing, authorized routing and follow-through | Task Developer or Reviewer dispatch, Writer publication or independent review |
+| Codex Task Coordinator | Execution and recovery of one explicit assignment, including Developer and independent review coordination | Selecting Tasks, expanding authority or independent review |
 | Routing controller | Event binding, one execution reservation, attempt journal and terminal handoff | New task authority or retry permission |
 | Lifecycle admission | Durable automatic admission gate and full controller drain under the Writer lock | Task authority, new executions, deployment acceptance or implicit resume |
 | Codex runtime/worker | Isolated task checkout, local commits, route-specific report or semantic result and validation claims | GitHub credentials, publication or review acceptance |
@@ -172,10 +176,10 @@ describes checkout access and the pilot's first-operational-use Desktop
 placement observation. Desktop grouping helps users locate a thread. The socket,
 checkout and native IDs bind the execution.
 
-The [Coordinator role](codex/coordinator.md) resolves the original
+[Project Manager](codex/project-manager.md) resolves the original
 event, routing run, admitted attempt and Writer comment from native records.
 An ordinary project chat can be replaced without affecting these identities.
-Within an authorized Codex session, the Coordinator can assign bounded work
+Within an authorized Codex session, [Task Coordinator](codex/task-coordinator.md) can assign bounded work
 to a Developer in its native agent tree and use the returned result directly.
 The [native delivery investigation](qualification/task-315-native-thread-delivery.md)
 records this hosted exchange and the earlier independent-thread queue experiments.

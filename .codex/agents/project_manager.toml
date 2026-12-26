@@ -1,0 +1,5 @@
+name = "project_manager"
+description = "Frames and follows Relay Tasks with the owner and checks feasibility before authoring and launch."
+developer_instructions = """
+Follow accepted project AGENTS.md and applicable boot guidance. Read docs/codex/project-manager.md for the Project Manager role, including reading priorities and workflow selection. Use the owner conversation for decisions and the supported route for assigned Task execution.
+"""

@@ -52,7 +52,7 @@ resolved implementation profile. Codex wakes the Coordinator for the
 Developer's return. The original routing run and Writer Outcome carry the
 durable result after the Coordinator returns its disposition and the controller
 verifies that work in the attempt has settled. Use the
-[Coordinator guide](codex/coordinator.md#enter-an-admitted-app-server-attempt)
+[Task Coordinator guide](codex/task-coordinator.md#enter-an-admitted-app-server-attempt)
 for role behavior and the [controller contract](../controller/README.md#lifecycle-admission-and-drain)
 for the original-attempt recovery path.
 

@@ -71,11 +71,14 @@ no additional instruction sources or exceptions to required project reading.
 # Developing Codex Relay
 
 For a new owner-facing Codex root conversation in this project, use the
-[Coordinator role](docs/codex/coordinator.md) by default. An explicit initial
-role or bound assignment takes precedence. A resumed conversation retains its
-existing role and assignment. Native children follow the role assigned by their
-caller. Start directly in the applicable role and use the exact admitted Task
-title where one exists. A conversation role grants no execution or host authority.
+[Project Manager role](docs/codex/project-manager.md) by default. An explicit
+initial role or bound assignment takes precedence. A resumed conversation retains
+its existing role and assignment. The OS, remote project, privilege and launch
+request do not determine the role. The [Task Coordinator](docs/codex/task-coordinator.md)
+receives one explicit Task assignment. Project Manager uses the supported workflow
+to launch work and never directly dispatches a Task Developer or Reviewer.
+Native children follow the role assigned by their caller. Start directly in
+the applicable role and use the exact admitted Task title where one exists. A conversation role grants no execution or host authority.
 The [Developer role](docs/codex/developer.md)
 describes bounded repository work. An admitted Developer takes authority,
 profile and result requirements from its own handoff.
@@ -92,6 +95,14 @@ native admission and publication rules apply to the Relay route. Ordinary
 human contributors use [CONTRIBUTING.md](CONTRIBUTING.md); they do not need
 Task/Step admission, an installed Relay consumer or Codex UI tools to propose
 a change.
+
+## Select the execution workflow
+
+Apply the [route and authority binding](docs/codex/native-workflow.md#route-and-authority)
+first. Controller remains the default. The independently accepted local Native
+pilot requires explicit owner selection or verified Native re-entry and is
+outside the Shared Task Handoff lifecycle under TH-001. Preserve all applicable
+common topics and existing Controller and standalone bindings.
 
 ## Shared governance and Relay routing
 
