@@ -23,6 +23,13 @@ different observation when an approach stops yielding progress.
 An explicitly selected Native Developer implements and publishes through the
 [Native Developer procedure](native-workflow.md#execute-and-hand-off-the-pr),
 then returns the verified PR, exact head and evidence to Task Coordinator.
+Use the installed `relay-native-github writer <owner/repo> ...` client; the
+[canonical Writer example](../../deploy/native-github/README.md#developer-publish-and-complete-the-handoff)
+covers Draft creation or reuse, durable evidence and Ready readback. This direct
+Native path needs neither Controller admission nor Reviewer MCP. Broker access
+authenticates the selected App and repository; it supplies no Task, publication
+or review authority. Preserve the assignment and leave independent acceptance
+to the separately assigned Reviewer.
 The governed assignments below use their original Controller bindings.
 
 For analysis, trace the relevant behavior through the source and verify what
@@ -49,14 +56,14 @@ read-only assignment can return findings directly through Codex. The role
 supplies no Relay admission, Step, credentials, publication or independent
 acceptance authority.
 
-A native Developer in a governed Task Coordinator attempt receives the original
-assignment including its admitted profile, Task/Step, authority, scope and
+A native Developer in a Controller-governed Task Coordinator attempt receives
+the original assignment including its admitted profile, Task/Step, authority, scope and
 authorized checkout. Implement and validate there. Preserve the useful Git
 result and return a substantive report and supporting evidence directly to
 Task Coordinator through native collaboration. Include the work delivered,
 validation and unresolved limitations. Task Coordinator handles the
-disposition, and the original attempt's Writer handles publication. Subsequent
-technical consultation can go directly to the Developer where the client
+disposition, and the original Controller attempt's Writer handles publication.
+Subsequent technical consultation can go directly to the Developer where the client
 supports it. When technical work needs an Architect and the role and
 consultation are authorized, bring the question and its evidence directly
 to the Architect, resolve follow-ups and return the disposition.

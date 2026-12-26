@@ -15,22 +15,9 @@ access through Unix socket permissions. Every authorized caller may select
 either App. Task authority, CI decisions and review independence remain the
 callers' responsibility.
 
-From a checkout with ordinary HTTPS GitHub remotes and without embedded
-credentials, use the same commands as usual with the wrapper prefix:
-
-```sh
-relay-native-github writer example-org/relay-test git fetch origin
-relay-native-github writer example-org/relay-test git push origin HEAD:refs/heads/example-task
-relay-native-github writer example-org/relay-test gh pr create --draft --base main --head example-task --title 'Example change' --body 'Related to #123'
-relay-native-github reviewer example-org/relay-test gh pr view 12 --json headRefOid,author
-relay-native-github reviewer example-org/relay-test gh api repos/example-org/relay-test/pulls/12/files
-relay-native-github reviewer example-org/relay-test gh api repos/example-org/relay-test/commits/EXACT_HEAD/check-runs
-relay-native-github reviewer example-org/relay-test gh api --method POST repos/example-org/relay-test/pulls/12/reviews -f commit_id=EXACT_HEAD -f event=COMMENT -f body='Reviewed the exact candidate.'
-```
-
-Replace the example IDs, body and commit SHA with the authorized values. Use
-`gh api` to update a Draft PR if the installed CLI's PR edit calls deprecated
-GraphQL fields. The wrapper supports Git commands and the built-in `gh api`,
+Find the installed launcher with `command -v relay-native-github`. App and
+repository are positional arguments, as shown above. The wrapper supports Git
+commands and the built-in `gh api`,
 `pr`, `run`, `issue`, `repo` and `workflow` groups. Git uses an HTTPS credential
 helper limited to the selected GitHub path. Run Git in a checkout owned by the
 calling OS account, with trusted local configuration and hooks. The wrapper's
@@ -39,6 +26,228 @@ Git authentication commands, shared `gh`
 login/configuration, gh aliases and extensions are outside the wrapper contract.
 Use explicit command arguments and body input. Keep any mutating command's
 readback and replay decisions with the caller.
+
+## End-to-end Native example
+
+This is one synthetic assignment: Task #123 in `example-org/relay-test`, branch
+`task/123-native-example`, PR #12 targeting `main`, and Task Coordinator thread
+`11111111-2222-4333-8444-555555555555`. Replace all sample values, text and
+evidence with the actual authorized assignment and observations. Writer and
+Reviewer are separate participants. Compare App user IDs and logins with the
+deployment owner's expected identities or accepted attribution evidence;
+reading an unfamiliar author back from its own PR does not establish that it
+is the configured App. Never read or copy protected broker configuration or keys
+to obtain these values from an agent workspace.
+
+### Developer: publish and complete the handoff
+
+Start in the assigned, trusted checkout with ordinary HTTPS GitHub remotes,
+no embedded credentials and the authorized Task branch checked out. Reconcile
+prior assignment effects first. Use ordinary local commits and inspect all
+introduced paths, modes and blobs before publication. For example, after
+committing the intended change:
+
+```sh
+repo=example-org/relay-test
+branch=task/123-native-example
+candidate=$(git rev-parse HEAD)
+git status --short --branch
+git remote -v
+git diff --stat origin/main...HEAD
+git diff --raw origin/main...HEAD
+git diff origin/main...HEAD
+relay-native-github writer "$repo" git ls-remote origin "refs/heads/$branch"
+relay-native-github writer "$repo" gh pr list --state all --head "$branch" \
+  --json number,url,state,isDraft,author,baseRefName,headRefName,headRefOid
+```
+
+Compare the branch/ref and any PR with the assignment before each mutation. An
+existing matching result is reused, including after a lost response. Reconcile
+a conflicting, closed or merged result instead of creating another PR. For an
+authorized existing PR, verify Draft before source changes. The first push below
+creates an absent authorized branch; a later push must remain a fast-forward.
+Do not force-push a mismatch away.
+
+```sh
+relay-native-github writer "$repo" git push origin "HEAD:refs/heads/$branch"
+relay-native-github writer "$repo" git ls-remote origin "refs/heads/$branch"
+```
+
+The remote full SHA must equal `candidate`. If no matching PR exists, create
+the one Draft with an ordinary body. The temporary files contain prose, never
+credentials. This synthetic Task uses `keep-open`, so its reference is non-closing.
+
+```sh
+scratch=$(mktemp -d)
+cat > "$scratch/draft.md" <<EOF
+Execution workflow: Native
+Task: https://github.com/example-org/relay-test/issues/123
+Task Coordinator thread: 11111111-2222-4333-8444-555555555555
+Result head: $candidate
+Handoff: Incomplete; validation and durable evidence pending.
+
+Document the existing Native publication and independent review path.
+EOF
+relay-native-github writer "$repo" gh pr create --draft --base main \
+  --head "$branch" --title 'Document Native publication and review' \
+  --body-file "$scratch/draft.md"
+```
+
+The example creation returns PR #12. For reuse, take the number from the
+verified matching PR. Read it back before editing; compare the Writer user
+ID/login, both repository names, open state, Draft state, base, branch, full
+head, Task and Coordinator thread with the original assignment.
+
+```sh
+pr=12
+relay-native-github writer "$repo" gh api "repos/$repo/pulls/$pr" \
+  --jq '{number,url:.html_url,state,draft,author:{id:.user.id,login:.user.login},repository:.base.repo.full_name,base:.base.ref,head_repository:.head.repo.full_name,branch:.head.ref,head:.head.sha,body}'
+```
+
+Run all applicable assigned candidate checks and account for required checks
+and environment coverage under the accepted validation guidance. Replace the
+following synthetic report with actual results and adequate exact-head links;
+its sample Actions run #456 is not evidence. Preserve material limitations and
+warnings. Update the same PR body using REST, which also works when an installed
+CLI's `pr edit` queries deprecated GraphQL fields.
+
+```sh
+cat > "$scratch/handoff.md" <<EOF
+Execution workflow: Native
+Task: https://github.com/example-org/relay-test/issues/123
+Task Coordinator thread: 11111111-2222-4333-8444-555555555555
+Result head: $candidate
+Handoff: Complete; independent exact-head review pending.
+
+## Result
+Document the existing Native publication and independent review path.
+
+## Validation and limitations
+Local assigned checks passed at $candidate; record their commands and results here.
+Exact-head checks: https://github.com/example-org/relay-test/actions/runs/456
+Record actual skips, environment coverage, warnings and dispositions here.
+No deployment was performed. Integration and Issue closure remain owner actions.
+EOF
+relay-native-github writer "$repo" gh api --method PATCH "repos/$repo/pulls/$pr" \
+  -F "body=@$scratch/handoff.md"
+relay-native-github writer "$repo" gh api "repos/$repo/pulls/$pr" \
+  --jq '{number,state,draft,author:{id:.user.id,login:.user.login},repository:.base.repo.full_name,base:.base.ref,head_repository:.head.repo.full_name,branch:.head.ref,head:.head.sha,body}'
+```
+
+Compare the durable body with the intended complete report and the live head.
+Unreplaced template text or missing proof is an incomplete handoff: keep Draft.
+Only after the actual report and assignment verify, mark this same PR Ready
+and read back its state and head:
+
+```sh
+relay-native-github writer "$repo" gh pr ready "$pr"
+relay-native-github writer "$repo" gh api "repos/$repo/pulls/$pr" \
+  --jq '{number,url:.html_url,state,draft,head:.head.sha,body}'
+```
+
+Expect `state: open`, `draft: false` and the same full `candidate` in both the
+PR and durable handoff. Return the PR URL, full SHA, evidence and limitations to
+Task Coordinator. Ready records a completed execution handoff; required checks
+and independent acceptance retain their separate force. A changed head requires
+reconciliation and updated validation/handoff. An incomplete, blocked or
+uncertain handoff stays Draft. After an uncertain push, create, body update or
+Ready call, read the remote ref and matching PR before considering a retry.
+
+### Reviewer: inspect, approve and read back
+
+Accept a fresh independent assignment from Task Coordinator with live Task
+authority, the exact PR and full SHA, evidence, limitations and prior findings.
+The Developer cannot review this result. This example continues PR #12 with
+synthetic full head `0123456789abcdef0123456789abcdef01234567`, supplied by the
+Coordinator after the Writer handoff. Start the Reviewer's own shell context:
+
+```sh
+repo=example-org/relay-test
+pr=12
+candidate=0123456789abcdef0123456789abcdef01234567
+scratch=$(mktemp -d)
+relay-native-github reviewer "$repo" gh api "repos/$repo/issues/123"
+relay-native-github reviewer "$repo" gh api --paginate "repos/$repo/issues/123/comments?per_page=100"
+relay-native-github reviewer "$repo" gh api "repos/$repo/pulls/$pr"
+relay-native-github reviewer "$repo" gh api --paginate "repos/$repo/issues/$pr/comments?per_page=100"
+relay-native-github reviewer "$repo" gh api --paginate "repos/$repo/pulls/$pr/reviews?per_page=100"
+relay-native-github reviewer "$repo" gh api --paginate "repos/$repo/pulls/$pr/files?per_page=100"
+relay-native-github reviewer "$repo" gh pr diff "$pr"
+relay-native-github reviewer "$repo" gh api --paginate "repos/$repo/commits/$candidate/check-runs?per_page=100"
+```
+
+Verify Writer authorship, repository/base/branch, Ready state, Task/thread link
+and exact head. Inspect the complete substantive change against its base,
+affected contracts and recovery paths, prior findings, actual validation and
+supported warning surfaces. File names and green summaries alone are
+insufficient. If API patches are omitted, truncated or capped, use the assigned
+checkout's complete exact-head diff/content or report the gap before approval.
+Inspect applicable check details, logs and annotations, for example synthetic
+run #456 and check-run #789 after obtaining their real IDs from the records:
+
+```sh
+relay-native-github reviewer "$repo" gh run view 456 --log
+relay-native-github reviewer "$repo" gh api --paginate "repos/$repo/check-runs/789/annotations?per_page=100"
+```
+
+Reviewer has no Contents or legacy commit-status read grant. Use PR API patches
+or the available exact checkout for content. If required evidence needs another
+permission or capable executor, obtain it through the authorized channel and
+disclose the gap; broker access grants no permission expansion.
+
+Resolve the strategy from live Task authority and the
+[Reviewer guide](../../docs/codex/reviewer.md). `COMMENT` is a non-approving
+assessment, not acceptance. In Deliberative mode send a substantive non-approving
+assessment for owner discussion and wait for an explicit trusted Task Decision
+before approval. A hold is not itself a defect. In either mode, publishing
+`REQUEST_CHANGES` requires owner authorization after a negative preview.
+
+For Direct acceptance, publish `APPROVE` only when the independent substantive
+assessment, authority and checks justify it. Prepare a real assessment, then
+refresh the live Task/Decisions and PR immediately before the POST. Stop for a
+changed head, authority or material evidence gap and reconcile it first.
+
+```sh
+cat > "$scratch/review.md" <<EOF
+Execution workflow: Native
+Task: https://github.com/example-org/relay-test/issues/123
+Task Coordinator thread: 11111111-2222-4333-8444-555555555555
+Reviewed head: $candidate
+Authority: Owner-authorized Direct independent review of this assignment.
+
+Replace this paragraph with the independent assessment of the complete change,
+criteria, primary checks, prior findings, warnings and any remaining limitations.
+EOF
+relay-native-github reviewer "$repo" gh api "repos/$repo/issues/123"
+relay-native-github reviewer "$repo" gh api --paginate "repos/$repo/issues/123/comments?per_page=100"
+relay-native-github reviewer "$repo" gh api "repos/$repo/pulls/$pr" \
+  --jq '{number,state,draft,head:.head.sha,body}'
+relay-native-github reviewer "$repo" gh api --method POST "repos/$repo/pulls/$pr/reviews" \
+  -f "commit_id=$candidate" -f event=APPROVE -F "body=@$scratch/review.md" \
+  --jq '{id,url:.html_url,author:{id:.user.id,login:.user.login},state,commit_id,body}'
+```
+
+Never submit the placeholder assessment. Bind `commit_id` to the full reviewed
+SHA even if the PR head appears unchanged. Suppose this synthetic POST returns
+review ID #34; read that exact record back and compare the App user ID/login
+with the expected independent Reviewer identity, state `APPROVED`, full
+`commit_id` and current PR head:
+
+```sh
+review_id=34
+relay-native-github reviewer "$repo" gh api "repos/$repo/pulls/$pr/reviews/$review_id" \
+  --jq '{id,url:.html_url,author:{id:.user.id,login:.user.login},state,commit_id,body}'
+relay-native-github reviewer "$repo" gh api "repos/$repo/pulls/$pr" \
+  --jq '{number,url:.html_url,state,draft,head:.head.sha}'
+```
+
+Return the verified review URL/ID, Reviewer identity, reviewed SHA, current head,
+substantive findings and any gaps to Task Coordinator. Approval of an older
+head is historical; reassess a changed head before publishing a new acceptance.
+After an uncertain POST, list all reviews again and reconcile author, body,
+commit and state with the intended operation before retrying. This also applies
+when a credential-retirement warning follows a successful mutation. A native
+review supplies no merge or Issue-closure authority.
 
 ## Deployment owner installation
 
