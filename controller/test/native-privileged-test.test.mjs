@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +17,8 @@ const developerTurn = '01a21300-1234-7000-8000-123456789ac0';
 const task = 'https://github.com/jresearchsoftware/codex-relay/issues/123';
 const hold = `Task Coordinator for ${task}, Native Privileged TEST. Verify workspace and wait.`;
 const dispatch = `Task Coordinator for ${task}, Native Privileged TEST. Check current capability and delegate.`;
-const assignment = `Developer for ${task}. Verify receipt and wait before changing the fixture.`;
+const developerWork = 'Create one local fixture commit in the managed worktree.';
+const acknowledgement = `Ready for ${task} — ${developerWork}`;
 const page = (data = []) => ({ data, nextCursor: null });
 const full = { sandbox: { type: 'dangerFullAccess' }, approvalPolicy: 'never' };
 const workspace = { sandbox: { type: 'workspaceWrite' }, approvalPolicy: 'on-request' };
@@ -106,8 +107,8 @@ async function fixture(t) {
         return child ? page([{ id: developerTurn, rootTurnId: state.stale ? holdingTurn : dispatchTurn, status: 'completed' }]) :
           page([{ id: state.dispatch ? dispatchTurn : holdingTurn, status: state.dispatch ? 'inProgress' : 'completed' }]);
       case 'thread/items/list': {
-        const input = child ? state.developerInput ?? assignment : params.turnId === holdingTurn ? hold : dispatch;
-        const item = child ? { type: 'userMessage', content: [{ type: 'text', text: input }] } :
+        const input = params.turnId === holdingTurn ? hold : dispatch;
+        const item = child ? { type: 'agentMessage', phase: null, text: state.acknowledgement ?? acknowledgement } :
           { type: 'functionCallOutput', kind: 'delegation', output: input };
         const items = [item];
         if (!child && state.developer && params.turnId === dispatchTurn) {
@@ -136,6 +137,7 @@ async function fixture(t) {
   });
   await new Promise(resolve => server.listen(socketPath, resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
+  await chmod(socketPath, 0o600);
   async function run(override = {}) {
     const child = spawn(process.execPath, [cli], { stdio: ['pipe', 'pipe', 'pipe'] });
     child.stdin.end(JSON.stringify({ ...request, ...override }));
@@ -150,7 +152,7 @@ async function fixture(t) {
 }
 
 const check = { action: 'check-coordinator', turnId: dispatchTurn, input: dispatch };
-const verify = { ...check, action: 'verify-developer', developerThreadId: developerId, developerInput: assignment };
+const verify = { ...check, action: 'verify-developer', developerThreadId: developerId, developerWork };
 
 test('Native Privileged TEST updates only the intended Coordinator, then verifies the acting turn and fresh Developer', async t => {
   const f = await fixture(t);
@@ -241,11 +243,11 @@ test('Denied or unavailable update and failed effective readback block delegatio
 test('Developer readback refuses stale, misassigned and underprivileged children without changing them', async t => {
   const f = await fixture(t);
   Object.assign(f.state, { dispatch: true, developer: true, stale: true });
-  assert.match((await f.run(verify)).stderr, /Developer turn is stale/);
+  assert.match((await f.run(verify)).stderr, /stale or outside/);
   f.state.stale = false;
-  f.state.developerInput = `${assignment} Changed boundary.`;
-  assert.match((await f.run(verify)).stderr, /Exact assigned work was not observed/);
-  delete f.state.developerInput;
+  f.state.acknowledgement = `${acknowledgement} Changed boundary.`;
+  assert.match((await f.run(verify)).stderr, /acknowledgement of the assigned work was not observed/);
+  delete f.state.acknowledgement;
   f.state.developerPolicy = workspace;
   assert.match((await f.run(verify)).stderr, /Developer readback did not confirm/);
   assert.equal(f.updates(), 0);

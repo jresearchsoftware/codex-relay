@@ -33,8 +33,9 @@ function checkRequest(request) {
     request.input.includes(request.task) && request.input.includes('Task Coordinator') &&
     request.input.includes('Native Privileged TEST'), 'Exact Coordinator turn input and Task binding are required');
   if (request.action === 'verify-developer') {
-    requireEvidence(nativeId.test(request.developerThreadId) && typeof request.developerInput === 'string' &&
-      request.developerInput.includes(request.task), 'Fresh Developer identity and exact Task assignment are required');
+    requireEvidence(nativeId.test(request.developerThreadId) && typeof request.developerWork === 'string' &&
+      request.developerWork.trim() === request.developerWork && request.developerWork.length > 0 &&
+      !/[\r\n]/.test(request.developerWork), 'Fresh Developer identity and its bounded work are required');
   }
 }
 
@@ -193,11 +194,15 @@ async function verifyDeveloper(connection, binding) {
   const child = await connection.request('thread/read', { threadId: developerThreadId });
   checkThread(child?.thread, binding, true);
   const turn = await readFrontier(connection, developerThreadId);
-  requireEvidence(turn.rootTurnId === binding.turnId && ['inProgress', 'completed'].includes(turn.status),
-    'Developer turn is stale or outside the original continuation');
+  requireEvidence(turn.rootTurnId === binding.turnId && turn.status === 'completed',
+    'Developer readiness turn is incomplete, stale or outside the original continuation');
   const childItems = await turnItems(connection, developerThreadId, turn.id);
-  requireEvidence(childItems.some(item => prompt(item) === binding.developerInput),
-    'Exact assigned work was not observed in the Developer thread');
+  // V2 spawn input is internal agent mail and is not a user-message item in
+  // public App Server history. Match the child's receipt in the causal turn.
+  const receipt = `Ready for ${binding.task} — ${binding.developerWork}`;
+  requireEvidence(childItems.some(item => item.type === 'agentMessage' && item.phase !== 'commentary' &&
+    typeof item.text === 'string' && item.text.trim() === receipt),
+  'Developer acknowledgement of the assigned work was not observed');
   requireEvidence(await readPolicy(connection, binding, true),
     'Developer readback did not confirm Full Access and never');
   return { status: 'developer-policy-and-assignment-verified', developerThreadId, developerTurnId: turn.id };

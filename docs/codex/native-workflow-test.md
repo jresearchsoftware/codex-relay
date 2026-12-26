@@ -93,7 +93,8 @@ from the candidate under test within that TEST case. Use the existing
 private App Server endpoint and owner-authorized command transport. Verify
 the target identity, the initial Workspace/on-request observation where
 the App supplies it, the two distinct App turns and their receipts, and
-the fresh Developer's effective policy and exact assignment before work.
+the fresh Developer's effective policy and acknowledgement of the bounded
+assignment before work.
 
 Have that Developer create a fixture branch and local commit in the managed
 worktree and fetch a designated read-only TEST ref. Verify the actor, full

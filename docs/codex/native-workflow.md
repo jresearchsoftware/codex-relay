@@ -135,11 +135,15 @@ through Project Manager.
    the actual continuation and effective settings. After
    `coordinator-continuation-verified`, Task Coordinator spawns one fresh
    native `developer` with the original bounded work and asks for readiness
-   before implementation. The Developer acknowledges the assignment and waits.
+   before implementation. Include a short single-line description of the
+   assigned work. Ask Developer to finish its readiness turn with
+   `Ready for <Task URL> — <bounded work>` using the received Task URL and
+   work description, and wait before implementation.
 4. Task Coordinator runs `verify-developer` with the same continuation turn,
-   new child ID and exact assignment sent to that child. The command reads
-   the native spawn and causal turn, Developer role, workspace, received
-   assignment and effective policy. Upon
+   new child ID and the bounded work description sent to that child. The
+   command reads the native spawn and causal turn, Developer role, workspace,
+   acknowledgement of the assigned work and effective policy. The native
+   child history can omit the initial spawn input itself. Upon
    `developer-policy-and-assignment-verified`, the Coordinator tells the same
    Developer to proceed. The Developer carries out the bounded work and
    returns evidence. Task Coordinator verifies that evidence and reports
@@ -158,7 +162,7 @@ Coordinator turn and prompt.
 | `task`, `coordinatorThreadId`, `turnId`, `input` | Canonical Relay Task Issue URL, exact native Coordinator and turn IDs, and exact opening text of the holding or continuation turn. |
 | `socketPath`, `codexHome`, `projectRoot`, `worktree` | Absolute Debian paths for the approved private endpoint and expected server home, actual saved Project Root and App-managed worktree. |
 | `projectId`, `environmentId` | Expected App Server project ID or explicit `null` if the App groups the thread by folder, and the actual native environment ID for the worktree. Corroborate these against the saved App destination. |
-| `developerThreadId`, `developerInput` | For `verify-developer`, the exact spawned Developer ID and text of its delivered assignment, including the canonical Task URL. |
+| `developerThreadId`, `developerWork` | For `verify-developer`, the exact spawned Developer ID and the single-line work description supplied with the original assignment. |
 
 The command changes only the bound Coordinator's per-thread settings during
 `prepare`. Task Coordinator owns native spawn and Developer owns
