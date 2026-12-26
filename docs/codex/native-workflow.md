@@ -48,10 +48,13 @@ or workflow choice grants no additional authority.
 
 ## Start and follow one assignment
 
-Resolve the role through accepted AGENTS independently of the workflow. The
-owner stays with [Project Manager](project-manager.md), who uses the App to
-start or resume one [Task Coordinator](task-coordinator.md) for the agreed
-Native assignment.
+Resolve the role through the accepted
+[startup rule in AGENTS](../../AGENTS.md#conversation-role-at-startup)
+independently of the workflow. The owner stays with
+[Project Manager](project-manager.md), who uses the App to start or resume
+one [Task Coordinator](task-coordinator.md) for the agreed Native assignment.
+A Task Coordinator who enters without an assignment waits for one explicit
+Task. The default role alone leaves the route and authority table in force.
 
 For example, the owner says “Start Task #123 via Native on the Standard Debian
 project.” To re-enter, say “Follow the Native assignment for Task #123” in the

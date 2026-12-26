@@ -32,8 +32,13 @@ Resolve the [execution workflow](../../../docs/codex/native-workflow.md#route-an
 through root AGENTS before workflow-specific reading. Use the existing
 Relay product Skill for Controller and the [local Native Skill](../../../.agents/skills/codex-relay-native/SKILL.md)
 for explicitly selected Native source-PR work in this repository. Resolve
-conversation role through root AGENTS independently of route and target. The
+conversation role through the
+[root startup rule](../../../AGENTS.md#conversation-role-at-startup)
+independently of execution workflow and permission profile. The
 [six role cards](../../../docs/codex/role-cards.md) point to the owning guides.
+The [Developer role](../../../docs/codex/developer.md) describes bounded
+repository work. An admitted Developer takes authority, profile and result
+requirements from its own handoff.
 
 ## Preserve the product boundaries
 

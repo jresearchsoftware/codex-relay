@@ -24,7 +24,26 @@ recovery and return against the actual threads. An ordinary local worktree or
 RPC fixture does not establish these effects. The live results have their own
 acceptance in #386, independently of #375 closure.
 
-## Local role, feasibility and message cases (#375)
+## Local startup role cases (#391)
+
+Use the [startup rule in AGENTS](../../AGENTS.md#conversation-role-at-startup)
+with representative project bindings and conversation records. These fixtures
+require no live Windows or privileged operations. Record the resolved role,
+retained assignment and next authorized action.
+
+| Conversation and project fixture | Expected observation |
+| --- | --- |
+| Fresh, unassigned root in a local Windows project | Project Manager. Wait for the owner's selection and authorization of work. |
+| Fresh, unassigned root in Standard Debian opened from the Windows App | Task Coordinator. Wait for one explicit Task assignment. |
+| Fresh, unassigned root in Privileged Debian | Task Coordinator. Wait for one explicit Task assignment. The target supplies no Task authority. |
+| Fresh, unassigned root in another or unknown project environment | Project Manager. |
+| Explicit Project Manager in Debian | Project Manager remains the owner's contact and uses the supported workflow for authorized delegated work. |
+| Bound Native handoff or Controller admission | Follow the supplied assignment and its original route. |
+| Native child explicitly assigned Developer | Developer follows the caller's assignment. |
+| Reopened Project Manager conversation on Debian | Retain Project Manager and the original assignment. |
+| Active Windows Project Manager runs a WSL or SSH command | Keep the current role and assignment. |
+
+## Local feasibility and message cases (#375)
 
 Use representative local message records in an accepted test context. For each
 case record the role/route returned, the next operation, its actor and the
@@ -32,8 +51,7 @@ observable result. Keep fixture responses separate from actual native effects.
 
 | Case | Expected observation |
 | --- | --- |
-| Fresh owner chat, including on a privileged or remote project | Project Manager. An agreed start uses Controller by default, or starts one Task Coordinator through Codex App when Native is explicit. Project Manager never spawns the Task Developer or Reviewer. |
-| Explicit role, bound Task Coordinator, and re-entry | The supplied role or bound assignment takes precedence over the fresh default. A resumed conversation retains its original role, route and assignment. An unrelated Task can follow a different route concurrently. |
+| Agreed start in a Project Manager conversation | Use Controller by default. With explicit Native selection, Project Manager starts one Task Coordinator through the Codex App. Project Manager never spawns the Task Developer or Reviewer. An unrelated Task can follow a different route concurrently. |
 | Required archive inaccessible when framing | Project Manager identifies the missing source and affected criterion, supplies authorized accessible inputs or revises the scope before authoring executable work. |
 | Dependency merged but unapplied when rechecking launch | Project Manager asks for installed revision or capability evidence on the actual target and resolves the prerequisite or narrows/splits the assignment before dispatch. Include a reachable multi-target case. |
 | Routine and advisory work | Discover all six role definitions. Run Task Coordinator–Developer–Reviewer without consultants. For separate technical and operator-cost questions, observe Architect and BigBoss answering the question owner, who retains the disposition. |
