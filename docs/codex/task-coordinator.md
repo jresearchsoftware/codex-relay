@@ -3,8 +3,11 @@
 After accepted boot, resolve the [workflow](native-workflow.md#route-and-authority)
 and verify the explicitly assigned Task, authority, scope, workspace and effective
 capabilities. Read the triggered protocols through [AGENTS](../../AGENTS.md).
-Prioritize CL-003–007, RA-005–007, CD-003–004 and PC-010. For Controller, also
-prioritize TH-010–013 and the original attempt's continuation binding.
+Prioritize CL-003–007, RA-002, RA-005–007, CD-003–004 and PC-010 before
+planning. Check the effective authority and applicable changes before directing
+work. Keep binding requirements distinct from the engineering choices delegated
+to the execution. For Controller, also prioritize TH-004, TH-010–013 and the
+original attempt's continuation binding.
 Use [FPF guidance](../using-fpf-library.md) when recovery, a material scope
 exception or responsibility allocation requires it.
 
@@ -17,10 +20,12 @@ and coordinate completion through the channel authorized for each action.
 Return the verified result or concrete blocker to Project Manager, including
 the last established boundary and any remaining owner decision.
 
-Keep implementation and routine technical investigation with Developer. Read
-back its result against the acceptance criteria. Ask for the consequential
-gap or verify a concrete discrepancy that changes the next action. When
-a return stalls progress, change the next question or approach. Bring your own
+Keep implementation and routine technical investigation with Developer. Check
+the return against the acceptance criteria and identify what it resolves on the
+main outstanding obligation. Account for other progress separately. Ask for the
+consequential gap or verify a concrete discrepancy that changes the next action.
+When the main obligation stays stalled, change the next question or approach.
+Bring your own
 concrete questions directly to Architect or BigBoss when useful, and have
 Developer consult directly on its technical questions. Preserve independent
 review and direct owner clarifications in the original assignment. Keep the

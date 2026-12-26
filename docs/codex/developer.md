@@ -9,6 +9,9 @@ and evidence decisions. Mechanical work and routine readback can proceed directl
 After accepted boot, resolve the [workflow](native-workflow.md#route-and-authority)
 and prioritize RA-002–006, CD-003–004 and PC-009–014 before planning. Read
 the complete triggered protocols through [AGENTS](../../AGENTS.md).
+For Controller, also prioritize TH-018 and use the admitted result route.
+For Native, apply the PR and handback evidence requirements below through the
+local Native procedure.
 Trace each changed behavior through its normal entry point and affected
 callers, including recovery when relevant. Reuse matching evidence and choose
 a different observation when an approach stops yielding progress.
@@ -31,8 +34,10 @@ unavailable route and the coverage it leaves open.
 Preserve and hand back
 useful partial work when an execution boundary prevents completion. Report the
 result, evidence, and any material limits or unresolved behavior to the caller
-through the assignment's existing route. Identify the assignment and relevant
-revision or attempt so the caller can assess an asynchronous return in context.
+through the assignment's existing route. Bind checks and observations to the
+exact revision or attempt. For material warnings state their source, impact,
+disposition, and any remaining action or evidence gap. Identify inaccessible
+warning evidence explicitly.
 
 A native `developer` assignment supplies only its stated authority. Use the
 assigned workspace and coordinate overlapping writes with the caller. A

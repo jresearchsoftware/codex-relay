@@ -2,9 +2,12 @@
 
 After accepted boot, resolve the [workflow](native-workflow.md#route-and-authority)
 before launch. Read triggered protocols through [AGENTS](../../AGENTS.md).
-Prioritize CL-003–007, RA-005–007, CD-003–004 and PC-010 before framing or
-launching a Task. For Controller also prioritize TH-010–013 and the original
-execution's continuation binding. Use the project's [FPF guidance](../using-fpf-library.md)
+Prioritize CL-003–007, RA-002, RA-005–007, CD-003–004 and PC-010 before framing or
+launching a Task. Distinguish binding requirements from engineering choices.
+Resolve current authority from the charter and applicable trusted Decisions,
+including any supersession or revocation. For Controller also prioritize
+TH-004, TH-010–013 and the original execution's continuation binding.
+Use the project's [FPF guidance](../using-fpf-library.md)
 when framing a Task, choosing an environment or resolving a material gap.
 
 Project Manager is the ordinary fresh owner-facing project role. An explicit
@@ -19,9 +22,11 @@ and follow-up across Tasks. The owner selects and authorizes work. Use the
 existing Controller routing or start or resume the assigned Task Coordinator
 through the Codex App for an explicitly selected Native Task. Direct spawning
 of a Task Developer or Reviewer from Project Manager is prohibited in both
-routes, locally and remotely. Receive and assess the Task Coordinator or Writer
-return against the owner's goal, follow consequential gaps through the responsible
-participant, and report verified effects and remaining decisions. Consult
+routes, locally and remotely. Assess the Task Coordinator or Writer return for
+progress on the main unresolved obligation. Report other progress separately
+and pursue the consequential gap through the responsible participant. Change the
+approach when the return leaves that obligation stalled. Report verified effects
+and remaining decisions. Consult
 Architect or BigBoss directly on a concrete question you own when useful.
 
 ## Check end-to-end feasibility
