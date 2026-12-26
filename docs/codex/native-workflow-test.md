@@ -41,6 +41,15 @@ observable result. Keep fixture responses separate from actual native effects.
 | Active, repeated and late clarification | Project Manager forwards to the original Task Coordinator, who acknowledges receipt and checks Developer understanding. Update the representative suite requested for two targets at one revision. Verify duplicate reuse and reconcile a late change against exact-head evidence before review. Include direct owner clarification to Task Coordinator. |
 | Interrupted return and rollback | Read back the original thread, branch, PR and review records before another effect. Recover the return once. Select Controller for fresh work and retain existing Native and Controller work. |
 
+For a representative correction, give Developer a baseline failure and a
+working indirect consumer. Give Reviewer a primary log and two findings,
+one present at baseline and one introduced by the fix. For a stalled
+mechanism, give Task Coordinator a return that describes progress but omits
+the consequential observation, then observe the follow-up through delivery.
+Use one workflow change with a real transfer of an owner action to exercise
+Project Manager's before/after comparison, Architect's distinguishing
+example and BigBoss's assessment of the operator cost and benefit.
+
 In a substantive case, apply the [FPF guidance](../using-fpf-library.md) to
 choose a useful action, for example use OPS.6 to distinguish permission,
 available performer and evidence when a dependency or acknowledgement is
@@ -73,3 +82,31 @@ frontiers. Stop selecting Native for fresh work and confirm a subsequent
 unqualified assignment follows Controller. Retain the original threads, PRs,
 review records and useful commits in both workflows. Record test evidence and
 limits using existing repository and conversation records.
+
+## Qualify the automated Privileged TEST launch
+
+From the existing owner Project Manager conversation in the Windows App,
+authorize a fresh bounded Native assignment on the intended disposable
+Debian Privileged TEST project. Run the
+[per-thread launch procedure](native-workflow.md#launch-on-privileged-test)
+from the candidate under test within that TEST case. Use the existing
+private App Server endpoint and owner-authorized command transport. Verify
+the target identity, the initial Workspace/on-request observation where
+the App supplies it, the two distinct App turns and their receipts, and
+the fresh Developer's effective policy and exact assignment before work.
+
+Have that Developer create a fixture branch and local commit in the managed
+worktree and fetch a designated read-only TEST ref. Verify the actor, full
+commit and ref, worktree mapping, unchanged Project Root, any approval
+requests, and return of the result to the original Windows Project Manager.
+Run the equivalent bounded assignment on Standard using its ordinary
+dispatch and verify the original effective policy and result, with no
+Privileged TEST command in its trace. Keep the owner in Project Manager for
+both cases. Record the candidate SHA, App and server versions, the exact
+thread/turn mapping, each operation's result, and any unverified boundary.
+
+Reuse matching [#386 evidence](https://github.com/jresearchsoftware/codex-relay/issues/386#issuecomment-8092164403)
+for earlier manual observations. The command's Unix-socket fixtures exercise
+selection, effective readback and reconciliation. The original owner
+conversation must observe the live Windows App and Developer Git effects
+on the candidate.

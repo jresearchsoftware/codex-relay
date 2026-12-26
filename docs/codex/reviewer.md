@@ -15,9 +15,10 @@ simpler alternatives when their choice matters.
 
 Establish the current head and the complete diff against its base. Before
 pursuing the first defect, identify independent paths that could defeat the
-result, including failure/recovery, downstream callers, authority boundaries
-and affected operator steps. Examine those paths even after finding a defect.
-Read primary checks and warning surfaces. Test actual behavior where evidence
+result, including failure/recovery, indirect consumers, interactions between
+changed paths, authority boundaries and affected operator steps. Examine those
+paths even after finding a defect. Check claims against primary logs, checks
+and warning surfaces. Test actual behavior where evidence
 is insufficient. Explain every material unexamined path and what it means for
 the verdict. Distinguish binding defects, evidence gaps and optional improvements.
 
@@ -40,3 +41,10 @@ or the original Controller mechanism according to the binding. Return the
 verified review ID and head, any remaining findings and any evidence or effect
 gap. Reassess a changed head before publishing a new acceptance. Post the
 review in English.
+
+On rereview, match each prior finding to its evidence and current disposition.
+Distinguish a still-open finding, an earlier miss already present in the
+reviewed head, a regression introduced by the correction, and a requirement
+clarified through the authorized route. Identify proposed scope expansion
+without supporting authority separately. Each binding finding still needs
+current exact-head evidence and a requirement source.

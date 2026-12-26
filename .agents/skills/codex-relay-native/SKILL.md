@@ -21,4 +21,6 @@ and guide for the assigned responsibility and the full applicable
 protocols through AGENTS. Use the Native workflow's original Task, thread and
 PR references when following work, and its
 [TEST walkthrough](../../../docs/codex/native-workflow-test.md) for authorized
-disposable qualification.
+disposable qualification. For an expressly authorized Privileged TEST
+assignment, Project Manager uses the
+[per-thread launch procedure](../../../docs/codex/native-workflow.md#launch-on-privileged-test).

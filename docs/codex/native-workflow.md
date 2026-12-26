@@ -66,7 +66,9 @@ several assignments match.
    Task by URL, with Native selection, purpose and target. Verify the destination thread and
    actual assignment receipt. If App dispatch or readback is unavailable, state
    the missing operation and last verified boundary. A manual worktree or RPC
-   probe cannot substitute for the managed App path.
+   probe cannot substitute for the managed App path. For explicitly authorized
+   Privileged TEST use the [per-thread launch](#launch-on-privileged-test) before
+   delegation.
 2. Task Coordinator verifies the actual linked workspace against the
    Project Root, including repository, target, HEAD, worktree path, Git admin
    directory and common directory. A worktree has a separate HEAD and index,
@@ -96,6 +98,88 @@ no substantive progress, identify the actual missing evidence or judgment and
 change the approach, seek focused advice or surface the concrete blocker.
 A bounded explanation of how to finish is insufficient while an authorized
 next action is available.
+
+### Launch on Privileged TEST
+
+Project Manager checks explicit owner authorization for Native Privileged TEST
+on this Task, the saved Remote Project and its actual disposable TEST target,
+including the [TEST claim when applicable](../execution-policy.md#test-environment-authority).
+Verify the approved Debian connection, existing private App Server endpoint
+and expected Codex home, Project Root and runtime environment. Run the
+[Native TEST command](../../scripts/native-privileged-test.mjs) from accepted
+Relay source on that Debian target, using an already authorized host command
+transport from the original Project Manager conversation and Node.js 22 or
+later. Use the existing private Unix socket's physical path or an already
+authorized proxy to that same server. The Project Root uses the canonical
+Relay repository as its Git origin. Access to the App conversation and to
+this endpoint are distinct capabilities. If either is missing, return the gap
+through Project Manager.
+
+1. Reconcile existing Native and Controller work under the original assignment.
+   For a fresh launch, start one Task Coordinator through the App in the
+   intended saved Remote Project with `environment.type = worktree`. The
+   opening instruction assigns the Task Coordinator role and Task URL, names
+   `Native Privileged TEST`, and asks the Coordinator to identify the worktree
+   and return a holding turn before any delegation or implementation. Read
+   back that exact prompt, thread, completed turn and managed workspace.
+2. Project Manager runs the command with action `prepare` on that idle
+   Coordinator. It checks the holding turn, pending inputs and existing
+   children. It selects Full Access with `never` via `thread/settings/update`
+   when needed, then reads effective state by rejoining the same loaded
+   thread without overrides. The successful receipt is
+   `coordinator-policy-verified`.
+3. Project Manager delivers one continuation in the same App thread, passing
+   the original binding and policy receipt. Include the same Task URL,
+   `Task Coordinator` and `Native Privileged TEST`. In that new turn, Task
+   Coordinator runs `check-coordinator` before spawn. The command checks
+   the actual continuation and effective settings. After
+   `coordinator-continuation-verified`, Task Coordinator spawns one fresh
+   native `developer` with the original bounded work and asks for readiness
+   before implementation. The Developer acknowledges the assignment and waits.
+4. Task Coordinator runs `verify-developer` with the same continuation turn,
+   new child ID and exact assignment sent to that child. The command reads
+   the native spawn and causal turn, Developer role, workspace, received
+   assignment and effective policy. Upon
+   `developer-policy-and-assignment-verified`, the Coordinator tells the same
+   Developer to proceed. The Developer carries out the bounded work and
+   returns evidence. Task Coordinator verifies that evidence and reports
+   delivery, effective capability, acting Developer and actual result back
+   to the original Project Manager.
+
+For each action, pass one JSON object over stdin to
+`node scripts/native-privileged-test.mjs`. Project Manager and Task
+Coordinator fill these values from the verified binding and native readbacks.
+The same values stay bound across calls, except for the action and current
+Coordinator turn and prompt.
+
+| Fields | Values |
+| --- | --- |
+| `action`, `route`, `target`, `ownerAuthorized` | Select the action above, `native`, `privileged-test` and boolean `true` after verifying current owner authorization. |
+| `task`, `coordinatorThreadId`, `turnId`, `input` | Canonical Relay Task Issue URL, exact native Coordinator and turn IDs, and exact opening text of the holding or continuation turn. |
+| `socketPath`, `codexHome`, `projectRoot`, `worktree` | Absolute Debian paths for the approved private endpoint and expected server home, actual saved Project Root and App-managed worktree. |
+| `projectId`, `environmentId` | Expected App Server project ID or explicit `null` if the App groups the thread by folder, and the actual native environment ID for the worktree. Corroborate these against the saved App destination. |
+| `developerThreadId`, `developerInput` | For `verify-developer`, the exact spawned Developer ID and text of its delivered assignment, including the canonical Task URL. |
+
+The command changes only the bound Coordinator's per-thread settings during
+`prepare`. Task Coordinator owns native spawn and Developer owns
+implementation. On re-entry, read the original App turns, approvals, queue,
+children and Git evidence before any effect. If a `prepare` acknowledgement
+was lost and the holding turn is still current, rerun `prepare` to read back
+the original selection when the native state is settled. If a continuation
+or child already exists, reconcile that same turn or child and reuse verified
+work. Check any earlier child's effective capability in its own thread. A
+blocked or stale child supplies no authority to change its settings or replay
+its work. Stop affected delegation on a policy denial, unavailable operation,
+pending request or failed readback. Give the original Project Manager the
+failing operation and last verified state and continue independent authorized
+work.
+
+The accepted [#386 evidence](https://github.com/jresearchsoftware/codex-relay/issues/386#issuecomment-8092164403)
+established initial Workspace/on-request followed by a per-thread update
+and inheritance by later Windows App turns and a fresh Developer. Its P2
+Git work and P3 settings evidence were separate observations. Use the
+[candidate qualification](native-workflow-test.md#qualify-the-automated-privileged-test-launch)
+for the combined live result.
 
 ### Clarification while work is active
 
