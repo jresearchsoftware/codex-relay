@@ -432,6 +432,25 @@ def main():
         Installation(prod).rollback_legacy()
         client('codex-relay', default=True)
         client('codex-relay', user=legacy_user, default=True)
+        for identity in ['writer', 'reviewer']:
+            client('codex-relay', identity, 'git', user=legacy_user, default=True)
+        legacy_pid = pid(Installation(prod).unit + '.service')
+        legacy_command = subprocess.Popen(['/usr/local/bin/relay-native-github', 'writer', REPO,
+            'git', 'cat-file', '--batch'], cwd=SOURCE, text=True, stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        legacy_command.stdin.write('missing-rollback-fixture\n')
+        legacy_command.stdin.flush()
+        assert legacy_command.stdout.readline() == 'missing-rollback-fixture missing\n'
+        assert list(Installation(prod).state.glob('*.lease*'))
+        assert not list(Path('/var/lib/codex-relay-native-github').glob('*.lease*'))
+        try:
+            Installation(prod).reconcile()
+            raise AssertionError('Re-adoption interrupted an active legacy-runtime command')
+        except ValueError as error:
+            assert str(error) == 'NATIVE_GITHUB_LEGACY_COMMANDS_OR_RETIREMENT_PENDING'
+        assert pid(Installation(prod).unit + '.service') == legacy_pid and legacy_command.poll() is None
+        legacy_command.stdin.close()
+        assert legacy_command.wait(timeout=15) == 0, legacy_command.stderr.read()
         client('fixture-b', 'reviewer')
         play(prod)
         client('codex-relay', default=True)
@@ -647,6 +666,7 @@ def main():
                   'retainedLegacyOwnershipAfterRemoval': 'PASS',
                   'defaultNamespaceAdoptionRollback': 'PASS', 'prefixNamespaceCoexistence': 'PASS',
                   'legacyUserAccessPreserved': 'PASS', 'legacyUnrelatedStatePreserved': 'PASS',
+                  'legacyRuntimeActiveGuard': 'PASS', 'legacyRuntimeGitHelper': 'PASS',
                   'routedExecution': False, 'fullConsumerInstall': False, 'fixtureReleases': [args.revision, 'e' * 40],
                   'evidence': str(ROOT)}
         write(ROOT / 'report.json', json.dumps(report, indent=2))
