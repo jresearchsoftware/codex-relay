@@ -1,0 +1,39 @@
+---
+- name: Reconcile the installation-owned Native broker through normal Apply
+  ansible.builtin.command:
+    argv: [/usr/bin/python3, -I, -B, -c, '{{ lookup("file", playbook_dir + "/../native_github_lifecycle.py") }}']
+    stdin: >-
+      {{ {'action': 'check' if ansible_check_mode else 'apply',
+          'namespace': relay_namespace, 'revision': relay_release_commit,
+          'source': relay_release_path ~ '/reviewed-source',
+          'enabled': relay_native_github_enabled | bool,
+          'default': relay_native_github_default | bool,
+          'adoptLegacy': relay_native_github_adopt_legacy | bool,
+          'users': (relay_native_github_users + ([relay_app_server_user] if relay_app_server_manage | bool else [])) | unique | list,
+          'apps': {
+            'writer': {'appId': relay_writer_app_id | string,
+                       'installationId': relay_writer_app_installation_id | string,
+                       'privateKeyFile': relay_writer_credential_key_file,
+                       'repositories': relay_writer_repositories | default([relay_github_repository])},
+            'reviewer': {'appId': relay_reviewer_app_id | string,
+                         'installationId': relay_reviewer_app_installation_id | string,
+                         'privateKeyFile': relay_reviewer_credential_key_file,
+                         'repositories': relay_reviewer_repositories}}} | to_json }}
+    stdin_add_newline: false
+  register: relay_native_github_result
+  changed_when: relay_native_github_result.rc == 0 and (relay_native_github_result.stdout | from_json).changed | bool
+  failed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Require an exact installed Native runtime and explicit listener state
+  ansible.builtin.assert:
+    that: relay_native_github_result.rc == 0
+    fail_msg: >-
+      {{ relay_native_github_result.stderr | default('') |
+         regex_findall('(?m)^NATIVE_GITHUB_[A-Z_]+$') | join(',') }}
+
+- name: Report retained Native credential cleanup obligations after disablement
+  ansible.builtin.debug:
+    msg: 'NATIVE_GITHUB_REVOCATION_PENDING; instance={{ relay_namespace }}; listener=disabled; retain-state-and-run-supported-recovery-before-removal'
+  when: (relay_native_github_result.stdout | from_json).retirementPending | default(false) | bool

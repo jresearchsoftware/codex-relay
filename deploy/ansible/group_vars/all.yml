@@ -235,6 +235,13 @@ relay_codex_token_required: true
 # The owner first activates, authenticates and pairs this optional daemon.
 # Seamless Apply adopts changed inputs for an active instance after drain.
 relay_app_server_manage: false
+# Runtime is always installed; access and the shared Privileged default are
+# explicit owner configuration. Standard selects its own installation.
+relay_native_github_enabled: false
+relay_native_github_default: false
+relay_native_github_adopt_legacy: false
+relay_native_github_users: []
+relay_native_github_group: '{{ "codex-relay-native-github" if relay_native_github_adopt_legacy else "relay-ngh-" ~ (relay_namespace | hash("sha256"))[:12] }}'
 relay_app_server_user: '{{ relay_namespace[:16] }}-as-{{ (relay_namespace | hash("sha256"))[:8] }}'
 relay_app_server_group: '{{ relay_app_server_user }}'
 relay_app_server_state_root: '{{ relay_state_root }}/app-server'

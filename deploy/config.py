@@ -151,7 +151,15 @@ def validate(c, product_root):
             'consumer.workGroup')
     require(object_keys(e, ['namespace', 'serviceUser', 'reviewerUser', 'codexWorkGroup', 'runner',
         'generalRunner', 'reviewerBind', 'ingress', 'localApply', 'codexTokenRequired', 'compatibilityLinks'],
-        ['repository', 'reviewCheckName', 'reviewerRepositories', 'instance', 'tls', 'reviewerCredential', 'writerCredential', 'codexCredential', 'appServer', 'ownerAppServerProxy']), 'environment')
+        ['repository', 'reviewCheckName', 'reviewerRepositories', 'instance', 'tls', 'reviewerCredential', 'writerCredential', 'codexCredential', 'appServer', 'ownerAppServerProxy', 'nativeGithub']), 'environment')
+    native = e.get('nativeGithub', {})
+    require(object_keys(native, [], ['enabled', 'default', 'adoptLegacy', 'users']), 'environment.nativeGithub')
+    require(all(type(native.get(key, False)) is bool for key in ['enabled', 'default', 'adoptLegacy']),
+            'environment.nativeGithub.flags')
+    require(isinstance(native.get('users', []), list) and all(text(name, r'[a-z_][a-z0-9_-]{0,30}')
+            for name in native.get('users', [])), 'environment.nativeGithub.users')
+    require(not native.get('adoptLegacy') or native.get('enabled') and native.get('default'),
+            'environment.nativeGithub.adoption')
     if 'appServer' in e:
         require(type(e['appServer']) is bool, 'environment.appServer')
     repository = deployment_repository(c)
@@ -424,6 +432,10 @@ def compile_inputs(c):
         'relay_codex_user': consumer['runtimeUser'], 'relay_codex_group': consumer['runtimeUser'],
         'relay_codex_work_group': e['codexWorkGroup'], 'relay_codex_token_required': e['codexTokenRequired'],
         'relay_app_server_manage': e.get('appServer', False),
+        'relay_native_github_enabled': e.get('nativeGithub', {}).get('enabled', False),
+        'relay_native_github_default': e.get('nativeGithub', {}).get('default', False),
+        'relay_native_github_adopt_legacy': e.get('nativeGithub', {}).get('adoptLegacy', False),
+        'relay_native_github_users': e.get('nativeGithub', {}).get('users', []),
         'relay_owner_app_server_proxy_configured': 'ownerAppServerProxy' in e,
         'relay_owner_app_server_proxy_manage': e.get('ownerAppServerProxy', False),
         'relay_owner_app_server_proxy_socket': owner_app_server_proxy_socket(ns),

@@ -249,64 +249,137 @@ commit and state with the intended operation before retrying. This also applies
 when a credential-retirement warning follows a successful mutation. A native
 review supplies no merge or Issue-closure authority.
 
-## Deployment owner installation
+## Installation and Apply
 
-Install the four runtime pieces from the same exact accepted revision: the
-three modules in this directory and
-`controller/src/github-app-auth.mjs`, preserving their repository-relative paths
-under the root-owned, non-worker-writable `/opt/codex-relay-native-github`.
-Install the supplied launcher as `/usr/local/bin/relay-native-github` mode 0755.
-Leave `/opt/codex-relay-native-github/client-state` absent or install it as an
-empty root-owned mode-0755 directory. The clients use this isolated configuration
-location and disable global/system Git configuration. Install Debian Git and
-gh at `/usr/bin` and Node.js 22 or newer at `/usr/bin/node`.
+Relay always installs the Native runtime from the same exact selected product
+revision. Access is explicitly enabled by `environment.nativeGithub` in the
+ordinary [deployment configuration](../README.md#inputs-and-invocation):
 
-Create a dedicated system group `codex-relay-native-github`. Enroll only the
-OS identities for the selected Native targets. A standard sandbox must permit
-the launcher and Git/gh execution, GitHub networking and access to the
-installed client modules and Unix socket. With the managed Debian App Server
-profile's minimal filesystem reads, add read entries for
-`/opt/codex-relay-native-github/deploy/native-github/client.mjs`,
-`/opt/codex-relay-native-github/deploy/native-github/protocol.mjs` and
-`/run/codex-relay-native-github.sock` to the selected Native target's filesystem
-profile. Its protected App credentials and broker state stay outside its
-allowed filesystem. Use a separate OS identity for the Native service if an
-existing Controller-only worker must be unable to connect. A host whose Native and
-Controller commands share one authorized UID and the same socket visibility
-grants both access. A privileged target uses the same explicit command and
-configuration. Root can bypass Unix permissions and read local broker state.
-Process-environment isolation cannot protect a token from processes with access
-to the client under the same UID or equivalent privilege. The socket is an
-authority boundary for OS principals, not a way to isolate untrusted agents
-sharing an account. Restart or reauthenticate the selected Native service
-as needed to load its supplementary group.
+```json
+"nativeGithub": {
+  "enabled": true,
+  "default": true,
+  "users": ["root"]
+}
+```
 
-Install a root-owned mode-0600 `/etc/codex-relay-native-github.json` using
-[the example](config.example.json). Use distinct App IDs and installation IDs,
-each with a fixed key path under protected root-owned directories. The existing
-Writer key may be reused at its root-only mode-0600 path. Reviewer may reuse its
-installed root-owned mode-0600 or mode-0640 key with the existing designated
-Reviewer group. Keep private keys and this configuration outside the deployed
-source and all agent workspaces.
+This synthetic example selects this installation as the shared Privileged
+command's default and authorizes root. Select the actual authorized OS users;
+access to the socket permits either App. A fresh omitted/disabled configuration
+grants no group access and starts no listener. `default` is an explicit Deployment
+owner selection for PROD; TEST configurations leave it false. Another installation
+cannot overwrite an existing default. Disablement leaves a selected default
+pointing to the disabled instance, so requests fail visibly instead of moving.
+Changing the shared default to another installation is a separate explicit owner
+configuration action after reconciling the old selection.
 
-- Writer requests Metadata, Issues, Actions, Checks and Commit statuses read,
-  plus Contents, Workflows and Pull requests write, as in Controller Developer
-  publication. Verify those grants when preparing the existing Writer App.
-- Reviewer requests Metadata, Issues, Actions and Checks read and Pull requests
-  write, using the existing Reviewer App installation contract. No App
-  permission expansion is required. Use PR API patches/files or an available
-  checkout for candidate content. Authenticated Git fetch of a private
-  repository or legacy commit-status access as Reviewer would need a separate
-  permission decision.
+The existing installation namespace is the instance identifier. A dedicated
+Standard App Server sets `RELAY_NATIVE_GITHUB_INSTANCE` to its own namespace,
+including when its broker is disabled. The shared Privileged server uses the
+explicit host default; no personal daemon environment is changed. An explicit
+`--instance` overrides either default for that command:
 
-Install the supplied `.socket` and `.service` units in
-`/etc/systemd/system`, reload systemd and enable/start
-`codex-relay-native-github.socket`. A successful client connection activates
-the broker. Qualify against an authorized disposable TEST installation before
-enrolling a pilot. The deploy owner installs this optional component separately
-from normal Relay Apply and restarts it after an exact-version upgrade or App
-configuration change. No Controller env, admission, key permissions, socket,
-lease or journal is replaced by this installation.
+```sh
+# Real Task publication uses the configured PROD broker.
+relay-native-github writer example-org/relay-test gh pr view 12
+# Qualification selects TEST independently of checkout, repository and route.
+relay-native-github --instance codex-relay-test reviewer example-org/relay-test gh pr view 12
+```
+
+Selection never scans available sockets or infers an installation from the
+checkout or repository. Unknown, missing, disabled and unreachable instances
+fail without fallback. `RELAY_NATIVE_GITHUB_SOCKET` is rejected by the installed
+command with `NATIVE_GITHUB_SOCKET_OVERRIDE_CONFLICT`; remove the old override
+and select a namespace. Direct invocation of legacy client modules is not the
+managed interface.
+
+Each installation owns `/opt/<namespace>/native-github/<revision>/` (the client,
+broker, protocol and App-auth dependency), a root-only config under
+`/etc/<namespace>/native-github/`, an isolated access group,
+`<namespace>-native-github.socket` and `.service`, and protected state under
+`/var/lib/<namespace>/native-github/`. The public descriptor under
+`/etc/codex-relay-native-github/instances/` contains only instance, revision and
+routing paths. The shared `/usr/local/bin/relay-native-github` dispatcher has
+stable installation-independent v1 bytes. Apply never replaces a different
+shared command or another installation's descriptor/default. Conflicts are
+reported before replacement. Removing TEST retains the shared command.
+
+The existing base packages provide Node.js 22+, Git and gh. The existing
+Writer/Reviewer App identities, repository lists and protected key references
+supply the broker configuration; no key is copied into its public runtime or
+descriptor. Writer retains its Contents/Workflows/PR write and Metadata, Issues,
+Actions, Checks and statuses read grants. Reviewer retains Metadata, Issues,
+Actions and Checks read and PR write; it has no Contents or legacy status read
+permission. No App grant change is part of installation.
+
+Normal Apply provisions account/group changes before final Standard consistency
+and activation. It checks direct Native work before managed installation changes
+and again immediately before disrupting an active Standard service; existing
+Controller admission/drain remains separate. Keep new Native work held during
+owner maintenance. These are point-in-time observations, not an atomic exclusion
+of future App input. An active/queued/unknown thread prevents disruption.
+The Standard service exposes only the public registry in its restricted `/etc`;
+protected broker config and keys remain outside its namespace. Custom Standard
+sandboxes must also allow the selected public runtime, dispatcher and socket.
+
+Apply verifies exact installed runtime bytes, listener state and the active
+broker's revision/command. An unchanged enabled Apply preserves the broker PID.
+A changed runtime/configuration drains existing commands before replacement;
+a stop timeout fails maintenance and retains the old process and cleanup state.
+It does not kill a credentialed command. Repeat the same Apply after work drains.
+Disablement stops new access and retries retained revocations without opening a
+listener. An outstanding retirement is reported visibly and its state is kept.
+Do not remove that state to clear a warning.
+
+## Adopt the separately installed broker
+
+Before eventual rollout, the Deployment owner verifies the accepted revision,
+PROD namespace, current Apps/repository/key references, all authorized legacy
+group members and the desired Standard/Privileged selections. Hold new Native
+work and drain Controller attempts and credentialed commands. Add
+`"adoptLegacy": true` alongside `enabled: true`, `default: true` and a `users`
+list retaining every legacy member (managed Standard is appended automatically).
+Run ordinary Apply with that owner-reviewed configuration. Keep `adoptLegacy`
+in subsequent configurations for this adopted installation.
+
+The migration recognizes the accepted separate launcher, units and exact runtime
+closure. It requires the existing protected App configuration to match the
+selected identities, repositories and key references. An unknown layout,
+conflicting ownership or outstanding legacy lease refuses adoption. Existing
+manually activated state is never silently treated as a fresh disabled install.
+Resolve the diagnostic and retry normal Apply; do not overwrite unknown files.
+
+Adoption preserves the legacy socket, access group and protected state in place,
+retaining revocation obligations. It disables the old units and selects
+namespaced units and exact runtime. The original runtime, configuration and unit
+backups remain available for bounded rollback. Verify both App identities,
+real Git and gh access, exact process revision and empty/pending retirement state.
+Check the Standard process's effective groups and linked current account views
+through normal maintenance before releasing work.
+
+The following root-only component maintenance entrypoint is available from the
+selected accepted installed source. It uses the named protected descriptor and
+existing state; it grants no deployment authority. During a failed full Apply,
+prefer its original operation/recovery before separate component administration.
+
+```sh
+# Retry cleanup with the listener disabled; retained records stay private.
+python3 -I /opt/codex-relay/current/reviewed-source/deploy/native_github_lifecycle.py --instance codex-relay --action recover
+# Roll back only an adopted broker to its verified retained legacy runtime.
+python3 -I /opt/codex-relay/current/reviewed-source/deploy/native_github_lifecycle.py --instance codex-relay --action rollback-legacy
+# Retire and remove a selected TEST listener/descriptor/units; shared command,
+# other instances, protected keys and retained state are preserved.
+python3 -I /opt/codex-relay/current/reviewed-source/deploy/native_github_lifecycle.py --instance codex-relay-test --action remove
+```
+
+Replace the synthetic installation paths/names with the verified installation.
+Rollback keeps the shared dispatcher and every other instance intact, and marks
+only the adopted descriptor `legacyRuntime: true`. Inspect that descriptor and
+the original units after an uncertain rollback instead of replaying it. Normal
+Apply with the retained adoption selection re-adopts it. Removal is refused
+while cleanup is pending; a rolled-back instance must first be re-adopted.
+Existing Controller credentials, leases, sockets and journals keep their own
+lifecycle throughout.
 
 ## Credential lifetime and recovery
 
@@ -332,19 +405,19 @@ succeeded; read back the remote ref or PR state before contemplating a retry.
 
 | Diagnostic | Deployment or caller check |
 | --- | --- |
+| `NATIVE_GITHUB_INSTANCE_REQUIRED` / `NATIVE_GITHUB_INSTANCE_UNKNOWN` / `NATIVE_GITHUB_INSTANCE_DISABLED` | Select the intended namespace explicitly or repair its owner-configured default/enablement. |
+| `NATIVE_GITHUB_SOCKET_OVERRIDE_CONFLICT` | Remove the obsolete socket override and use `--instance`. |
+| `NATIVE_GITHUB_LEGACY_ADOPTION_REQUIRED` / `NATIVE_GITHUB_OWNERSHIP_CONFLICT` | Reconcile the verified legacy installation or conflicting file before replacement. |
 | `NATIVE_GITHUB_IDENTITY_REQUIRED` / `NATIVE_GITHUB_REPOSITORY_DENIED` | Check the explicit App selector and its repository allowlist. |
 | `NATIVE_GITHUB_DISCONNECTED` / `NATIVE_GITHUB_TIMEOUT` | Check service health, socket group membership, sandbox visibility, configured key paths and GitHub connectivity. The systemd journal contains categorical diagnostics. |
 | `NATIVE_GITHUB_CONFIGURATION_INVALID` | Check both distinct App identities, root ownership and path/mode requirements. |
 | `NATIVE_GITHUB_ISSUANCE_FAILED` / `NATIVE_GITHUB_PERMISSIONS_UNVERIFIED` / `NATIVE_GITHUB_REPOSITORY_UNVERIFIED` | Check App installation binding, key, exact permissions and access to the named repository. |
 | `NATIVE_GITHUB_REVOCATION_PENDING` | Keep private state in place for recovery and inspect the operation's remote result before any retry. |
 
-To roll back, first stop starting Native commands, drain active commands and
-let the broker retire any pending records. Stop and disable the Native socket
-and stop its service. Keep the protected state if retirement is uncertain.
-Restart the matching broker to reconcile retained records or wait for confirmed
-expiry before removing them. Remove the Native launcher, units and group access
-when no longer needed. Existing Controller commands continue to use their
-original credential path and leases throughout.
+For ordinary disablement, set `enabled: false` and run the same normal Apply.
+Keep protected state on uncertain retirement and use the named recovery above.
+The shared launcher belongs to all installations and is retained when one is
+removed. Existing Controller commands retain their original credential path.
 
 ## Disposable TEST evidence
 

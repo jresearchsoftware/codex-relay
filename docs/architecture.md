@@ -25,6 +25,15 @@ settings on an idle thread. Authorized target selection and assignment remain
 with Project Manager; project guidance and Task Coordinator own team organization. Child
 readiness, ancestry and spawn evidence are not settings-selection gates.
 Independent result review and publication keep their existing owners.
+The [Native credential broker](../deploy/native-github/README.md) is installed
+at the same exact release for each installation namespace. Explicit enablement,
+per-App repository restrictions and isolated socket/groups/state govern access.
+A stable host dispatcher resolves an explicit instance or its owner-configured
+default without fallback; Standard selects its own installation. Ordinary Apply
+owns provisioning, graceful credential retirement and loaded revision verification,
+including adoption of the known separate installation. Controller admission,
+credential leases and independent review remain separate boundaries.
+
 Source support does not establish
 that an existing paired runtime was upgraded or qualified. Already-admitted native
 schema-v3 or legacy attempts retain exact completion, publication and recovery

@@ -543,7 +543,14 @@ control-only change can be applied while the native server keeps running.
 Before reopening admission, Apply verifies the systemd process and loaded
 executable, the selected native profile and requirements in the service
 namespace, and a successful native RPC through the selected endpoint. Native
-project trust updates do not change the protected launch inputs. If activation or
+project trust updates do not change the protected launch inputs. Maintenance
+also compares every selected bind's current linked inode and the process's actual
+supplementary groups, even on a same-revision Apply. Account provisioning precedes
+final consistency; a stale `/etc/group` projection or missing group triggers the
+same drained activation/recovery path. Restricted `/etc` exposure is preserved.
+Direct Native threads, pending input and active goals are checked before managed
+mutations and immediately before disruption; keep new Native work held during
+maintenance. Unknown activity prevents restart. If activation or
 verification fails, the existing operation retains its recovery state and the
 original activation intent. Resume that operation through the ordinary Apply
 recovery procedure. An inactive server stays inactive. First login and Desktop

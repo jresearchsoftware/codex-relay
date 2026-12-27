@@ -57,11 +57,17 @@
     app_server_group_numbers: '{{ relay_app_server_group_ids.results | map(attribute="ansible_facts.getent_group") | map("dict2items") | flatten | map(attribute="value") | reject("equalto", none) | map(attribute=1) | list }}'
   when: not ansible_check_mode | bool or relay_app_server_identity_materialized | bool
 
+- name: Create the selected installation Native access group before account reconciliation
+  ansible.builtin.group:
+    name: '{{ relay_native_github_group }}'
+    system: true
+  when: relay_native_github_enabled | bool
+
 - name: Create the dedicated non-login App Server identity
   ansible.builtin.user:
     name: '{{ relay_app_server_user }}'
     group: '{{ relay_app_server_group }}'
-    groups: ['{{ relay_codex_work_group }}']
+    groups: '{{ [relay_codex_work_group] + ([relay_native_github_group] if relay_native_github_enabled | bool else []) }}'
     append: false
     system: true
     create_home: false

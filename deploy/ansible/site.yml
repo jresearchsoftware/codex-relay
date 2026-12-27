@@ -78,6 +78,12 @@
         - relay_production_operation_phase | default('') == 'apply'
         - not ansible_check_mode | bool
 
+    - name: Check direct Native work before any managed installation mutation
+      ansible.builtin.include_tasks: tasks/upgrade-native-idle.yml
+      when:
+        - relay_upgrade_lifecycle_app_server_was_active | default(false) | bool
+        - not ansible_check_mode | bool
+
     - name: Begin or retain the exact ordinary apply operation
       ansible.builtin.include_tasks: tasks/production-operation-state-begin.yml
       when:
@@ -127,6 +133,8 @@
     - role: relay_nginx
       when: not relay_consumer_publication_continuation | default(false) | bool
     - role: relay_codex_runtime
+      when: not relay_consumer_publication_continuation | default(false) | bool
+    - role: relay_native_github
       when: not relay_consumer_publication_continuation | default(false) | bool
     - role: relay_controller
       when: not (relay_consumer_publication_continuation | default(false) | bool and relay_retained_reviewer_config_adoption | default(false) | bool)

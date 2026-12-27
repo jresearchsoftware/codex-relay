@@ -1,2 +1,72 @@
-#!/bin/sh
-exec /usr/bin/node /opt/codex-relay-native-github/deploy/native-github/client.mjs "$@"
+#!/usr/bin/python3 -I
+"""Stable host dispatcher v1. Installation lifecycle owns only its descriptor."""
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+
+REGISTRY = Path('/etc/codex-relay-native-github')
+
+
+def fail(code):
+    raise ValueError('NATIVE_GITHUB_' + code)
+
+
+def read(path):
+    for parent in [*reversed(path.parents), path]:
+        info = parent.lstat()
+        if info.st_uid != 0 or info.st_mode & 0o022 or stat.S_ISLNK(info.st_mode):
+            fail('INSTANCE_INVALID')
+    if not stat.S_ISREG(info.st_mode):
+        fail('INSTANCE_INVALID')
+    return path.read_text()
+
+
+def select(args, environ, registry=REGISTRY):
+    args = list(args)
+    if 'RELAY_NATIVE_GITHUB_SOCKET' in environ:
+        fail('SOCKET_OVERRIDE_CONFLICT')
+    if args[:1] == ['--instance']:
+        if len(args) < 2:
+            fail('INSTANCE_REQUIRED')
+        instance = args[1]
+        args = args[2:]
+    else:
+        instance = environ.get('RELAY_NATIVE_GITHUB_INSTANCE')
+        if instance is None:
+            try:
+                instance = read(registry / 'default').strip()
+            except FileNotFoundError:
+                fail('INSTANCE_REQUIRED')
+    if not re.fullmatch(r'[a-z][a-z0-9-]{0,30}', instance or ''):
+        fail('INSTANCE_INVALID')
+    try:
+        binding = json.loads(read(registry / 'instances' / (instance + '.json')))
+    except FileNotFoundError:
+        fail('INSTANCE_UNKNOWN')
+    if binding.get('schemaVersion') != 1 or binding.get('instance') != instance:
+        fail('INSTANCE_INVALID')
+    if binding.get('enabled') is not True:
+        fail('INSTANCE_DISABLED')
+    for key in ['client', 'socket', 'clientState']:
+        if not isinstance(binding.get(key), str) or not binding[key].startswith('/'):
+            fail('INSTANCE_INVALID')
+    read(Path(binding['client']))
+    if binding.get('legacyRuntime') is True:
+        return ['/usr/bin/node', binding['client'], *args]
+    return ['/usr/bin/node', binding['client'], '--broker-socket', binding['socket'],
+            '--client-state', binding['clientState'], *args]
+
+
+if __name__ == '__main__':
+    try:
+        command = select(sys.argv[1:], os.environ)
+        os.execv(command[0], command)
+    except (OSError, ValueError, KeyError, TypeError):
+        error = sys.exc_info()[1]
+        code = str(error)
+        print(code if re.fullmatch('NATIVE_GITHUB_[A-Z_]+', code) else
+              'NATIVE_GITHUB_INSTANCE_UNAVAILABLE', file=sys.stderr)
+        sys.exit(1)

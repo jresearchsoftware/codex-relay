@@ -43,7 +43,7 @@ def recipe_digest(source_root):
 # Frozen against the reviewed recipe surface, not an observed installation.
 # Includes the Reviewer listener and maintenance control owned below. Managed
 # App Server setup, owner proxy changes and Developer GitHub qualification use full Apply.
-RECIPE_SHA256 = '2fc6bf645a5b7cf2e0800e0fa0748d561b57a8ab95f893b0ab2dfcb4cc5168cf'
+RECIPE_SHA256 = 'c43728afd15bf467b7c8b719117d4e6c4c5cfb9713c94a4633142b30cd178e69'
 OWNERS = {
     "roles/relay_codex_runtime/tasks/runtime-namespace.yml": [
         "Reconcile the Codex temporary roots for the runtime identity",
@@ -278,6 +278,8 @@ def build_catalogue(source_root, values):
     targets = v.get('relay_repository_app_server_targets', {})
     require(not render('{{ relay_app_server_manage | bool }}', v)
             and not render('{{ relay_owner_app_server_proxy_configured | default(false) | bool }}', v)
+            and not render('{{ relay_native_github_enabled | default(false) | bool }}', v)
+            and not render('{{ relay_native_github_adopt_legacy | default(false) | bool }}', v)
             and isinstance(targets, dict)
             and all(isinstance(target, dict) and 'developerPublication' not in target and 'privileged' not in target for target in targets.values()),
             'INSTALLED_PROFILE_NOT_SUPPORTED')
@@ -385,6 +387,23 @@ def build_catalogue(source_root, values):
     # Explicit context expansion is owned by execution-slot.yml, never inferred
     # from currently present files or currently registered physical pool members.
     primary = {**v, 'relay_execution_slot': 'primary'}
+    # Disabled Native runtime is passive installed content and belongs in the
+    # ordinary source-only inventory. Enabled/adopted brokers use full Apply,
+    # which owns drain, credential retirement and loaded service verification.
+    from native_github_lifecycle import Installation
+    native = Installation({'namespace': expand(v['relay_namespace'], v),
+                           'revision': expand(v['relay_release_commit'], v),
+                           'source': str(root), 'enabled': False}, inspect_existing=False)
+    native_files = native.desired_files()
+    native_files[native.launcher] = ((root / 'deploy/native-github/relay-native-github').read_bytes(), 0o755)
+    if render('{{ relay_native_github_default | default(false) | bool }}', v):
+        native_files[native.registry / 'default'] = ((native.ns + '\n').encode(), 0o644)
+    for path, (content, mode) in native_files.items():
+        add({'path': str(path), 'owner': 'root', 'group': 'root', 'mode': mode, 'kind': 'file',
+             'contentBase64': base64.b64encode(content).decode(), 'sha256': hashlib.sha256(content).hexdigest()},
+            'roles/relay_native_github/tasks/main.yml:Disabled Native runtime')
+    add({'path': native.socket, 'owner': 'root', 'group': 'root', 'mode': None, 'kind': 'absent'},
+        'roles/relay_native_github/tasks/main.yml:Disabled Native listener')
     for user_key, group_key in [('relay_user', 'relay_group'), ('relay_reviewer_user', 'relay_reviewer_group'),
                                 ('relay_runner_user', 'relay_runner_group')]:
         name, group = expand(v[user_key], v), expand(v[group_key], v)

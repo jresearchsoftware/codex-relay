@@ -136,6 +136,29 @@ test('failed revocation leaves a private record for restart recovery', async t =
   assert.deepEqual(await readdir(root), []);
 });
 
+test('maintenance drains an existing credentialed command before broker exit', async t => {
+  const { root, socketPath, stop, clients } = await fixture(t);
+  const { socket, receipt } = request(socketPath, 'writer', repository);
+  await receipt;
+  stop({ drain: true });
+  assert.equal(socket.destroyed, false);
+  assert.equal((await readdir(root)).length, 1);
+  assert.deepEqual(await finish(socket), { retired: true });
+  await Promise.all(clients);
+  assert.deepEqual(await readdir(root), []);
+});
+
+test('named client refuses a socket environment override before connecting', async () => {
+  const child = spawn(process.execPath, ['deploy/native-github/client.mjs', '--broker-socket', '/missing/selected.sock',
+    '--client-state', '/missing/state', 'writer', repository, 'git', 'version'], {
+    env: { ...process.env, RELAY_NATIVE_GITHUB_SOCKET: '/different/instance.sock' }
+  });
+  let stderr = '';
+  child.stderr.on('data', data => { stderr += data; });
+  assert.deepEqual(await once(child, 'close'), [1, null]);
+  assert.equal(stderr, 'NATIVE_GITHUB_SOCKET_OVERRIDE_CONFLICT\n');
+});
+
 test('protected issuer selects the explicit installation and narrowed Reviewer permission set', async () => {
   const issued = credential('reviewer');
   const events = [];

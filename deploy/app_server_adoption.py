@@ -304,7 +304,8 @@ def native_bind_inputs(payload, pid):
             continue
         selected, actual = Path(source).stat(), visible.stat()
         selected_identity = (selected.st_dev, selected.st_ino)
-        require(selected_identity == (actual.st_dev, actual.st_ino))
+        require(selected.st_nlink > 0 and actual.st_nlink > 0 and
+                selected_identity == (actual.st_dev, actual.st_ino))
         observed[source + ':' + destination] = list(selected_identity)
     return observed
 
@@ -400,7 +401,75 @@ def admission(payload):
     return gate
 
 
+IDLE_PROBE = r'''
+import { realpath } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+let input = ''; for await (const chunk of process.stdin) input += chunk;
+const p = JSON.parse(input);
+const { connectAppServer } = await import(pathToFileURL(p.clientModule).href);
+const c = await connectAppServer(await realpath(p.nativeSocket),
+  { onNotification() {}, ownsRequest() { return false; } });
+try {
+  if (c.codexHome !== p.codexHome) throw Error();
+  let cursor;
+  const seen = new Set();
+  do {
+    const page = await c.request('thread/loaded/list', { limit: 100, ...(cursor ? { cursor } : {}) });
+    if (!Array.isArray(page?.data) || !('nextCursor' in page)) throw Error();
+    for (const id of page.data) {
+      if (typeof id !== 'string' || seen.has(id)) throw Error();
+      seen.add(id);
+      const { thread } = await c.request('thread/read', { threadId: id });
+      if (thread?.id !== id || thread.status?.type !== 'idle' || thread.status.activeFlags?.length)
+        throw Error();
+      const queue = await c.request('thread/queue/list', { threadId: id, limit: 1 });
+      if (!Array.isArray(queue?.data) || queue.data.length || queue.nextCursor !== null) throw Error();
+      if (!thread.ephemeral) {
+        try {
+          const { goal } = await c.request('thread/goal/get', { threadId: id });
+          if (goal !== null && (!goal || !['complete', 'paused', 'blocked', 'usageLimited', 'budgetLimited'].includes(goal.status))) throw Error();
+        } catch (error) {
+          if (error.code !== 'APP_SERVER_GOALS_DISABLED') throw error;
+          let found = false, featureCursor;
+          do {
+            const features = await c.request('experimentalFeature/list',
+              { threadId: id, limit: 100, ...(featureCursor ? { cursor: featureCursor } : {}) });
+            if (!Array.isArray(features?.data) || !('nextCursor' in features)) throw Error();
+            for (const feature of features.data) if (feature.name === 'goals') {
+              if (found || feature.enabled !== false) throw Error();
+              found = true;
+            }
+            if (features.nextCursor !== null && (typeof features.nextCursor !== 'string' || features.nextCursor === featureCursor)) throw Error();
+            featureCursor = features.nextCursor;
+          } while (featureCursor !== null);
+          if (!found) throw Error();
+        }
+      }
+    }
+    if (page.nextCursor !== null && (typeof page.nextCursor !== 'string' || page.nextCursor === cursor)) throw Error();
+    cursor = page.nextCursor;
+  } while (cursor !== null);
+  process.stdout.write('APP_SERVER_NATIVE_IDLE\n');
+} finally { c.close(); }
+'''
+
+
+def native_idle(payload):
+    """Controller drain does not account for direct Native users of this daemon."""
+    state = service(payload, 'unit')
+    if not active(state):
+        return
+    result = subprocess.run(['/usr/bin/nsenter', '--target', state['MainPID'], '--mount', '--',
+                             payload.get('node', '/usr/bin/node'), '--input-type=module', '--eval', IDLE_PROBE],
+                            input=canonical(payload), capture_output=True, timeout=30)
+    require(result.returncode == 0 and result.stdout == b'APP_SERVER_NATIVE_IDLE\n',
+            'APP_SERVER_NATIVE_WORK_OR_IDLE_UNPROVEN')
+
+
 def replace_active(payload, native_matches):
+    # This point-in-time check is immediately before disruption. Native users
+    # must keep the dedicated instance drained throughout owner maintenance.
+    native_idle(payload)
     native_attempted = False
     try:
         systemctl('stop', payload['socketUnit'], payload['proxyUnit'])
@@ -489,6 +558,9 @@ def main():
         action = payload.get('action', 'observe')
         if action == 'fingerprint':
             result = fingerprint(payload)
+        elif action == 'idle':
+            native_idle(payload)
+            result = {'idle': True}
         elif action == 'observe':
             result = observe(payload)
         else:

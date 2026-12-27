@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { failure, identities, readMessage, repositoryPattern, sendMessage, tokenPattern } from './protocol.mjs';
 
 const client = fileURLToPath(import.meta.url);
-const clientState = '/opt/codex-relay-native-github/client-state';
-const socketPath = process.env.RELAY_NATIVE_GITHUB_SOCKET ?? '/run/codex-relay-native-github.sock';
+let clientState = '/opt/codex-relay-native-github/client-state';
+let socketPath = process.env.RELAY_NATIVE_GITHUB_SOCKET ?? '/run/codex-relay-native-github.sock';
 const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
 async function gitCredential(action) {
@@ -124,7 +124,18 @@ async function run(identity, repository, tool, args) {
 try {
   const args = process.argv.slice(2);
   if (args[0] === '--git-credential') await gitCredential(args[1]);
-  else process.exitCode = await run(args[0], args[1], args[2], args.slice(3));
+  else {
+    if (args[0] === '--broker-socket') {
+      if (process.env.RELAY_NATIVE_GITHUB_SOCKET !== undefined)
+        throw failure('NATIVE_GITHUB_SOCKET_OVERRIDE_CONFLICT');
+      if (!args[1]?.startsWith('/') || args[2] !== '--client-state' || !args[3]?.startsWith('/'))
+        throw failure('NATIVE_GITHUB_INSTANCE_INVALID');
+      socketPath = args[1];
+      clientState = args[3];
+      args.splice(0, 4);
+    }
+    process.exitCode = await run(args[0], args[1], args[2], args.slice(3));
+  }
 } catch (error) {
   process.stderr.write((/^NATIVE_GITHUB_[A-Z_]+$/.test(error.code ?? '')
     ? error.code : 'NATIVE_GITHUB_CLIENT_UNAVAILABLE') + '\n');
