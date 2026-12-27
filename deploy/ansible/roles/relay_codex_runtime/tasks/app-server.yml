@@ -163,6 +163,7 @@
     owner: root
     group: root
     mode: '0700'
+    follow: false
 
 - name: Install the fixed account snapshot helper without executing it on a live daemon
   ansible.builtin.copy:
