@@ -45,7 +45,9 @@ another Task Coordinator belong outside this assignment.
 
 On Native Privileged TEST, follow the
 [per-thread launch procedure](native-workflow.md#launch-on-privileged-test)
-for the holding turn, continuation check and fresh Developer verification.
+for preparation of the held thread and the subsequent work instruction.
+The helper verifies thread settings; organize work through the ordinary Native
+procedure without a separate child-readiness or spawn-verification gate.
 
 ## Enter an admitted App Server attempt
 

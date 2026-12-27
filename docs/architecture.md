@@ -19,7 +19,13 @@ Fresh SERIAL installation, migration and scheduling paths are retired.
 This document describes the Controller source design. The Relay-local
 [Native source-PR workflow](codex/native-workflow.md) runs directly in Codex App
 and uses ordinary GitHub evidence with explicitly selected App identities.
-It does not enter the Controller flow below. Source support does not establish
+It does not enter the Controller flow below. Native Privileged TEST thread
+preparation binds the approved server/project/thread/workspace and reads effective
+settings on an idle thread. Authorized target selection and assignment remain
+with Project Manager; project guidance and Task Coordinator own team organization. Child
+readiness, ancestry and spawn evidence are not settings-selection gates.
+Independent result review and publication keep their existing owners.
+Source support does not establish
 that an existing paired runtime was upgraded or qualified. Already-admitted native
 schema-v3 or legacy attempts retain exact completion, publication and recovery
 through their frozen original source. A paired, qualified v4 installation gates fresh
