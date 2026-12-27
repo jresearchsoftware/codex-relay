@@ -103,36 +103,49 @@ limits using existing repository and conversation records.
 
 ## Qualify the automated Privileged TEST launch
 
-From the existing owner Project Manager conversation in the Windows App,
-authorize a fresh bounded Native assignment on the intended disposable
-Debian Privileged TEST project. Run the
-[per-thread launch procedure](native-workflow.md#launch-on-privileged-test)
-from the candidate under test within that TEST case. Use the existing
-private App Server endpoint and owner-authorized command transport. Verify
-the target identity, the initial Workspace/on-request observation where
-the App supplies it, the two distinct App turns and their receipts, and
-the fresh Developer's effective policy and acknowledgement of the bounded
-assignment before work.
+In a separately authorized disposable TEST assignment, use the existing owner
+Project Manager conversation in the Windows App and the intended Debian
+Privileged TEST project. Run the
+[per-thread preparation procedure](native-workflow.md#launch-on-privileged-test)
+from the candidate under test using its approved private App Server endpoint.
+Observe the initial held thread, any initial Workspace/on-request mode, the
+`prepare` result and effective Full Access/never. Deliver the work instruction
+in the later App turn and follow the ordinary assignment to its result.
 
-Have that Developer create a fixture branch and local commit in the managed
-worktree and fetch a designated read-only TEST ref. Verify the actor, full
-commit and ref, worktree mapping, unchanged Project Root, any approval
-requests, and return of the result to the original Windows Project Manager.
-Run the equivalent bounded assignment on Standard using its ordinary
-dispatch and verify the original effective policy and result, with no
-Privileged TEST command in its trace. Keep the owner in Project Manager for
-both cases. Record the candidate SHA, App and server versions, the exact
-thread/turn mapping, each operation's result, and any unverified boundary.
+For qualification, observe effective settings in later Coordinator turns and
+in representative delegated work, including multi-level Windows-to-Debian
+inheritance. Record the actual thread/turn mapping, inherited roots and native
+versions. This evidence tests inheritance and delivery; it is not an ordinary
+launch gate. Do not require a prescribed readiness acknowledgement, child role,
+spawn count, direct lineage or historical child inventory for preparation.
+Project guidance still owns the assignment, participants and authorized work.
 
+Have the acting Developer create a fixture branch and local commit in the
+managed worktree and fetch a designated read-only TEST ref. Verify the actor,
+full commit and ref, worktree mapping, unchanged Project Root, any approval
+requests and return of the actual result to the original Windows Project Manager.
+Run the equivalent bounded assignment on Standard through its ordinary dispatch,
+with no Privileged TEST command in that trace. Record the candidate SHA,
+interfaces, effective capability, actual effects and unverified boundaries.
 Reuse matching [#386 evidence](https://github.com/jresearchsoftware/codex-relay/issues/386#issuecomment-8092164403)
-for earlier manual observations. The command's Unix-socket fixtures exercise
-selection, effective readback and reconciliation. The original owner
-conversation must observe the live Windows App and Developer Git effects
-on the candidate.
+for earlier manual observations. A settings receipt alone does not establish
+inherited child capability, completed work or Windows App delivery.
 
-The Unix-socket regression fixtures separately cover a shared Windows Project
-Manager root with distinct Coordinator continuation and Developer readiness IDs,
-the direct case, and different or absent `rootTurnId` values. Root identity alone
-must not reject the assignment. Incomplete readiness, missing or wrong spawn,
-wrong work acknowledgement, role, parent, workspace and insufficient effective
-policy still reject verification without changing the child or spawning again.
+Current Unix-socket fixtures exercise preparation with no Task prose or turn
+history, arbitrary roles/parents/roots and no available child-history operation.
+They cover idempotent selection, wrong endpoint/thread/project/workspace,
+unloaded/active/pending state, ineffective or unavailable policy, work arriving
+during selection and safe readback after an uncertain update. Non-Git fixture
+paths show that checkout validation remains in the execution workflow.
+
+The original root-turn regression remains historical evidence in
+[Task #398's first result, 7414ba49](https://github.com/jresearchsoftware/codex-relay/blob/7414ba49a2db32d28cf740a2b5444a2dd12e6448/controller/test/native-privileged-test.test.mjs),
+[its exact-head CI](https://github.com/jresearchsoftware/codex-relay/actions/runs/52147001983)
+and [its review](https://github.com/jresearchsoftware/codex-relay/pull/399#pullrequestreview-6522891787).
+It reproduced the accepted helper's false rejection with distinct Windows,
+Coordinator and Developer turn IDs, then exercised the root-only fix and
+current/legacy spawn records. The
+[owner Decision](https://github.com/jresearchsoftware/codex-relay/issues/398#issuecomment-8127437424)
+subsequently retired the ordinary `check-coordinator` / `verify-developer`
+protocol and its readiness/spawn gates. Preserve those records without treating
+their superseded test expectations or earlier approval as current acceptance.

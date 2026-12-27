@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmod, mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -9,20 +9,12 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const cli = fileURLToPath(new URL('../../scripts/native-privileged-test.mjs', import.meta.url));
-const rootId = '01a21300-1234-7000-8000-123456789abc';
-const holdingTurn = '01a21300-1234-7000-8000-123456789abd';
-const dispatchTurn = '01a21300-1234-7000-8000-123456789abe';
-const developerId = '01a21300-1234-7000-8000-123456789abf';
-const developerTurn = '01a21300-1234-7000-8000-123456789ac0';
+const threadId = '01a21300-1234-7000-8000-123456789abc';
+const otherId = '01a21300-1234-7000-8000-123456789abd';
 const windowsTurn = '01a21300-1234-7000-8000-123456789ac1';
-const task = 'https://github.com/jresearchsoftware/codex-relay/issues/123';
-const hold = `Task Coordinator for ${task}, Native Privileged TEST. Verify workspace and wait.`;
-const dispatch = `Task Coordinator for ${task}, Native Privileged TEST. Check current capability and delegate.`;
-const developerWork = 'Create one local fixture commit in the managed worktree.';
-const acknowledgement = `Ready for ${task} — ${developerWork}`;
-const page = (data = []) => ({ data, nextCursor: null });
 const full = { sandbox: { type: 'dangerFullAccess' }, approvalPolicy: 'never' };
 const workspace = { sandbox: { type: 'workspaceWrite' }, approvalPolicy: 'on-request' };
+const page = (data = []) => ({ data, nextCursor: null });
 
 function serveRpc(server, handler) {
   server.on('upgrade', (request, socket) => {
@@ -65,172 +57,223 @@ function serveRpc(server, handler) {
 }
 
 async function fixture(t) {
-  const temp = await mkdtemp(join(tmpdir(), 'relay-native-test-'));
+  const temp = await mkdtemp(join(tmpdir(), 'relay-native-prepare-'));
   t.after(() => rm(temp, { recursive: true, force: true }));
+  // Deliberately absent, non-Git paths: Git/worktree validation belongs to the
+  // execution workflow, while the helper binds native workspace observations.
   const projectRoot = join(temp, 'project');
   const worktree = join(temp, 'worktree');
-  const git = (...args) => execFileSync('git', args, { stdio: 'ignore' });
-  git('init', '-q', projectRoot);
-  git('-C', projectRoot, 'remote', 'add', 'origin', 'https://github.com/jresearchsoftware/codex-relay.git');
-  git('-C', projectRoot, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-    'commit', '-qm', 'Fixture', '--allow-empty');
-  git('-C', projectRoot, 'worktree', 'add', '-q', '--detach', worktree);
-  // The socket needs a short Linux sockaddr_un path even when TMPDIR is deep.
   const socketDir = await mkdtemp('/tmp/relay-native-rpc-');
   t.after(() => rm(socketDir, { recursive: true, force: true }));
   const socketPath = join(socketDir, 'app.sock');
   const codexHome = join(temp, 'codex-home');
   const request = {
-    action: 'prepare', route: 'native', target: 'privileged-test', ownerAuthorized: true, task,
-    coordinatorThreadId: rootId, turnId: holdingTurn, input: hold, socketPath, codexHome,
-    projectRoot, projectId: null, worktree, environmentId: 'local'
+    action: 'prepare', route: 'native', target: 'privileged-test', ownerAuthorized: true,
+    threadId, socketPath, codexHome, projectRoot, projectId: null, worktree, environmentId: 'local'
   };
-  const state = { policy: workspace, developerPolicy: full, developerRootTurnId: dispatchTurn };
+  const state = { policy: workspace };
   const calls = [];
-  const server = createServer();
-  const thread = (id, child) => ({
-    id, parentThreadId: child ? rootId : null, agentRole: child ? 'developer' : null,
-    projectId: state.projectId ?? null, cwd: worktree,
-    environments: [{ environmentId: state.environmentId ?? 'local', cwd: worktree }],
-    status: !child && state.pendingApproval ? { type: 'active', activeFlags: ['waitingOnApproval'] } :
-      { type: !child && state.dispatch ? 'active' : 'idle', activeFlags: [] },
-    ...(child ? state.developerThread : {})
+  let reads = 0;
+  const thread = (overrides = {}) => ({
+    id: threadId, projectId: null, cwd: worktree,
+    environments: [{ environmentId: 'local', cwd: worktree }],
+    status: { type: 'idle', activeFlags: [] }, ...state.thread,
+    ...(state.applied ? state.afterUpdateThread : {}), ...overrides
   });
-  const result = ({ method, params }) => {
-    const child = params?.threadId === developerId;
-    switch (method) {
-      case 'initialize': return { platformOs: 'linux', codexHome: state.otherHome ?? codexHome };
-      case 'thread/read': return { thread: thread(params.threadId, child) };
-      case 'thread/resume': {
-        assert.deepEqual(params, { threadId: child ? developerId : rootId, excludeTurns: true });
-        return { thread: { ...thread(params.threadId, child), ...(child ? state.developerPolicyThread : {}) },
-          ...(child ? state.developerPolicy : state.policy) };
-      }
-      case 'thread/turns/list':
-        return child ? page([{ id: developerTurn, rootTurnId: state.developerRootTurnId,
-          status: state.developerTurnStatus ?? 'completed' }]) :
-          page([{ id: state.dispatch ? dispatchTurn : holdingTurn, rootTurnId: state.coordinatorRootTurnId,
-            status: state.dispatch ? 'inProgress' : 'completed' }]);
-      case 'thread/items/list': {
-        const input = params.turnId === holdingTurn ? hold : dispatch;
-        const item = child ? { type: 'agentMessage', phase: state.acknowledgementPhase ?? null,
-          text: state.acknowledgement ?? acknowledgement } :
-          { type: 'functionCallOutput', kind: 'delegation', output: input };
-        const items = child && state.missingAcknowledgement ? [] : [item];
-        if (!child && state.developer && params.turnId === dispatchTurn) {
-          const spawnedId = state.spawnedId ?? developerId;
-          if (!state.legacySpawnOnly) items.push({ type: 'subAgentActivity', kind: 'started', agentThreadId: spawnedId });
-          if (state.legacySpawnOnly || state.legacySpawnAlso) items.push({ type: 'collabAgentToolCall', tool: 'spawnAgent',
-            status: 'completed', senderThreadId: rootId, receiverThreadIds: [spawnedId] });
-          if (state.extraSpawn) items.push({ type: 'subAgentActivity', kind: 'started', agentThreadId: rootId });
-        }
-        return page(items.map(item => ({ item, turnId: params.turnId })));
-      }
-      case 'thread/list': return state.developer || (state.archivedChild && params.archived) ? page([{ id: developerId }]) : page();
-      case 'thread/queue/list': return state.pending ? page([{ id: 'existing request' }]) : page();
-      case 'thread/settings/update':
-        assert.deepEqual(params, { threadId: rootId, permissions: ':danger-full-access', approvalPolicy: 'never' });
-        if (!state.ineffective) state.policy = full;
-        return {};
-      default: assert.fail(`unexpected method ${method}`);
-    }
-  };
+  const server = createServer();
   serveRpc(server, rpc => {
     calls.push([rpc.method, rpc.params]);
-    if (rpc.method === 'thread/settings/update' && state.refusal) {
-      return { error: { code: state.refusal, message: 'private server detail' } };
+    const { method, params } = rpc;
+    switch (method) {
+      case 'initialize': return { result: { platformOs: state.platformOs ?? 'linux', codexHome } };
+      case 'thread/read':
+        reads++;
+        return { result: { thread: thread(reads > 1 ? state.beforeWriteThread : {}) } };
+      case 'thread/resume':
+        assert.deepEqual(params, { threadId, excludeTurns: true });
+        return { result: { thread: thread(state.resumeThread),
+          ...(state.missingPolicy ? {} : state.policy) } };
+      case 'thread/queue/list':
+        assert.deepEqual(params, { threadId, limit: 1 });
+        return { result: Object.hasOwn(state, 'queueResponse') ? state.queueResponse :
+          state.pending || state.applied && state.pendingAfterUpdate ? page([{ id: 'queued-input' }]) : page() };
+      case 'thread/settings/update':
+        assert.deepEqual(params, { threadId, permissions: ':danger-full-access', approvalPolicy: 'never' });
+        if (state.refusal) return { error: { code: state.refusal, message: 'private server detail' } };
+        state.applied = true;
+        if (!state.ineffective) state.policy = full;
+        return state.lostAck ? null : { result: {} };
+      default:
+        assert.fail(`preparation must not read history, children or execute work: ${method}`);
     }
-    const value = result(rpc);
-    return rpc.method === 'thread/settings/update' && state.lostAck ? null : { result: value };
   });
   await new Promise(resolve => server.listen(socketPath, resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   await chmod(socketPath, 0o600);
   async function run(override = {}) {
-    const child = spawn(process.execPath, [cli], { stdio: ['pipe', 'pipe', 'pipe'] });
-    child.stdin.end(JSON.stringify({ ...request, ...override }));
+    reads = 0;
+    const process = spawn(globalThis.process.execPath, [cli], { stdio: ['pipe', 'pipe', 'pipe'] });
+    process.stdin.end(JSON.stringify({ ...request, ...override }));
     let stdout = '';
     let stderr = '';
-    child.stdout.on('data', data => { stdout += data; });
-    child.stderr.on('data', data => { stderr += data; });
-    const code = await new Promise(resolve => child.on('close', resolve));
+    process.stdout.on('data', data => { stdout += data; });
+    process.stderr.on('data', data => { stderr += data; });
+    const code = await new Promise(resolve => process.on('close', resolve));
     return { code, value: stdout && JSON.parse(stdout), stderr };
   }
-  return { run, calls, state, updates: () => calls.filter(([method]) => method === 'thread/settings/update').length };
+  return { run, calls, state, request,
+    updates: () => calls.filter(([method]) => method === 'thread/settings/update').length };
 }
 
-const check = { action: 'check-coordinator', turnId: dispatchTurn, input: dispatch };
-const verify = { ...check, action: 'verify-developer', developerThreadId: developerId, developerWork };
-
-test('Native Privileged TEST updates only the intended Coordinator, then verifies the acting turn and fresh Developer', async t => {
+test('Native preparation selects only the bound thread and reads effective policy without executing work', async t => {
   const f = await fixture(t);
-  const prepare = await f.run();
-  assert.equal(prepare.code, 0, prepare.stderr);
-  assert.equal(prepare.value.updated, true);
-  assert.equal(prepare.value.status, 'coordinator-policy-verified');
-  assert.equal((await f.run()).value.updated, false);
-  f.state.dispatch = true;
-  assert.equal((await f.run(check)).value.status, 'coordinator-continuation-verified');
-  f.state.developer = true;
-  f.state.legacySpawnAlso = true;
-  assert.equal((await f.run(verify)).value.developerTurnId, developerTurn);
+  const result = await f.run();
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(result.value, { threadId, approvalPolicy: 'never', sandbox: 'dangerFullAccess',
+    status: 'thread-policy-verified', updated: true });
+  const before = f.calls.length;
+  const again = await f.run();
+  assert.equal(again.code, 0, again.stderr);
+  assert.equal(again.value.updated, false);
   assert.equal(f.updates(), 1);
-  assert.ok(f.calls.every(([method]) => !['thread/start', 'turn/start', 'turn/steer', 'thread/queue/add', 'command/exec'].includes(method)));
+  assert.equal(f.calls.slice(before).filter(([method]) => method === 'thread/resume').length, 1);
 });
 
-test('Native Privileged TEST recovers a lost update acknowledgement using readback only', async t => {
+test('Preparation does not depend on Task prose, role, parent, turn ancestry or child readiness and composition', async t => {
   const f = await fixture(t);
-  f.state.lostAck = true;
-  assert.match((await f.run()).stderr, /uncertain delivery/);
-  assert.equal((await f.run()).value.updated, false);
-  assert.equal(f.updates(), 1);
+  for (const metadata of [
+    { parentThreadId: null, agentRole: null },
+    { parentThreadId: otherId, agentRole: 'developer', rootTurnId: windowsTurn },
+    { parentThreadId: otherId, agentRole: 'coordinator', rootTurnId: otherId },
+    { parentThreadId: otherId, agentRole: 'custom-role', rootTurnId: undefined }
+  ]) {
+    f.state.thread = metadata;
+    f.state.policy = workspace;
+    const result = await f.run({ task: 'Not a canonical Task URL', input: 'Unprescribed work description',
+      turnId: undefined, developerThreadId: undefined, developerWork: undefined });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.value.updated, true);
+  }
+  assert.equal(f.updates(), 4);
+  assert.ok(f.calls.every(([method]) =>
+    ['initialize', 'thread/read', 'thread/resume', 'thread/queue/list', 'thread/settings/update'].includes(method)));
 });
 
-test('Standard, Controller and missing owner authority never connect to the target', async t => {
+test('Standard, Controller, missing owner authority and retired actions never connect', async t => {
   const f = await fixture(t);
   for (const override of [{ target: 'standard' }, { route: 'controller' }, { ownerAuthorized: false }]) {
     const result = await f.run(override);
     assert.equal(result.code, 1);
     assert.match(result.stderr, /Explicit owner authorization/);
   }
+  for (const action of ['check-coordinator', 'verify-developer']) {
+    const result = await f.run({ action });
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /Unknown Native Privileged TEST action/);
+  }
   assert.deepEqual(f.calls, []);
 });
 
-test('Wrong server, project, thread, environment, assignment or worktree cannot reach settings selection', async t => {
+test('Malformed technical target bindings never connect', async t => {
   const f = await fixture(t);
-  const wrongId = '01a21300-1234-7000-8000-123456789acf';
-  for (const [override, reason] of [
-    [{ codexHome: '/unexpected-home' }, /configured Codex home/],
-    [{ projectId: wrongId }, /project or environment mismatch/],
-    [{ coordinatorThreadId: developerId }, /thread, project or environment mismatch/],
-    [{ environmentId: 'other' }, /project or environment mismatch/],
-    [{ input: hold + ' Different scope.' }, /input does not match/],
-    [{ worktree: '/unavailable-worktree' }, /Git could not read/]
-  ]) {
+  for (const override of [{ threadId: 'not-an-id' }, { socketPath: 'relative.sock' },
+    { worktree: f.request.projectRoot }, { environmentId: '' }, { projectId: undefined }]) {
     const result = await f.run(override);
     assert.equal(result.code, 1);
-    assert.match(result.stderr, reason);
+  }
+  assert.deepEqual(f.calls, []);
+});
+
+test('Wrong server, project, thread or workspace cannot select settings', async t => {
+  const f = await fixture(t);
+  for (const override of [{ codexHome: '/unexpected-home' }, { threadId: otherId },
+    { projectId: otherId }, { environmentId: 'other' }, { worktree: '/different-workspace' }]) {
+    const result = await f.run(override);
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /configured Codex home|Thread, project or workspace mismatch/);
   }
   assert.equal(f.updates(), 0);
 });
 
-test('Resumed work with a waiting approval, queued input, prior child or newer turn needs reconciliation', async t => {
+test('An unexpected platform, cwd or ambiguous native environment is rejected', async t => {
   const f = await fixture(t);
-  for (const [key, reason] of [
-    ['pendingApproval', /waiting for approval/], ['pending', /Pending Coordinator input/],
-    ['developer', /Existing child/], ['archivedChild', /Existing child/], ['dispatch', /Coordinator status changed/]
-  ]) {
-    f.state[key] = true;
+  f.state.platformOs = 'windows';
+  assert.match((await f.run()).stderr, /APP_SERVER_PLATFORM_UNSUPPORTED/);
+  f.state.platformOs = 'linux';
+  for (const thread of [{ cwd: '/other-project' }, { environments: [] },
+    { environments: [{ environmentId: 'local', cwd: f.request.worktree },
+      { environmentId: 'other', cwd: f.request.worktree }] }]) {
+    f.state.thread = thread;
     const result = await f.run();
     assert.equal(result.code, 1);
-    assert.match(result.stderr, reason);
-    f.state[key] = false;
+    assert.match(result.stderr, /Thread, project or workspace mismatch/);
   }
   assert.equal(f.updates(), 0);
 });
 
-test('Denied or unavailable update and failed effective readback block delegation', async t => {
+test('Unloaded, active and approval/input-waiting threads are not rejoined or changed', async t => {
   const f = await fixture(t);
+  for (const status of [{ type: 'notLoaded' }, { type: 'active', activeFlags: [] },
+    { type: 'idle', activeFlags: ['waitingOnApproval'] }, { type: 'idle', activeFlags: ['waitingOnUserInput'] }]) {
+    f.state.thread = { status };
+    const result = await f.run();
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /not loaded and idle/);
+  }
+  assert.equal(f.updates(), 0);
+  assert.ok(f.calls.every(([method]) => ['initialize', 'thread/read'].includes(method)));
+});
+
+test('Pending input and unavailable queue readback prevent settings selection', async t => {
+  const f = await fixture(t);
+  for (const queueResponse of [page([{ id: 'queued' }]), { data: [], nextCursor: 'more' },
+    { data: { length: 0 }, nextCursor: null }, {}]) {
+    for (const policy of [workspace, full]) {
+      f.state.policy = policy;
+      f.state.queueResponse = queueResponse;
+      const result = await f.run();
+      assert.equal(result.code, 1);
+      assert.match(result.stderr, /Pending thread input or unavailable queue readback/);
+    }
+  }
+  assert.equal(f.updates(), 0);
+});
+
+test('Policy readback remains bound to the intended idle thread before and after a settings write', async t => {
+  const f = await fixture(t);
+  f.state.resumeThread = { id: otherId };
+  assert.match((await f.run()).stderr, /Thread, project or workspace mismatch/);
+  delete f.state.resumeThread;
+  f.state.beforeWriteThread = { status: { type: 'active', activeFlags: [] } };
+  assert.match((await f.run()).stderr, /not loaded and idle/);
+  assert.equal(f.updates(), 0);
+  delete f.state.beforeWriteThread;
+  f.state.afterUpdateThread = { projectId: otherId };
+  const result = await f.run();
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /readback failed after settings selection.*Thread, project or workspace mismatch/);
+  assert.equal(f.updates(), 1);
+});
+
+test('Work arriving during selection prevents a successful preparation receipt', async t => {
+  for (const state of [{ afterUpdateThread: { status: { type: 'active', activeFlags: [] } } },
+    { pendingAfterUpdate: true }]) {
+    const f = await fixture(t);
+    Object.assign(f.state, state);
+    const result = await f.run();
+    assert.equal(result.code, 1);
+    assert.equal(result.value, '');
+    assert.match(result.stderr, /readback failed after settings selection/);
+    assert.equal(f.updates(), 1);
+  }
+});
+
+test('Unavailable policy, denied updates and ineffective selection fail without a false receipt', async t => {
+  const f = await fixture(t);
+  f.state.missingPolicy = true;
+  assert.match((await f.run()).stderr, /policy readback is unavailable/);
+  assert.equal(f.updates(), 0);
+  delete f.state.missingPolicy;
   for (const refusal of [-32600, -32601]) {
     f.state.refusal = refusal;
     const result = await f.run();
@@ -243,94 +286,25 @@ test('Denied or unavailable update and failed effective readback block delegatio
   const result = await f.run();
   assert.equal(result.code, 1);
   assert.match(result.stderr, /readback failed.*did not read back/);
-  f.state.dispatch = true;
-  assert.match((await f.run(check)).stderr, /did not retain Full Access/);
-  assert.equal(f.updates(), 3);
 });
 
-test('Developer readiness accepts a shared Windows root, the direct case, and different or absent roots', async t => {
+test('Full Access with the wrong approval policy still requires effective never selection', async t => {
   const f = await fixture(t);
-  Object.assign(f.state, { dispatch: true, developer: true, coordinatorRootTurnId: windowsTurn });
-  for (const rootTurnId of [windowsTurn, dispatchTurn, holdingTurn, undefined]) {
-    f.state.developerRootTurnId = rootTurnId;
-    const result = await f.run(verify);
-    assert.equal(result.code, 0, result.stderr);
-    assert.equal(result.value.status, 'developer-policy-and-assignment-verified');
-    assert.equal(result.value.developerTurnId, developerTurn);
-  }
-  assert.equal(f.updates(), 0);
+  f.state.policy = { ...full, approvalPolicy: 'on-request' };
+  const result = await f.run();
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.value.updated, true);
+  assert.equal(f.updates(), 1);
 });
 
-test('Developer verification preserves current, legacy and combined direct spawn evidence', async t => {
+test('A lost update acknowledgement is reconciled on the same thread without another mutation', async t => {
   const f = await fixture(t);
-  Object.assign(f.state, { dispatch: true, developer: true });
-  for (const legacy of [{}, { legacySpawnOnly: true }, { legacySpawnAlso: true }]) {
-    Object.assign(f.state, { legacySpawnOnly: false, legacySpawnAlso: false }, legacy);
-    const result = await f.run(verify);
-    assert.equal(result.code, 0, result.stderr);
-  }
-  assert.equal(f.updates(), 0);
-});
-
-test('Developer readback refuses incomplete, misassigned and underprivileged children without changing them', async t => {
-  const f = await fixture(t);
-  Object.assign(f.state, { dispatch: true, developer: true });
-  for (const status of ['inProgress', 'failed', 'interrupted']) {
-    f.state.developerTurnStatus = status;
-    const result = await f.run(verify);
-    assert.equal(result.code, 1);
-    assert.match(result.stderr, /Developer readiness turn is incomplete/);
-  }
-  delete f.state.developerTurnStatus;
-  f.state.acknowledgement = `${acknowledgement} Changed boundary.`;
-  assert.match((await f.run(verify)).stderr, /acknowledgement of the assigned work was not observed/);
-  delete f.state.acknowledgement;
-  for (const policy of [workspace, { ...full, approvalPolicy: 'on-request' }, { ...full, sandbox: workspace.sandbox }]) {
-    f.state.developerPolicy = policy;
-    const result = await f.run(verify);
-    assert.equal(result.code, 1);
-    assert.match(result.stderr, /Developer readback did not confirm/);
-  }
-  assert.equal(f.updates(), 0);
-});
-
-test('Developer verification requires the bound continuation, intended spawn and final acknowledgement', async t => {
-  const f = await fixture(t);
-  Object.assign(f.state, { dispatch: true, developer: true });
-  for (const [state, override, reason] of [
-    [{}, { input: dispatch + ' Different scope.' }, /continuation input was not observed/],
-    [{ developer: false }, {}, /did not establish one fresh Developer spawn/],
-    [{ spawnedId: rootId }, {}, /did not establish one fresh Developer spawn/],
-    [{ extraSpawn: true }, {}, /did not establish one fresh Developer spawn/],
-    [{ missingAcknowledgement: true }, {}, /acknowledgement of the assigned work was not observed/],
-    [{ acknowledgementPhase: 'commentary' }, {}, /acknowledgement of the assigned work was not observed/],
-    [{}, { developerWork: 'Different work.' }, /acknowledgement of the assigned work was not observed/]
-  ]) {
-    Object.assign(f.state, { developer: true, spawnedId: developerId, extraSpawn: false,
-      missingAcknowledgement: false, acknowledgementPhase: null }, state);
-    const result = await f.run({ ...verify, ...override });
-    assert.equal(result.code, 1);
-    assert.match(result.stderr, reason);
-  }
-  assert.equal(f.updates(), 0);
-});
-
-test('Developer verification rejects a wrong role, parent or workspace on identity and policy readback', async t => {
-  const f = await fixture(t);
-  Object.assign(f.state, { dispatch: true, developer: true });
-  for (const developerThread of [
-    { agentRole: 'reviewer' }, { parentThreadId: developerId }, { cwd: '/different-work' },
-    { environments: [{ environmentId: 'other', cwd: '/different-work' }] }
-  ]) {
-    f.state.developerThread = developerThread;
-    const result = await f.run(verify);
-    assert.equal(result.code, 1);
-    assert.match(result.stderr, /Developer thread, role, parent or environment mismatch/);
-  }
-  delete f.state.developerThread;
-  f.state.developerPolicyThread = { agentRole: 'reviewer' };
-  const result = await f.run(verify);
-  assert.equal(result.code, 1);
-  assert.match(result.stderr, /Developer thread, role, parent or environment mismatch/);
-  assert.equal(f.updates(), 0);
+  f.state.lostAck = true;
+  const uncertain = await f.run();
+  assert.equal(uncertain.code, 1);
+  assert.match(uncertain.stderr, /uncertain delivery.*original thread/);
+  const recovered = await f.run();
+  assert.equal(recovered.code, 0, recovered.stderr);
+  assert.equal(recovered.value.updated, false);
+  assert.equal(f.updates(), 1);
 });
