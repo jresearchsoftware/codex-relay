@@ -316,6 +316,13 @@ Actions, Checks and statuses read grants. Reviewer retains Metadata, Issues,
 Actions and Checks read and PR write; it has no Contents or legacy status read
 permission. No App grant change is part of installation.
 
+Read-only check plans missing or changed installation files without activating
+services. When files match, it also verifies the selected default, access group,
+listener and running broker revision through the same verifier as Apply. Drift
+is reported as a planned change; the normal public post-check requires a clean
+Ansible recap and therefore refuses that drift. A check never connects to a
+known stopped broker to activate it through its socket.
+
 The full Apply traversal provisions account/group changes before final Standard consistency
 and activation. It checks direct Native work before managed installation changes
 and again immediately before disrupting an active Standard service; existing
@@ -369,6 +376,12 @@ real Git and gh access, exact process revision and empty/pending retirement stat
 Check the Standard process's effective groups and linked current account views
 through normal maintenance before releasing work.
 
+Only one namespace can own those legacy resources. Its protected descriptor
+reserves ownership before the first service/group effect, including during an
+interrupted adoption. Another namespace's adoption request is refused even when
+disabled. Resume the original installation's normal Apply after a failure;
+do not remove its descriptor to bypass an ownership diagnostic.
+
 The following root-only component maintenance entrypoint is available from the
 selected accepted installed source. It uses the named protected descriptor and
 existing state; it grants no deployment authority. During a failed full Apply,
@@ -379,7 +392,7 @@ prefer its original operation/recovery before separate component administration.
 python3 -I /opt/codex-relay/current/reviewed-source/deploy/native_github_lifecycle.py --instance codex-relay --action recover
 # Roll back only an adopted broker to its verified retained legacy runtime.
 python3 -I /opt/codex-relay/current/reviewed-source/deploy/native_github_lifecycle.py --instance codex-relay --action rollback-legacy
-# Retire and remove a selected TEST listener/descriptor/units; shared command,
+# Retire and remove a selected TEST listener/units; shared command,
 # other instances, protected keys and retained state are preserved.
 python3 -I /opt/codex-relay/current/reviewed-source/deploy/native_github_lifecycle.py --instance codex-relay-test --action remove
 ```
@@ -390,6 +403,10 @@ only the adopted descriptor `legacyRuntime: true`. Inspect that descriptor and
 the original units after an uncertain rollback instead of replaying it. Normal
 Apply with the retained adoption selection re-adopts it. Removal is refused
 while cleanup is pending; a rolled-back instance must first be re-adopted.
+An adopted installation retains a disabled ownership descriptor while its
+legacy state is retained; ordinary namespaces remove their descriptor. This
+keeps another installation from acquiring legacy state after removal and lets
+the original installation re-Apply with its retained adoption selection.
 Existing Controller credentials, leases, sockets and journals keep their own
 lifecycle throughout.
 

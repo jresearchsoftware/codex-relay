@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -11,6 +12,7 @@ import yaml
 ROOT = Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT / 'deploy'))
 import config
+import native_github_lifecycle as lifecycle
 from native_github_lifecycle import Installation
 
 
@@ -102,6 +104,158 @@ def test_fresh_check_reports_unmaterialized_runtime_without_provisioning(tmp_pat
     assert instance.reconcile(check=True) == {'changed': True, 'instance': 'test-one', 'planned': True,
                                               'runtimeMaterialized': False}
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize('enabled', [False, True])
+def test_duplicate_legacy_selection_refuses_before_any_effect(tmp_path, monkeypatch, enabled):
+    # Private-path metadata stands in for protected root parents; no host
+    # group/service/process boundary may be reached by this request.
+    monkeypatch.setattr(lifecycle, 'safe_parents', lambda path: None)
+    monkeypatch.setattr(lifecycle, 'protected', lambda path, directory=False: path.lstat())
+    registry = tmp_path / 'etc/codex-relay-native-github/instances'
+    registry.mkdir(parents=True)
+    owner = registry / 'prod.json'
+    owner.write_text(json.dumps({'schemaVersion': 1, 'instance': 'prod', 'ownsLegacy': True,
+        'enabled': True, 'socket': '/run/codex-relay-native-github.sock'}))
+    before = owner.read_bytes()
+    def forbidden(*args, **kwargs):
+        raise AssertionError('Duplicate adoption crossed the host-effect boundary')
+    monkeypatch.setattr(lifecycle.subprocess, 'run', forbidden)
+    monkeypatch.setattr(lifecycle.grp, 'getgrnam', forbidden)
+    with pytest.raises(ValueError, match='NATIVE_GITHUB_LEGACY_OWNERSHIP_CONFLICT'):
+        Installation({'namespace': 'neighbor', 'revision': 'a' * 40, 'source': str(ROOT),
+                      'enabled': enabled, 'adoptLegacy': True}, root=tmp_path).reconcile()
+    assert owner.read_bytes() == before and list(registry.iterdir()) == [owner]
+
+
+def test_interrupted_first_adoption_reserves_owner_before_service_effects(tmp_path, monkeypatch):
+    monkeypatch.setattr(lifecycle, 'safe_parents', lambda path: None)
+    monkeypatch.setattr(lifecycle, 'protected', lambda path, directory=False: path.lstat())
+    monkeypatch.setattr(Installation, 'verify_legacy_runtime', lambda self: None)
+    monkeypatch.setattr(lifecycle.grp, 'getgrnam', lambda _: SimpleNamespace(gr_gid=733, gr_mem=['caller']))
+    launcher = tmp_path / 'usr/local/bin/relay-native-github'
+    launcher.parent.mkdir(parents=True)
+    launcher.write_bytes(lifecycle.LEGACY_LAUNCHER)
+    config_path = tmp_path / 'etc/codex-relay-native-github.json'
+    config_path.parent.mkdir(parents=True)
+    config_path.write_text('{}')
+    config_path.chmod(0o600)
+    for suffix in ['socket', 'service']:
+        path = tmp_path / ('etc/systemd/system/codex-relay-native-github.' + suffix)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((ROOT / ('deploy/native-github/codex-relay-native-github.' + suffix)).read_bytes())
+    (tmp_path / 'var/lib/codex-relay-native-github').mkdir(parents=True)
+    payload = {'namespace': 'prod', 'revision': 'a' * 40, 'source': str(ROOT),
+               'enabled': True, 'adoptLegacy': True, 'users': ['caller'], 'apps': {}}
+    instance = Installation(payload, root=tmp_path)
+    def interrupted(*args):
+        assert json.loads(instance.descriptor.read_bytes())['ownsLegacy'] is True
+        raise OSError('fixture service interruption')
+    monkeypatch.setattr(lifecycle, 'systemctl', interrupted)
+    with pytest.raises(OSError, match='fixture service interruption'):
+        instance.reconcile()
+    with pytest.raises(ValueError, match='LEGACY_OWNERSHIP_CONFLICT'):
+        Installation({**payload, 'namespace': 'neighbor', 'enabled': False}, root=tmp_path)
+    retry = Installation(payload, root=tmp_path)
+    assert retry.reconcile(check=True)['changed'] and retry.legacy
+
+
+def test_legacy_reference_without_ownership_is_not_reinterpreted_as_ordinary(tmp_path, monkeypatch):
+    monkeypatch.setattr(lifecycle, 'protected', lambda path, directory=False: path.lstat())
+    path = tmp_path / 'etc/codex-relay-native-github/instances/neighbor.json'
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({'schemaVersion': 1, 'instance': 'neighbor', 'ownsLegacy': False,
+                                'socket': '/run/codex-relay-native-github.sock'}))
+    before = path.read_bytes()
+    with pytest.raises(ValueError, match='LEGACY_OWNERSHIP_CONFLICT'):
+        Installation({'namespace': 'neighbor', 'revision': 'a' * 40, 'source': str(ROOT)}, root=tmp_path)
+    assert path.read_bytes() == before
+
+
+@pytest.fixture
+def materialized_check(tmp_path, monkeypatch):
+    monkeypatch.setattr(lifecycle, 'safe_parents', lambda path: None)
+    monkeypatch.setattr(lifecycle, 'protected', lambda path, directory=False: path.lstat())
+    def fixture(enabled=True, default=True):
+        p = {'namespace': 'fixture', 'revision': 'a' * 40, 'source': str(ROOT), 'enabled': enabled,
+             'default': default, 'users': ['caller'], 'apps': {}}
+        instance = Installation(p, root=tmp_path)
+        for path, (content, mode) in instance.desired_files().items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+            path.chmod(mode)
+        instance.launcher.parent.mkdir(parents=True, exist_ok=True)
+        instance.launcher.write_bytes((ROOT / 'deploy/native-github/relay-native-github').read_bytes())
+        instance.launcher.chmod(0o755)
+        if default:
+            (instance.registry / 'default').write_text('fixture\n')
+        state = {'socket': b'active\n' if enabled else b'inactive\n',
+                 'pid': b'424242\n' if enabled else b'0\n', 'revision': 'a' * 40,
+                 'members': ['caller'] if enabled else [], 'observations': [], 'probes': []}
+        def systemctl(*args):
+            state['observations'].append(args)
+            return SimpleNamespace(stdout=state['socket'] if 'ActiveState' in args else state['pid'])
+        monkeypatch.setattr(lifecycle, 'systemctl', systemctl)
+        monkeypatch.setattr(lifecycle.grp, 'getgrnam', lambda _: SimpleNamespace(gr_gid=733, gr_mem=state['members']))
+        monkeypatch.setattr(instance, 'probe', lambda: state['probes'].append('probe'))
+        read = Path.read_bytes
+        def process_bytes(path):
+            if str(path) == '/proc/424242/environ':
+                return ('RELAY_NATIVE_GITHUB_REVISION=' + state['revision']).encode() + b'\0'
+            if str(path) == '/proc/424242/cmdline':
+                return b'\0'.join([b'/usr/bin/node', str(instance.runtime / 'deploy/native-github/broker.mjs').encode(),
+                                   str(instance.config).encode(), b''])
+            return read(path)
+        monkeypatch.setattr(Path, 'read_bytes', process_bytes)
+        return instance, state
+    return fixture
+
+
+@pytest.mark.parametrize('enabled', [False, True])
+def test_materialized_read_only_check_verifies_live_state_without_mutation(materialized_check, enabled):
+    instance, state = materialized_check(enabled=enabled)
+    before = {path: path.read_bytes() for path in instance.desired_files()}
+    assert instance.reconcile(check=True) == {'changed': False, 'instance': 'fixture', 'planned': True}
+    assert len(state['observations']) >= 2 and len(state['probes']) == int(enabled)
+    assert {path: path.read_bytes() for path in before} == before
+
+
+@pytest.mark.parametrize('drift', ['default', 'listener', 'revision', 'membership', 'stopped'])
+def test_enabled_read_only_check_reports_drift_without_repair(materialized_check, drift):
+    instance, state = materialized_check()
+    if drift == 'default':
+        (instance.registry / 'default').unlink()
+    elif drift == 'listener':
+        state['socket'] = b'inactive\n'
+    elif drift == 'revision':
+        state['revision'] = 'b' * 40
+    elif drift == 'membership':
+        state['members'] = []
+    else:
+        state['pid'] = b'0\n'
+    assert instance.reconcile(check=True)['changed'] is True
+    if drift == 'default':
+        assert not (instance.registry / 'default').exists()
+    if drift == 'stopped':
+        assert not state['probes']
+    assert all(call[0] == 'show' for call in state['observations'])
+
+
+@pytest.mark.parametrize('drift', ['listener', 'process', 'membership'])
+def test_disabled_read_only_check_reports_live_drift(materialized_check, drift):
+    instance, state = materialized_check(enabled=False)
+    state[{'listener': 'socket', 'process': 'pid', 'membership': 'members'}[drift]] = {
+        'listener': b'active\n', 'process': b'424242\n', 'membership': ['caller']}[drift]
+    assert instance.reconcile(check=True)['changed'] is True and not state['probes']
+
+
+@pytest.mark.parametrize('selected,changed', [('fixture', True), ('other', False)])
+def test_read_only_default_demotion_does_not_take_a_neighbors_selection(materialized_check, selected, changed):
+    instance, _state = materialized_check(default=False)
+    path = instance.registry / 'default'
+    path.write_text(selected + '\n')
+    assert instance.reconcile(check=True)['changed'] is changed
+    assert path.read_text() == selected + '\n'
 
 
 def test_site_provisions_native_and_all_accounts_before_final_standard_consistency():

@@ -13,6 +13,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -58,7 +59,7 @@ def payload(ns, revision, enabled=True, default=False, legacy=False):
             'enabled': enabled, 'default': default, 'adoptLegacy': legacy, 'users': ['root'], 'apps': apps(ns)}
 
 
-def play(p, *, standard=False, binary=None):
+def play(p, *, standard=False, binary=None, check=False, success=True):
     ns = p['namespace']
     variables = {'relay_namespace': ns, 'relay_install_root': '/opt/' + ns,
                  'relay_config_root': '/etc/' + ns, 'relay_state_root': '/var/lib/' + ns,
@@ -93,8 +94,28 @@ def play(p, *, standard=False, binary=None):
     with tempfile.NamedTemporaryFile(mode='w', dir=SOURCE / 'deploy/ansible', suffix='.yml') as fixture:
         yaml.safe_dump(document, fixture)
         fixture.flush()
-        result = run([shutil.which('ansible-playbook'), '-i', 'localhost,', '-c', 'local', fixture.name])
-    (ROOT / (ns + '-apply.log')).write_text(result.stdout)
+        result = run([shutil.which('ansible-playbook'), '-i', 'localhost,', '-c', 'local',
+                      *(['--check'] if check else []), fixture.name], success=success)
+    (ROOT / (ns + ('-check.log' if check else '-apply.log'))).write_text(result.stdout)
+    return result
+
+
+def read_only(p, label, changed):
+    result = play(p, check=True)
+    (ROOT / ('read-only-' + label + '.log')).write_text(result.stdout)
+    recap = re.findall(r'(?m)^localhost\s+:\s+ok=\d+\s+changed=(\d+)\s+unreachable=0\s+failed=0', result.stdout)
+    assert len(recap) == 1 and (int(recap[0]) > 0) == changed, result.stdout
+    if changed:
+        # Feed the actual role recap into the public post-check parser. The
+        # fixture has no full consumer installed-identity proof and claims none.
+        spec = importlib.util.spec_from_file_location('fixture_deploy', SOURCE / 'deploy/relay-deploy.py')
+        cli = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cli)
+        try:
+            cli.verify_post_check(result.stdout, p['revision'], p['revision'])
+            raise AssertionError('Public post-check accepted a dirty role recap')
+        except cli.LifecycleCheckError as error:
+            assert str(error) == 'post-check-drift'
 
 
 def client(ns, identity='writer', tool='gh', *, default=False, user=None, expect=True):
@@ -214,6 +235,68 @@ def main():
         b = payload('fixture-b', args.revision)
         play(a)
         play(b)
+        # A second adoption, enabled or disabled, cannot touch a live owner's
+        # group/socket/descriptor/default or retire its credentialed command.
+        active_prod = subprocess.Popen(['/usr/local/bin/relay-native-github', 'writer', REPO,
+            'git', 'cat-file', '--batch'], cwd=SOURCE, text=True, stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        active_prod.stdin.write('missing-owner-fixture\n')
+        active_prod.stdin.flush()
+        assert active_prod.stdout.readline() == 'missing-owner-fixture missing\n'
+        owner = Installation(prod)
+        owner_group = grp.getgrnam(owner.group)
+        owner_descriptor = owner.descriptor.read_bytes()
+        owner_default = Path('/etc/codex-relay-native-github/default').read_bytes()
+        leases = {path: path.read_bytes() for path in owner.state.glob('*.lease*')}
+        assert leases
+        retirements = sum(e['kind'] == 'retire' for e in json.loads((mock / 'events.json').read_text()))
+        for enabled in [False, True]:
+            duplicate = {**prod, 'namespace': 'fixture-duplicate', 'enabled': enabled, 'default': False}
+            rejected = play(duplicate, success=False)
+            assert rejected.returncode and 'NATIVE_GITHUB_LEGACY_OWNERSHIP_CONFLICT' in rejected.stdout
+            assert owner.descriptor.read_bytes() == owner_descriptor
+            assert Path('/etc/codex-relay-native-github/default').read_bytes() == owner_default
+            assert grp.getgrnam(owner.group) == owner_group and pid(owner.unit + '.service') == original_prod
+            assert {path: path.read_bytes() for path in owner.state.glob('*.lease*')} == leases
+            assert not Path('/etc/codex-relay-native-github/instances/fixture-duplicate.json').exists()
+            assert sum(e['kind'] == 'retire' for e in json.loads((mock / 'events.json').read_text())) == retirements
+            assert active_prod.poll() is None
+        active_prod.stdin.close()
+        assert active_prod.wait(timeout=15) == 0, active_prod.stderr.read()
+
+        # Check-mode is a read-only preview; its actual recap also drives the
+        # supported public post-check refusal without a separate health gate.
+        read_only(prod, 'healthy-default', False)
+        Path('/etc/codex-relay-native-github/default').unlink()
+        read_only(prod, 'missing-default', True)
+        assert not Path('/etc/codex-relay-native-github/default').exists()
+        play(prod)
+        assert pid(owner.unit + '.service') == original_prod
+        read_only(prod, 'repaired-default', False)
+        run(['systemctl', 'stop', 'fixture-b-native-github.socket', 'fixture-b-native-github.service'])
+        read_only(b, 'stopped-listener', True)
+        assert pid('fixture-b-native-github.service') == 0
+        run(['systemctl', 'start', 'fixture-b-native-github.socket'])
+        read_only(b, 'stopped-process', True)
+        assert pid('fixture-b-native-github.service') == 0
+        play(b)
+        current_b = pid('fixture-b-native-github.service')
+        run(['/usr/bin/gpasswd', '-M', '', Installation(b).group])
+        read_only(b, 'membership', True)
+        assert not grp.getgrnam(Installation(b).group).gr_mem
+        play(b)
+        assert pid('fixture-b-native-github.service') == current_b
+        bad_revision = Path('/etc/systemd/system/fixture-b-native-github.service.d/99-fixture-revision.conf')
+        write(bad_revision, '[Service]\nEnvironment=RELAY_NATIVE_GITHUB_REVISION=' + 'f' * 40 + '\n')
+        run(['systemctl', 'daemon-reload'])
+        run(['systemctl', 'restart', 'fixture-b-native-github.service'])
+        wrong_b = pid('fixture-b-native-github.service')
+        read_only(b, 'active-revision', True)
+        assert pid('fixture-b-native-github.service') == wrong_b
+        bad_revision.unlink()
+        run(['systemctl', 'daemon-reload'])
+        run(['systemctl', 'restart', 'fixture-b-native-github.service'])
+        read_only(b, 'healthy-enabled', False)
         try:
             Installation(b).recover()
             raise AssertionError('External recovery touched an enabled broker')
@@ -255,6 +338,11 @@ def main():
         assert pid('fixture-a-native-github.service') != first_a
         assert pid('fixture-prod-native-github.service') == original_prod
         play({**upgraded, 'enabled': False})
+        read_only({**upgraded, 'enabled': False}, 'healthy-disabled', False)
+        run(['systemctl', 'start', 'fixture-a-native-github.socket'])
+        read_only({**upgraded, 'enabled': False}, 'disabled-listener', True)
+        assert pid('fixture-a-native-github.service') == 0
+        play({**upgraded, 'enabled': False})
         assert client('fixture-a', expect=False).returncode != 0
         Installation({**upgraded, 'enabled': False}).remove()
         assert client('fixture-a', expect=False).returncode != 0
@@ -279,6 +367,21 @@ def main():
         client('fixture-prod')
         client('fixture-b', 'reviewer')
         play(prod)
+
+        # Removal cannot relinquish ownership of retained legacy state. The
+        # original namespace can re-Apply and regain access without a new owner.
+        before_remove_b = pid('fixture-b-native-github.service')
+        Installation(prod).remove()
+        retained_owner = json.loads(Installation({**prod, 'enabled': False}).descriptor.read_bytes())
+        assert retained_owner['ownsLegacy'] and not retained_owner['enabled']
+        try:
+            Installation({**prod, 'namespace': 'fixture-duplicate', 'enabled': False})
+            raise AssertionError('Removed legacy state lost its exclusive owner')
+        except ValueError as error:
+            assert str(error) == 'NATIVE_GITHUB_LEGACY_OWNERSHIP_CONFLICT'
+        play(prod)
+        client('fixture-prod', default=True)
+        assert pid('fixture-b-native-github.service') == before_remove_b
 
         # Start Standard before replacing account files or granting broker access.
         std = payload('fixture-standard', args.revision, enabled=False)
@@ -460,6 +563,8 @@ def main():
                   'credentialedCommandDrain': 'PASS',
                   'neighborStandardUninterrupted': 'PASS', 'snapshotPrerequisiteRecovery': 'PASS',
                   'automaticRestartAccounts': 'PASS',
+                  'exclusiveLegacyOwner': 'PASS', 'readOnlyVerification': 'PASS',
+                  'retainedLegacyOwnershipAfterRemoval': 'PASS',
                   'routedExecution': False, 'fullConsumerInstall': False, 'fixtureReleases': [args.revision, 'e' * 40],
                   'evidence': str(ROOT)}
         write(ROOT / 'report.json', json.dumps(report, indent=2))

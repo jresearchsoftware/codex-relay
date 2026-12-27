@@ -110,19 +110,48 @@ class Installation:
             require(previous.get('instance') == self.ns and previous.get('schemaVersion') == 1)
             self.legacy = previous.get('ownsLegacy') is True
             self.rolled_back = previous.get('legacyRuntime') is True
+            require(not self.references_legacy(previous) or self.legacy, 'LEGACY_OWNERSHIP_CONFLICT')
             require(not self.legacy or payload.get('adoptLegacy'), 'LEGACY_ADOPTION_REQUIRED')
-        if self.legacy or payload.get('adoptLegacy'):
-            self.group = 'codex-relay-native-github'
-            self.state = self.path('/var/lib/codex-relay-native-github')
-            self.socket = '/run/codex-relay-native-github.sock'
+        if inspect_existing and (self.legacy or payload.get('adoptLegacy')):
+            self.legacy_owner(require_owned=self.legacy)
+        if self.legacy:
+            self.select_legacy()
 
     def path(self, path):
         return self.root / path.lstrip('/')
 
+    def references_legacy(self, entry):
+        return (entry.get('ownsLegacy') is True or entry.get('legacyRuntime') is True or
+                entry.get('socket') == '/run/codex-relay-native-github.sock' or
+                str(entry.get('client', '')).startswith(str(self.path('/opt/codex-relay-native-github')) + '/'))
+
+    def legacy_owner(self, require_owned=False):
+        """The lifecycle lock serializes the exclusive retained-resource claim."""
+        owned = False
+        for path in (self.registry / 'instances').glob('*.json'):
+            safe_parents(path)
+            protected(path)
+            entry = json.loads(path.read_bytes())
+            require(entry.get('schemaVersion') == 1 and entry.get('instance') == path.stem,
+                    'LEGACY_OWNERSHIP_CONFLICT')
+            if self.references_legacy(entry):
+                require(path == self.descriptor and entry.get('ownsLegacy') is True,
+                        'LEGACY_OWNERSHIP_CONFLICT')
+                owned = True
+        require(not require_owned or owned, 'LEGACY_OWNERSHIP_CONFLICT')
+        return owned
+
+    def select_legacy(self):
+        self.group = 'codex-relay-native-github'
+        self.state = self.path('/var/lib/codex-relay-native-github')
+        self.socket = '/run/codex-relay-native-github.sock'
+
     def legacy_preflight(self):
         """Only an explicitly selected installation can adopt the known layout."""
+        if self.legacy or self.p.get('adoptLegacy'):
+            self.legacy_owner(require_owned=self.legacy)
         if not self.launcher.exists():
-            require(not self.path('/etc/codex-relay-native-github.json').exists() and
+            require(not self.p.get('adoptLegacy') and not self.path('/etc/codex-relay-native-github.json').exists() and
                     not self.path('/etc/systemd/system/codex-relay-native-github.socket').exists(),
                     'LEGACY_ADOPTION_REQUIRED')
             return False
@@ -130,11 +159,12 @@ class Installation:
         current = self.launcher.read_bytes()
         desired = (self.source / 'deploy/native-github/relay-native-github').read_bytes()
         if current == desired and not self.rolled_back:
+            require(not self.p.get('adoptLegacy') or self.legacy, 'LEGACY_ADOPTION_REQUIRED')
             return False
         require(current == LEGACY_LAUNCHER or current == desired and self.rolled_back)
         require(self.p.get('adoptLegacy'),
                 'LEGACY_ADOPTION_REQUIRED')
-        require(self.rolled_back or not self.descriptor.exists() and not list((self.registry / 'instances').glob('*.json')))
+        require(self.legacy or not self.descriptor.exists() and not list((self.registry / 'instances').glob('*.json')))
         self.verify_legacy_runtime()
         for suffix in ['socket', 'service']:
             path = self.path('/etc/systemd/system/codex-relay-native-github.' + suffix)
@@ -143,8 +173,9 @@ class Installation:
         legacy_config = self.path('/etc/codex-relay-native-github.json')
         require(stat.S_IMODE(protected(legacy_config).st_mode) == 0o600)
         require(json.loads(legacy_config.read_bytes()) == self.p['apps'], 'LEGACY_CONFIGURATION_CONFLICT')
-        protected(self.state, directory=True)
+        protected(self.path('/var/lib/codex-relay-native-github'), directory=True)
         self.legacy = True
+        self.select_legacy()
         return True
 
     def verify_legacy_runtime(self):
@@ -229,10 +260,19 @@ WantedBy=sockets.target
             safe_parents(path)
             if path.exists() or path.is_symlink():
                 protected(path)
-        changed = adopting or not self.launcher.exists() or any(not path.exists() or
+        files_changed = any(not path.exists() or
             path.read_bytes() != content or stat.S_IMODE(path.stat().st_mode) != mode
             for path, (content, mode) in desired.items())
+        changed = adopting or self.default_changed() or not self.launcher.exists() or files_changed
         if check:
+            # A preview can plan unmaterialized/changed files. When they match,
+            # use the same live verifier as Apply, without repairing drift.
+            # Public post-check already refuses any nonzero Ansible change recap.
+            if not changed:
+                try:
+                    self.verify()
+                except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+                    changed = True
             return {'changed': changed, 'instance': self.ns, 'planned': True}
         # Retained lease records are never discarded, including on disablement.
         # Old brokers cannot drain safely: adoption waits for all old commands
@@ -241,6 +281,11 @@ WantedBy=sockets.target
             require(not list(self.state.glob('*.lease*')), 'LEGACY_COMMANDS_OR_RETIREMENT_PENDING')
             require(set(grp.getgrnam(self.group).gr_mem) <= set(self.p.get('users', [])),
                     'LEGACY_MEMBERSHIP_SELECTION_REQUIRED')
+            if not self.descriptor.exists():
+                # Persist the owner before effects; a failed adoption can only
+                # be resumed by this namespace, even before dispatcher install.
+                write(self.descriptor, encoded(self.binding()))
+            self.legacy_owner(require_owned=True)
             backup = self.path('/etc/' + self.ns + '/native-github/legacy')
             for suffix in ['socket', 'service']:
                 old = self.path('/etc/systemd/system/codex-relay-native-github.' + suffix)
@@ -248,7 +293,7 @@ WantedBy=sockets.target
             write(backup / 'relay-native-github', LEGACY_LAUNCHER, 0o755)
             systemctl('disable', '--now', 'codex-relay-native-github.socket')
             systemctl('stop', 'codex-relay-native-github.service')
-        elif changed or not self.p.get('enabled'):
+        elif files_changed or not self.p.get('enabled'):
             # Stop through the previous unit before replacing its selected code.
             if self.path('/etc/systemd/system/' + self.unit + '.socket').exists():
                 systemctl('stop', self.unit + '.socket', self.unit + '.service')
@@ -300,6 +345,8 @@ WantedBy=sockets.target
     def recover(self):
         # Revocation needs the retained credential, not an enabled listener or
         # current App configuration. Never delete a record to unblock removal.
+        if self.legacy:
+            self.legacy_owner(require_owned=True)
         require(systemctl('show', self.unit + '.service', '-p', 'MainPID', '--value').stdout.strip() == b'0' and
                 systemctl('show', self.unit + '.socket', '-p', 'ActiveState', '--value').stdout.strip() in [b'inactive', b'failed'],
                 'RECOVERY_REQUIRES_DISABLED_LISTENER')
@@ -311,6 +358,8 @@ WantedBy=sockets.target
     def remove(self):
         require(self.descriptor.exists(), 'INSTANCE_UNKNOWN')
         require(not self.rolled_back, 'LEGACY_ADOPTION_REQUIRED')
+        if self.legacy:
+            self.legacy_owner(require_owned=True)
         systemctl('disable', '--now', self.unit + '.socket')
         systemctl('stop', self.unit + '.service')
         require(systemctl('show', self.unit + '.service', '-p', 'MainPID', '--value').stdout.strip() == b'0',
@@ -321,7 +370,11 @@ WantedBy=sockets.target
             path.unlink()
         # Leave protected retained state, keys and unrelated group membership
         # alone. Disabled/removed instances cannot route through another broker.
-        self.descriptor.unlink()
+        if self.legacy:
+            # Retained shared state keeps its exclusive owner through removal.
+            write(self.descriptor, encoded({**self.binding(), 'enabled': False}))
+        else:
+            self.descriptor.unlink()
         default = self.registry / 'default'
         if default.exists() and default.read_text().strip() == self.ns:
             protected(default)
@@ -331,6 +384,7 @@ WantedBy=sockets.target
 
     def rollback_legacy(self):
         require(self.legacy and not self.rolled_back and self.p.get('enabled'), 'LEGACY_ROLLBACK_INVALID')
+        self.legacy_owner(require_owned=True)
         self.verify_legacy_runtime()
         legacy_config = self.path('/etc/codex-relay-native-github.json')
         protected(legacy_config)
@@ -354,16 +408,30 @@ WantedBy=sockets.target
         # intact; only this descriptor returns to the preserved legacy runtime.
         return {'instance': self.ns, 'legacyRollback': True, 'runtimeContentVerified': True}
 
+    def default_changed(self):
+        default = self.registry / 'default'
+        present = default.exists() or default.is_symlink()
+        if present:
+            protected(default)
+        if self.p.get('default'):
+            return not present or default.read_bytes() != (self.ns + '\n').encode()
+        return present and default.read_text().strip() == self.ns
+
     def verify(self):
+        if self.legacy:
+            self.legacy_owner(require_owned=True)
         for path, (content, mode) in self.desired_files().items():
             require(stat.S_IMODE(protected(path).st_mode) == mode and path.read_bytes() == content,
                     'INSTALLED_REVISION_UNPROVEN')
+        require(not self.default_changed(), 'DEFAULT_SELECTION_UNPROVEN')
+        group = grp.getgrnam(self.group)
+        members = set(self.p.get('users', [])) if self.p.get('enabled') else set()
+        require(group.gr_gid > 0 and set(group.gr_mem) == members, 'ACCESS_GROUP_UNPROVEN')
         socket = systemctl('show', self.unit + '.socket', '-p', 'ActiveState', '--value').stdout.strip()
         require(socket == (b'active' if self.p.get('enabled') else b'inactive'), 'ACTIVATION_UNPROVEN')
-        if self.p.get('enabled'):
-            self.probe()
         state = systemctl('show', self.unit + '.service', '-p', 'MainPID', '--value').stdout.strip()
-        require(self.p.get('enabled') or state == b'0', 'DRAIN_INCOMPLETE')
+        require(bool(re.fullmatch(b'[1-9][0-9]*', state)) if self.p.get('enabled') else state == b'0',
+                'ACTIVE_REVISION_UNPROVEN' if self.p.get('enabled') else 'DRAIN_INCOMPLETE')
         if state != b'0':
             pid = int(state)
             env = Path('/proc', str(pid), 'environ').read_bytes().split(b'\0')
@@ -372,6 +440,11 @@ WantedBy=sockets.target
             command = Path('/proc', str(pid), 'cmdline').read_bytes().split(b'\0')
             require(command == [b'/usr/bin/node', str(self.runtime / 'deploy/native-github/broker.mjs').encode(),
                                 str(self.config).encode(), b''], 'ACTIVE_REVISION_UNPROVEN')
+            # Do not let a read-only check activate a known stopped service by
+            # connecting to its systemd socket. Probe only the verified process.
+            self.probe()
+            require(systemctl('show', self.unit + '.service', '-p', 'MainPID', '--value').stdout.strip() == state,
+                    'ACTIVE_REVISION_UNPROVEN')
         return {'instance': self.ns, 'revision': self.p['revision'], 'enabled': self.p.get('enabled', False),
                 'verified': True}
 
