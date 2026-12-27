@@ -158,8 +158,6 @@ def validate(c, product_root):
             'environment.nativeGithub.flags')
     require(isinstance(native.get('users', []), list) and all(text(name, r'[a-z_][a-z0-9_-]{0,30}')
             for name in native.get('users', [])), 'environment.nativeGithub.users')
-    require(not native.get('adoptLegacy') or native.get('enabled') and native.get('default'),
-            'environment.nativeGithub.adoption')
     if 'appServer' in e:
         require(type(e['appServer']) is bool, 'environment.appServer')
     repository = deployment_repository(c)

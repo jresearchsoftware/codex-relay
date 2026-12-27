@@ -543,7 +543,7 @@ control-only change can be applied while the native server keeps running.
 Before reopening admission, Apply verifies the systemd process and loaded
 executable, the selected native profile and requirements in the service
 namespace, and a successful native RPC through the selected endpoint. Native
-project trust updates do not change the protected launch inputs. Maintenance
+project trust updates do not change the protected launch inputs. Full maintenance
 also compares every selected bind's current linked inode and the process's actual
 supplementary groups, even on a same-revision Apply. Account provisioning precedes
 final consistency; a stale `/etc/group` projection or missing group triggers the

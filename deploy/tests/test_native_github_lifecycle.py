@@ -77,7 +77,9 @@ def test_schema_exposes_only_owner_choices_and_preserves_existing_defaults():
     config.validate(desired, ROOT)
     values = config.compile_inputs(desired)
     assert all(values[key] for key in ['relay_native_github_enabled', 'relay_native_github_default', 'relay_native_github_adopt_legacy'])
-    for bad in [{'socket': '/run/other.sock'}, {'enabled': 'yes'}, {'users': ['bad\nname']}, {'adoptLegacy': True}]:
+    desired['environment']['nativeGithub'] = {'enabled': False, 'default': True, 'adoptLegacy': True}
+    config.validate(desired, ROOT)
+    for bad in [{'socket': '/run/other.sock'}, {'enabled': 'yes'}, {'users': ['bad\nname']}]:
         desired['environment']['nativeGithub'] = bad
         with pytest.raises(ValueError):
             config.validate(desired, ROOT)

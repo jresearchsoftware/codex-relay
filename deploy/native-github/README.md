@@ -270,8 +270,10 @@ grants no group access and starts no listener. `default` is an explicit Deployme
 owner selection for PROD; TEST configurations leave it false. Another installation
 cannot overwrite an existing default. Disablement leaves a selected default
 pointing to the disabled instance, so requests fail visibly instead of moving.
-Changing the shared default to another installation is a separate explicit owner
-configuration action after reconciling the old selection.
+To move the shared default, Apply `default: false` to the currently selected
+installation, then Apply `default: true` to the new owner-selected PROD
+installation. Each Apply can clear only its own selection. The intermediate
+missing default fails clearly; TEST cannot clear another installation's default.
 
 The existing installation namespace is the instance identifier. A dedicated
 Standard App Server sets `RELAY_NATIVE_GITHUB_INSTANCE` to its own namespace,
@@ -312,7 +314,7 @@ Actions, Checks and statuses read grants. Reviewer retains Metadata, Issues,
 Actions and Checks read and PR write; it has no Contents or legacy status read
 permission. No App grant change is part of installation.
 
-Normal Apply provisions account/group changes before final Standard consistency
+The full Apply traversal provisions account/group changes before final Standard consistency
 and activation. It checks direct Native work before managed installation changes
 and again immediately before disrupting an active Standard service; existing
 Controller admission/drain remains separate. Keep new Native work held during
@@ -322,7 +324,7 @@ The Standard service exposes only the public registry in its restricted `/etc`;
 protected broker config and keys remain outside its namespace. Custom Standard
 sandboxes must also allow the selected public runtime, dispatcher and socket.
 
-Apply verifies exact installed runtime bytes, listener state and the active
+The full traversal verifies exact installed runtime bytes, listener state and the active
 broker's revision/command. An unchanged enabled Apply preserves the broker PID.
 A changed runtime/configuration drains existing commands before replacement;
 a stop timeout fails maintenance and retains the old process and cleanup state.
@@ -341,6 +343,8 @@ work and drain Controller attempts and credentialed commands. Add
 list retaining every legacy member (managed Standard is appended automatically).
 Run ordinary Apply with that owner-reviewed configuration. Keep `adoptLegacy`
 in subsequent configurations for this adopted installation.
+Explicit disablement can retain that adoption selection with `enabled: false`;
+adoption does not force activation or selection as the shared default.
 
 The migration recognizes the accepted separate launcher, units and exact runtime
 closure. It requires the existing protected App configuration to match the

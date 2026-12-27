@@ -130,7 +130,7 @@ class Installation:
         if current == desired and not self.rolled_back:
             return False
         require(current == LEGACY_LAUNCHER or current == desired and self.rolled_back)
-        require(self.p.get('adoptLegacy') and self.p.get('enabled') and self.p.get('default'),
+        require(self.p.get('adoptLegacy'),
                 'LEGACY_ADOPTION_REQUIRED')
         require(self.rolled_back or not self.descriptor.exists() and not list((self.registry / 'instances').glob('*.json')))
         self.verify_legacy_runtime()
@@ -169,9 +169,9 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 LimitCORE=0
-# Graceful stop retires existing commands. A timed-out maintenance fails and
-# retains the old process/state; it must never kill a credentialed command.
-TimeoutStopSec=65s
+# The caller bounds its wait; systemd keeps a timed-out caller's drain alive
+# until credentialed commands finish or reach their existing token expiry.
+TimeoutStopSec=infinity
 SendSIGKILL=no
 '''
         socket = f'''[Unit]
@@ -213,6 +213,8 @@ WantedBy=sockets.target
             require(not any(path.exists() or path.is_symlink() for path in [*self.units(), self.config]),
                     'OWNERSHIP_CONFLICT')
         default = self.registry / 'default'
+        if default.exists() or default.is_symlink():
+            protected(default)
         if self.p.get('default'):
             if default.exists():
                 protected(default)
@@ -277,7 +279,10 @@ WantedBy=sockets.target
         # Its stable v1 bytes have no installation paths, defaults or credentials.
         write(self.launcher, (self.source / 'deploy/native-github/relay-native-github').read_bytes(), 0o755)
         if self.p.get('default'):
-            write(default, (self.ns + '\n').encode())
+            changed = write(default, (self.ns + '\n').encode()) or changed
+        elif default.exists() and default.read_text().strip() == self.ns:
+            default.unlink()
+            changed = True
         systemctl('daemon-reload')
         if self.p.get('enabled'):
             systemctl('enable', '--now', self.unit + '.socket')

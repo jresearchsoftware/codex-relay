@@ -140,6 +140,9 @@ def main():
     assert os.geteuid() == 0 and Path('/.dockerenv').exists()
     assert {p.name for p in Path('/sys/class/net').iterdir()} == {'lo'}, 'Isolate TEST networking before qualification'
     assert Path('/run/systemd/private').is_socket() and not ROOT.exists()
+    assert not any(path.exists() for path in [Path('/usr/local/bin/relay-native-github'),
+        Path('/etc/codex-relay-native-github.json'), Path('/var/lib/codex-relay-native-github'),
+        *[Path('/etc', ns) for ns in NAMES], *[Path('/opt', ns) for ns in NAMES]]), 'Use a fresh owned TEST container'
     ROOT.mkdir(parents=True)
     source = ROOT / 'release/reviewed-source'
     for name in [*FILES, 'deploy/native-github/relay-native-github',
@@ -258,6 +261,18 @@ def main():
         client('fixture-b', 'reviewer')
         play(prod)
         client('fixture-prod', default=True)
+
+        # Adoption remains a layout selection when the owner disables access or
+        # deliberately moves the shared default; it does not force activation.
+        play({**prod, 'enabled': False})
+        assert client('fixture-prod', default=True, expect=False).returncode != 0
+        client('fixture-b', 'reviewer')
+        play(prod)
+        play({**prod, 'default': False})
+        assert client('fixture-prod', default=True, expect=False).returncode != 0
+        client('fixture-prod')
+        client('fixture-b', 'reviewer')
+        play(prod)
 
         # Start Standard before replacing account files or granting broker access.
         std = payload('fixture-standard', args.revision, enabled=False)
