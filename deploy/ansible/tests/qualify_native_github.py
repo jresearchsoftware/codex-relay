@@ -20,6 +20,7 @@ import tempfile
 import time
 
 import yaml
+from jinja2 import Environment, StrictUndefined
 
 SOURCE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(SOURCE / 'deploy'))
@@ -214,6 +215,11 @@ def main():
         play(a)
         play(b)
         try:
+            Installation(b).recover()
+            raise AssertionError('External recovery touched an enabled broker')
+        except ValueError as error:
+            assert str(error) == 'NATIVE_GITHUB_RECOVERY_REQUIRES_DISABLED_LISTENER'
+        try:
             Installation({**a, 'default': True}).reconcile()
             raise AssertionError('TEST replaced the PROD default')
         except ValueError as error:
@@ -281,7 +287,6 @@ def main():
         unit = 'fixture-standard-app-server.service'
         socket_unit = 'fixture-standard-app-server-control.socket'
         proxy = 'fixture-standard-app-server-control.service'
-        run(['systemctl', 'start', unit, socket_unit])
         p = {'unit': unit, 'proxyUnit': proxy, 'socketUnit': socket_unit, 'user': user,
              'home': '/var/lib/fixture-standard/app-server/home',
              'codexHome': '/var/lib/fixture-standard/app-server/codex-home',
@@ -294,6 +299,18 @@ def main():
              'operation': 'fixture-native-maintenance', 'target': args.revision,
              'operationLock': str(ROOT / 'operation.lock'), 'operationRecord': str(ROOT / 'operation.json'),
              'admission': [sys.executable, str(ROOT / 'admission.py')]}
+        # Reproduce the accepted historical file binds before migrating through
+        # the ordinary candidate role/activation. Never weaken the original case.
+        old_template = args.legacy_source / 'deploy/ansible/roles/relay_codex_runtime/templates/relay-app-server.service.j2'
+        old_values = {'relay_app_server_user': user, 'relay_app_server_group': user,
+            'relay_codex_work_group': 'fixture-standard-work', 'relay_app_server_home': p['home'],
+            'relay_app_server_codex_home': p['codexHome'], 'relay_codex_install_dir': '/opt/fixture-standard/bin',
+            'relay_rust_toolchain_root': '/usr', 'relay_codex_binary_path': p['binary'],
+            'relay_app_server_requirements_file': p['requirements'], 'relay_app_server_alternatives_root': p['alternatives'],
+            'relay_codex_home': '/var/lib/fixture-standard/codex-home'}
+        write(Path('/etc/systemd/system', unit), Environment(undefined=StrictUndefined).from_string(old_template.read_text()).render(old_values))
+        run(['systemctl', 'daemon-reload'])
+        run(['systemctl', 'start', unit, socket_unit])
         write(ROOT / 'operation.lock', '', 0o600)
         gate = {'operationId': p['operation'], 'target': p['target'], 'phase': 'applying', 'active': [], 'unknown': [],
                 'previousActive': {'appServer': {'active': True}, 'appServerSocket': {'active': True}}}
@@ -302,7 +319,7 @@ def main():
         deadline = time.monotonic() + 30
         while True:
             try:
-                adoption.capture(p)
+                assert native(p, ['/usr/bin/true'])['exitCode'] == 0
                 break
             except Exception:
                 if time.monotonic() >= deadline:
@@ -346,7 +363,8 @@ def main():
         assert recovered['eligible'] and recovered['restarted'] and pid(unit) != old_pid
         current_pid = pid(unit)
         view = Path('/proc', str(current_pid), 'root/etc/group').stat()
-        assert view.st_nlink > 0 and view.st_ino == Path('/etc/group').stat().st_ino
+        assert view.st_nlink > 0
+        assert Path('/proc', str(current_pid), 'root/etc/group').read_bytes() == Path('/etc/group').read_bytes()
         assert access_group in groups(current_pid)
         fixed = native(p, ['/usr/local/bin/npm', 'run', 'test:deployment'])
         (ROOT / 'standard-recovered.tap').write_text(fixed['stdout'] + fixed['stderr'])
@@ -355,6 +373,42 @@ def main():
         assert broker['exitCode'] == 0 and broker['stdout'].strip() == 'fixture-standard/writer', broker
         repeated = adoption.activate(p)
         assert repeated['eligible'] and not repeated['restarted'] and pid(unit) == current_pid
+        # A neighbor now changes the same host NSS database. Lifetime sources
+        # and the protected Standard PID stay intact; own maintenance refreshes
+        # content later, through the same retained idle activation path.
+        copied_group = Path('/etc/fixture-standard/app-server/accounts/group')
+        copied_before = copied_group.stat()
+        neighbor = {**payload('fixture-b', args.revision, enabled=False), 'namespace': 'fixture-neighbor'}
+        play(neighbor)
+        assert pid(unit) == current_pid and copied_group.stat().st_ino == copied_before.st_ino
+        assert copied_group.stat().st_nlink > 0
+        concurrent = native(p, command)
+        (ROOT / 'standard-neighbor.tap').write_text(concurrent['stdout'] + concurrent['stderr'])
+        assert concurrent['exitCode'] == 0, concurrent
+        accounts_unit = unit.replace('.service', '-accounts.service')
+        run(['systemctl', 'start', accounts_unit])
+        assert copied_group.stat().st_ino == copied_before.st_ino and pid(unit) == current_pid
+        assert adoption.observe(p)['eligible'] is False
+        refreshed = adoption.activate(p)
+        assert refreshed['eligible'] and refreshed['restarted'] and pid(unit) != current_pid
+        assert copied_group.read_bytes() == Path('/etc/group').read_bytes()
+        # systemd's automatic restart must run the same prerequisite again.
+        # No foreground or routed work is active in this owned fixture.
+        current_pid = pid(unit)
+        replacement = Path('/etc/group.native-fixture')
+        shutil.copyfile('/etc/group', replacement)
+        with replacement.open('a') as stream:
+            stream.write('fixture-auto-restart:x:499999:\n')
+        replacement.replace('/etc/group')
+        run(['systemctl', 'kill', '--kill-whom=main', '--signal=KILL', unit])
+        deadline = time.monotonic() + 30
+        while True:
+            restarted_pid = pid(unit)
+            if restarted_pid and restarted_pid != current_pid and adoption.observe(p)['eligible']:
+                break
+            assert time.monotonic() < deadline, 'Automatic restart did not refresh its account view'
+            time.sleep(.5)
+        assert copied_group.read_bytes() == Path('/etc/group').read_bytes()
         # A failed selected activation retains original intent for same-operation
         # recovery, rather than reporting a green inactive server.
         requirements = Path(p['requirements'])
@@ -373,6 +427,21 @@ def main():
         final = native(p, ['/usr/local/bin/npm', 'run', 'test:deployment'])
         (ROOT / 'standard-recovery.tap').write_text(final['stdout'] + final['stderr'])
         assert final['exitCode'] == 0, final
+        # A failed snapshot prerequisite cannot launch the native daemon and
+        # must preserve normal same-operation recovery.
+        run(['systemctl', 'stop', socket_unit, proxy, unit])
+        snapshot_bytes = copied_group.read_bytes()
+        copied_group.unlink()
+        copied_group.symlink_to('/etc/group')
+        try:
+            adoption.activate({**p, 'recovery': True})
+            raise AssertionError('Unsafe snapshot prerequisite was accepted')
+        except (ValueError, subprocess.SubprocessError):
+            assert pid(unit) == 0
+        copied_group.unlink()
+        copied_group.write_bytes(snapshot_bytes)
+        copied_group.chmod(0o644)
+        assert adoption.activate({**p, 'recovery': True})['eligible']
         run(['systemctl', 'stop', socket_unit, proxy, unit])
         inactive_gate = {**gate, 'previousActive': {'appServer': {'active': False}, 'appServerSocket': {'active': False}}}
         write(ROOT / 'gate.json', json.dumps(inactive_gate), 0o600)
@@ -389,6 +458,8 @@ def main():
                   'repeatPreservedPid': True, 'inactivePreserved': True, 'originalDeploymentNode': 'PASS',
                   'failedActivationRecovery': 'PASS', 'controllerActiveUnknown': 'PASS',
                   'credentialedCommandDrain': 'PASS',
+                  'neighborStandardUninterrupted': 'PASS', 'snapshotPrerequisiteRecovery': 'PASS',
+                  'automaticRestartAccounts': 'PASS',
                   'routedExecution': False, 'fullConsumerInstall': False, 'fixtureReleases': [args.revision, 'e' * 40],
                   'evidence': str(ROOT)}
         write(ROOT / 'report.json', json.dumps(report, indent=2))

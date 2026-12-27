@@ -1,5 +1,6 @@
 """Source-only qualification of the separated, rendered manual Writer boundary."""
 import json
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -15,6 +16,7 @@ TEMPLATES = ROOT / "roles/relay_controller/templates"
 ENV = Environment(undefined=StrictUndefined)
 ENV.filters["bool"] = lambda value: value is True or str(value).lower() in ("true", "1", "yes")
 ENV.filters["to_json"] = json.dumps
+ENV.filters["hash"] = lambda value, name='sha256': hashlib.new(name, value.encode()).hexdigest()
 
 
 def context(namespace):

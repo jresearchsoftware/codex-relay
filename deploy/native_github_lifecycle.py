@@ -94,7 +94,9 @@ class Installation:
         self.registry = self.path('/etc/codex-relay-native-github')
         self.descriptor = self.registry / 'instances' / (self.ns + '.json')
         self.launcher = self.path('/usr/local/bin/relay-native-github')
-        self.runtime = self.path('/opt/' + self.ns + '/native-github/' + payload['revision'])
+        # Reuse the ordinary sealed release closure. This keeps source-only
+        # promotion and full Apply under the same artifact owner and revision.
+        self.runtime = self.path('/opt/' + self.ns + '/releases/' + payload['revision'] + '/reviewed-source')
         self.config = self.path('/etc/' + self.ns + '/native-github/config.json')
         self.state = self.path('/var/lib/' + self.ns + '/native-github')
         self.group = 'relay-ngh-' + hashlib.sha256(self.ns.encode()).hexdigest()[:12]
@@ -298,6 +300,9 @@ WantedBy=sockets.target
     def recover(self):
         # Revocation needs the retained credential, not an enabled listener or
         # current App configuration. Never delete a record to unblock removal.
+        require(systemctl('show', self.unit + '.service', '-p', 'MainPID', '--value').stdout.strip() == b'0' and
+                systemctl('show', self.unit + '.socket', '-p', 'ActiveState', '--value').stdout.strip() in [b'inactive', b'failed'],
+                'RECOVERY_REQUIRES_DISABLED_LISTENER')
         result = subprocess.run(['/usr/bin/node', str(self.runtime / 'deploy/native-github/broker.mjs'),
                                  '--recover-only'], env={**os.environ, 'STATE_DIRECTORY': str(self.state)},
                                 capture_output=True, timeout=65)
@@ -327,6 +332,9 @@ WantedBy=sockets.target
     def rollback_legacy(self):
         require(self.legacy and not self.rolled_back and self.p.get('enabled'), 'LEGACY_ROLLBACK_INVALID')
         self.verify_legacy_runtime()
+        legacy_config = self.path('/etc/codex-relay-native-github.json')
+        protected(legacy_config)
+        require(json.loads(legacy_config.read_bytes()) == self.p['apps'], 'LEGACY_CONFIGURATION_CONFLICT')
         backup = self.path('/etc/' + self.ns + '/native-github/legacy')
         for suffix in ['socket', 'service']:
             old = self.path('/etc/systemd/system/codex-relay-native-github.' + suffix)
@@ -421,6 +429,8 @@ def main():
         with os.fdopen(fd, 'rb') as lock:
             protected(lock_path)
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if args.instance is not None:
+                require(json.loads(descriptor.read_bytes()) == binding, 'INSTANCE_CHANGED')
             install = Installation(payload)
             if action == 'rollback-legacy':
                 result = install.rollback_legacy()

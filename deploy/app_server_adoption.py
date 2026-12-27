@@ -322,6 +322,15 @@ def native_evidence(payload, inputs):
     require((digest(managed.read_bytes()) if managed.exists() else None) == optional('/etc/codex/managed_config.toml'))
     socket = native_socket(payload, pid)
     native['binds'] = native_bind_inputs(payload, pid)
+    # Lifetime copies remain linked after a neighbor replaces host NSS files.
+    # Own maintenance still refreshes stale bytes through the idle restart path.
+    native['accounts'] = {}
+    for name in ['passwd', 'group']:
+        visible = root / 'etc' / name
+        info = visible.stat()
+        expected = Path('/etc', name).read_bytes()
+        require(info.st_nlink > 0 and visible.read_bytes() == expected)
+        native['accounts'][name] = digest(expected)
     require(service(payload, 'unit') == state)
     return state, native, socket
 

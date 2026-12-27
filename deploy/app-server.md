@@ -544,10 +544,21 @@ Before reopening admission, Apply verifies the systemd process and loaded
 executable, the selected native profile and requirements in the service
 namespace, and a successful native RPC through the selected endpoint. Native
 project trust updates do not change the protected launch inputs. Full maintenance
-also compares every selected bind's current linked inode and the process's actual
-supplementary groups, even on a same-revision Apply. Account provisioning precedes
-final consistency; a stale `/etc/group` projection or missing group triggers the
-same drained activation/recovery path. Restricted `/etc` exposure is preserved.
+also compares every selected bind's current linked inode, the visible public
+account bytes and the process's actual supplementary groups, even on a
+same-revision Apply. Account provisioning precedes final consistency; stale
+`passwd`/`group` content or missing groups trigger the same drained activation
+and recovery path. Restricted `/etc` exposure is preserved.
+
+Each installation binds its own protected copies of public `/etc/passwd` and
+`/etc/group`. A root oneshot prerequisite refreshes them before every native
+start, including automatic restarts. It never replaces sources held by a live
+daemon. Neighboring installation provisioning can replace host NSS files
+without unlinking this server's account view or interrupting its commands.
+Host account changes become visible at this server's next normal maintenance
+or start; an already running process does not continuously receive new host NSS
+bytes. An older server using direct host file binds needs its own normal safe
+Apply to acquire this behavior. An inactive server remains inactive during Apply.
 Direct Native threads, pending input and active goals are checked before managed
 mutations and immediately before disruption; keep new Native work held during
 maintenance. Unknown activity prevents restart. If activation or

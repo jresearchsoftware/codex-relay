@@ -295,8 +295,10 @@ command with `NATIVE_GITHUB_SOCKET_OVERRIDE_CONFLICT`; remove the old override
 and select a namespace. Direct invocation of legacy client modules is not the
 managed interface.
 
-Each installation owns `/opt/<namespace>/native-github/<revision>/` (the client,
-broker, protocol and App-auth dependency), a root-only config under
+Each installation uses its exact ordinary sealed release under
+`/opt/<namespace>/releases/<revision>/reviewed-source/` for the public client,
+broker, protocol and App-auth dependency. Existing artifact attestation owns
+those immutable bytes; no second package/version cache is introduced. It owns a root-only config under
 `/etc/<namespace>/native-github/`, an isolated access group,
 `<namespace>-native-github.socket` and `.service`, and protected state under
 `/var/lib/<namespace>/native-github/`. The public descriptor under
@@ -323,6 +325,12 @@ of future App input. An active/queued/unknown thread prevents disruption.
 The Standard service exposes only the public registry in its restricted `/etc`;
 protected broker config and keys remain outside its namespace. Custom Standard
 sandboxes must also allow the selected public runtime, dispatcher and socket.
+Its public account files are installation-owned lifetime copies: provisioning a
+neighbor cannot unlink a running server's NSS view. Own same-revision maintenance
+detects changed host account bytes or effective groups and safely refreshes the
+view; every native start also refreshes it. Already running processes retain
+their existing account bytes until that maintenance or start. See the
+[Standard lifecycle](../app-server.md#upgrading-an-active-server).
 
 The full traversal verifies exact installed runtime bytes, listener state and the active
 broker's revision/command. An unchanged enabled Apply preserves the broker PID.
