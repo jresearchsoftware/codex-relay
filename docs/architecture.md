@@ -21,8 +21,8 @@ This document describes the Controller source design. The Relay-local
 and uses ordinary GitHub evidence with explicitly selected App identities.
 It does not enter the Controller flow below. Native Privileged TEST thread
 preparation binds the approved server/project/thread/workspace and reads effective
-settings on an idle thread. Task authorization and assignment remain with Project
-Manager; project guidance and Task Coordinator own team organization. Child
+settings on an idle thread. Authorized target selection and assignment remain
+with Project Manager; project guidance and Task Coordinator own team organization. Child
 readiness, ancestry and spawn evidence are not settings-selection gates.
 Independent result review and publication keep their existing owners.
 Source support does not establish
