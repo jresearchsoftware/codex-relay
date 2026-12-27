@@ -159,7 +159,7 @@ def catalogue_transition(before, after, old_manifest, new_manifest, config_root,
             if left_meta == right_meta:
                 old_raw, new_raw = [base64.b64decode(value['contentBase64'], validate=True) for value in [left, right]]
                 namespace = Path(config_root).name
-                if left['path'] == f'/etc/codex-relay-native-github/instances/{namespace}.json':
+                if left['path'] == f'/etc/codex-relay-native-github.d/instances/{namespace}.json':
                     a, b = json.loads(old_raw), json.loads(new_raw)
                     if (a.pop('revision', None) == old_manifest['commit'] and b.pop('revision', None) == new_manifest['commit']
                             and a.pop('client', None) == str(old_native / 'deploy/native-github/client.mjs')
@@ -167,7 +167,7 @@ def catalogue_transition(before, after, old_manifest, new_manifest, config_root,
                             and a == b and a.get('enabled') is False):
                         changes.append(right)
                         continue
-                if left['path'] == f'/etc/systemd/system/{namespace}-native-github.service':
+                if left['path'] == f'/etc/systemd/system/{namespace}-native-github-broker.service':
                     revised = old_raw.replace(str(old_native).encode(), str(new_native).encode()).replace(
                         ('Environment=RELAY_NATIVE_GITHUB_REVISION=' + old_manifest['commit'] + '\n').encode(),
                         ('Environment=RELAY_NATIVE_GITHUB_REVISION=' + new_manifest['commit'] + '\n').encode())

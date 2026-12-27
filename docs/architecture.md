@@ -33,6 +33,9 @@ default without fallback; Standard selects its own installation. Ordinary Apply
 owns provisioning, graceful credential retirement and loaded revision verification,
 including adoption of the known separate installation. Controller admission,
 credential leases and independent review remain separate boundaries.
+Managed broker identities remain namespaced during adoption and legacy-runtime
+rollback; explicit retained ownership is distinct from lexical path overlap.
+The single public registry uses a `.d` path outside the namespace alphabet.
 
 Source support does not establish
 that an existing paired runtime was upgraded or qualified. Already-admitted native

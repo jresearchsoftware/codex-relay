@@ -91,7 +91,9 @@ class Installation:
             isinstance(name, str) and re.fullmatch('[a-z_][a-z0-9_-]{0,30}', name)
             for name in payload.get('users', [])), 'CONFIGURATION_INVALID')
         self.source = Path(payload['source'])
-        self.registry = self.path('/etc/codex-relay-native-github')
+        # A dot is outside the installation namespace alphabet. The shared
+        # public registry must never become another installation's config root.
+        self.registry = self.path('/etc/codex-relay-native-github.d')
         self.descriptor = self.registry / 'instances' / (self.ns + '.json')
         self.launcher = self.path('/usr/local/bin/relay-native-github')
         # Reuse the ordinary sealed release closure. This keeps source-only
@@ -100,8 +102,8 @@ class Installation:
         self.config = self.path('/etc/' + self.ns + '/native-github/config.json')
         self.state = self.path('/var/lib/' + self.ns + '/native-github')
         self.group = 'relay-ngh-' + hashlib.sha256(self.ns.encode()).hexdigest()[:12]
-        self.socket = '/run/' + self.ns + '-native-github.sock'
-        self.unit = self.ns + '-native-github'
+        self.socket = '/run/' + self.ns + '-native-github-broker.sock'
+        self.unit = self.ns + '-native-github-broker'
         self.legacy = False
         self.rolled_back = False
         if inspect_existing and self.descriptor.exists():
@@ -111,19 +113,30 @@ class Installation:
             self.legacy = previous.get('ownsLegacy') is True
             self.rolled_back = previous.get('legacyRuntime') is True
             require(not self.references_legacy(previous) or self.legacy, 'LEGACY_OWNERSHIP_CONFLICT')
+            require(type(previous.get('enabled')) is bool and type(previous.get('ownsLegacy')) is bool and
+                    type(previous.get('legacyRuntime', False)) is bool, 'INSTANCE_INVALID')
+            require(previous.get('socket') == self.socket, 'INSTANCE_LAYOUT_CONFLICT')
+            if self.rolled_back:
+                require(previous.get('client') == str(self.legacy_runtime() / FILES[0]) and
+                        previous.get('clientState') == str(self.legacy_runtime() / 'client-state') and
+                        previous.get('revision') == 'legacy-runtime-content-verified', 'INSTANCE_LAYOUT_CONFLICT')
+            else:
+                prior_revision = previous.get('revision', '')
+                require(isinstance(prior_revision, str) and re.fullmatch('[a-f0-9]{40}', prior_revision),
+                        'INSTANCE_LAYOUT_CONFLICT')
+                prior = self.path('/opt/' + self.ns + '/releases/' + prior_revision + '/reviewed-source')
+                require(previous.get('client') == str(prior / FILES[0]) and previous.get('clientState') ==
+                        str(self.path('/opt/' + self.ns + '/native-github/client-state')), 'INSTANCE_LAYOUT_CONFLICT')
             require(not self.legacy or payload.get('adoptLegacy'), 'LEGACY_ADOPTION_REQUIRED')
         if inspect_existing and (self.legacy or payload.get('adoptLegacy')):
             self.legacy_owner(require_owned=self.legacy)
-        if self.legacy:
-            self.select_legacy()
 
     def path(self, path):
         return self.root / path.lstrip('/')
 
     def references_legacy(self, entry):
         return (entry.get('ownsLegacy') is True or entry.get('legacyRuntime') is True or
-                entry.get('socket') == '/run/codex-relay-native-github.sock' or
-                str(entry.get('client', '')).startswith(str(self.path('/opt/codex-relay-native-github')) + '/'))
+                entry.get('client') == str(self.legacy_runtime() / FILES[0]))
 
     def legacy_owner(self, require_owned=False):
         """The lifecycle lock serializes the exclusive retained-resource claim."""
@@ -141,10 +154,8 @@ class Installation:
         require(not require_owned or owned, 'LEGACY_OWNERSHIP_CONFLICT')
         return owned
 
-    def select_legacy(self):
-        self.group = 'codex-relay-native-github'
-        self.state = self.path('/var/lib/codex-relay-native-github')
-        self.socket = '/run/codex-relay-native-github.sock'
+    def legacy_runtime(self):
+        return self.path('/opt/codex-relay-native-github')
 
     def legacy_preflight(self):
         """Only an explicitly selected installation can adopt the known layout."""
@@ -173,9 +184,9 @@ class Installation:
         legacy_config = self.path('/etc/codex-relay-native-github.json')
         require(stat.S_IMODE(protected(legacy_config).st_mode) == 0o600)
         require(json.loads(legacy_config.read_bytes()) == self.p['apps'], 'LEGACY_CONFIGURATION_CONFLICT')
-        protected(self.path('/var/lib/codex-relay-native-github'), directory=True)
+        if not self.rolled_back:
+            protected(self.path('/var/lib/codex-relay-native-github'), directory=True)
         self.legacy = True
-        self.select_legacy()
         return True
 
     def verify_legacy_runtime(self):
@@ -185,15 +196,17 @@ class Installation:
             protected(path)
             require(hashlib.sha256(path.read_bytes()).hexdigest() == digest, 'LEGACY_RUNTIME_CONFLICT')
 
-    def units(self):
+    def units(self, legacy_runtime=False):
+        runtime = self.legacy_runtime() if legacy_runtime else self.runtime
+        revision = 'legacy-runtime-content-verified' if legacy_runtime else self.p['revision']
         service = f'''[Unit]
 Description=Relay Native GitHub broker ({self.ns})
 Requires={self.unit}.socket
 After={self.unit}.socket
 
 [Service]
-ExecStart=/usr/bin/node {self.runtime}/deploy/native-github/broker.mjs {self.config}
-Environment=RELAY_NATIVE_GITHUB_REVISION={self.p['revision']}
+ExecStart=/usr/bin/node {runtime}/deploy/native-github/broker.mjs {self.config}
+Environment=RELAY_NATIVE_GITHUB_REVISION={revision}
 StateDirectory={self.state.relative_to(self.path('/var/lib'))}
 StateDirectoryMode=0700
 UMask=0077
@@ -278,9 +291,14 @@ WantedBy=sockets.target
         # Old brokers cannot drain safely: adoption waits for all old commands
         # and cleanup obligations before touching their socket or process.
         if adopting:
-            require(not list(self.state.glob('*.lease*')), 'LEGACY_COMMANDS_OR_RETIREMENT_PENDING')
-            require(set(grp.getgrnam(self.group).gr_mem) <= set(self.p.get('users', [])),
-                    'LEGACY_MEMBERSHIP_SELECTION_REQUIRED')
+            old_state = self.state if self.rolled_back else self.path('/var/lib/codex-relay-native-github')
+            require(not list(old_state.glob('*.lease*')), 'LEGACY_COMMANDS_OR_RETIREMENT_PENDING')
+            if not self.rolled_back:
+                old_group = grp.getgrnam('codex-relay-native-github')
+                members = set(old_group.gr_mem) | {user.pw_name for user in pwd.getpwall()
+                                                   if user.pw_gid == old_group.gr_gid}
+                require(members <= set(self.p.get('users', [])),
+                        'LEGACY_MEMBERSHIP_SELECTION_REQUIRED')
             if not self.descriptor.exists():
                 # Persist the owner before effects; a failed adoption can only
                 # be resumed by this namespace, even before dispatcher install.
@@ -291,8 +309,9 @@ WantedBy=sockets.target
                 old = self.path('/etc/systemd/system/codex-relay-native-github.' + suffix)
                 write(backup / old.name, old.read_bytes())
             write(backup / 'relay-native-github', LEGACY_LAUNCHER, 0o755)
-            systemctl('disable', '--now', 'codex-relay-native-github.socket')
-            systemctl('stop', 'codex-relay-native-github.service')
+            old_unit = self.unit if self.rolled_back else 'codex-relay-native-github'
+            systemctl('disable', '--now', old_unit + '.socket')
+            systemctl('stop', old_unit + '.service')
         elif files_changed or not self.p.get('enabled'):
             # Stop through the previous unit before replacing its selected code.
             if self.path('/etc/systemd/system/' + self.unit + '.socket').exists():
@@ -371,9 +390,14 @@ WantedBy=sockets.target
         # Leave protected retained state, keys and unrelated group membership
         # alone. Disabled/removed instances cannot route through another broker.
         if self.legacy:
-            # Retained shared state keeps its exclusive owner through removal.
+            # Retained legacy provenance keeps its exclusive owner through removal.
             write(self.descriptor, encoded({**self.binding(), 'enabled': False}))
         else:
+            # Keys and revocation state remain. The owned generated config must
+            # not masquerade as foreign state on the next ordinary installation.
+            if self.config.exists():
+                protected(self.config)
+                self.config.unlink()
             self.descriptor.unlink()
         default = self.registry / 'default'
         if default.exists() and default.read_text().strip() == self.ns:
@@ -400,12 +424,18 @@ WantedBy=sockets.target
                 'DRAIN_INCOMPLETE')
         require(self.recover(), 'REVOCATION_PENDING')
         binding = {**self.binding(), 'legacyRuntime': True,
-                   'client': str(self.path('/opt/codex-relay-native-github/deploy/native-github/client.mjs')),
+                   'client': str(self.legacy_runtime() / FILES[0]),
+                   'clientState': str(self.legacy_runtime() / 'client-state'),
                    'revision': 'legacy-runtime-content-verified'}
+        service_path = self.path('/etc/systemd/system/' + self.unit + '.service')
+        write(service_path, self.units(legacy_runtime=True)[service_path])
         write(self.descriptor, encoded(binding))
-        systemctl('enable', '--now', 'codex-relay-native-github.socket')
-        # The stable dispatcher, PROD default and every other installation stay
-        # intact; only this descriptor returns to the preserved legacy runtime.
+        systemctl('daemon-reload')
+        systemctl('enable', '--now', self.unit + '.socket')
+        systemctl('start', self.unit + '.service')
+        self.verify_process(self.legacy_runtime(), 'legacy-runtime-content-verified')
+        # Keep the namespace's service/socket/group/state; only the selected
+        # code returns to the retained legacy closure. Global old units stay off.
         return {'instance': self.ns, 'legacyRollback': True, 'runtimeContentVerified': True}
 
     def default_changed(self):
@@ -429,24 +459,27 @@ WantedBy=sockets.target
         require(group.gr_gid > 0 and set(group.gr_mem) == members, 'ACCESS_GROUP_UNPROVEN')
         socket = systemctl('show', self.unit + '.socket', '-p', 'ActiveState', '--value').stdout.strip()
         require(socket == (b'active' if self.p.get('enabled') else b'inactive'), 'ACTIVATION_UNPROVEN')
+        self.verify_process(self.runtime, self.p['revision'])
+        return {'instance': self.ns, 'revision': self.p['revision'], 'enabled': self.p.get('enabled', False),
+                'verified': True}
+
+    def verify_process(self, runtime, revision):
         state = systemctl('show', self.unit + '.service', '-p', 'MainPID', '--value').stdout.strip()
         require(bool(re.fullmatch(b'[1-9][0-9]*', state)) if self.p.get('enabled') else state == b'0',
                 'ACTIVE_REVISION_UNPROVEN' if self.p.get('enabled') else 'DRAIN_INCOMPLETE')
         if state != b'0':
             pid = int(state)
             env = Path('/proc', str(pid), 'environ').read_bytes().split(b'\0')
-            require(('RELAY_NATIVE_GITHUB_REVISION=' + self.p['revision']).encode() in env,
+            require(('RELAY_NATIVE_GITHUB_REVISION=' + revision).encode() in env,
                     'ACTIVE_REVISION_UNPROVEN')
             command = Path('/proc', str(pid), 'cmdline').read_bytes().split(b'\0')
-            require(command == [b'/usr/bin/node', str(self.runtime / 'deploy/native-github/broker.mjs').encode(),
+            require(command == [b'/usr/bin/node', str(runtime / 'deploy/native-github/broker.mjs').encode(),
                                 str(self.config).encode(), b''], 'ACTIVE_REVISION_UNPROVEN')
             # Do not let a read-only check activate a known stopped service by
             # connecting to its systemd socket. Probe only the verified process.
             self.probe()
             require(systemctl('show', self.unit + '.service', '-p', 'MainPID', '--value').stdout.strip() == state,
                     'ACTIVE_REVISION_UNPROVEN')
-        return {'instance': self.ns, 'revision': self.p['revision'], 'enabled': self.p.get('enabled', False),
-                'verified': True}
 
     def probe(self):
         # A deliberately invalid selector cannot issue credentials. The closed
@@ -474,7 +507,7 @@ def main():
         if args.instance is not None or args.action is not None:
             require(args.action is not None and args.instance is not None and
                     re.fullmatch('[a-z][a-z0-9-]{0,30}', args.instance), 'INSTANCE_INVALID')
-            descriptor = Path('/etc/codex-relay-native-github/instances', args.instance + '.json')
+            descriptor = Path('/etc/codex-relay-native-github.d/instances', args.instance + '.json')
             safe_parents(descriptor)
             protected(descriptor)
             binding = json.loads(descriptor.read_bytes())

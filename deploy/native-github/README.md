@@ -300,13 +300,18 @@ Each installation uses its exact ordinary sealed release under
 broker, protocol and App-auth dependency. Existing artifact attestation owns
 those immutable bytes; no second package/version cache is introduced. It owns a root-only config under
 `/etc/<namespace>/native-github/`, an isolated access group,
-`<namespace>-native-github.socket` and `.service`, and protected state under
+`<namespace>-native-github-broker.socket` and `.service`, the socket
+`/run/<namespace>-native-github-broker.sock`, and protected state under
 `/var/lib/<namespace>/native-github/`. The public descriptor under
-`/etc/codex-relay-native-github/instances/` contains only instance, revision and
+`/etc/codex-relay-native-github.d/instances/` contains only instance, revision and
 routing paths. The shared `/usr/local/bin/relay-native-github` dispatcher has
 stable installation-independent v1 bytes. Apply never replaces a different
 shared command or another installation's descriptor/default. Conflicts are
 reported before replacement. Removing TEST retains the shared command.
+The registry's `.d` component cannot be an installation namespace. Managed
+units/socket names are disjoint from the separate legacy broker even for the
+default `codex-relay`; the valid namespace `codex-relay-native-github` also keeps
+its own release/config/state paths. No namespace rename is required.
 
 The existing base packages provide Node.js 22+, Git and gh. The existing
 Writer/Reviewer App identities, repository lists and protected key references
@@ -355,7 +360,8 @@ PROD namespace, current Apps/repository/key references, all authorized legacy
 group members and the desired Standard/Privileged selections. Hold new Native
 work and drain Controller attempts and credentialed commands. Add
 `"adoptLegacy": true` alongside `enabled: true`, `default: true` and a `users`
-list retaining every legacy member (managed Standard is appended automatically).
+list retaining every legacy member, including users with that primary group
+(managed Standard is appended automatically).
 Run ordinary Apply with that owner-reviewed configuration. Keep `adoptLegacy`
 in subsequent configurations for this adopted installation.
 Explicit disablement can retain that adoption selection with `enabled: false`;
@@ -368,10 +374,13 @@ conflicting ownership or outstanding legacy lease refuses adoption. Existing
 manually activated state is never silently treated as a fresh disabled install.
 Resolve the diagnostic and retry normal Apply; do not overwrite unknown files.
 
-Adoption preserves the legacy socket, access group and protected state in place,
-retaining revocation obligations. It disables the old units and selects
-namespaced units and exact runtime. The original runtime, configuration and unit
-backups remain available for bounded rollback. Verify both App identities,
+Initial adoption requires the old broker's credential/retirement store to drain
+before it disables the old units. It then uses this installation's managed
+socket, access group and private state directory, retaining every explicitly
+selected authorized user. The old runtime, configuration, client state, units
+and unrelated files remain available and unchanged. New credential obligations
+always belong to this namespace's private state, including during rollback.
+Verify both App identities,
 real Git and gh access, exact process revision and empty/pending retirement state.
 Check the Standard process's effective groups and linked current account views
 through normal maintenance before releasing work.
@@ -398,15 +407,21 @@ python3 -I /opt/codex-relay/current/reviewed-source/deploy/native_github_lifecyc
 ```
 
 Replace the synthetic installation paths/names with the verified installation.
-Rollback keeps the shared dispatcher and every other instance intact, and marks
-only the adopted descriptor `legacyRuntime: true`. Inspect that descriptor and
-the original units after an uncertain rollback instead of replaying it. Normal
+Rollback keeps the same namespaced units/socket/group/state and selects the
+hash-verified retained legacy runtime and configuration identities. The old
+global units remain disabled. The dispatcher supplies the selected socket to
+the old client for that command only; inherited socket overrides remain an error.
+Only the adopted descriptor is marked `legacyRuntime: true`. Inspect that
+descriptor and its managed units after an uncertain rollback instead of replaying it. Normal
 Apply with the retained adoption selection re-adopts it. Removal is refused
 while cleanup is pending; a rolled-back instance must first be re-adopted.
 An adopted installation retains a disabled ownership descriptor while its
 legacy state is retained; ordinary namespaces remove their descriptor. This
 keeps another installation from acquiring legacy state after removal and lets
 the original installation re-Apply with its retained adoption selection.
+Ordinary removal deletes its generated App-reference config as well as its
+descriptor/units so that the same namespace can be installed again. Protected
+keys, private retirement state and unrelated files are preserved.
 Existing Controller credentials, leases, sockets and journals keep their own
 lifecycle throughout.
 

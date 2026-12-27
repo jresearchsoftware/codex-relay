@@ -6,6 +6,7 @@ synthetic loopback GitHub, release identifiers and Controller admission only.
 This is component/namespace proof, not a routed execution or consumer install.
 """
 import argparse
+import copy
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import grp
@@ -31,7 +32,7 @@ from native_github_lifecycle import Installation, FILES, LEGACY_LAUNCHER
 
 ROOT = Path('/qualification/native-github')
 REPO = 'example/shared'
-NAMES = ['fixture-prod', 'fixture-a', 'fixture-b', 'fixture-standard']
+NAMES = ['codex-relay', 'fixture-a', 'fixture-b', 'fixture-standard', 'codex-relay-native-github']
 
 
 def run(argv, *, success=True, **kwargs):
@@ -59,20 +60,31 @@ def payload(ns, revision, enabled=True, default=False, legacy=False):
             'enabled': enabled, 'default': default, 'adoptLegacy': legacy, 'users': ['root'], 'apps': apps(ns)}
 
 
-def play(p, *, standard=False, binary=None, check=False, success=True):
+def play(p, *, standard=False, binary=None, check=False, success=True, namespace_roots=False):
     ns = p['namespace']
     variables = {'relay_namespace': ns, 'relay_install_root': '/opt/' + ns,
                  'relay_config_root': '/etc/' + ns, 'relay_state_root': '/var/lib/' + ns,
                  'relay_release_commit': p['revision'], 'relay_release_path': str(ROOT / 'release'),
                  'relay_app_server_manage': standard, 'relay_native_github_enabled': p['enabled'],
                  'relay_native_github_default': p['default'], 'relay_native_github_adopt_legacy': p['adoptLegacy'],
-                 'relay_native_github_users': ['root'], 'relay_github_repository': REPO,
+                 'relay_native_github_users': p.get('users', ['root']), 'relay_github_repository': REPO,
                  'relay_writer_repositories': [REPO], 'relay_reviewer_repositories': [REPO]}
     for identity, app in p['apps'].items():
         for field, suffix in [('appId', 'app_id'), ('installationId', 'app_installation_id'),
                               ('privateKeyFile', 'credential_key_file')]:
             variables['relay_' + identity + '_' + suffix] = app[field]
     tasks = []
+    if namespace_roots:
+        # Exercise the actual owning metadata task for the namespace roots. In
+        # particular, a valid namespace must not become the public registry or
+        # the adopted owner's active credential state.
+        source_tasks = yaml.safe_load((SOURCE / 'deploy/ansible/roles/relay_runtime/tasks/main.yml').read_text())
+        roots = copy.deepcopy(next(task for task in source_tasks if task.get('name') == 'Create namespaced relay directories'))
+        roots['loop'] = [row for row in roots['loop'] if row['path'] in [
+            '{{ relay_install_root }}', '{{ relay_config_root }}', '{{ relay_state_root }}']]
+        assert len(roots['loop']) == 3
+        variables.update(relay_group='root', relay_user='root')
+        tasks.append(roots)
     if standard:
         runner = ns + '-run'
         work = ns + '-work'
@@ -151,12 +163,46 @@ def pid(unit):
     return int(run(['systemctl', 'show', unit, '-p', 'MainPID', '--value']).stdout.strip())
 
 
+def ordinary_lifecycle(p):
+    ns = p['namespace']
+    disabled = {**p, 'enabled': False}
+    play(disabled, namespace_roots=True)
+    first = Installation(disabled)
+    assert not first.legacy and not first.references_legacy(first.binding())
+    assert first.socket != '/run/codex-relay-native-github.sock'
+    assert first.state != Path('/var/lib/codex-relay-native-github')
+    assert first.registry != Path('/etc', ns)
+    read_only(disabled, ns + '-fresh-disabled', False)
+    play(disabled)
+    enabled = {**p, 'enabled': True}
+    play(enabled)
+    live = pid(first.unit + '.service')
+    for identity in ['writer', 'reviewer']:
+        for tool in ['gh', 'git']:
+            client(ns, identity, tool, default=p.get('default', False))
+    play(enabled)
+    assert pid(first.unit + '.service') == live
+    read_only(enabled, ns + '-healthy-repeat', False)
+    sentinel = first.state / 'unrelated-fixture'
+    write(sentinel, 'ordinary-state-preserved', 0o600)
+    play(disabled)
+    assert Installation(disabled).recover()
+    Installation(disabled).remove()
+    assert not first.descriptor.exists() and not first.config.exists()
+    assert sentinel.read_text() == 'ordinary-state-preserved'
+    play(enabled)
+    client(ns, default=p.get('default', False))
+    play(disabled)
+    read_only(disabled, ns + '-disabled-again', False)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--disposable-test', action='store_true', required=True)
     parser.add_argument('--binary', type=Path, required=True)
     parser.add_argument('--legacy-source', type=Path, required=True)
     parser.add_argument('--revision', required=True)
+    parser.add_argument('--fresh-only', action='store_true')
     args = parser.parse_args()
     os.environ['PATH'] = str(Path(sys.executable).parent) + ':/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
     assert os.geteuid() == 0 and Path('/.dockerenv').exists()
@@ -188,7 +234,7 @@ def main():
             run(['openssl', 'genrsa', '-out', key, '2048'])
             key.chmod(0o600)
             binding[app['installationId']] = {'instance': ns, 'identity': identity, 'appId': app['appId']}
-        write(Path('/etc/systemd/system', ns + '-native-github.service.d/fixture-ca.conf'),
+        write(Path('/etc/systemd/system', ns + '-native-github-broker.service.d/fixture-ca.conf'),
               '[Service]\nEnvironment=NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/native-fixture.crt\n')
     write(mock / 'apps.json', json.dumps(binding), 0o600)
     api_log = open(ROOT / 'mock.log', 'w')
@@ -197,15 +243,32 @@ def main():
     try:
         time.sleep(.5)
         assert api.poll() is None
+        if args.fresh_only:
+            for ns in ['codex-relay', 'codex-relay-native-github']:
+                ordinary_lifecycle(payload(ns, args.revision, default=ns == 'codex-relay'))
+            events = json.loads((mock / 'events.json').read_text())
+            assert sum(e['kind'] == 'issue' for e in events) == sum(e['kind'] == 'retire' for e in events)
+            report = {'candidate': args.revision, 'ordinaryNamespaceMatrix': 'PASS',
+                      'namespaces': ['codex-relay', 'codex-relay-native-github'],
+                      'routedExecution': False, 'fullConsumerInstall': False}
+            write(ROOT / 'report.json', json.dumps(report, indent=2))
+            print(json.dumps(report, sort_keys=True))
+            return
         # Reproduce the accepted separate installation before adopting it.
         for name in FILES:
             old = Path('/opt/codex-relay-native-github') / name
             old.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(args.legacy_source / name, old)
         write(Path('/usr/local/bin/relay-native-github'), LEGACY_LAUNCHER.decode(), 0o755)
-        write(Path('/etc/codex-relay-native-github.json'), json.dumps(apps('fixture-prod')), 0o600)
+        Path('/opt/codex-relay-native-github/client-state').mkdir(mode=0o755)
+        write(Path('/etc/codex-relay-native-github.json'), json.dumps(apps('codex-relay')), 0o600)
         Path('/var/lib/codex-relay-native-github').mkdir(mode=0o700)
+        legacy_sentinel = Path('/var/lib/codex-relay-native-github/unrelated-fixture')
+        write(legacy_sentinel, 'legacy-unrelated-state-preserved', 0o600)
         run(['groupadd', '--system', 'codex-relay-native-github'])
+        legacy_user = 'fixture-legacy-client'
+        run(['useradd', '--system', '--gid', 'codex-relay-native-github', '--no-create-home',
+             '--shell', '/usr/sbin/nologin', legacy_user])
         for suffix in ['socket', 'service']:
             shutil.copyfile(SOURCE / ('deploy/native-github/codex-relay-native-github.' + suffix),
                             '/etc/systemd/system/codex-relay-native-github.' + suffix)
@@ -213,8 +276,18 @@ def main():
               '[Service]\nEnvironment=NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/native-fixture.crt\n')
         run(['systemctl', 'daemon-reload'])
         run(['systemctl', 'enable', '--now', 'codex-relay-native-github.socket'])
-        client('fixture-prod', default=True)
-        prod = payload('fixture-prod', args.revision, default=True, legacy=True)
+        client('codex-relay', default=True)
+        client('codex-relay', user=legacy_user, default=True)
+        prod = payload('codex-relay', args.revision, default=True, legacy=True)
+        prod['users'].append(legacy_user)
+        initial_legacy_pid = pid('codex-relay-native-github.service')
+        try:
+            Installation({**prod, 'users': ['root']}).reconcile()
+            raise AssertionError('Legacy primary-group access was silently dropped')
+        except ValueError as error:
+            assert str(error) == 'NATIVE_GITHUB_LEGACY_MEMBERSHIP_SELECTION_REQUIRED'
+        assert pid('codex-relay-native-github.service') == initial_legacy_pid
+        assert not Installation(prod).descriptor.exists()
         retained = Path('/var/lib/codex-relay-native-github/11111111-2222-4333-8444-555555555555.lease')
         write(retained, json.dumps({'token': 'synthetic-expired-never-delivered', 'expiresAt': 0}), 0o600)
         try:
@@ -224,13 +297,19 @@ def main():
             assert str(error) == 'NATIVE_GITHUB_LEGACY_COMMANDS_OR_RETIREMENT_PENDING'
         assert retained.exists() and Path('/usr/local/bin/relay-native-github').read_bytes() == LEGACY_LAUNCHER
         run(['systemctl', 'restart', 'codex-relay-native-github.service'])
-        client('fixture-prod', default=True)
+        client('codex-relay', default=True)
         assert not retained.exists()
         play(prod)
-        client('fixture-prod', default=True)
+        client('codex-relay', default=True)
+        client('codex-relay', user=legacy_user, default=True)
+        owner_before_prefix = pid(Installation(prod).unit + '.service')
+        ordinary_lifecycle(payload('codex-relay-native-github', args.revision))
+        assert pid(Installation(prod).unit + '.service') == owner_before_prefix
+        assert legacy_sentinel.read_text() == 'legacy-unrelated-state-preserved'
+        assert legacy_sentinel.stat().st_mode & 0o777 == 0o600
         launcher_hash = hashlib.sha256(Path('/usr/local/bin/relay-native-github').read_bytes()).hexdigest()
-        default = Path('/etc/codex-relay-native-github/default').read_bytes()
-        original_prod = pid('fixture-prod-native-github.service')
+        default = Path('/etc/codex-relay-native-github.d/default').read_bytes()
+        original_prod = pid('codex-relay-native-github-broker.service')
         a = payload('fixture-a', args.revision)
         b = payload('fixture-b', args.revision)
         play(a)
@@ -246,7 +325,7 @@ def main():
         owner = Installation(prod)
         owner_group = grp.getgrnam(owner.group)
         owner_descriptor = owner.descriptor.read_bytes()
-        owner_default = Path('/etc/codex-relay-native-github/default').read_bytes()
+        owner_default = Path('/etc/codex-relay-native-github.d/default').read_bytes()
         leases = {path: path.read_bytes() for path in owner.state.glob('*.lease*')}
         assert leases
         retirements = sum(e['kind'] == 'retire' for e in json.loads((mock / 'events.json').read_text()))
@@ -255,10 +334,10 @@ def main():
             rejected = play(duplicate, success=False)
             assert rejected.returncode and 'NATIVE_GITHUB_LEGACY_OWNERSHIP_CONFLICT' in rejected.stdout
             assert owner.descriptor.read_bytes() == owner_descriptor
-            assert Path('/etc/codex-relay-native-github/default').read_bytes() == owner_default
+            assert Path('/etc/codex-relay-native-github.d/default').read_bytes() == owner_default
             assert grp.getgrnam(owner.group) == owner_group and pid(owner.unit + '.service') == original_prod
             assert {path: path.read_bytes() for path in owner.state.glob('*.lease*')} == leases
-            assert not Path('/etc/codex-relay-native-github/instances/fixture-duplicate.json').exists()
+            assert not Path('/etc/codex-relay-native-github.d/instances/fixture-duplicate.json').exists()
             assert sum(e['kind'] == 'retire' for e in json.loads((mock / 'events.json').read_text())) == retirements
             assert active_prod.poll() is None
         active_prod.stdin.close()
@@ -267,35 +346,35 @@ def main():
         # Check-mode is a read-only preview; its actual recap also drives the
         # supported public post-check refusal without a separate health gate.
         read_only(prod, 'healthy-default', False)
-        Path('/etc/codex-relay-native-github/default').unlink()
+        Path('/etc/codex-relay-native-github.d/default').unlink()
         read_only(prod, 'missing-default', True)
-        assert not Path('/etc/codex-relay-native-github/default').exists()
+        assert not Path('/etc/codex-relay-native-github.d/default').exists()
         play(prod)
         assert pid(owner.unit + '.service') == original_prod
         read_only(prod, 'repaired-default', False)
-        run(['systemctl', 'stop', 'fixture-b-native-github.socket', 'fixture-b-native-github.service'])
+        run(['systemctl', 'stop', 'fixture-b-native-github-broker.socket', 'fixture-b-native-github-broker.service'])
         read_only(b, 'stopped-listener', True)
-        assert pid('fixture-b-native-github.service') == 0
-        run(['systemctl', 'start', 'fixture-b-native-github.socket'])
+        assert pid('fixture-b-native-github-broker.service') == 0
+        run(['systemctl', 'start', 'fixture-b-native-github-broker.socket'])
         read_only(b, 'stopped-process', True)
-        assert pid('fixture-b-native-github.service') == 0
+        assert pid('fixture-b-native-github-broker.service') == 0
         play(b)
-        current_b = pid('fixture-b-native-github.service')
+        current_b = pid('fixture-b-native-github-broker.service')
         run(['/usr/bin/gpasswd', '-M', '', Installation(b).group])
         read_only(b, 'membership', True)
         assert not grp.getgrnam(Installation(b).group).gr_mem
         play(b)
-        assert pid('fixture-b-native-github.service') == current_b
-        bad_revision = Path('/etc/systemd/system/fixture-b-native-github.service.d/99-fixture-revision.conf')
+        assert pid('fixture-b-native-github-broker.service') == current_b
+        bad_revision = Path('/etc/systemd/system/fixture-b-native-github-broker.service.d/99-fixture-revision.conf')
         write(bad_revision, '[Service]\nEnvironment=RELAY_NATIVE_GITHUB_REVISION=' + 'f' * 40 + '\n')
         run(['systemctl', 'daemon-reload'])
-        run(['systemctl', 'restart', 'fixture-b-native-github.service'])
-        wrong_b = pid('fixture-b-native-github.service')
+        run(['systemctl', 'restart', 'fixture-b-native-github-broker.service'])
+        wrong_b = pid('fixture-b-native-github-broker.service')
         read_only(b, 'active-revision', True)
-        assert pid('fixture-b-native-github.service') == wrong_b
+        assert pid('fixture-b-native-github-broker.service') == wrong_b
         bad_revision.unlink()
         run(['systemctl', 'daemon-reload'])
-        run(['systemctl', 'restart', 'fixture-b-native-github.service'])
+        run(['systemctl', 'restart', 'fixture-b-native-github-broker.service'])
         read_only(b, 'healthy-enabled', False)
         try:
             Installation(b).recover()
@@ -308,16 +387,16 @@ def main():
         except ValueError as error:
             assert str(error) == 'NATIVE_GITHUB_DEFAULT_OWNERSHIP_CONFLICT'
         override = run(['/usr/local/bin/relay-native-github', '--instance', 'fixture-b', 'writer', REPO, 'git', 'version'],
-                       success=False, env={**os.environ, 'RELAY_NATIVE_GITHUB_SOCKET': '/run/fixture-prod-native-github.sock'})
+                       success=False, env={**os.environ, 'RELAY_NATIVE_GITHUB_SOCKET': '/run/codex-relay-native-github-broker.sock'})
         assert override.returncode != 0 and 'SOCKET_OVERRIDE_CONFLICT' in override.stderr
         with ThreadPoolExecutor(max_workers=12) as pool:
-            futures = [pool.submit(client, ns, identity, tool, default=ns == 'fixture-prod')
+            futures = [pool.submit(client, ns, identity, tool, default=ns == 'codex-relay')
                        for ns in NAMES[:3] for identity in ['writer', 'reviewer'] for tool in ['git', 'gh']]
             for future in futures:
                 future.result()
-        first_a = pid('fixture-a-native-github.service')
+        first_a = pid('fixture-a-native-github-broker.service')
         play(a)
-        assert pid('fixture-a-native-github.service') == first_a
+        assert pid('fixture-a-native-github-broker.service') == first_a
         upgraded = {**a, 'revision': 'e' * 40}
         active = subprocess.Popen(['/usr/local/bin/relay-native-github', '--instance', 'fixture-a',
             'writer', REPO, 'git', 'cat-file', '--batch'], cwd=SOURCE,
@@ -328,49 +407,50 @@ def main():
         with ThreadPoolExecutor(max_workers=1) as pool:
             maintenance = pool.submit(play, upgraded)
             deadline = time.monotonic() + 30
-            while run(['systemctl', 'show', 'fixture-a-native-github.service', '-p', 'ActiveState', '--value']).stdout.strip() != 'deactivating':
+            while run(['systemctl', 'show', 'fixture-a-native-github-broker.service', '-p', 'ActiveState', '--value']).stdout.strip() != 'deactivating':
                 assert time.monotonic() < deadline and active.poll() is None
                 time.sleep(.1)
             assert active.poll() is None
             active.stdin.close()
             assert active.wait(timeout=15) == 0, active.stderr.read()
             maintenance.result(timeout=90)
-        assert pid('fixture-a-native-github.service') != first_a
-        assert pid('fixture-prod-native-github.service') == original_prod
+        assert pid('fixture-a-native-github-broker.service') != first_a
+        assert pid('codex-relay-native-github-broker.service') == original_prod
         play({**upgraded, 'enabled': False})
         read_only({**upgraded, 'enabled': False}, 'healthy-disabled', False)
-        run(['systemctl', 'start', 'fixture-a-native-github.socket'])
+        run(['systemctl', 'start', 'fixture-a-native-github-broker.socket'])
         read_only({**upgraded, 'enabled': False}, 'disabled-listener', True)
-        assert pid('fixture-a-native-github.service') == 0
+        assert pid('fixture-a-native-github-broker.service') == 0
         play({**upgraded, 'enabled': False})
         assert client('fixture-a', expect=False).returncode != 0
         Installation({**upgraded, 'enabled': False}).remove()
         assert client('fixture-a', expect=False).returncode != 0
-        assert Path('/etc/codex-relay-native-github/default').read_bytes() == default
+        assert Path('/etc/codex-relay-native-github.d/default').read_bytes() == default
         assert hashlib.sha256(Path('/usr/local/bin/relay-native-github').read_bytes()).hexdigest() == launcher_hash
-        client('fixture-prod', default=True)
+        client('codex-relay', default=True)
         client('fixture-b', 'reviewer', 'git')
         Installation(prod).rollback_legacy()
-        client('fixture-prod', default=True)
+        client('codex-relay', default=True)
+        client('codex-relay', user=legacy_user, default=True)
         client('fixture-b', 'reviewer')
         play(prod)
-        client('fixture-prod', default=True)
+        client('codex-relay', default=True)
 
         # Adoption remains a layout selection when the owner disables access or
         # deliberately moves the shared default; it does not force activation.
         play({**prod, 'enabled': False})
-        assert client('fixture-prod', default=True, expect=False).returncode != 0
+        assert client('codex-relay', default=True, expect=False).returncode != 0
         client('fixture-b', 'reviewer')
         play(prod)
         play({**prod, 'default': False})
-        assert client('fixture-prod', default=True, expect=False).returncode != 0
-        client('fixture-prod')
+        assert client('codex-relay', default=True, expect=False).returncode != 0
+        client('codex-relay')
         client('fixture-b', 'reviewer')
         play(prod)
 
         # Removal cannot relinquish ownership of retained legacy state. The
         # original namespace can re-Apply and regain access without a new owner.
-        before_remove_b = pid('fixture-b-native-github.service')
+        before_remove_b = pid('fixture-b-native-github-broker.service')
         Installation(prod).remove()
         retained_owner = json.loads(Installation({**prod, 'enabled': False}).descriptor.read_bytes())
         assert retained_owner['ownsLegacy'] and not retained_owner['enabled']
@@ -380,8 +460,8 @@ def main():
         except ValueError as error:
             assert str(error) == 'NATIVE_GITHUB_LEGACY_OWNERSHIP_CONFLICT'
         play(prod)
-        client('fixture-prod', default=True)
-        assert pid('fixture-b-native-github.service') == before_remove_b
+        client('codex-relay', default=True)
+        assert pid('fixture-b-native-github-broker.service') == before_remove_b
 
         # Start Standard before replacing account files or granting broker access.
         std = payload('fixture-standard', args.revision, enabled=False)
@@ -554,7 +634,7 @@ def main():
         assert sum(e['kind'] == 'issue' for e in events) == sum(e['kind'] == 'retire' for e in events)
         assert {(e['instance'], e['identity'], e['kind']) for e in events if e['kind'] in ['gh', 'git']} >= {
             (ns, identity, tool) for ns in NAMES[:3] for identity in ['writer', 'reviewer'] for tool in ['gh', 'git']}
-        for state in [Path('/var/lib/codex-relay-native-github'), *[Path('/var/lib', ns, 'native-github') for ns in NAMES[1:]]]:
+        for state in [Path('/var/lib/codex-relay-native-github'), *[Path('/var/lib', ns, 'native-github') for ns in NAMES]]:
             assert not list(state.glob('*.lease*'))
         report = {'candidate': args.revision, 'componentLifecycle': 'PASS', 'coexistence': 'PASS',
                   'adoptionRollback': 'PASS', 'standardStaleReproduced': True, 'standardRecovered': True,
@@ -565,6 +645,8 @@ def main():
                   'automaticRestartAccounts': 'PASS',
                   'exclusiveLegacyOwner': 'PASS', 'readOnlyVerification': 'PASS',
                   'retainedLegacyOwnershipAfterRemoval': 'PASS',
+                  'defaultNamespaceAdoptionRollback': 'PASS', 'prefixNamespaceCoexistence': 'PASS',
+                  'legacyUserAccessPreserved': 'PASS', 'legacyUnrelatedStatePreserved': 'PASS',
                   'routedExecution': False, 'fullConsumerInstall': False, 'fixtureReleases': [args.revision, 'e' * 40],
                   'evidence': str(ROOT)}
         write(ROOT / 'report.json', json.dumps(report, indent=2))

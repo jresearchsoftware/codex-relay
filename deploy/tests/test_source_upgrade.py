@@ -135,14 +135,14 @@ def test_actual_owned_catalogues_allow_source_identity_change_only():
         'reviewer-mcp.json', 'controller.json', 'consumer-general-runner-smoke.mjs',
         'relay-diagnostics-store', 'relay-production-operation-stale-disposition',
         'client.mjs', 'protocol.mjs', 'broker.mjs', 'github-app-auth.mjs',
-        'codex-relay-native-github.service', 'codex-relay.json'}
+        'codex-relay-native-github-broker.service', 'codex-relay.json'}
     assert len(before['entries']) > 700
     # Source-only promotion may move passive exact-release references, never
     # enable a broker or change a selected service's behavior/permissions.
     for kind in ['enable', 'service', 'mode']:
         altered = copy.deepcopy(after)
         entry = next(row for row in altered['entries'] if row['path'].endswith(
-            '/codex-relay.json' if kind == 'enable' else '/codex-relay-native-github.service'))
+            '/codex-relay.json' if kind == 'enable' else '/codex-relay-native-github-broker.service'))
         if kind == 'mode':
             entry['mode'] = 0o666
         else:

@@ -7,7 +7,7 @@ import re
 import stat
 import sys
 
-REGISTRY = Path('/etc/codex-relay-native-github')
+REGISTRY = Path('/etc/codex-relay-native-github.d')
 
 
 def fail(code):
@@ -53,17 +53,36 @@ def select(args, environ, registry=REGISTRY):
     for key in ['client', 'socket', 'clientState']:
         if not isinstance(binding.get(key), str) or not binding[key].startswith('/'):
             fail('INSTANCE_INVALID')
-    read(Path(binding['client']))
+    if (type(binding.get('ownsLegacy')) is not bool or type(binding.get('legacyRuntime', False)) is not bool or
+            binding['socket'] != '/run/' + instance + '-native-github-broker.sock'):
+        fail('INSTANCE_INVALID')
     if binding.get('legacyRuntime') is True:
+        if (binding.get('ownsLegacy') is not True or
+                binding['client'] != '/opt/codex-relay-native-github/deploy/native-github/client.mjs' or
+                binding['clientState'] != '/opt/codex-relay-native-github/client-state' or
+                binding.get('revision') != 'legacy-runtime-content-verified'):
+            fail('INSTANCE_INVALID')
+        read(Path(binding['client']))
+        # The hash-verified old client supports only its original env option.
+        # This command-local value comes from the protected selected descriptor;
+        # inherited socket overrides were refused before selection above.
+        environ['RELAY_NATIVE_GITHUB_SOCKET'] = binding['socket']
         return ['/usr/bin/node', binding['client'], *args]
+    revision = binding.get('revision')
+    if (not isinstance(revision, str) or not re.fullmatch('[a-f0-9]{40}', revision) or
+            binding['client'] != '/opt/' + instance + '/releases/' + revision + '/reviewed-source/deploy/native-github/client.mjs' or
+            binding['clientState'] != '/opt/' + instance + '/native-github/client-state'):
+        fail('INSTANCE_INVALID')
+    read(Path(binding['client']))
     return ['/usr/bin/node', binding['client'], '--broker-socket', binding['socket'],
             '--client-state', binding['clientState'], *args]
 
 
 if __name__ == '__main__':
     try:
-        command = select(sys.argv[1:], os.environ)
-        os.execv(command[0], command)
+        environment = dict(os.environ)
+        command = select(sys.argv[1:], environment)
+        os.execve(command[0], command, environment)
     except (OSError, ValueError, KeyError, TypeError):
         error = sys.exc_info()[1]
         code = str(error)
