@@ -129,3 +129,10 @@ for earlier manual observations. The command's Unix-socket fixtures exercise
 selection, effective readback and reconciliation. The original owner
 conversation must observe the live Windows App and Developer Git effects
 on the candidate.
+
+The Unix-socket regression fixtures separately cover a shared Windows Project
+Manager root with distinct Coordinator continuation and Developer readiness IDs,
+the direct case, and different or absent `rootTurnId` values. Root identity alone
+must not reject the assignment. Incomplete readiness, missing or wrong spawn,
+wrong work acknowledgement, role, parent, workspace and insufficient effective
+policy still reject verification without changing the child or spawning again.

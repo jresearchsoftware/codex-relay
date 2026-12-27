@@ -194,11 +194,11 @@ async function verifyDeveloper(connection, binding) {
   const child = await connection.request('thread/read', { threadId: developerThreadId });
   checkThread(child?.thread, binding, true);
   const turn = await readFrontier(connection, developerThreadId);
-  requireEvidence(turn.rootTurnId === binding.turnId && turn.status === 'completed',
-    'Developer readiness turn is incomplete, stale or outside the original continuation');
+  requireEvidence(turn.status === 'completed', 'Developer readiness turn is incomplete');
   const childItems = await turnItems(connection, developerThreadId, turn.id);
   // V2 spawn input is internal agent mail and is not a user-message item in
-  // public App Server history. Match the child's receipt in the causal turn.
+  // public App Server history. Match the child's receipt in its completed
+  // readiness turn; rootTurnId may belong to an ancestor Project Manager.
   const receipt = `Ready for ${binding.task} — ${binding.developerWork}`;
   requireEvidence(childItems.some(item => item.type === 'agentMessage' && item.phase !== 'commentary' &&
     typeof item.text === 'string' && item.text.trim() === receipt),

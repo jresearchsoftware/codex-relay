@@ -144,9 +144,12 @@ through Project Manager.
    work description, and wait before implementation.
 4. Task Coordinator runs `verify-developer` with the same continuation turn,
    new child ID and the bounded work description sent to that child. The
-   command reads the native spawn and causal turn, Developer role, workspace,
+   command reads the native spawn and completed readiness turn, Developer role, workspace,
    acknowledgement of the assigned work and effective policy. The native
-   child history can omit the initial spawn input itself. Upon
+   child history can omit the initial spawn input itself. `rootTurnId` can
+   refer to an ancestor Project Manager turn; it is not an acceptance condition.
+   The bound continuation's spawn evidence and the child's parent identify
+   the intended Developer. Upon
    `developer-policy-and-assignment-verified`, the Coordinator tells the same
    Developer to proceed. The Developer carries out the bounded work and
    returns evidence. Task Coordinator verifies that evidence and reports
