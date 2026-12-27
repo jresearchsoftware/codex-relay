@@ -219,8 +219,10 @@ proposed requirement change to the owner.
 ## Execute and hand off the PR
 
 Developer explicitly selects `writer` with the [Native GitHub client](../../deploy/native-github/README.md)
-and authorized repository. Use ordinary local commits, inspect introduced
-paths, modes and blobs before non-force push, and create one same-repository
+and authorized repository. Follow its single
+[Writer command sequence](../../deploy/native-github/README.md#developer-publish-and-complete-the-handoff)
+through durable handoff and Ready readback. Use ordinary local commits, inspect
+introduced paths, modes and blobs before non-force push, and create one same-repository
 Draft PR or reuse the authorized Draft. Read back the configured Writer App
 author, repository, branch, PR, base, full head, Draft state and Task link.
 Use a non-closing link for keep-open Tasks. Identify the ordinary result in
@@ -254,7 +256,10 @@ Task Coordinator assigns a fresh independent [Reviewer](reviewer.md) the live Ta
 and trusted authority, exact PR and SHA, evidence, warnings and prior findings.
 Reviewer examines the actual complete result and checks, selects the
 `reviewer` identity explicitly and publishes a native GitHub review as
-authorized. The ordinary review identifies the Task, Native workflow, agreed
+authorized. The same client guide continues with the
+[independent Reviewer command sequence](../../deploy/native-github/README.md#reviewer-inspect-approve-and-read-back),
+including complete inspection, Direct approval and uncertain-effect recovery.
+The ordinary review identifies the Task, Native workflow, agreed
 authority and reviewed SHA. Bind the POST to GitHub's `commit_id`, then read
 back the review ID, configured Reviewer App user ID/login, event, commit and
 PR's current head. Review remains historical if the head moved. Reconcile

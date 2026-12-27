@@ -7,6 +7,15 @@ For Native, accept a fresh independent assignment with the Task, authority, PR,
 full head, verification, limitations and prior findings. A Developer on the
 same result cannot perform independent review.
 
+For direct Native access, use the installed
+`relay-native-github reviewer <owner/repo> ...` client and the
+[canonical Reviewer example](../../deploy/native-github/README.md#reviewer-inspect-approve-and-read-back).
+It covers complete inspection, an authorized `APPROVE` bound to the full
+`commit_id`, and review/App/head readback without Controller admission or
+Reviewer MCP. Broker authentication supplies no assignment or verdict authority
+and does not establish independence; an authorized socket caller can select
+either App. Keep the fresh independent assignment and review strategy below.
+
 After boot and before planning, prioritize Independent Review IR-003–008,
 IR-011–012 and IR-016–020, requirement provenance and CD-003/004. Read the
 complete triggered protocols through [AGENTS](../../AGENTS.md). Use the
