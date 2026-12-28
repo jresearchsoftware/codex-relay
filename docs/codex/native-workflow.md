@@ -120,7 +120,7 @@ and manual workflows remain outside its scope. It uses the independent
 [`notification-dispatcher` Skill](../../packages/notification-dispatcher/skill/SKILL.md)
 through its supported Client interface; that Skill owns discovery, installation
 selection, helper integrity, wire messages and delivery. The accepted package is
-`org.jresearch.ai/notification-dispatcher@1.0.0`, protocol 1. Its
+`org.jresearch.ai/notification-dispatcher@1.1.0`, protocol 1. Its
 [installation guide](../../packages/notification-dispatcher/skill/references/installation.md)
 and [#402 installed evidence](https://github.com/jresearchsoftware/codex-relay/issues/402#issuecomment-8150373713)
 establish the usable Windows path and compatibility baseline. Before relying on

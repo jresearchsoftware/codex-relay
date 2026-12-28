@@ -1,4 +1,4 @@
-# Notification Dispatcher 1.0.0
+# Notification Dispatcher 1.1.0
 
 `org.jresearch.ai/notification-dispatcher` is an independently versioned VibeVM
 flow containing the `notification-dispatcher` Codex Skill. One owner-designated
@@ -14,7 +14,8 @@ permission to send, launch work, accept a result, merge or close a Task.
 
 ## Compatibility
 
-This is the initial stable package, version **1.0.0**. Its wire protocol is **1**:
+Version **1.1.0** adds compatible automatic recovery of transient native wait
+failures to the initial stable 1.0.0 package. Its wire protocol remains **1**:
 the existing unversioned WATCH, UNWATCH and LIST JSON messages work without a
 handshake. Package SemVer describes the complete delivered contract; it is not
 a required message field. The working personal dispatcher can continue serving
@@ -31,7 +32,12 @@ are volatile: loss is acceptable, and PMs check original assignments and registe
 again on request. Volatility does not impose a time limit: normal timeouts,
 budget yields, idle/no-change reads and nonmatching intermediate finals retain
 the watch. Code-owned `next(rows)` decisions and bounded backoff keep observation
-continuing without hot loops; only actual errors pause observation.
+continuing without hot loops. Transient wait failures retain watches and verified
+history, discard affected wait cursors, and retry after 5/10/20/40/60 seconds
+with source/inbox checks about every five seconds during backoff. Successful
+waits reset the sequence. Denials, invalid requests, unavailable tools, malformed
+results and failed or unverifiable source/inbox reads keep their existing error
+and reconciliation paths. Observation retries never replay uncertain sends.
 Existing transport observations and installed behavior are
 recorded in [Task #395](https://github.com/jresearchsoftware/codex-relay/issues/395#issuecomment-8143229693).
 Those observations are bounded evidence, not delivery or latency guarantees.
@@ -88,13 +94,20 @@ exact committed candidate with the existing Shared Publisher and exercises both
 projections using disposable settings, HOME and consumers. Results and
 Windows-specific evidence belong to the exact candidate's PR; source checks do
 not establish live adoption or recipient wake.
+The PowerShell qualification regression uses the real qualifier with modeled
+Vibe responses in disposable Linux fixtures when PowerShell is available;
+otherwise it reports the unavailable capability. It checks explicit
+project-only split independence from USER drift, provenance and containment,
+and the retained both-scope conflict guards. This modeled process evidence
+does not replace native Windows qualification.
 
 Before a separately authorized first public release, reconcile the proposed
 coordinate and version with the then-current public destination, independently
 accept/integrate the frozen source, and use the accepted Shared Publisher under
 its source/CI/rights/immutable-tag contract. A public lookup finding no repository
 does not prove a name is unreserved. Publication authority, credentials and any
-workflow hookup remain separate. Do not edit frozen 1.0.0 after its first accepted
+workflow hookup remain separate. Frozen 1.0.0 remains historical; do not edit
+frozen 1.1.0 after its first accepted
 main integration; later payload changes require a new appropriate version.
 The codex-relay product version, Controller, Apply and consumer role adoption are
 independent.
