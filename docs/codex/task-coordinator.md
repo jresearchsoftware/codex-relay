@@ -25,6 +25,10 @@ to the same execution when practical. Reconcile external effects before retrying
 and coordinate completion through the channel authorized for each action.
 Return the verified result or concrete blocker to Project Manager, including
 the last established boundary and any remaining owner decision.
+For Native, apply the [notification handoff procedure](native-workflow.md#optional-windows-notification-handoffs):
+use its exact final-report marker only when the next substantive responsibility
+passes to Project Manager. Continue execution and actionable corrections without
+depending on a dispatcher or sending notifications from Debian.
 
 Keep implementation and routine technical investigation with Developer. Track
 the main outstanding obligation across returns. Check what behavior changed,
