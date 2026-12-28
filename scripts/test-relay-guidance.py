@@ -45,6 +45,26 @@ class LocalRoleRoutingTests(unittest.TestCase):
                 self.assertIn(f"]({filename}.md) | `{role}` |", cards)
 
 
+class ProductWorkflowGuidanceTests(unittest.TestCase):
+    """Existing product/local-policy checks retained from the retired ChatGPT suite."""
+
+    def test_capability_distinction_preserves_supported_product_paths(self):
+        workflow = (ROOT / "packages/codex-relay/skill/references/workflow.md").read_text()
+        for clause in ("Assess ChatGPT's orchestration capabilities separately",
+                       "A missing connected App does not prove that an authorized",
+                       "shell or SSH execution path is unavailable",
+                       "CONTRIBUTING.md#execution-environment-and-shell-routing",
+                       "An actually missing or unauthorized required path blocks",
+                       "cannot replace a required native Reviewer/Writer tool"):
+            self.assertIn(clause, workflow)
+
+    def test_small_improvements_keep_local_discovery_and_authority(self):
+        binding = (ROOT / "docs/relay-guidance-ownership.md").read_text()
+        self.assertIn("/12.5.2/vibevm/vibespecs/protocols/small-improvements.md", binding)
+        self.assertIn("Include both bounded fixes", binding)
+        self.assertIn("record the protected candidate's ordinary authorized route", binding)
+
+
 class ProjectionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="relay-guidance-test-")

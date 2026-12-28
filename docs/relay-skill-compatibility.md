@@ -6,6 +6,13 @@ The first-party development root selects **12.5.2** in Task #325.
 Native product guidance reads the consumer lock. Each consumer retains its own
 policy and compatibility review.
 
+The dated assessments below preserve their original source, scope and evidence.
+Relay later [retired its own generated ChatGPT Instructions integration](../chatgpt/README.md)
+under the #407 owner amendment. Their historical Settings directions do not
+reactivate that use or add a #407 completion condition. Retirement claims no
+former live reconciliation or client qualification and does not dispose older
+Issues; continuing consumers retain applicable TH-029 support and obligations.
+
 ## Task 325: Shared 12.5.0 through 12.5.2
 
 The admitted frontier is the owner-integrated [PR #324](https://github.com/jresearchsoftware/codex-relay/pull/324)
@@ -39,7 +46,7 @@ frozen local export, product Skill, standalone Shared 12.1.0 snapshot and
 publisher closure keep their existing bytes and supported contract. Native
 delivery continues to read the consumer's selected compatible protocols. This
 change affects the Relay project's root dependency and ChatGPT Instructions.
-The complete Instructions change and require [owner live reconciliation](../chatgpt/README.md#acceptance-and-owner-settings-handoff)
+The complete Instructions change and require [owner live reconciliation](https://github.com/jresearchsoftware/codex-relay/blob/912469d13112c95fc3f90f6dd7b8512d302f1e21/chatgpt/README.md#acceptance-and-owner-settings-handoff)
 after independent acceptance and integration, including the outstanding live
 evidence from #324 where applicable.
 
@@ -76,7 +83,7 @@ and version and publish any changed product delivery through its release path.
 Retain historical and admitted metadata under the original binding.
 
 The complete Relay ChatGPT Instructions change. After accepted integration,
-apply the [live reconciliation procedure](../chatgpt/README.md#acceptance-and-owner-settings-handoff).
+apply the [live reconciliation procedure](https://github.com/jresearchsoftware/codex-relay/blob/912469d13112c95fc3f90f6dd7b8512d302f1e21/chatgpt/README.md#acceptance-and-owner-settings-handoff).
 Task #295 keeps #258 with its allocated receiving Task #234 and PR #293.
 
 ## Task 273: Shared 10.0.0 through 12.1.0

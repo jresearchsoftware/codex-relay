@@ -322,19 +322,25 @@ is not promised. Normal startup never resolves or upgrades packages.
 Rollback restores the previous accepted manifest, lock, slot, authored routing,
 first-party registry and projected Skill as one reviewed Git change. Frozen
 previous registry versions, including 2.0.1, are preserved. Restore the
-corresponding accepted local bindings and complete generated Instructions
-along with those files. Follow the client Settings handoff for
-any effective text change. `vibe clean` alone is not policy rollback.
+corresponding accepted local bindings along with those files. Preserve the
+[retirement of Relay's own generated ChatGPT Instructions](../chatgpt/README.md)
+and distinguish historical desired text from current project entrypoints.
+Continuing consumers retain their own adopted settings procedures. `vibe clean`
+alone is not policy rollback.
 Preserve human overlays and unrelated work. This maintenance path performs no
 external publication, service deployment, client-settings change or protected
 consumer operation.
 
-## ChatGPT Project consumer
+## Retired local ChatGPT Instructions integration
 
-Relay's [ChatGPT consumer binding](../chatgpt/README.md) reuses the selected
-Shared Governance generator for human-owned custom text and complete desired
-Instructions, with optional Sources. It consumes accepted committed native
-closure; it does not run a second resolver or change live Project settings.
-Review generated diffs with source changes, then perform owner-controlled live
-reconciliation after acceptance/integration where required. Codex native boot
-and the versioned Relay product bundle retain their existing owners.
+The [#407 owner amendment](https://github.com/jresearchsoftware/codex-relay/issues/407#issuecomment-8154821178)
+retires Relay's own generated Project Instructions, local inputs/outputs and
+consumer-specific checks/tests. The [retirement record](../chatgpt/README.md)
+links the accepted historical source. After acceptance, this own integration
+has no TH-029 live Settings reconciliation obligation; retirement changes no
+live Settings, projects or histories and claims no former client qualification.
+
+The selected Shared generator, portable Relay bootstrap capability and other
+projects remain supported under their own adopted contracts. Their settings
+obligations and any later #367 disposition are separate from this local removal.
+Codex native boot and the versioned product bundle retain their existing owners.

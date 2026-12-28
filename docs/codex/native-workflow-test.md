@@ -109,7 +109,7 @@ These worked source cases exercise the accepted owner decisions against the
 candidate entrypoints, roles and component bindings. They require no live
 operation or model probe and establish source consistency, not live delivery,
 installation, settings reconciliation or #26's automated coverage engine.
-Use existing role-routing, ChatGPT-generation and candidate-link checks for
+Use existing role-routing, product-guidance and candidate-link checks for
 mechanical consistency; independent review assesses the complete semantics.
 
 | Input and distinguishing condition | Expected actor, next action and evidence |
@@ -123,7 +123,8 @@ mechanical consistency; independent review assesses the complete semantics.
 | Proposed product choice changes the agreed outcome | Team provides evidence and alternatives through PM. Owner resolves the reserved choice; PM preserves attribution in current Issue prose/discussion before affected work or approval. Team consensus cannot expand scope. |
 | No-PR substantive research or material operational qualification | Coordinator arranges independent assessment of the actual argument/evidence. No fabricated commit/PR or machine Task Approval. A recommendation needing adoption returns for owner discussion; report quality alone does not adopt it. |
 | Task contains PRs A and B | Review and integrate each exact result separately. Use non-closing references while the combined goal is incomplete. Only a genuinely final merge can close; otherwise PM verifies remaining obligations then closes. |
-| Merge succeeded; root refresh failed or live settings remain unconfirmed | PM verifies merge, recovers only the refresh through its supported route and follows the live obligation. Keep the Issue open; source acceptance and refresh do not prove Settings, Apply or publication. |
+| Merge succeeded; root refresh failed or an agreed publication remains pending | PM verifies merge, recovers only the refresh through its supported route and follows the remaining obligation. Keep the Issue open; source acceptance and refresh do not prove a separately required Apply or publication. |
+| Relay's own generated ChatGPT Instructions use is retired by explicit owner authority | Remove local inputs/output/use-specific checks and close active references. After accepted retirement, add no own-integration TH-029 Settings hold to #407. Preserve reusable consumer support and other projects' obligations; do not claim live Settings changes or historical qualification. |
 | Push/create/review/merge reply was lost; delayed child return arrives | Reconcile the original participant, workspace, ref/PR/review and actual effect before any retry. Reuse matching records. Transfer only after overlapping work settles, keeping authority and useful progress; no duplicate dispatch or registry. |
 | Original Controller handoff has Step/Decision/Outcome obligations | Finish/recover under its frozen contract; preserve holds and history. Native default cannot migrate the attempt or grant it new verdict/merge authority. |
 | Workflow producer owns a value check; delivery provider promises valid-input delivery | Verify producer output and provider's supported response. An invented downstream semantic rejection is an optional proposal, not a blocking defect merely because its test passes. |
@@ -134,7 +135,9 @@ validation-set engine, recovery/executor qualification and original independent
 readiness gates for its retained contract are not implemented or closed here.
 #397's broader behavioral evidence remains separate; these contrasting source
 cases do not prove a reduction in correction rounds. #314 and #330 retain their
-live/client and Settings verification remainders outside this source-only work.
+Native/other-client qualification and historical evidence disposition; retiring
+the own generated Instructions use does not establish those results or close
+those Issues. It creates no surviving own-integration Settings hold for #407.
 
 ## Qualify Native notification handoffs (#403)
 

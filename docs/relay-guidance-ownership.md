@@ -55,9 +55,10 @@ to live canonical authority. Exact thread-title/readback is a client binding.
 
 ## Result and acceptance bindings
 
-Relay ChatGPT's shared Outcome handoff section applies under this project's
-adopted Task Handoff workflow. Review available material while required CI
-runs and refresh required checks before dependent acceptance or integration.
+Retained Controller result handoff follows this project's adopted Task Handoff
+workflow; Relay's retired own ChatGPT projection supplies no current route.
+Review available material while required CI runs and refresh required checks
+before dependent acceptance or integration.
 Use the native Writer and Reviewer bindings below for result identity, replay,
 warnings, protected continuation and actual effects.
 
@@ -165,12 +166,15 @@ operational claims and acceptance to evidence without inventing live-service
 requirements or retrospective review. Native warning, status, review and recovery
 mechanisms remain Relay-owned.
 
-TH-029 applies to this repository's intentionally generated
-[ChatGPT Instructions](../chatgpt/README.md) whenever complete effective text
-changes. Source generation/review does not prove live settings. After accepted
-integration, owner-controlled complete-text reconciliation and supported readback
-or attributable confirmation remain required; unchanged text adds no new action
-and prior verification gaps survive. No live Settings write is granted here.
+The owner [retires Relay's own generated ChatGPT Instructions integration](https://github.com/jresearchsoftware/codex-relay/issues/407#issuecomment-8154821178)
+in increment A; the [local retirement record](../chatgpt/README.md) identifies
+its boundary. After accepted retirement, TH-029 no longer applies to that own
+integration or adds a live Settings condition to #407. This is explicit owner
+authority changing local applicability, not generation proof or a candidate
+waiver. No Settings application or former client qualification is claimed.
+Shared TH-029 remains unchanged for consumers that still intentionally use
+generated Instructions, and older Task histories keep their own evidence and
+PM tracker disposition.
 
 Shared Contract/Decision Maintenance owns material-contract authorization,
 durable accepted decisions and same-change human guidance. Relay binds this to
@@ -197,10 +201,10 @@ mechanisms and lifecycle/closure-field rules. Native's own ordinary records and
 handoff rules replace those local process obligations; do not reconstruct them
 as a role checklist. The applicable common preservation, warning, evidence,
 independence and protected-action guarantees remain required through the other
-complete adopted topics and the Native contract. TH-029 is independently
-retained for effective ChatGPT Instructions changes, including post-merge live
-complete-text reconciliation before closure. It is not waived by ordinary
-Native completion prose or a source-only assignment.
+complete adopted topics and the Native contract. The explicit #407 owner
+amendment retires Relay's own generated Instructions use and its conditional
+TH-029 applicability after acceptance. It leaves continuing consumers' adopted
+settings obligations and historical evidence intact.
 
 Independent Review remains adopted completely, including exact-result primary
 evidence, finding provenance, complete affected behavior, independent judgment

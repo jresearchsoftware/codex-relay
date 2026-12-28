@@ -42,7 +42,9 @@ Step, ready label, admission snapshot, Writer receipt, machine Outcome or
 executable CR. Its ordinary Issue maintenance, PR handoff, review, correction
 and completion rules live here. The other applicable Shared topics retain their
 complete meaning through the [local governance binding](../relay-guidance-ownership.md#relay-local-native-workflow-binding).
-TH-029 remains separately adopted for effective ChatGPT Instructions changes.
+The [owner-authorized retirement](../../chatgpt/README.md) removes Relay's own
+generated ChatGPT Instructions integration; other consumers retain their
+applicable conditional TH-029 obligations.
 Existing Controller and standalone/manual assignments keep their original
 contracts; retaining their tooling does not offer a fresh Controller route in
 Relay. Other projects retain their own adoption authority.
@@ -392,9 +394,10 @@ PM verifies integration, applicable post-merge workflows and
 follows remaining obligations to completion. Recover a failed refresh through
 its existing job or authorized maintenance without replaying merge. Source
 integration does not prove deployment, release, publication or live settings.
-Effective ChatGPT Instructions changes retain the accepted
-[complete-text live reconciliation](../../chatgpt/README.md#acceptance-and-owner-settings-handoff)
-obligation, even when omitted from Task prose.
+Relay's [retired own ChatGPT Instructions integration](../../chatgpt/README.md)
+adds no live Settings reconciliation condition after retirement acceptance.
+This owner-authorized scope change neither performs former live qualification
+nor changes another consumer's applicable TH-029 obligations.
 
 PM may close completed Issues and verify closure without another owner prompt
 once the agreed goal, checks, independent acceptance, integration and further

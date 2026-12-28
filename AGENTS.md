@@ -109,7 +109,9 @@ a change.
 Apply the [route and authority binding](docs/codex/native-workflow.md#route-and-authority)
 first. Native is the default and sole execution route for new Relay work. The accepted
 local Native contract is outside the Shared Task Handoff lifecycle under TH-001;
-TH-029 remains separately adopted for effective ChatGPT Instructions changes.
+Relay's [own generated ChatGPT Instructions integration](chatgpt/README.md) is
+retired under the explicit #407 owner amendment. Other consumers retain their
+applicable conditional TH-029 obligations.
 Preserve applicable common topics and existing Controller and standalone/manual
 assignments under their original frozen authority and recovery bindings. Retained
 runtime services do not offer a fresh Controller route. Discussion, authoring and

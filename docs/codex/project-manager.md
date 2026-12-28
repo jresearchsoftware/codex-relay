@@ -78,8 +78,8 @@ duplicate their polling or checks.
 Verify merge, applicable post-merge workflows and Project Root refresh, follow
 remaining obligations and verify Issue closure only after completion. No-PR and
 multi-PR Tasks use their actual combined results and independent assessments.
-Keep Issues open and PR references non-closing while a required Apply, release,
-live settings reconciliation or other obligation remains. Preserve source,
+Keep Issues open and PR references non-closing while a required Apply, release
+or other agreed obligation remains. Preserve source,
 installation, publication and live-evidence boundaries. Give the owner a concise
 verified result with relevant links, limitations and remaining actions; record
 material evidence that would otherwise be lost, without a duplicate formal report.

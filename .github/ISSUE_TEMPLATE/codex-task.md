@@ -38,9 +38,7 @@ verify integration/post-merge workflows/Project Root refresh, follow remaining
 obligations and close completed Issues without another owner prompt. Use
 Closes #N only on a final PR whose merge completes all obligations. Otherwise
 use Related to #N and keep the Issue open until the remaining work verifies.
-Effective ChatGPT Instructions changes require accepted TH-029 live settings
-reconciliation after integration. Source acceptance does not prove deployment,
-publication or live settings. -->
+Source acceptance does not prove deployment, publication or installed operation. -->
 
 <!-- Add only useful Task-specific constraints, checks, profile/budget choices
 or protected-operation authority. Defaults: gpt-6.1-sol / xhigh / Subagents On,
