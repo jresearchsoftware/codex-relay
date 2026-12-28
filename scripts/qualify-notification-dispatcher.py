@@ -76,6 +76,18 @@ def git(root, *args):
     return subprocess.check_output(["git", "-C", str(root), *args])
 
 
+def archive_files(files, destination):
+    require(not destination.exists(), "Archive destination must be absent")
+    with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, data in sorted(files.items()):
+            entry = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(entry, data)
+    return hashlib.sha256(destination.read_bytes()).hexdigest()
+
+
 def export(publisher, revision, destination):
     """Use the accepted Shared Publisher's existing tree-v1 exporter, never publish."""
     require(git(publisher, "rev-parse", "HEAD").decode().strip() == PUBLISHER, "Unexpected accepted publisher revision")
@@ -127,7 +139,7 @@ process.stdout.write('SELECTED_HELPER_OK\\n');})().catch(e=>{console.error(e.mes
     require(result.stdout == "SELECTED_HELPER_OK\n", "Selected helper probe failed")
 
 
-def native(vibe, publisher, revision, export_to=None, archive_to=None):
+def native(vibe, publisher, revision, export_to=None, archive_to=None, user_archive_to=None):
     pin = json.loads((ROOT / "toolchain/vibevm-development.json").read_text())
     require(hashlib.sha256(vibe.read_bytes()).hexdigest() == pin["linux_x86_64_musl_binary"]["sha256"], "Development VibeVM pin mismatch")
     with tempfile.TemporaryDirectory(prefix="relay-notification-") as temporary:
@@ -157,15 +169,7 @@ def native(vibe, publisher, revision, export_to=None, archive_to=None):
             shutil.copytree(destination, export_to)
         archive_hash = None
         if archive_to:
-            require(not archive_to.exists(), "Archive destination must be absent")
-            with zipfile.ZipFile(archive_to, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-                for name, data in sorted(files.items()):
-                    entry = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
-                    entry.create_system = 3
-                    entry.external_attr = 0o100644 << 16
-                    entry.compress_type = zipfile.ZIP_DEFLATED
-                    archive.writestr(entry, data)
-            archive_hash = hashlib.sha256(archive_to.read_bytes()).hexdigest()
+            archive_hash = archive_files(files, archive_to)
         expected = {name.removeprefix("skill/"): data for name, data in files.items() if name.startswith("skill/")}
         manifest = ('[project]\nname="notification-fixture"\nversion="0.0.0"\n'
                     '[requires.packages]\n"' + COORDINATE + '"="=1.0.0"\n'
@@ -181,9 +185,27 @@ def native(vibe, publisher, revision, export_to=None, archive_to=None):
         project = consumer / ".agents/skills/notification-dispatcher"
         user = home / ".agents/skills/notification-dispatcher"
         run(consumer, *args, "project", "--yes"); helper_check(project, expected)
-        run(consumer, *args, "user", "--yes"); helper_check(user, expected)
+        created_user = json.loads(run(consumer, *args, "user", "--yes").stdout)
+        helper_check(user, expected)
+        require(any(row["scope"] == "user" and row["status"] == "created"
+                    and Path(row["path"]) == user for row in created_user["results"]), "Native user creation not observed")
         repeat = json.loads(run(consumer, *args, "both", "--yes").stdout)
         require(all(row["status"] == "unchanged" for row in repeat["results"]), "Repeat projection changed bytes")
+        require(any(row["scope"] == "user" and Path(row["path"]) == user for row in repeat["results"]), "Native user repeat not observed")
+        # Transport the actual verified USER projection as data, not a second installer.
+        user_files = inventory(user)
+        user_provenance = {"schema": 1, "kind": "native-user-projection-copy", "package": COORDINATE,
+            "version": "1.0.0", "source_revision": revision, "scope": "user", "repeat_status": "unchanged",
+            "export_payload_sha256": receipt["payload_sha256"], "native_content_hash": selected["content_hash"],
+            "helper_sha256": hashlib.sha256(user_files["scripts/dispatcher.js"]).hexdigest(),
+            "tool": {"version": pin["version"], "sha256": pin["linux_x86_64_musl_binary"]["sha256"],
+                     "platform": "linux-x86_64-musl"},
+            "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(user_files.items())}}
+        user_provenance_bytes = (json.dumps(user_provenance, indent=2, sort_keys=True) + "\n").encode()
+        user_archive_hash = None
+        if user_archive_to:
+            user_archive_hash = archive_files({"PROJECTION.json": user_provenance_bytes,
+                **{"skill/" + name: data for name, data in user_files.items()}}, user_archive_to)
         activation = (consumer / ".vibe/package-skills.toml").read_bytes()
         saved = root / "rollback"
         shutil.copytree(consumer, saved)
@@ -226,6 +248,8 @@ def native(vibe, publisher, revision, export_to=None, archive_to=None):
         return {"native": "PASS", "source_revision": revision, "publisher_revision": PUBLISHER,
                 "export_payload_sha256": receipt["payload_sha256"], "native_content_hash": selected["content_hash"],
                 "archive_sha256": archive_hash,
+                "user_projection_archive_sha256": user_archive_hash,
+                "user_projection_provenance_sha256": hashlib.sha256(user_provenance_bytes).hexdigest(),
                 "project_destination": ".agents/skills/notification-dispatcher",
                 "user_destination": "~/.agents/skills/notification-dispatcher", "calls": calls,
                 "limitations": ["Synthetic future patch only; no release or live adoption.",
@@ -239,13 +263,15 @@ def main():
     parser.add_argument("--revision", default="HEAD")
     parser.add_argument("--export-to", type=Path)
     parser.add_argument("--archive-to", type=Path)
+    parser.add_argument("--user-projection-archive-to", type=Path)
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     facts = structural()
     require(bool(args.vibe) == bool(args.publisher), "Native qualification needs both --vibe and --publisher")
     if args.vibe:
         revision = git(ROOT, "rev-parse", args.revision + "^{commit}").decode().strip()
-        facts.update(native(args.vibe.resolve(), args.publisher.resolve(), revision, args.export_to, args.archive_to))
+        facts.update(native(args.vibe.resolve(), args.publisher.resolve(), revision, args.export_to,
+                            args.archive_to, args.user_projection_archive_to))
     output = json.dumps(facts, indent=2, sort_keys=True) + "\n"
     if args.report: args.report.write_text(output)
     print(output, end="")

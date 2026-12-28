@@ -4,7 +4,10 @@ param(
     [Parameter(Mandatory)][string]$ExportArchive,
     [Parameter(Mandatory)][string]$ExpectedArchiveSha256,
     [Parameter(Mandatory)][string]$SourceRevision,
-    [Parameter(Mandatory)][string]$ExpectedHelperSha256
+    [Parameter(Mandatory)][string]$ExpectedHelperSha256,
+    [ValidateSet('both', 'split')][string]$ProofMode = 'both',
+    [string]$UserProjectionArchive,
+    [string]$ExpectedUserProjectionSha256
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -20,6 +23,23 @@ function Inside([string]$Path) {
     return $candidatePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)
 }
 function Hash([string]$Path) { return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
+function ExpandCheckedArchive([string]$Archive, [string]$Destination) {
+    $zip = [IO.Compression.ZipFile]::OpenRead($Archive)
+    try {
+        foreach ($entry in $zip.Entries) {
+            Check ($entry.FullName -notmatch '(^[\\/]|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$))') 'Unsafe archive path'
+            Check ((($entry.ExternalAttributes -shr 16) -band 0xF000) -ne 0xA000) 'Archive symlink refused'
+            Check (Inside (Join-Path $Destination $entry.FullName)) 'Archive escapes isolated root'
+        }
+    } finally { $zip.Dispose() }
+    [IO.Compression.ZipFile]::ExtractToDirectory($Archive, $Destination)
+}
+function CheckInventory([string]$Directory, [string[]]$Expected) {
+    $actual = @(Get-ChildItem -LiteralPath $Directory -File -Recurse | ForEach-Object {
+        [IO.Path]::GetRelativePath($Directory, $_.FullName).Replace('\', '/')
+    })
+    Check (@(Compare-Object ($Expected | Sort-Object) ($actual | Sort-Object)).Count -eq 0) 'Archive/projection inventory mismatch'
+}
 
 try {
     $Vibe = (Resolve-Path -LiteralPath $Vibe).Path
@@ -29,27 +49,44 @@ try {
     Check ($SourceRevision -cmatch '^[0-9a-f]{40}$') 'Expected full source revision'
     $registry = Join-Path $taskRoot 'registry'
     $packageRoot = Join-Path $registry 'org.jresearch.ai/notification-dispatcher/v1.0.0'
-    [void][IO.Directory]::CreateDirectory($packageRoot)
-    $zip = [IO.Compression.ZipFile]::OpenRead($ExportArchive)
-    try {
-        foreach ($entry in $zip.Entries) {
-            Check ($entry.FullName -notmatch '(^[\\/]|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$))') 'Unsafe archive path'
-            Check ((($entry.ExternalAttributes -shr 16) -band 0xF000) -ne 0xA000) 'Archive symlink refused'
-            Check (Inside (Join-Path $packageRoot $entry.FullName)) 'Archive escapes isolated root'
-        }
-    } finally { $zip.Dispose() }
-    [IO.Compression.ZipFile]::ExtractToDirectory($ExportArchive, $packageRoot)
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($packageRoot))
+    ExpandCheckedArchive $ExportArchive $packageRoot
     $receipt = Get-Content -LiteralPath (Join-Path $packageRoot 'DISTRIBUTION.json') -Raw | ConvertFrom-Json
     Check ($receipt.package -ceq 'org.jresearch.ai/notification-dispatcher') 'Wrong package'
     Check ($receipt.version -ceq '1.0.0') 'Wrong version'
     Check ($receipt.source_revision -ceq $SourceRevision) 'Wrong source revision'
     $expectedNames = @($receipt.sha256.PSObject.Properties.Name) + 'DISTRIBUTION.json'
-    $actualNames = @(Get-ChildItem -LiteralPath $packageRoot -File -Recurse | ForEach-Object {
-        [IO.Path]::GetRelativePath($packageRoot, $_.FullName).Replace('\', '/')
-    })
-    Check (@(Compare-Object ($expectedNames | Sort-Object) ($actualNames | Sort-Object)).Count -eq 0) 'Export inventory mismatch'
+    CheckInventory $packageRoot $expectedNames
     foreach ($property in $receipt.sha256.PSObject.Properties) {
         Check ((Hash (Join-Path $packageRoot $property.Name)) -ceq $property.Value) 'Export payload hash mismatch'
+    }
+    $skillProperties = @($receipt.sha256.PSObject.Properties | Where-Object Name -like 'skill/*')
+    $skillNames = @($skillProperties | ForEach-Object { $_.Name.Substring(6) })
+    $copiedUser = $null
+    $userProvenance = $null
+    $userProvenanceHash = $null
+    if ($ProofMode -eq 'split') {
+        Check (-not [string]::IsNullOrWhiteSpace($UserProjectionArchive) -and -not [string]::IsNullOrWhiteSpace($ExpectedUserProjectionSha256)) 'Split proof needs the verified Linux USER projection archive and hash'
+        $UserProjectionArchive = (Resolve-Path -LiteralPath $UserProjectionArchive).Path
+        Check ((Hash $UserProjectionArchive) -ceq $ExpectedUserProjectionSha256.ToLowerInvariant()) 'USER projection archive hash mismatch'
+        $copiedUser = Join-Path $taskRoot 'transported-user'
+        ExpandCheckedArchive $UserProjectionArchive $copiedUser
+        CheckInventory $copiedUser (@($skillProperties.Name) + 'PROJECTION.json')
+        $provenancePath = Join-Path $copiedUser 'PROJECTION.json'
+        $userProvenanceHash = Hash $provenancePath
+        $userProvenance = Get-Content -LiteralPath $provenancePath -Raw | ConvertFrom-Json
+        Check ($userProvenance.schema -eq 1 -and $userProvenance.kind -ceq 'native-user-projection-copy') 'Wrong USER projection provenance'
+        Check ($userProvenance.package -ceq $receipt.package -and $userProvenance.version -ceq $receipt.version) 'USER projection package mismatch'
+        Check ($userProvenance.source_revision -ceq $SourceRevision -and $userProvenance.export_payload_sha256 -ceq $receipt.payload_sha256) 'USER projection source/export mismatch'
+        Check ($userProvenance.scope -ceq 'user' -and $userProvenance.repeat_status -ceq 'unchanged') 'Missing native USER install/repeat evidence'
+        Check ($userProvenance.tool.version -ceq '1.0.12' -and $userProvenance.tool.platform -ceq 'linux-x86_64-musl') 'Wrong USER projection tool evidence'
+        Check ($userProvenance.helper_sha256 -ceq $ExpectedHelperSha256.ToLowerInvariant()) 'USER projection helper mismatch'
+        Check (@(Compare-Object ($skillNames | Sort-Object) (@($userProvenance.sha256.PSObject.Properties.Name) | Sort-Object)).Count -eq 0) 'USER projection receipt inventory mismatch'
+        foreach ($property in $skillProperties) {
+            $relative = $property.Name.Substring(6)
+            Check ($userProvenance.sha256.$relative -ceq $property.Value) 'USER projection bytes differ from selected export'
+            Check ((Hash (Join-Path $copiedUser $property.Name)) -ceq $property.Value) 'Transported USER projection changed'
+        }
     }
     $consumer = Join-Path $taskRoot 'consumer'
     $taskUserHome = Join-Path $taskRoot 'home'
@@ -108,13 +145,27 @@ auth = "none"
     $listed = InvokeVibe @('--offline','--json','skill','list') | ConvertFrom-Json
     Check ($listed.count -eq 1 -and $listed.skills[0].package -ceq $receipt.package) 'Wrong selected Skill provider'
     $install = @('--offline','--json','skill','install','--skill','notification-dispatcher','--agent','codex','--scope')
-    # Read the actual user target before any user projection; never trust a HOME assumption.
+    # Preview BOTH scopes. Windows's native user home is not redirected by HOME.
     $plan = InvokeVibe ($install + @('both','--dry-run','--yes')) | ConvertFrom-Json
-    foreach ($row in $plan.results) { Check (Inside $row.path) 'Native target is outside disposable isolation; no projection applied' }
-    $projected = InvokeVibe ($install + @('both','--yes')) | ConvertFrom-Json
+    Check (@($plan.results).Count -eq 2) 'Expected both native scope previews'
+    $projectPlan = @($plan.results | Where-Object scope -eq 'project')
+    $userPlan = @($plan.results | Where-Object scope -eq 'user')
+    Check ($projectPlan.Count -eq 1 -and $userPlan.Count -eq 1) 'Wrong native scope previews'
+    Check (Inside $projectPlan[0].path) 'Project target escapes disposable isolation; no projection applied'
+    $applyScope = 'project'
+    if ($ProofMode -eq 'both') {
+        foreach ($row in $plan.results) { Check (Inside $row.path) 'Native target is outside disposable isolation; no projection applied' }
+        $applyScope = 'both'
+    }
+    $projected = InvokeVibe ($install + @($applyScope,'--yes')) | ConvertFrom-Json
+    Check (@($projected.results).Count -eq $(if ($ProofMode -eq 'both') { 2 } else { 1 })) 'Missing actual native projection'
     $locations = @{}
     foreach ($row in $projected.results) {
         Check (Inside $row.path) 'Unexpected target'
+        CheckInventory $row.path $skillNames
+        foreach ($property in $skillProperties) {
+            Check ((Hash (Join-Path $row.path $property.Name.Substring(6))) -ceq $property.Value) 'Selected projection bytes changed'
+        }
         $skillPath = Join-Path $row.path 'SKILL.md'
         $helperPath = Join-Path $row.path 'scripts/dispatcher.js'
         Check ((Hash $helperPath) -ceq $ExpectedHelperSha256.ToLowerInvariant()) 'Selected helper changed'
@@ -124,7 +175,14 @@ auth = "none"
         Check ($loadedCode.Contains('return {discover,command,run,next,beginSend,settleSend}')) 'Wrong helper loaded'
         $locations[$row.scope] = $skillPath
     }
-    $repeated = InvokeVibe ($install + @('both','--yes')) | ConvertFrom-Json
+    if ($ProofMode -eq 'split') {
+        $selectedUser = Join-Path $copiedUser 'skill'
+        $locations['user'] = Join-Path $selectedUser 'SKILL.md'
+        Check ((Hash (Join-Path $selectedUser 'scripts/dispatcher.js')) -ceq $ExpectedHelperSha256.ToLowerInvariant()) 'Transported selected helper changed'
+        $loadedCode = Get-Content -LiteralPath (Join-Path $selectedUser 'scripts/dispatcher.js') -Raw
+        Check ($loadedCode.Contains('return {discover,command,run,next,beginSend,settleSend}')) 'Wrong transported helper loaded'
+    }
+    $repeated = InvokeVibe ($install + @($applyScope,'--yes')) | ConvertFrom-Json
     Check (@($repeated.results | Where-Object status -ne 'unchanged').Count -eq 0) 'Repeat projection changed bytes'
     @{
         result = 'PASS'; source_revision = $SourceRevision; version = '1.0.0'; protocol = 1
@@ -132,7 +190,15 @@ auth = "none"
         vibe_version = $version; vibe_sha256 = $ExpectedVibeSha256.ToLowerInvariant()
         helper_sha256 = $ExpectedHelperSha256.ToLowerInvariant(); calls = $calls
         fixture_root = $taskRoot; selected_skill_paths = $locations
-        limitation = 'Projection and PowerShell loader only; Desktop discovery and a fresh authorized callback need separate evidence.'
+        proof_mode = $ProofMode; native_user_dry_run_path = $userPlan[0].path
+        native_user_write_performed = ($ProofMode -eq 'both')
+        native_windows_user_write_performed = ($IsWindows -and $ProofMode -eq 'both')
+        user_projection_archive_sha256 = $ExpectedUserProjectionSha256
+        user_projection_provenance_sha256 = $userProvenanceHash
+        user_projection_provenance = $userProvenance
+        limitation = $(if ($ProofMode -eq 'split') {
+            'Native Windows USER write not performed. Windows preview/project proof plus transported verified Linux USER bytes; Desktop execution/callback needs separate evidence.'
+        } else { 'Native projection on the reported OS and PowerShell loader only; Desktop discovery and callback need separate evidence.' })
     } | ConvertTo-Json -Depth 10
 } catch {
     @{result='FAIL'; fixture_root=$taskRoot; error=$_.Exception.Message; calls=$calls} | ConvertTo-Json -Depth 10

@@ -55,13 +55,26 @@ vibe --offline --json skill install --skill notification-dispatcher --agent code
 VibeVM chooses the Codex user Skill directory. Version 1.0.12 projects to
 `~/.agents/skills/notification-dispatcher/` in the qualified Linux fixture,
 whereas the legacy personal pilot used `~/.codex/skills/notification-dispatcher/`.
-Read back the actual target and
-activation receipt. This is a user projection of the selected consumer's package;
+Read back the actual target and activation receipt. On Windows this command
+uses the native OS user profile; VibeVM 1.0.12 has no `skill install` destination
+override. Setting HOME/USERPROFILE/CODEX_HOME or Vibe settings locations does not
+establish isolation there. `--path` selects the source consumer, not a user
+destination. Preview with `--scope user --dry-run` before an authorized install.
+This is a user projection of the selected consumer's package;
 it does not require adopting personal boot policy or changing any project roles.
 Keep that consumer as the owner of the projection for later update/uninstall.
 Do not install over the existing unmanaged working personal Skill. A collision
-requires preserving it and choosing an isolated user home for evaluation, or an
+requires preserving it and choosing a genuinely isolated OS profile for evaluation, or an
 explicitly authorized migration later. This Task leaves that installation intact.
+
+For this candidate's split qualification, native Windows previews both scopes
+and actually installs/repeats only the guarded project scope. Linux separately
+performs native USER install/repeat in its isolated test home. Its exact verified
+Skill bytes and source/hash provenance are transported unchanged into a Windows
+disposable fixture for explicit Desktop loading alongside the project copy.
+This is qualification transport, not an alternative installer. Native Windows
+USER writing is not exercised or claimed; normal personal adoption retains the
+native command above and its separate owner authority.
 
 ## Coexistence and explicit selection
 

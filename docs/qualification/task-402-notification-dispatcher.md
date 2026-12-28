@@ -57,7 +57,7 @@ exact committed candidate, run:
 
 ```sh
 node --test packages/notification-dispatcher/test/*.test.mjs
-python3 scripts/qualify-notification-dispatcher.py --vibe /absolute/path/to/verified/vibe --publisher /absolute/path/to/accepted/shared-governance --export-to /absolute/disposable/export --archive-to /absolute/disposable/notification-dispatcher.zip --report /absolute/disposable/report.json
+python3 scripts/qualify-notification-dispatcher.py --vibe /absolute/path/to/verified/vibe --publisher /absolute/path/to/accepted/shared-governance --export-to /absolute/disposable/export --archive-to /absolute/disposable/notification-dispatcher.zip --user-projection-archive-to /absolute/disposable/user-projection.zip --report /absolute/disposable/report.json
 ```
 
 The qualifier invokes the existing Shared Publisher tree-v1 exporter against
@@ -67,6 +67,11 @@ projection, a synthetic future patch update and rollback, selected-copy drift
 refusal, uninstall and Relay's package-path projection. Synthetic 1.0.1 is only a
 local fixture, never a proposed or published release. The deterministic ZIP and
 receipt identify the candidate for a separate Windows check.
+The second ZIP contains the actual verified Linux native USER projection plus
+`PROJECTION.json`: exact source/export/native-content identity, pinned tool
+digest, observed user install/repeat and every copied Skill file hash. It
+contains no host paths or native activation state. It is a verified transport
+copy for a disposable Windows fixture, not a Windows user installer.
 
 Run all applicable complete Relay candidate checks under CONTRIBUTING. For
 ordinary Standard runs, retain the exact skip inventory and obtain mandatory
@@ -102,25 +107,54 @@ The Windows PM obtains the exact candidate ZIP and source-controlled script
 through its authorized transport. Verify the Windows VibeVM **1.0.12** asset
 against that platform's official distribution-manifest digest, independently of
 the Linux musl pin. Substitute actual verified values from the handoff in this
-single PowerShell 7 invocation and return its one JSON report privately:
+single PowerShell 7 invocation and return its one JSON report privately. This
+owner-selected split proof keeps all actual Windows writes inside the fixture:
 
 ```powershell
 & pwsh -NoLogo -NoProfile -File ./scripts/qualify-notification-dispatcher.ps1 `
   -Vibe 'VERIFIED_WINDOWS_VIBE_PATH' -ExpectedVibeSha256 'VERIFIED_WINDOWS_ASSET_SHA256' `
   -ExportArchive 'CANDIDATE_ZIP_PATH' -ExpectedArchiveSha256 'CANDIDATE_ZIP_SHA256' `
-  -SourceRevision 'EXACT_FULL_PR_HEAD' -ExpectedHelperSha256 'HANDOFF_HELPER_SHA256'
+  -SourceRevision 'EXACT_FULL_PR_HEAD' -ExpectedHelperSha256 'HANDOFF_HELPER_SHA256' `
+  -ProofMode split -UserProjectionArchive 'VERIFIED_LINUX_USER_PROJECTION_ZIP' `
+  -ExpectedUserProjectionSha256 'HANDOFF_USER_PROJECTION_ZIP_SHA256'
 ```
 
 The script checks tool/archive hashes, exact source receipt and all exported
-bytes. It gives native processes an isolated HOME, settings and consumer, then
-checks a dry-run's actual target paths before applying project/user projections.
-If the native user target escapes that isolation it refuses before projection.
-It verifies selected sibling hashes and executes the PowerShell hash/read loader
-boundary, and keeps the disposable fixture for the next authorized observation.
-It changes neither the current client environment nor the working personal
-installation. Return the report privately: its temporary paths are not public
-evidence. The public handoff needs artifact/source identities, actual destination
-shape, result and limitations only.
+bytes, including the separate USER projection provenance and its byte equality
+with the candidate's declared Skill. Native VibeVM previews both Windows scopes,
+then performs and repeats **project-only** installation after checking that
+target remains inside the disposable consumer. The actual verified Linux USER
+projection is extracted unchanged into a separate disposable fixture and its
+selected sibling is checked/read there. This is Desktop execution material from
+a real user projection, not a native Windows USER write or receipt. The report
+explicitly states `native_windows_user_write_performed: false`.
+
+`-ProofMode both` retains the original guarded native project+user proof for a
+genuinely isolated OS profile. It refuses before applying either scope when any
+native target is outside the fixture. The guard is not relaxed and split mode
+never calls native user apply. Both modes keep the fixture for the next
+authorized observation and leave the current client environment and working
+personal installation intact. Return the report privately: its temporary paths
+and real user dry-run target are not public evidence. Publish only source/hash
+identities, destination shape, actual proof boundaries and limitations.
+
+### Pinned native user-target limitation
+
+Windows testing found that `HOME`, `USERPROFILE`, `CODEX_HOME`, `VIBE_SETTINGS`,
+`VIBEVM_HOME` and `VIBEVM_SHELL_HOME` did not redirect the native user target.
+This agrees with VibeVM 1.0.12 source
+[`98a9716d93ec9a9f3ea07084c0f9a370df38466e`](https://github.com/vibevm/vibevm/tree/98a9716d93ec9a9f3ea07084c0f9a370df38466e):
+[`SkillInstallArgs`](https://github.com/vibevm/vibevm/blob/98a9716d93ec9a9f3ea07084c0f9a370df38466e/crates/vibe-cli/src/cli/skill.rs)
+offers source `--path` and `--scope`, without a destination/home override;
+[`install`](https://github.com/vibevm/vibevm/blob/98a9716d93ec9a9f3ea07084c0f9a370df38466e/crates/vibe-agent-projection/src/pkgskill/projection/operations.rs)
+uses ambient
+[`Agent::skills_root`](https://github.com/vibevm/vibevm/blob/98a9716d93ec9a9f3ea07084c0f9a370df38466e/crates/vibe-agent-projection/src/agents/ambient_paths.rs),
+whose Codex user case calls `dirs::home_dir()` and appends `.agents/skills`.
+Injected-home helpers belong to the separate lifecycle deploy lane, not this
+CLI's supported options. A distinguishing safe probe is `--scope both --dry-run`:
+changing `--path` changes the project destination, not the OS user destination.
+Do not bypass the guard or write to the real profile to complete a candidate
+test. Native Windows USER installation remains unperformed in split proof.
 
 VibeVM 1.0.12's Linux user target is `~/.agents/skills`, whereas the legacy pilot
 uses `~/.codex/skills`. Read back Windows's actual target. Native projection and
@@ -149,8 +183,10 @@ WATCH/UNWATCH, a sender-scoped LIST, cancellation, one exact-turn terminal event
 and one exact final-line marker event after an intermediate/partial line. Let
 the receiver's previous turn finish; verify the fresh native callback against
 the actual source and original local sender, with no PM-to-dispatcher ACK.
-Use the two installation forms' selected files for helper execution; a native
-callback through each form can reuse the same bounded fixture sequence.
+Use the native Windows project projection and transported verified Linux USER
+projection as the two explicitly selected inputs for helper execution; a native
+callback through each can reuse the same bounded fixture sequence. Identify the
+USER input as transported bytes, not a native Windows user installation.
 Exercise ordinary no-event wait/budget yields for an active source and
 idle/no-change yields after an intermediate final. Verify `next: observe` and
 `state: watching`, continue the same watch and then verify its eventual callback.
