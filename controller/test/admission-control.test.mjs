@@ -45,7 +45,7 @@ async function fixtureWithGate(t, options = {}) {
 }
 
 test('App Server settlement shares the deployed Writer mutex without rewriting its mode', {
-  skip: process.getuid?.() !== 0
+  skip: process.getuid?.() !== 0 ? 'requires native root for the protected root-owned Writer mutex fixture' : false
 }, async t => {
   const { root } = await control(t);
   const lock = join(root, 'publication-v2.lock');

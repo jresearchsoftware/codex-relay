@@ -100,7 +100,7 @@ raise SystemExit(main())
 '''
 
     def invoke(args, *, expect_proof, reviewer_available=True, docker_exit=0, run_noexec=False,
-               missing_tool='', writable_systemd_tmp=True, ansible_semaphore=True):
+               missing_tool='', writable_systemd_tmp=True, ansible_semaphore=True, case_report=True):
         env = {**os.environ, 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1',
                'TEST_COLLECTION': str(tmp_path / 'collection'), 'TEST_EXPECT_PROOF': str(int(expect_proof)),
                'TEST_DOCKER_EXIT': str(docker_exit),
@@ -111,7 +111,8 @@ raise SystemExit(main())
                'RELAY_TEST_REVIEWER_BINARY': str(reviewer) if reviewer_available else ''}
         env.pop('RELAY_RUNNER_UPSTREAM_PROOF', None)
         return subprocess.run([sys.executable, '-c', harness, str(ENTRYPOINT), '--disposable',
-                               '--case-report', str(tmp_path / 'case-report.json'), '--', *args],
+                               *(['--case-report', str(tmp_path / 'case-report.json')] if case_report else []),
+                               '--', *args],
                               cwd=tmp_path, env=env, text=True, capture_output=True, check=False)
 
     return invoke
@@ -218,3 +219,38 @@ def test_disposable_scope_rejects_missing_offline_systemd_before_collection(depl
     assert 'offline systemd coverage requires systemd-analyze and writable /tmp' in result.stderr
     assert not (tmp_path / 'collection').exists()
     assert not (tmp_path / 'docker-probes').exists()
+
+
+@pytest.mark.parametrize('outcome', ['skip', 'xfail', 'deselected', 'collection-skip'])
+def test_full_privileged_inventory_refuses_incomplete_success(deployment, tmp_path, outcome):
+    probe = tmp_path / 'deploy/tests/test_probe.py'
+    if outcome == 'deselected':
+        args = ('-k', 'ansible')
+    elif outcome == 'collection-skip':
+        probe.write_text('import pytest\npytest.skip("fixture unavailable", allow_module_level=True)\n')
+        args = ()
+    else:
+        probe.write_text('import pytest\ndef test_unavailable():\n    pytest.' + outcome + '("fixture unavailable")\n')
+        args = ()
+    result = deployment(args, expect_proof=True)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert 'PRIVILEGED_TEST_INCOMPLETE' in result.stdout
+    report = json.loads((tmp_path / 'case-report.json').read_text())
+    assert report['exit_status'] == 1
+    assert len(report['cases']) == (1 if outcome == 'collection-skip' else 2)
+    if outcome == 'deselected':
+        assert any(not case['selected'] and not case['phases'] for case in report['cases'].values())
+    elif outcome == 'collection-skip':
+        assert report['collection_issues'][0]['outcome'] == 'skipped'
+    else:
+        assert any(case['phases'].get('call', {}).get('outcome') == 'skipped'
+                   for case in report['cases'].values())
+
+
+def test_full_privileged_inventory_guard_does_not_depend_on_case_report(deployment, tmp_path):
+    probe = tmp_path / 'deploy/tests/test_probe.py'
+    probe.write_text('import pytest\ndef test_unavailable():\n    pytest.skip("fixture unavailable")\n')
+    result = deployment((), expect_proof=True, case_report=False)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert 'PRIVILEGED_TEST_INCOMPLETE' in result.stdout
+    assert not (tmp_path / 'case-report.json').exists()

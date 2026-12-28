@@ -2559,8 +2559,8 @@ npm run test:deployment
 python3 scripts/test-deployment.py
 ```
 
-Use the automatic privileged App Server route for the complementary full
-run on an authorized, isolated disposable TEST host. The host needs private
+Use the authorized privileged App Server route for a complete zero-skip
+run on an isolated disposable TEST host. The host needs private
 mount/PID/network namespaces, writable `/tmp`, `/run` and `/var/lib`,
 working POSIX semaphores in `/dev/shm` for Ansible, and working Bubblewrap with
 the C toolchain (`build-essential` on Debian), `awk` and OpenSSL for the native
@@ -2598,7 +2598,16 @@ bash deploy/ansible/tests/qualify_codex_cli.sh
 
 The root Node tests create their own isolated fixtures in `/tmp`. The numeric
 UIDs used by the fixtures need read and search access to the temporary
-directory's ancestors.
+directory's ancestors. Cases needing ordinary identity or real permission denial
+automatically create scoped unprivileged children; no agent-selected UID or second
+suite is required. They preserve actual OS access failures and group membership.
+An unavailable identity transition fails the case. Full disposable pytest fails
+on collection skips, deselected cases, missing setup/call/teardown phases and any
+non-passing phase. The normal root npm commands fail on skipped, todo, cancelled,
+failed or empty inventories while retaining TAP. These are test infrastructure
+checks; they do not add Controller or Native admission gates. Ordinary Standard
+checks keep their reasoned skips for unavailable privileged capabilities. A local
+ordinary-UID compatibility run is not a separate Standard App Server run.
 
 Public CI runs the same installed-runtime script, including its installed-runtime
 Node fixture, in the `Installed runtime proof` job at the exact candidate SHA.
