@@ -23,6 +23,24 @@ test('public package inventory, license and selected helper remain coherent', ()
   assert.equal(facts.version, '1.0.0');
   assert.deepEqual(facts.included_dependencies, []);
 });
+test('both copyable native adapters normalize raw JSON strings, MCP content and direct objects', async () => {
+  const skill = readFileSync(new URL('../skill/SKILL.md', import.meta.url), 'utf8');
+  const adapters = [...skill.matchAll(/const nd=\(0,eval\)\(load\('nd.code'\)\)\(async \(name,args\)=>\{[\s\S]*?\n\}\)/g)];
+  assert.equal(adapters.length, 2);
+  const forms = [value => JSON.stringify(value), value => ({ content: [{ type: 'text', text: JSON.stringify(value) }] }), value => value];
+  for (const [snippet] of adapters) for (const alias of ['codex_app__read_thread', 'mcp__codex_app__read_thread']) {
+    for (const wrap of forms) {
+      const tools = { [alias]: async args => wrap(args.threadId === 'dispatcher' ? inboxPage([delegation('input')])
+        : page([turn('anchor', 'READY')])) };
+      const nd = Function('tools', 'load', snippet + ';return nd')(tools, () => code);
+      assert.equal((await nd.readInbox(inboxBinding()))[0].id, 'input');
+      const rows = register(nd);
+      assert.equal(await nd.run(rows, 0), 'deliver'); assert.equal(rows[0].event.marker, 'READY');
+    }
+    const nd = Function('tools', 'load', snippet + ';return nd')({ [alias]: async () => JSON.stringify({ isError: true }) }, () => code);
+    await assert.rejects(nd.readInbox(inboxBinding()), /App read failed: read_thread/);
+  }
+});
 function helper(read, sleep = async () => {}, now = () => Date.now(), self = async () => inboxPage()) {
   const nd = factory(async (name, args) => {
     assert.ok(['list_threads', 'read_thread', 'wait_threads'].includes(name));

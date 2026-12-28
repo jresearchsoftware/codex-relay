@@ -45,7 +45,8 @@ const nd=(0,eval)(load('nd.code'))(async (name,args)=>{
   if (!['list_threads','read_thread','wait_threads'].includes(name)) throw Error('Unsupported tool')
   const call=tools['mcp__codex_app__'+name] ?? tools['codex_app__'+name]
   if (typeof call!=='function') throw Error('Native read unavailable: '+name)
-  const result=await call(args)
+  const raw=await call(args)
+  const result=typeof raw==='string' ? JSON.parse(raw) : raw
   if (result.isError) throw Error('App read failed: '+name)
   return result.content ? JSON.parse(result.content[0].text) : result
 })
@@ -115,7 +116,8 @@ const nd=(0,eval)(load('nd.code'))(async (name,args)=>{
   if (!['list_threads','read_thread','wait_threads'].includes(name)) throw Error('Unsupported tool')
   const call=tools['mcp__codex_app__'+name] ?? tools['codex_app__'+name]
   if (typeof call!=='function') throw Error('Native read unavailable: '+name)
-  const result=await call(args)
+  const raw=await call(args)
+  const result=typeof raw==='string' ? JSON.parse(raw) : raw
   if (result.isError) throw Error('App read failed: '+name)
   return result.content ? JSON.parse(result.content[0].text) : result
 })

@@ -255,6 +255,12 @@ pump. Check bounded backoff and no duplicate callback. Do not pause because of
 wait count or elapsed time. Record actual durations and running-cell lifecycle;
 the deterministic long-duration cases do not substitute for this Desktop
 helper/native sender proof or claim a live 28-minute soak.
+The copyable adapters normalize a raw JSON string before handling MCP content
+or a direct object. This matches the observed codex_app__read_thread return
+form as well as the existing mcp__codex_app__ alias. Their regression executes
+both actual Skill snippets with both aliases and all three result forms,
+including native error propagation. Do not equate an available tool name with
+a particular return wrapper.
 Include LIST followed by UNWATCH while an idle wait returns immediately, and a
 registration during active backoff/between waits. Read back the current native
 turn binding, pending stable item IDs and explicit post-processing receipts;
