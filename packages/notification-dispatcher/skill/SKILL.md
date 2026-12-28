@@ -32,7 +32,7 @@ clear the cached code and repeat this load after an update or rollback.
 
 ```js
 const r = await tools.exec_command({cmd: `$p=Join-Path 'SELECTED_SKILL_DIRECTORY' 'scripts/dispatcher.js'
-if ((Get-FileHash -LiteralPath $p).Hash -ne '9FBCA61CFAF2D851ACE71F965A12CD5D057460834FD270475A750C11EADE6E0D') { throw 'Dispatcher helper changed' }
+if ((Get-FileHash -LiteralPath $p).Hash -ne '9EA6EBDB5CC8F3B80FEF4BFFCC1E60414CB2A5988FBA58E65931A275549D74FC') { throw 'Dispatcher helper changed' }
 Get-Content -LiteralPath $p -Raw`})
 if (r.exit_code !== 0) throw Error('Cannot load dispatcher helper')
 store('nd.code',r.output)
@@ -84,23 +84,57 @@ store('nd.inbox',inbox)
 ```
 
 `readInbox` uses includeOutputs:true and follows opaque native nextItemCursor
-pages, including the flat threadId/turnId/items continuation form. It returns
+pages, including the flat threadId/turnId/items continuation form. Native chunks
+are newest first, with chronological items inside each chunk. After the initial
+complete scan, a stable completed history-item frontier stops older pagination
+when found. It advances across ordinary completed self-tool items too; it is
+separate from command receipts. All still-pending commands remain cached in
+arrival order even after the history frontier advances past them. Keep this
+frontier, pending queue, handling records and receipts across pump cells; never
+reset them merely because time passed or the host yielded. A genuinely missing
+or conflicting frontier requires reconciliation, not silent re-baselining.
+It returns
 **all** unprocessed current-turn provider-native delegation items: stable item
 ID, codex_app namespace, send_message_to_thread name and complete native wrapper.
 Assistant text, other tools/providers and watched source content are not inbox.
 It refuses changed bindings, truncated delegation evidence, missing continuation
-or conflicting duplicate IDs. It never interprets commands or chooses a route.
+or conflicting duplicate IDs. It never executes message content or chooses a
+route from a payload.
 
 Process every returned item against its actual outer native delegation and
-permission, in native arrival order. For each command use
-`const rows=load('nd.rows')??[]; const result=nd.command(rows,sender,cmd); store('nd.rows',rows); text(result)`
-after the adapter. Supply the verified sender and parsed JSON input. LIST returns
-only that sender's watches; reply only under permission with source, starting
-turn, mode and state. UNWATCH removes only the matching sender's row. Report
-conflicts, do not overwrite. A later UNWATCH does not erase an earlier LIST.
+permission, in native arrival order. After the adapter, handle one pending ID
+with this cell, substituting its real ID and verified outer native sender:
+
+```js
+const inbox=load('nd.inbox'), rows=load('nd.rows')??[]
+const record=nd.handleInbox(rows,inbox,'PENDING_NATIVE_ITEM_ID','VERIFIED_NATIVE_SENDER_ID')
+store('nd.rows',rows); store('nd.inbox',inbox); text(record)
+```
+
+The helper parses only that provider item's exact JSON input and checks the
+verified sender against its native wrapper. Never repair malformed JSON before
+handling it. A rejection is recorded without mutating watches; report it locally.
+WATCH/UNWATCH remain silent. A repeated handled ID returns its existing record
+without reapplying a command. LIST snapshots only that sender's rows at handling
+time, so a later UNWATCH cannot erase an earlier LIST reply. Conflicts are
+rejected rather than overwritten.
+
+For a permitted LIST reply, call `nd.beginReply(inbox,'NATIVE_LIST_ITEM_ID')` and
+store the inbox **before** sending its returned snapshot once to that record's
+verified native sender. This records `sending`; a second begin for the same ID
+is refused. Store `nd.settleReply(inbox,id,'sent')` only after a confirmed send,
+or `'unknown'` after any uncertain effect. Do not send a LIST twice by bypassing
+this guard or because the same pending item was read again. Reconcile the
+original native attempt/recipient history before settling unknown as sent, or
+as `'not-sent'` only with positive non-delivery evidence. Unknown never blindly
+repeats. A permission gap pauses that reply record locally. These replies are
+explicit LIST results, never WATCH/UNWATCH receipts or protocol ACKs.
 
 Only **after** actually handling an item (including a reported rejection),
 receipt its stable native ID with `const inbox=load('nd.inbox'); nd.ackInbox(inbox,['ACTUALLY_PROCESSED_ITEM_ID']); store('nd.inbox',inbox)`.
+The helper requires its handling/rejection record first; a LIST must also have
+a recorded send outcome or explicit pause. An unknown LIST reply retains its
+reconciliation state after the item is receipted.
 Reading is not processing: never baseline-ack all currently visible IDs, guess
 an ID, or mark a new item consumed before handling it. Initially visible WATCH
 items need this same explicit processing/receipt; otherwise the next pump
@@ -108,10 +142,10 @@ correctly returns them again. Restore existing rows/receipts across runtime
 reloads; genuinely lost state needs reconciliation, not silent replay.
 These are local cache receipts only; they never send a protocol ACK or response.
 
-2. Launch exactly one awaited **continuous pump**, using the complete functions.exec cell below. `nd.run` is an internal bounded slice, not the model's observation loop. The pump keeps ordinary `resume`, budget yields, timeouts, source attention and empty/no-change reads inside executable code. Such observations never pause or expire a watch. It returns only for delivery, a real error, a confirmed native inbox interruption/new provider item, or no remaining observing/ready rows. Self-read checkpoints run between waits, during backoff at most one second apart (plus read latency), and before returning delivery. Both idle and active sources get inbox opportunities even when native waits return immediately.
+2. Launch exactly one awaited **continuous pump**, using the complete functions.exec cell below. `nd.run` is an internal bounded slice, not the model's observation loop. The pump keeps ordinary `resume`, budget yields, timeouts, source attention and empty/no-change reads inside executable code. Such observations never pause or expire a watch. It returns only for delivery, a real error, a confirmed native inbox interruption/new provider item, or no remaining observing/ready rows. Ordinary self-reads between waits/backoff are throttled to five-second intervals; pump entry, genuine native interruption, ready delivery and the explicit pre-send check force a fresh incremental read. This limits ordinary idle history growth without allowing a visible pending cancellation past a delivery checkpoint.
 
 ```js
-// @exec: {"yield_time_ms": 300000, "max_output_tokens": 4000}
+// @exec: {"yield_time_ms": 60000, "max_output_tokens": 4000}
 const nd=(0,eval)(load('nd.code'))(async (name,args)=>{
   if (!['list_threads','read_thread','wait_threads'].includes(name)) throw Error('Unsupported tool')
   const call=tools['mcp__codex_app__'+name] ?? tools['codex_app__'+name]
@@ -140,7 +174,7 @@ If functions.exec returns **Script running with cell ID**, the pump is still
 active. Immediately call **functions.wait** with that exact returned ID:
 
 ```json
-{"cell_id":"EXACT_RUNNING_CELL_ID","yield_time_ms":300000,"max_tokens":4000}
+{"cell_id":"EXACT_RUNNING_CELL_ID","yield_time_ms":60000,"max_tokens":4000}
 ```
 
 Repeat functions.wait on the same ID while it reports a running cell. Do not
@@ -152,9 +186,13 @@ holding the pump again, not a final answer. The cached flag is a guard, not proo
 that a native cell stopped: use its actual wait result. After a confirmed host
 abort, reconcile the original cell and volatile rows before clearing a stale
 flag; never clear it merely because waiting took time.
-The requested long yield minimizes routine model handoffs; it does not increase
+The requested bounded yield limits routine model handoffs; it does not increase
 the helper's shorter poll/backoff intervals or guarantee an indefinitely held
 cell. If the host caps the wait or yields earlier, keep the same wait protocol.
+Observed native input materialization can wait for an outer exec/wait yield:
+an incoming message may be absent even from an external full thread read until
+that boundary. The helper cannot detect an invisible provider queue. There is
+no input-delivery SLA or guaranteed indefinite background execution.
 
 The recognized native wait interruption is the parsed response
 `{"message":"Wait interrupted by new input.","timedOut":false}` with no `wake`

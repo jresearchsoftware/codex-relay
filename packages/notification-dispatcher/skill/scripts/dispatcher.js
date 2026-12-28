@@ -98,11 +98,35 @@
     check(first.thread?.id===inbox.threadId && first.thread?.hostId===inbox.hostId, 'Wrong inbox thread')
     const turn = first.turns?.[0]
     check(turn?.id===inbox.turnId && turn.status==='inProgress', 'Dispatcher current turn changed; reconcile binding')
-    const seen = new Set(), incoming = new Map()
-    let page = turn
+    const identity = item => JSON.stringify([item.type,item.namespace,item.name,item.tool,
+      item.type==='functionCallOutput' && item.namespace==='codex_app' && item.name==='send_message_to_thread'
+        && item.output?.text?.trimStart().startsWith('<codex_delegation') ? item.output.text : null])
+    const stable = item => typeof item.id==='string' && item.id.length>0 &&
+      (item.type==='functionCallOutput' || item.type==='dynamicToolCall' && item.status==='completed')
+    const seen = new Set(), chunks = []
+    let page = turn, found = !inbox.frontier
     while (true) {
       check(Array.isArray(page.items), 'Missing inbox items')
-      for (const item of page.items) {
+      const at = inbox.frontier ? page.items.findIndex(item=>item.id===inbox.frontier.id) : -1
+      if (at>=0) {
+        check(identity(page.items[at])===inbox.frontier.identity, 'Conflicting inbox history frontier')
+        chunks.unshift(page.items.slice(at+1))
+        found=true
+        break
+      }
+      // Native pages are newest chunks; each chunk is chronological.
+      chunks.unshift(page.items)
+      const cursor = page.nextItemCursor
+      check(!page.itemPage?.hasMore || cursor, 'Incomplete inbox item page without supported cursor')
+      if (!cursor) break
+      check(typeof cursor==='string' && !seen.has(cursor), 'Repeated or invalid inbox item cursor')
+      seen.add(cursor)
+      page = await read('read_thread',{...args,itemCursor:cursor})
+      check(page.threadId===inbox.threadId && page.turnId===inbox.turnId, 'Wrong inbox continuation')
+    }
+    check(found, 'Inbox history frontier missing; reconcile true history loss')
+    const items = chunks.flat(), incoming = new Map()
+    for (const item of items) {
         if (item.type!=='functionCallOutput' || item.namespace!=='codex_app' || item.name!=='send_message_to_thread') continue
         check(typeof item.id==='string' && item.id.length>0 && item.id.length<=1024, 'Missing native item identity')
         const output = item.output
@@ -113,24 +137,63 @@
         check(/^<codex_delegation>\s*<source_thread_id>[a-zA-Z0-9_:.-]{1,256}<\/source_thread_id>\s*<input>[\s\S]*<\/input>\s*<\/codex_delegation>$/.test(output.text), 'Unrecognized native delegation wrapper')
         const old = incoming.get(item.id)
         check(!old || old.output.text===output.text, 'Conflicting duplicate native item identity')
+        const prior = (inbox.pending??[]).find(x=>x.id===item.id)
+        const handled = (inbox.handled??[]).find(x=>x.id===item.id)
+        check((!prior || prior.output.text===output.text) && (!handled || handled.nativeText===output.text), 'Conflicting retained native item identity')
         incoming.set(item.id,{type:item.type,id:item.id,name:item.name,namespace:item.namespace,output:{text:output.text,truncated:false}})
-      }
-      const cursor = page.nextItemCursor
-      check(!page.itemPage?.hasMore || cursor, 'Incomplete inbox item page without supported cursor')
-      if (!cursor) break
-      check(typeof cursor==='string' && !seen.has(cursor), 'Repeated or invalid inbox item cursor')
-      seen.add(cursor)
-      page = await read('read_thread',{...args,itemCursor:cursor})
-      check(page.threadId===inbox.threadId && page.turnId===inbox.turnId, 'Wrong inbox continuation')
     }
     // Reading is not acknowledgement. Only the model can receipt a processed command.
-    inbox.pending = [...incoming.values()].filter(item=>!inbox.processedIds.includes(item.id))
+    const pending = [...(inbox.pending??[])]
+    for (const item of incoming.values())
+      if (!inbox.processedIds.includes(item.id) && !pending.some(x=>x.id===item.id)) pending.push(item)
+    inbox.pending=pending
+    const newest=items.filter(stable).at(-1)
+    if (newest) inbox.frontier={id:newest.id,identity:identity(newest)}
+    inbox.lastReadAt=now()
     return inbox.pending
+  }
+  function handleInbox(rows,inbox,itemId,sender) {
+    check(id(sender), 'Require verified native sender')
+    inbox.handled??=[]
+    const old=inbox.handled.find(x=>x.id===itemId)
+    if (old) { check(old.sender===sender, 'Conflicting handled item'); return old }
+    const item=inbox.pending?.find(x=>x.id===itemId)
+    check(item, 'Handle only a pending native item')
+    const parts=/^<codex_delegation>\s*<source_thread_id>([a-zA-Z0-9_:.-]{1,256})<\/source_thread_id>\s*<input>([\s\S]*)<\/input>\s*<\/codex_delegation>$/.exec(item.output.text)
+    check(parts && parts[1]===sender, 'Verified sender differs from native wrapper')
+    const input=parts[2]
+    const record={id:itemId,sender,input,nativeText:item.output.text}
+    let cmd
+    try { cmd=JSON.parse(input) }
+    catch { record.status='rejected'; record.reason='Invalid JSON' }
+    if (!record.status) {
+      try {
+        const result=command(rows,sender,cmd)
+        record.status='handled'; record.action=cmd.action
+        if (cmd.action==='LIST') { record.result=JSON.parse(JSON.stringify(result)); record.replyState='ready' }
+      } catch(e) { record.status='rejected'; record.reason=String(e).slice(0,180) }
+    }
+    inbox.handled.push(record)
+    return record
+  }
+  function beginReply(inbox,itemId) {
+    const record=inbox.handled?.find(x=>x.id===itemId)
+    check(record?.status==='handled' && record.action==='LIST' && record.replyState==='ready', 'LIST reply is not ready')
+    record.replyState='sending'
+    return record.result
+  }
+  function settleReply(inbox,itemId,outcome) {
+    const record=inbox.handled?.find(x=>x.id===itemId)
+    check(record?.action==='LIST' && ['sending','unknown'].includes(record.replyState), 'No LIST reply to reconcile')
+    check(['sent','unknown','not-sent'].includes(outcome), 'Unknown LIST delivery outcome')
+    record.replyState=outcome==='not-sent' ? 'ready' : outcome
   }
   function ackInbox(inbox, ids) {
     check(Array.isArray(ids) && ids.length>0 && new Set(ids).size===ids.length, 'Expected processed native item IDs')
     check(Array.isArray(inbox?.processedIds) && Array.isArray(inbox.pending)
       && ids.every(id=>inbox.pending.some(item=>item.id===id)), 'Receipt requires a pending native item')
+    check(ids.every(id=>inbox.handled?.some(x=>x.id===id && ['handled','rejected'].includes(x.status)
+      && (x.action!=='LIST' || ['sent','unknown','paused'].includes(x.replyState)))), 'Handle/reconcile each item before receipt')
     for (const id of ids) if (!inbox.processedIds.includes(id)) inbox.processedIds.push(id)
     inbox.pending=inbox.pending.filter(item=>!ids.includes(item.id))
   }
@@ -162,7 +225,7 @@
         } catch(e) { w.state='paused'; w.reason=String(e).slice(0,180); failed=true }
       }
       if (failed && stopOnError) return 'error'
-      if (interrupt && await interrupt()) return 'inbox'
+      if (interrupt && await interrupt(next(rows)==='deliver')) return 'inbox'
       if (next(rows)==='deliver') return 'deliver'
       if (next(rows)==='idle') return 'idle'
       if (now()>=end) return 'resume'
@@ -192,10 +255,14 @@
   }
   async function pump(rows, {inbox,checkpoint=()=>{},sliceMs=300000}={}) {
     check(Number.isFinite(sliceMs) && sliceMs>0, 'Invalid pump slice')
-    const interrupt = async () => (await readInbox(inbox)).length>0
+    const interrupt = async (force=false) => {
+      if (force || typeof inbox?.lastReadAt!=='number' || now()<inbox.lastReadAt || now()-inbox.lastReadAt>=5000) await readInbox(inbox)
+      return (inbox.pending??[]).length>0
+    }
     await checkpoint(rows)
+    if (await interrupt(true)) { await checkpoint(rows); return 'inbox' }
     while (true) {
-      if (await interrupt()) { await checkpoint(rows); return 'inbox' }
+      if (await interrupt(next(rows)==='deliver')) { await checkpoint(rows); return 'inbox' }
       if (next(rows)!=='observe') return next(rows)
       const started = now()
       let reason
@@ -225,5 +292,5 @@
     else if (outcome === 'unknown') { w.state='paused'; w.reason='delivery-unknown' }
     else { w.state='ready'; delete w.reason }
   }
-  return {discover,command,readInbox,ackInbox,run,pump,next,beginSend,settleSend}
+  return {discover,command,readInbox,handleInbox,beginReply,settleReply,ackInbox,run,pump,next,beginSend,settleSend}
 })

@@ -460,17 +460,20 @@ test('current-turn native inbox follows real flat item continuations and acknowl
   const nd = helper(() => {}, undefined, undefined, async args => {
     assert.equal(args.includeOutputs, true); assert.equal(args.includeTurns, true);
     assert.equal(args.maxOutputCharsPerItem, 20000);
-    if (!args.itemCursor) return inboxPage([first, ...unrelated], { nextItemCursor: 'opaque-items' });
+    if (!args.itemCursor) return inboxPage([list, cancel, ...unrelated], { nextItemCursor: 'opaque-items' });
     assert.equal(args.itemCursor, 'opaque-items');
-    return { threadId: 'dispatcher', turnId: 'current', items: [first, list, cancel], nextItemCursor: null };
+    return { threadId: 'dispatcher', turnId: 'current', items: [first, list], nextItemCursor: null };
   });
-  const inbox = inboxBinding();
+  const inbox = inboxBinding(), rows = [];
   assert.deepEqual((await nd.readInbox(inbox)).map(x => x.id), ['initial-watch', 'later-list', 'later-cancel']);
   assert.deepEqual(inbox.processedIds, []); // Initial visible commands are never silently baselined.
   assert.equal((await nd.readInbox(inbox)).length, 3);
+  nd.handleInbox(rows, inbox, 'initial-watch', 'sender');
   nd.ackInbox(inbox, ['initial-watch']);
   assert.deepEqual((await nd.readInbox(inbox)).map(x => x.id), ['later-list', 'later-cancel']);
   assert.throws(() => nd.ackInbox(inbox, ['not-read']), /pending native item/);
+  nd.handleInbox(rows, inbox, 'later-list', 'sender'); nd.beginReply(inbox, 'later-list'); nd.settleReply(inbox, 'later-list', 'sent');
+  nd.handleInbox(rows, inbox, 'later-cancel', 'sender');
   nd.ackInbox(inbox, ['later-list', 'later-cancel']);
   assert.deepEqual(await nd.readInbox(inbox), []);
 });
@@ -514,12 +517,13 @@ test('idle immediate waits detect all LIST and UNWATCH inputs during backoff bey
   });
   const rows = register(nd), inbox = inboxBinding();
   assert.equal(await nd.pump(rows, { inbox }), 'inbox');
-  assert.equal(time, 45000); assert.ok(waits >= 9 && selfReads > waits);
+  assert.equal(time, 45000); assert.ok(waits >= 9 && selfReads > waits && selfReads <= 12);
   assert.equal(rows[0].state, 'watching');
   assert.deepEqual(inbox.pending.map(x => x.id), ['list', 'cancel']);
-  assert.equal(nd.command(rows, 'sender', { action: 'LIST' }).length, 1);
+  assert.equal(nd.handleInbox(rows, inbox, 'list', 'sender').result.length, 1);
+  nd.beginReply(inbox, 'list'); nd.settleReply(inbox, 'list', 'sent');
   nd.ackInbox(inbox, ['list']);
-  nd.command(rows, 'sender', { action: 'UNWATCH', ...source }); nd.ackInbox(inbox, ['cancel']);
+  nd.handleInbox(rows, inbox, 'cancel', 'sender'); nd.ackInbox(inbox, ['cancel']);
   assert.equal(await nd.pump(rows, { inbox }), 'idle');
   assert.equal(rows.length, 0); // Nothing was delivered; both commands were processed.
 });
@@ -534,8 +538,8 @@ test('active registration arriving between native waits releases the pump withou
   }, async ms => { time += ms; }, () => time, async () => inboxPage(time >= 1000 ? [incoming] : []));
   const inbox = inboxBinding(), rows = register(nd, watch({ mode: 'turn-completed', markers: undefined }));
   assert.equal(await nd.pump(rows, { inbox }), 'inbox');
-  assert.equal(waits, 1); assert.equal(time, 1000);
-  nd.command(rows, 'sender', watch({ threadId: 'added', mode: 'turn-completed', markers: undefined }));
+  assert.equal(waits, 1); assert.equal(time, 5000);
+  nd.handleInbox(rows, inbox, 'add', 'sender');
   nd.ackInbox(inbox, ['add']); complete = true;
   assert.equal(await nd.pump(rows, { inbox }), 'deliver');
   assert.equal(rows.length, 2);
@@ -552,7 +556,7 @@ test('a cancel visible at the post-inspection checkpoint precedes ready delivery
   assert.equal(await nd.pump(rows, { inbox }), 'inbox');
   assert.equal(rows[0].state, 'ready');
   assert.equal(inbox.pending[0].id, 'cancel-ready');
-  nd.command(rows, 'sender', { action: 'UNWATCH', ...source }); nd.ackInbox(inbox, ['cancel-ready']);
+  nd.handleInbox(rows, inbox, 'cancel-ready', 'sender'); nd.ackInbox(inbox, ['cancel-ready']);
   assert.equal(await nd.pump(rows, { inbox }), 'idle'); assert.equal(rows.length, 0);
 });
 
@@ -571,6 +575,83 @@ test('a failed native wait remains an error for reconciliation, never ordinary r
   assert.equal(await nd.pump(rows, { inbox }), 'idle'); assert.equal(waits, 1);
   nd.command(rows, 'sender', { action: 'UNWATCH', ...source });
   assert.equal(rows.length, 0); assert.equal(await nd.pump(rows, { inbox }), 'idle');
+});
+
+test('history frontier advances across self-tool items with bounded incremental pages and retained pending order', async () => {
+  const tool = id => ({ type: 'dynamicToolCall', id, tool: 'read_thread', status: 'completed', success: true, durationMs: 1 });
+  const history = [delegation('initial', JSON.stringify(watch())), ...Array.from({ length: 500 }, (_, i) => tool('old-' + i))];
+  let calls = 0;
+  const nd = helper(() => {}, undefined, undefined, async args => {
+    calls++;
+    const end = args.itemCursor ? Number(args.itemCursor.slice('older-'.length)) : history.length;
+    const start = Math.max(0, end - 100), items = history.slice(start, end);
+    const nextItemCursor = start ? 'older-' + start : null;
+    // The provider records this completed read after returning its observed window.
+    history.push(tool('self-' + calls));
+    return args.itemCursor ? { threadId: 'dispatcher', turnId: 'current', items, nextItemCursor }
+      : inboxPage(items, { nextItemCursor });
+  });
+  const inbox = inboxBinding(), rows = [];
+  await nd.readInbox(inbox); assert.equal(calls, 6);
+  nd.handleInbox(rows, inbox, 'initial', 'sender'); nd.ackInbox(inbox, ['initial']);
+  const initialCalls = calls;
+  for (let i = 1; i <= 200; i++) {
+    for (let n = 0; n < (i === 125 ? 250 : 20); n++) history.push(tool(`external-${i}-${n}`));
+    if (i === 50) history.push(delegation('retained-list'));
+    if (i === 100) history.push(delegation('retained-cancel', JSON.stringify({ action: 'UNWATCH', ...source })));
+    const before = calls;
+    await nd.readInbox(inbox);
+    assert.equal(calls - before, i === 125 ? 3 : 1);
+    assert.notEqual(inbox.frontier.id, 'initial');
+  }
+  assert.equal(calls - initialCalls, 202); // Thousands of old tool items do not add pages per checkpoint.
+  assert.deepEqual(inbox.pending.map(x => x.id), ['retained-list', 'retained-cancel']);
+  assert.equal(inbox.processedIds.length, 1);
+  const frontierIndex = history.findIndex(x => x.id === inbox.frontier.id), frontier = history[frontierIndex];
+  frontier.tool = 'conflicting-tool';
+  await assert.rejects(nd.readInbox(inbox), /Conflicting inbox history frontier/);
+  frontier.tool = 'read_thread';
+  history.splice(frontierIndex, 1);
+  const beforeLoss = calls;
+  await assert.rejects(nd.readInbox(inbox), /true history loss/);
+  assert.ok(calls - beforeLoss > 40); // Exhaust actual older pages before declaring loss.
+  assert.deepEqual(inbox.pending.map(x => x.id), ['retained-list', 'retained-cancel']);
+  history.splice(frontierIndex, 0, frontier); // Explicit fixture reconciliation restores the known boundary.
+  frontier.durationMs = 99; frontier.success = false; // Lifecycle fields are not immutable identity.
+  await nd.readInbox(inbox);
+  const result = nd.handleInbox(rows, inbox, 'retained-list', 'sender');
+  assert.equal(result.result.length, 1);
+  nd.beginReply(inbox, result.id); nd.settleReply(inbox, result.id, 'sent'); nd.ackInbox(inbox, [result.id]);
+  nd.handleInbox(rows, inbox, 'retained-cancel', 'sender'); nd.ackInbox(inbox, ['retained-cancel']);
+  assert.equal(rows.length, 0); assert.deepEqual(await nd.readInbox(inbox), []);
+  assert.equal(nd.handleInbox(rows, inbox, result.id, 'sender'), result);
+  assert.throws(() => nd.beginReply(inbox, result.id), /not ready/);
+});
+
+test('native item handling rejects malformed JSON without mutation and guards LIST reply attempts/reconciliation', async () => {
+  const malformed = '{"action":"UNWATCH","hostId":"local","threadId":"source","turnId":"anchor}';
+  const native = [delegation('bad-cancel', malformed), delegation('list-once')];
+  const nd = helper(() => {}, undefined, undefined, async () => inboxPage(native));
+  const rows = register(nd), inbox = inboxBinding();
+  await nd.readInbox(inbox);
+  assert.throws(() => nd.ackInbox(inbox, ['bad-cancel']), /Handle\/reconcile/);
+  const rejected = nd.handleInbox(rows, inbox, 'bad-cancel', 'sender');
+  assert.equal(rejected.status, 'rejected'); assert.equal(rejected.reason, 'Invalid JSON');
+  assert.equal(rows.length, 1); assert.equal(rows[0].state, 'watching');
+  nd.ackInbox(inbox, ['bad-cancel']);
+  assert.throws(() => nd.handleInbox(rows, inbox, 'list-once', 'different-sender'), /Verified sender/);
+  const record = nd.handleInbox(rows, inbox, 'list-once', 'sender');
+  assert.equal(nd.beginReply(inbox, record.id).length, 1);
+  assert.equal(nd.handleInbox(rows, inbox, record.id, 'sender'), record);
+  assert.throws(() => nd.beginReply(inbox, record.id), /not ready/);
+  assert.throws(() => nd.ackInbox(inbox, [record.id]), /Handle\/reconcile/);
+  nd.settleReply(inbox, record.id, 'unknown'); nd.ackInbox(inbox, [record.id]);
+  assert.deepEqual(await nd.readInbox(inbox), []);
+  assert.throws(() => nd.beginReply(inbox, record.id), /not ready/); // Unknown never blindly repeats.
+  nd.settleReply(inbox, record.id, 'not-sent'); // Only after positive external non-delivery reconciliation.
+  nd.beginReply(inbox, record.id); nd.settleReply(inbox, record.id, 'sent');
+  assert.throws(() => nd.beginReply(inbox, record.id), /not ready/);
+  assert.equal(rows.length, 1);
 });
 
 test('positive non-delivery reconciliation alone permits retry, and cancellation wins', async () => {

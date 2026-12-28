@@ -104,13 +104,20 @@ watch. Launch the Skill's complete continuous `pump` cell and hold its returned
 running cell with `functions.wait` until it settles. Ordinary `run` slices stay
 inside that one executable pump; do not finalize a dispatcher turn while a pump
 or observing watch remains. Bind the actual current dispatcher thread/turn and
-preserve explicit processed-item receipts. Self-read checkpoints detect all new
-provider-native delegations between waits/during backoff and before delivery;
-only receipt items after handling them. The confirmed native wait interruption
+preserve the incremental history frontier, pending commands, per-item handling
+and reply records, and explicit processed-item receipts. Ordinary idle self-reads
+are throttled to five seconds; forced entry/delivery checks retain visible
+cancel precedence. The frontier advances across completed self-tool history
+without discarding pending commands. Use handleInbox on each native item;
+malformed JSON rejects without mutation, and beginReply/settleReply prevent
+duplicate or uncertain LIST resend. Only receipt items after handling them.
+The confirmed native wait interruption
 also returns control. Empty wakes and source changes are not inbox commands.
-The copyable cells request long yields, with mandatory continued waiting if the
+The copyable cells request 60-second yields, with mandatory continued waiting if the
 host returns a running cell earlier. This does not lengthen inbox backoff or
-guarantee indefinite cell lifetime. Elapsed
+guarantee indefinite cell lifetime or an input-delivery SLA. Provider-invisible
+queued messages may materialize only at an outer yield; the helper cannot read
+an input absent from native history. Elapsed
 time or a count of empty returns is not an error. Actual evidence/read errors
 and uncertain sends still need their documented reconciliation.
 A projection update does not restart the dispatcher or grant

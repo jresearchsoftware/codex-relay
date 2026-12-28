@@ -63,28 +63,57 @@ current dispatcher turn while no wait interruption arrived, including a LIST
 pending more than 40 seconds. An event release later allowed cancellation, but
 did not recover that missed LIST. Wait interruption alone is insufficient.
 
-The pump therefore also reads its explicitly bound current dispatcher turn with
-includeOutputs:true between waits, during backoff at one-second checkpoints
-(plus read latency), and before returning delivery. It follows the actual native
+Later `387eec5` Windows observation found a different provider boundary: LIST
+sent around +35 seconds and UNWATCH around +100 seconds were absent even from
+external full-pagination thread reads for more than 220 seconds. They appeared
+around the first 300-second outer exec/wait yield, without a source event. The
+USER fixture processed both correctly. The PROJECT fixture replied twice to
+one LIST; its actual outbound UNWATCH JSON was malformed, so its later event
+does **not** prove a valid cancellation regression. These facts supersede any
+earlier interpretation of that particular fixture as ignoring a valid cancel.
+Previous separate valid-cancel observations retain only their own scope.
+
+Repeated full self-reads also grew to 646–694 scanned items after 27 idle waits.
+The pump now reads its explicitly bound current dispatcher turn with
+includeOutputs:true, throttling ordinary idle/backoff reads to five-second
+intervals. Entry, genuine native interruption, ready return and explicit
+pre-send checks force a fresh read. It follows the actual native
 turn.nextItemCursor and flat threadId/turnId/items/nextItemCursor continuation
 shape, checking the binding and complete delegation outputs throughout. Only
 provider-native functionCallOutput items with codex_app/send_message_to_thread,
 stable item IDs and the complete native delegation wrapper are returned as
-pending inbox. Ordinary tool results and source/assistant content are ignored.
+pending inbox. Ordinary tool results and source/assistant content are not commands.
+After the initial complete scan it stops older pagination at a known stable
+history item frontier. The frontier advances across completed dynamicToolCall
+self-read items as well as native delegation outputs. Newest chunks contain
+chronological items; older new chunks are merged before newer ones. Immutable
+ID/type/provider/tool identity is distinct from mutable lifecycle metadata.
+The retained pending-command queue and receipts are independent of this
+frontier: advancing reads never acknowledges or forgets an unhandled command.
+Only exhaustion of the actual older pages without the known frontier, or
+conflicting identity, reports true history loss for reconciliation.
 The helper returns all pending items; reading never acknowledges processing.
-The model receipts each ID only after handling its actual outer delegation,
-including initially visible commands. Duplicate IDs deduplicate only identical
+The model verifies each actual outer sender and uses per-item handleInbox for
+the exact native JSON input. Malformed JSON is recorded as rejected without
+watch mutation. Repeated handling returns the same record; LIST snapshots and
+beginReply/settleReply guard the one native reply attempt before send. Unknown
+reply effects require reconciliation, never blind replay. Only then may the
+model receipt that ID, including initially visible commands. These receipts
+are local cache bookkeeping, not protocol ACKs. Duplicate IDs deduplicate only identical
 evidence; conflicting IDs, truncation and incomplete pagination fail visibly.
 Source marker reads also refuse a remaining native nextItemCursor rather than
-claiming a clipped final is complete. There is no command execution/history
-parser, inferred callback address or cross-cell cache signaling.
+claiming a clipped final is complete. Native JSON is data; watched histories
+never become a command channel. No callback address is inferred from payloads,
+and the cache is not a live channel between running cells.
 
 Pending cancellation visible at the checkpoint precedes ready delivery. There
 is no atomicity claim for arrivals after the last check. Both launch and wait
-cells request a long 300000 ms yield to reduce routine model handoffs, while the
+cells request a bounded 60000 ms yield, while the
 poll/backoff checkpoints stay short. A host may cap/yield earlier; the model
 must continue waiting for that exact running cell. This is not a guarantee of
-indefinite execution. One later PROJECT retry finalized around 131 seconds and
+indefinite execution or an input-delivery SLA. Provider-invisible queued input
+cannot be discovered by a source helper; observed yield-time materialization
+does not establish a guaranteed timing contract. One earlier PROJECT retry finalized around 131 seconds and
 also had a failed native wait later reported as App read failed; causal ordering
 is unknown. A separate USER callback/wake succeeded after 185 seconds. Preserve
 these as scoped observations, not proof that the failed wait was normal or that
@@ -105,6 +134,12 @@ during backoff after 45 seconds, active registration between waits, all-item
 processing/explicit receipts, real item pagination, truncation/identity errors,
 visible cancellation against ready delivery, and failed native waits without
 duplicate callback or automatic retry.
+The growing-history regression advances 200 checkpoints through thousands of
+completed tool items: after the initial six-page scan, ordinary checkpoints
+take one page and a 250-item burst takes three. Pending LIST/UNWATCH order is
+retained across those frontier advances; true loss exhausts older pagination
+and preserves pending state. Separate tests reject malformed cancel JSON with
+no mutation and guard duplicate/unknown LIST reply effects.
 
 ## Linux
 
@@ -266,6 +301,14 @@ registration during active backoff/between waits. Read back the current native
 turn binding, pending stable item IDs and explicit post-processing receipts;
 check that every command is handled once and that a visible cancellation blocks
 the pending callback. Keep actual read failures distinct from ordinary timeout.
+Generate fixture commands with JSON.stringify and privately inspect the actual
+emitted native JSON, not a reconstruction, before scoring cancellation. Inspect
+frontier progress across completed self-tool items and read/page counts over
+multiple idle cycles; preserve pending command IDs/handling/reply states across
+outer 60-second yields. Verify one reply per LIST item ID and no blind repeat
+after an uncertain effect. A malformed cancel tests rejection, not cancellation.
+Record delayed provider materialization separately from visible-item processing;
+do not infer an inbox SLA or background guarantee from a successful probe.
 
 Report which selected path/version actually executed, exact source/registration
 and result correlation, send count, native receiver wake and absent ACKs.
