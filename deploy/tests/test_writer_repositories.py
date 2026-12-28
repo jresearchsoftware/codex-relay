@@ -18,6 +18,7 @@ import config
 import managed_pool
 import pool_eligibility
 import workflow_projection
+from test_identity import ordinary_identity, ordinary_tmp_path, own_fixture, process_identity
 from test_managed_pool import inputs, MemoryState, Remote, Host
 
 
@@ -295,18 +296,24 @@ def test_optional_repository_runtime_account_preserves_existing_owner_settings(e
         {'group': 'second-runtime', 'home': '/var/lib/example/runtime-users/second-runtime', 'shell': '/usr/sbin/nologin'})
 
 
-@pytest.mark.skipif(sys.platform != 'linux' or os.geteuid() == 0, reason='non-root native Linux runtime identity')
-def test_installed_launcher_binds_actual_user_to_repository_before_credential_access(tmp_path):
+@pytest.mark.skipif(sys.platform != 'linux', reason='native Linux runtime identity')
+def test_installed_launcher_binds_actual_user_to_repository_before_credential_access(ordinary_tmp_path):
     import grp
+    tmp_path = ordinary_tmp_path
+    account = ordinary_identity()
     value = shared()
-    actual_user = subprocess.check_output(['/usr/bin/id', '-un'], text=True).strip()
+    actual_user = subprocess.check_output(['/usr/bin/id', '-un'], text=True,
+                                          **process_identity(account)).strip()
+    assert actual_user == account.pw_name
     value['consumer']['repositoryRuntimeUsers'] = {'example-org/second': actual_user}
     compiled = yaml.safe_load((ROOT / 'deploy/ansible/group_vars/all.yml').read_text())
     compiled.update(config.compile_inputs(value))
     compiled.update(relay_dispatch_work_root=str(tmp_path / 'work'), relay_config_root=str(tmp_path / 'config'),
-                    relay_codex_work_group=grp.getgrgid(os.getgid()).gr_name,
+                    relay_codex_work_group=grp.getgrgid(account.pw_gid).gr_name,
                     relay_diagnostics_config_path=str(tmp_path / 'diagnostics.json'),
-                    relay_codex_diagnostic_path=str(ROOT / 'deploy/ansible/roles/relay_codex_runtime/files/relay-codex-diagnostic.mjs'))
+                    relay_codex_diagnostic_path=str(tmp_path / 'relay-codex-diagnostic.mjs'))
+    (tmp_path / 'relay-codex-diagnostic.mjs').write_text(
+        (ROOT / 'deploy/ansible/roles/relay_codex_runtime/files/relay-codex-diagnostic.mjs').read_text())
     (tmp_path / 'diagnostics.json').write_text('{"schemaVersion":"1.0","mode":"normal"}')
     source = (ROOT / 'deploy/ansible/roles/relay_codex_runtime/templates/relay-codex-launcher.mjs.j2').read_text()
     rendered = Templar(loader=DataLoader(), variables=compiled).template(source, convert_data=False)
@@ -322,8 +329,11 @@ def test_installed_launcher_binds_actual_user_to_repository_before_credential_ac
         (cwd / '.git').mkdir()
         (sandbox / 'task-input.md').write_text('synthetic input')
         (sandbox / 'codex-result-schema.json').write_text('{"type":"object"}')
+        own_fixture(tmp_path, account)
         result = subprocess.run(['node', str(launcher), 'exec', '--json', '--model', 'synthetic',
                                  '--effort', 'low', '--input-file', str(sandbox / 'task-input.md'),
-                                 '--cwd', str(cwd), '--owner-smoke'], capture_output=True, text=True)
+                                 '--cwd', str(cwd), '--owner-smoke'], capture_output=True, text=True,
+                                cwd=tmp_path, **process_identity(account))
         assert result.returncode == 64
         assert 'CODEX_LAUNCHER_' + expected in result.stderr
+    print(f'actual launcher UID={account.pw_uid} GID={account.pw_gid}; caller binding rejected before credentials')

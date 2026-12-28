@@ -17,12 +17,22 @@ from jinja2 import Environment, StrictUndefined
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / 'roles/relay_codex_runtime/templates/relay-codex-cleanup.py.j2'
+sys.path.insert(0, str(ROOT.parent))
+from test_identity import ordinary_identity, own_fixture, process_identity
+
+ORDINARY_CASES = {
+    'test_os_failure_has_bounded_safe_context_and_retains_private_artifact',
+    'test_unsearchable_directory_retains_stat_cause_without_permission_repair',
+    'test_pool_permission_damage_fixture_allows_real_sandbox_cleanup',
+    'test_parent_permissions_can_retain_empty_sandbox_with_exact_operation',
+}
 
 
 @unittest.skipIf(os.name != 'posix', 'descriptor-relative cleanup needs native Linux')
 class SandboxCleanupTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        self.ordinary = ordinary_identity() if self._testMethodName in ORDINARY_CASES else None
+        self.temp = tempfile.TemporaryDirectory(dir='/tmp' if self.ordinary and os.geteuid() == 0 else None)
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)
         self.work = self.base / 'work'
@@ -93,10 +103,15 @@ class SandboxCleanupTests(unittest.TestCase):
         self.assertTrue((saved / '.codex-sandbox/private').exists())
 
     def invoke(self, cwd=None, identity=None):
+        if self.ordinary:
+            own_fixture(self.base, self.ordinary)
+        options = process_identity(self.ordinary) if self.ordinary else {}
         result = subprocess.run([sys.executable, '-I', '-S', str(self.helper),
             '--cwd', str(cwd or self.cwd), '--sandbox-identity', identity or self.identity],
-            text=True, capture_output=True, timeout=10)
+            cwd=self.base, text=True, capture_output=True, timeout=10, **options)
         self.assertEqual(result.stderr, '')
+        if self.ordinary:
+            print(f'cleanup child UID={self.ordinary.pw_uid} GID={self.ordinary.pw_gid}; {result.stdout.strip()}')
         return result.returncode, json.loads(result.stdout)
 
     def test_private_descendants_removed_without_mode_repair(self):
@@ -179,7 +194,6 @@ class SandboxCleanupTests(unittest.TestCase):
         self.assertEqual(receipt['code'], 'ENOENT')
         self.assertEqual(marker.read_text(), 'keep')
 
-    @unittest.skipIf(hasattr(os, 'geteuid') and os.geteuid() == 0, 'requires ordinary UID')
     def test_os_failure_has_bounded_safe_context_and_retains_private_artifact(self):
         self.private.chmod(0)
         try:
@@ -196,7 +210,6 @@ class SandboxCleanupTests(unittest.TestCase):
             self.private.chmod(0o700)
         self.assertTrue((self.private / 'private-state').exists())
 
-    @unittest.skipIf(hasattr(os, 'geteuid') and os.geteuid() == 0, 'requires ordinary UID')
     def test_unsearchable_directory_retains_stat_cause_without_permission_repair(self):
         self.private.chmod(0o600)
         try:
@@ -214,17 +227,29 @@ class SandboxCleanupTests(unittest.TestCase):
             self.private.chmod(0o700)
         self.assertTrue((self.private / 'private-state').exists())
 
-    @unittest.skipIf(hasattr(os, 'geteuid') and os.geteuid() == 0, 'requires ordinary UID')
     def test_pool_permission_damage_fixture_allows_real_sandbox_cleanup(self):
         # Run the actual incident-producing tests inside the sandbox, including
         # both active/stopped unsearchable cases. Pytest success alone missed
         # the permission residue in the original automatic attempts.
         (self.sandbox / 'tmp').mkdir()
+        source = ROOT.parent.parent
+        if os.geteuid() == 0:
+            # The child cannot read a /root checkout. Stage the actual test and
+            # its source dependencies without changing source permissions.
+            source = self.base / 'source'
+            for name in ('deploy', 'consumer', 'contracts', 'runtime'):
+                shutil.copytree(ROOT.parent.parent / name, source / name,
+                                ignore=shutil.ignore_patterns('__pycache__', 'target'))
+        own_fixture(self.base, self.ordinary)
+        environment = {**os.environ, 'TMPDIR': str(self.sandbox / 'tmp'), 'PYTHONDONTWRITEBYTECODE': '1'}
+        environment.pop('RELAY_TEST_DISPOSABLE', None)
+        environment.pop('RELAY_TEST_DISPOSABLE_PROJECT_ROOTS', None)
         result = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
-            str(ROOT.parent / 'tests/test_managed_pool.py'),
+            str(source / 'deploy/tests/test_managed_pool.py'),
             '-k', 'test_pool_external_relink_damage_requires_stopped_repair_without_mutation',
             '--basetemp', str(self.sandbox / 'tmp/pytest')],
-            text=True, capture_output=True, timeout=60)
+            cwd=source, env=environment, text=True, capture_output=True, timeout=60,
+            **process_identity(self.ordinary))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('12 passed', result.stdout)
         self.assertEqual(self.invoke(), (0, {'schemaVersion': 1, 'status': 'removed'}))
@@ -237,7 +262,6 @@ class SandboxCleanupTests(unittest.TestCase):
         self.assertEqual(receipt['code'], 'SANDBOX_CLEANUP_LIMIT_EXCEEDED')
         self.assertTrue((self.private / 'private-state').exists())
 
-    @unittest.skipIf(hasattr(os, 'geteuid') and os.geteuid() == 0, 'requires ordinary UID')
     def test_parent_permissions_can_retain_empty_sandbox_with_exact_operation(self):
         self.cwd.chmod(0o500)
         try:

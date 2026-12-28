@@ -18,6 +18,7 @@ BACKEND = ROOT / 'deploy/ansible'
 ROLE = BACKEND / 'roles/relay_codex_runtime'
 sys.path.insert(0, str(ROOT / 'deploy'))
 import config
+from test_identity import launch_group
 
 pytestmark = pytest.mark.skipif(sys.platform != 'linux', reason='native Linux group boundary')
 
@@ -69,7 +70,7 @@ def absent_group():
     pytest.fail('unable to choose an absent synthetic group')
 
 
-def launcher_fixture(tmp_path, topology, group, *, token_fifo=True, diagnostics_fifo=False):
+def launcher_fixture(tmp_path, topology, group, *, token_fifo=True, diagnostics_fifo=False, primary_gid=None):
     variables = compiled_variables(topology, group)
     work = tmp_path / 'work'
     cwd = work / 'event-171'
@@ -114,7 +115,8 @@ def launcher_fixture(tmp_path, topology, group, *, token_fifo=True, diagnostics_
             [node, '--experimental-default-type=module', str(launcher),
              *(args if arguments is None else arguments)],
             env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'},
-            stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=12)
+            stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=12,
+            **({'group': primary_gid, 'extra_groups': []} if primary_gid is not None else {}))
 
     return invoke, token
 
@@ -135,16 +137,16 @@ def test_rendered_launcher_rejects_launch_group_before_token_read(tmp_path, topo
 
 @pytest.mark.parametrize('topology', ['primary', 'secondary'])
 def test_rendered_launcher_accepts_actual_primary_group_before_token_boundary(tmp_path, topology):
-    import grp
-    group = grp.getgrgid(os.getgid()).gr_name
-    if os.getgid() == 0 or not re.fullmatch(r'[a-z][a-z0-9-]{0,30}', group):
-        pytest.skip('current nonzero primary group must fit deployment identity syntax')
-    invoke, token = launcher_fixture(tmp_path, topology, group, token_fifo=False)
+    group = launch_group()
+    primary_gid = group.gr_gid if os.geteuid() == 0 else None
+    invoke, token = launcher_fixture(tmp_path, topology, group.gr_name, token_fifo=False,
+                                    primary_gid=primary_gid)
     result = invoke()
     assert result.returncode == 64, result.stderr
     assert 'CODEX_LAUNCHER_ACCESS_TOKEN_UNAVAILABLE' in result.stderr.splitlines()
     assert 'WORK_GROUP_' not in result.stderr
     assert not token.exists()
+    print(f'actual launcher primary GID={group.gr_gid}; topology={topology}; token guard reached')
 
 
 @pytest.mark.parametrize('topology', ['primary', 'secondary'])
