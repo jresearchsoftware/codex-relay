@@ -50,6 +50,10 @@ supplies runtime readiness evidence.
 
 For explicitly selected Native work, follow the
 [Native start and recovery procedure](native-workflow.md#start-and-follow-one-assignment).
+After confirming the assignment, a Windows Project Manager follows the optional
+[Native notification handoff procedure](native-workflow.md#optional-windows-notification-handoffs)
+to register its actual initial work turn automatically when available and
+authorized, and to verify callbacks and arrange continuation or manual readback.
 For Privileged TEST, drive the [per-thread launch](native-workflow.md#launch-on-privileged-test)
 from this conversation, prepare the intended held thread, then deliver the work
 instruction and follow the original Coordinator through the actual result.

@@ -102,6 +102,79 @@ change the approach, seek focused advice or surface the concrete blocker.
 A bounded explanation of how to finish is insufficient while an authorized
 next action is available.
 
+### Optional Windows notification handoffs
+
+This procedure applies exclusively to Native assignments. Controller automatic
+and manual workflows remain outside its scope. It uses the independent
+[`notification-dispatcher` Skill](../../packages/notification-dispatcher/skill/SKILL.md)
+through its supported Client interface; that Skill owns discovery, installation
+selection, helper integrity, wire messages and delivery. The accepted package is
+`org.jresearch.ai/notification-dispatcher@1.0.0`, protocol 1. Its
+[installation guide](../../packages/notification-dispatcher/skill/references/installation.md)
+and [#402 installed evidence](https://github.com/jresearchsoftware/codex-relay/issues/402#issuecomment-8150373713)
+establish the usable Windows path and compatibility baseline. Before relying on
+it, identify the effective selected client and working dispatcher versions and
+compatibility. Source acceptance alone does not establish a live installation.
+Reuse the selected installation and owner-designated dispatcher.
+
+On a confirmed Native assignment, Windows Project Manager automatically sends
+one marker WATCH when the selected Skill, unique owner-designated dispatcher,
+native client operations and explicit owner permission covering this sender,
+recipient and purpose are available. Follow the Skill's Client procedure with
+`mode: "marker"` and `markers: ["RELAY_HANDOFF"]`. Bind its source `hostId`,
+Coordinator `threadId` and anchor `turnId` to the actual target and original
+assignment. Take the initial **work** turn from the real launch result or native
+readback. For Privileged TEST this is the later instruction to perform work,
+never the preparation/holding turn. If that identity is unavailable or ambiguous,
+leave monitoring unavailable and reconcile the existing launch; never guess a
+turn or repeat dispatch to obtain a registration anchor. Keep the mapping in
+the original conversation; exclude private routing IDs and histories from public
+Task, PR and qualification reports.
+
+Report a confirmed WATCH send as registration sent, separately from any evidence
+of observation or event delivery. WATCH needs no acknowledgement, dispatcher
+handshake or standing PM wait. End the PM turn normally while work proceeds.
+Registration does not require the Coordinator to acknowledge or wait for it.
+
+The Native Task Coordinator ends its final substantive report with one exact,
+standalone line `RELAY_HANDOFF` when responsibility for the next material action
+truly returns to Project Manager. The same marker covers a finished assignment,
+a concrete exhausted blocker or a required decision. The report states the
+verified result, last confirmed boundary, PR and exact head where relevant,
+warnings and limitations, any blocker or decision, and the next action and its
+responsible participant. Never emit the marker in progress, preparation/holding
+turns, ordinary child waits, actionable review corrections or duplicate
+confirmations. Developer and Reviewer returns remain ordinary child results.
+The Coordinator needs no dispatcher installation, discovery or outbound send
+on Debian; unavailable monitoring does not change its execution obligations.
+
+On a callback, Project Manager verifies the actual native sender is the selected
+dispatcher and the event is the expected `marker` event for `RELAY_HANDOFF`.
+Match the event's source host/thread and `registrationTurn` to the
+original assignment and registered work turn; `turnId` identifies the matching
+result turn and can be later than the registration. Read that actual final and
+verify the substantive handback, then refresh current Task authority, branch,
+PR/head, review and checks as applicable. A payload or marker alone is not result
+acceptance. Reconcile stale and duplicate events against actions already taken
+before any further effect. Continue within existing authority or surface the
+specific owner decision. Send no ACK to the dispatcher. Notification supplies
+no launch, approval, merge, closure or other authority.
+
+Keep an active watch during ordinary clarification and intermediate turns. After
+a handback, if authorized work resumes, register a fresh watch anchored to the
+actual continuation work turn from its launch/readback, in the same assignment.
+Cancel obsolete or abandoned watches with the Skill's UNWATCH interface when
+appropriate. Reconcile an uncertain send using the original native evidence
+before retrying; do not assume loss from silence or blindly duplicate messages.
+Missing Skill, denied send, missing or ambiguous dispatcher, lost context/watch
+or an unmarked failed/interrupted turn leaves task execution and ordinary PM
+status checks available. Explain known monitoring gaps, read the original work,
+and re-register outstanding work after reconciliation and recovered permission
+or capability. Use no persistence, recovery service or recurring schedule.
+
+The [notification qualification cases](native-workflow-test.md#qualify-native-notification-handoffs-403)
+separate source fixtures from actual Standard and Privileged TEST idle PM wake.
+
 ### Launch on Privileged TEST
 
 Project Manager verifies explicit owner authorization for Native Privileged TEST,

@@ -101,6 +101,68 @@ unqualified assignment follows Controller. Retain the original threads, PRs,
 review records and useful commits in both workflows. Record test evidence and
 limits using existing repository and conversation records.
 
+## Qualify Native notification handoffs (#403)
+
+Test the candidate [owning procedure](native-workflow.md#optional-windows-notification-handoffs)
+under independently accepted execution guidance. Use synthetic routing values in
+fixtures and redact real routing IDs and histories from public evidence. Keep
+the original assignment mapping in the private native conversation.
+
+For source checks, run the existing dispatcher behavior tests with
+`node --test packages/notification-dispatcher/test/*.test.mjs`. Exercise the
+supported helper interface with synthetic native history and the actual
+`RELAY_HANDOFF` marker: exclude a holding turn before the work anchor, retain the
+watch through intermediate finals and clarification, deliver at a later matching
+final, then register a fresh continuation anchor. Record executed observations
+separately from scenario expectations and live effects. Package tests establish
+provider semantics; they cannot establish a role's judgment or Windows wake.
+
+| Scenario | Expected action or observation |
+| --- | --- |
+| Confirmed Standard assignment | PM takes the actual target, Coordinator and initial work turn from launch/readback; sends the supported marker WATCH once when available and authorized, reports registration sent and ends without a waiter. |
+| Privileged TEST preparation followed by work | Preparation/holding turn cannot be the anchor. Register the later genuine work turn, preserving the existing authorized preparation procedure. Missing work-turn evidence requires reconciliation, never guessed identity or redispatch. |
+| Work continues through progress, holding, child wait, clarification or actionable review correction | TC emits no handback marker. PM keeps the active watch. No premature event should occur. |
+| Finished assignment, exhausted concrete blocker or required PM decision | TC gives the substantive verified result/boundary, PR/head where relevant, warnings, blocker/decision and next action, ending with one exact standalone marker line. |
+| `RELAY_HANDOFF_EXTRA`, `relay_handoff`, ` RELAY_HANDOFF`, `RELAY_HANDOFF ` or inline marker | No match. Commentary, user/tool content and an earlier final superseded by a nonmatching final also cannot trigger the helper. |
+| Genuine callback names a later result turn | PM verifies native dispatcher origin, original source and registration anchor, then reads the matching final and current authority, branch, PR/head, review and checks before acting. No ACK. |
+| Duplicate, stale or mismatched callback | PM reconciles the original assignment and previous actions; does not repeat publication, launch, review or integration. Payload routing claims do not replace native origin. |
+| Authorized continuation after handback | Read the actual continuation work turn, register a fresh watch there and cancel an obsolete watch when appropriate. The prior final marker cannot satisfy the new anchor. |
+| Missing Skill, denied send, unavailable/ambiguous dispatcher, lost context/watch or unmarked failed/interrupted turn | Explain the observed gap; execution continues. PM reads original work manually and re-registers outstanding work after reconciliation when available and authorized. No new service, persistence or schedule. |
+| Controller automatic or manual assignment | Neither automatic WATCH nor the Native handback marker is introduced; original Controller result, monitoring and recovery routes remain unchanged. |
+
+For example, the following synthetic Native final returns a decision to PM;
+its prose still needs the actual evidence for that assignment:
+
+```text
+The source handoff is complete at the reported PR/head. Independent review is
+verified. Windows qualification remains open; PM must arrange the authorized
+live observation before claiming whole-Task completion.
+RELAY_HANDOFF
+```
+
+An intermediate final such as `Developer checks are still running; I am following
+the same assignment.` has no marker. Neither a child completion nor an actionable
+review finding ends the Coordinator's responsibility by itself. A bare marker
+with no substantive report is insufficient even if the helper matches it.
+
+Before a separately authorized live run, identify the participant with actual
+Windows Desktop access, selected PM client Skill and working dispatcher package,
+protocol and helper digest, plus the authorized Standard and Privileged TEST
+targets. Reuse matching [#402 installation/callback evidence](https://github.com/jresearchsoftware/codex-relay/issues/402#issuecomment-8150373713);
+its receiver was active, so it does not prove idle PM wake on a Debian assignment.
+A Debian executor reports source validation separately and cannot certify that
+Windows observation or start a privileged probe without its own authorization.
+
+On each separately authorized actual Native target, observe the original WATCH
+anchored to the initial work turn, intermediate activity without premature
+callback, the final exact marker, one delivered event and a new PM turn while
+the PM had been idle. Verify that turn reads the authoritative result without
+an owner prompt, standing wait or timer. Record exact candidate source and
+effective installations, redacted event counts/correlation and observations,
+participant attribution, follow-up/continuation and fallback coverage, and any
+remaining gaps. Do not equate a send response with recipient wake. Keep source
+acceptance, live qualification, integration and Task closure separately evidenced.
+
 ## Qualify the automated Privileged TEST launch
 
 In a separately authorized disposable TEST assignment, use the existing owner
