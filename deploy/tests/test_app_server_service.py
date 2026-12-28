@@ -293,7 +293,8 @@ def test_rendered_native_daemon_proxy_units_are_accepted_by_systemd(tmp_path):
     units = [
         ('relay-app-server.service.j2', 'example-relay-app-server.service'),
         ('relay-app-server-control.service.j2', 'example-relay-app-server-control.service'),
-        ('relay-app-server-control.socket.j2', 'example-relay-app-server-control.socket')]
+        ('relay-app-server-control.socket.j2', 'example-relay-app-server-control.socket'),
+        ('relay-app-server-accounts.service.j2', 'example-relay-app-server-accounts.service')]
     paths = []
     for source, name in units:
         path = tmp_path / name

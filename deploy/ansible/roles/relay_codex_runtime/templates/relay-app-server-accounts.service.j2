@@ -1,0 +1,12 @@
+[Unit]
+Description=Prepare installation-owned public account view for {{ relay_app_server_service_name }}
+Before={{ relay_app_server_service_name }}
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B {{ relay_app_server_config_root }}/account-view.py {{ relay_app_server_config_root }}/accounts {{ relay_app_server_service_name }}
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths={{ relay_app_server_config_root }}/accounts

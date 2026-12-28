@@ -36,6 +36,7 @@ The [validator and compiler](config.py) define configuration version 1:
 | `consumer.repositoryAppServerTargets` | Optional per-repository App Server Unix socket and task checkout parent |
 | `environment` | Namespace, Unix identities, runner names/group/labels, existing ingress/network properties and consumer runtime options |
 | `environment.appServer` | Optional boolean; `true` installs the separate persistent non-root Codex App Server and private control socket. First activation is owner-controlled. Seamless Apply upgrades an active instance after drain. |
+| `environment.nativeGithub` | Optional `{enabled, default, adoptLegacy, users}` selects access, the explicit host PROD default, legacy adoption and authorized OS users for this installation's always-installed Native broker. See [installation and migration](native-github/README.md#installation-and-apply). |
 | `environment.repository` | Required lifecycle/Production Runner anchor for plural `consumer.repositories`; must be a configured target. Singleton inputs keep their existing repository |
 | `environment.generalRunner.scope`, `environment.generalRunner.group` | Optional general-runner registration scope and its dedicated organization runner group; omitted scope preserves repository registration |
 | `environment.localApply` | Owner checkout `{ "configPath": "deploy/relay.json" }`, retained installed-snapshot `{ "source": "installed" }`, or Git desired state `{ "source": "git", "repository": "owner/private-deployment", "configPath": "prod/relay.json" }` |

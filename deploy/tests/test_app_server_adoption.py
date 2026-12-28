@@ -164,6 +164,7 @@ def test_absent_optional_legacy_snapshot_only_retains_inactive_intent(selected):
 def activate(selected, observations, *, native_matches=False):
     calls = []
     with patch.object(adoption, 'admission', return_value=gate(selected)), \
+         patch.object(adoption, 'native_idle'), \
          patch.object(adoption, 'observe', side_effect=observations), \
          patch.object(adoption, 'native_loaded', return_value=native_matches), \
          patch.object(adoption, 'systemctl', side_effect=lambda *args: calls.append(args)), \
@@ -201,6 +202,7 @@ def test_changed_proxy_rejoins_native_namespace_without_restarting_daemon(select
 
 def test_failed_control_endpoint_never_becomes_an_accepted_activation(selected):
     with patch.object(adoption, 'admission', return_value=gate(selected)), \
+         patch.object(adoption, 'native_idle'), \
          patch.object(adoption, 'observe', return_value={'eligible': False}), \
          patch.object(adoption, 'native_loaded', return_value=True), \
          patch.object(adoption, 'systemctl') as ctl, patch.object(adoption.time, 'sleep'), \
@@ -374,6 +376,7 @@ def test_native_bind_identity_detects_atomic_replacement_without_hashing_public_
 
 def test_failed_native_activation_is_contained_for_existing_snapshot_recovery(selected):
     with patch.object(adoption, 'admission', return_value=gate(selected)), \
+         patch.object(adoption, 'native_idle'), \
          patch.object(adoption, 'observe', return_value={'eligible': False}), \
          patch.object(adoption, 'native_loaded', return_value=False), \
          patch.object(adoption, 'systemctl') as ctl, patch.object(adoption.time, 'sleep'), \
@@ -382,3 +385,38 @@ def test_failed_native_activation_is_contained_for_existing_snapshot_recovery(se
             adoption.activate(selected)
         assert ctl.call_args_list[-1].args == ('stop', selected['socketUnit'], selected['proxyUnit'], selected['unit'])
         assert not any('resume' in call.args for call in ctl.call_args_list)
+
+
+def test_native_work_refusal_precedes_every_disruptive_service_action(selected):
+    with patch.object(adoption, 'native_idle', side_effect=ValueError('APP_SERVER_NATIVE_WORK_OR_IDLE_UNPROVEN')), \
+         patch.object(adoption, 'systemctl') as ctl:
+        with pytest.raises(ValueError, match='NATIVE_WORK_OR_IDLE_UNPROVEN'):
+            adoption.replace_active(selected, False)
+        ctl.assert_not_called()
+
+
+@pytest.mark.parametrize('state,accepted', [('idle', True), ('active', False), ('approval', False),
+    ('queued', False), ('goal-active', False), ('goal-paused', True), ('ephemeral', True),
+    ('goals-disabled', True), ('goals-unknown', False), ('unreadable', False)])
+def test_native_idle_probe_accounts_for_threads_inputs_goals_and_unknowns(tmp_path, state, accepted):
+    client = tmp_path / 'fixture-client.mjs'
+    alias = tmp_path / 'native.sock'
+    alias.touch()
+    thread = {'id': 'root-thread', 'status': {'type': 'active' if state == 'active' else 'idle',
+              'activeFlags': ['waitingOnApproval'] if state == 'approval' else []}, 'ephemeral': state == 'ephemeral'}
+    client.write_text('export async function connectAppServer(){return {codexHome:"/fixture",close(){},async request(method,p){'
+        + 'switch(method){case "thread/loaded/list":return {data:["root-thread"],nextCursor:null};'
+        + 'case "thread/read":return ' + json.dumps({'thread': thread}) + ';'
+        + 'case "thread/queue/list":return ' + json.dumps({'data': [1] if state == 'queued' else [], 'nextCursor': None}) + ';'
+        + 'case "thread/goal/get":' + ('throw Object.assign(Error(),{code:"APP_SERVER_GOALS_DISABLED"});'
+            if state.startswith('goals-') else 'return ' + json.dumps({'goal': {'status': state[5:]} if state.startswith('goal-') else None}) + ';')
+        + 'case "experimentalFeature/list":return ' + json.dumps({'data': [{'name': 'goals', 'enabled': False}]
+            if state == 'goals-disabled' else [], 'nextCursor': None}) + ';default:throw Error();}}}}')
+    if state == 'unreadable':
+        client.write_text('export async function connectAppServer(){throw Error("private provider detail")}')
+    result = subprocess.run(['node', '--input-type=module', '--eval', adoption.IDLE_PROBE],
+                            input=json.dumps({'clientModule': str(client), 'nativeSocket': str(alias), 'codexHome': '/fixture'}),
+                            capture_output=True, text=True, timeout=10)
+    assert (result.returncode == 0) == accepted
+    if accepted:
+        assert result.stdout == 'APP_SERVER_NATIVE_IDLE\n'

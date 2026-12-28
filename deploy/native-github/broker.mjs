@@ -183,17 +183,18 @@ export async function createBroker({ state, config, issueCredential = issue,
     }
   }
 
-  return { server, recover, clients, stop() {
+  return { server, recover, clients, stop({ drain = false } = {}) {
     server.close();
-    for (const socket of sockets) socket.destroy();
+    if (!drain) for (const socket of sockets) socket.destroy();
   } };
 }
 
 async function main() {
   const state = process.env.STATE_DIRECTORY;
+  const recoveryOnly = process.argv[2] === '--recover-only';
   const configPath = process.argv[2];
-  if (process.getuid() !== 0 || !state || process.env.LISTEN_PID !== String(process.pid)
-      || process.env.LISTEN_FDS !== '1' || !configPath) throw failure('NATIVE_GITHUB_CONFIGURATION_INVALID');
+  if (process.getuid() !== 0 || !state || !recoveryOnly && (process.env.LISTEN_PID !== String(process.pid)
+      || process.env.LISTEN_FDS !== '1' || !configPath)) throw failure('NATIVE_GITHUB_CONFIGURATION_INVALID');
   const info = await lstat(state);
   if (!info.isDirectory() || info.uid !== 0 || (info.mode & 0o777) !== 0o700)
     throw failure('NATIVE_GITHUB_CONFIGURATION_INVALID');
@@ -202,6 +203,11 @@ async function main() {
   const config = {};
   const broker = await createBroker({ state, config });
   await broker.recover();
+  if (recoveryOnly) {
+    if ((await readdir(state)).some(name => /^[\da-f-]{36}\.lease(?:\.tmp)?$/.test(name)))
+      throw failure(pendingCode);
+    return;
+  }
   const timer = setInterval(() => broker.recover().catch(() => process.stderr.write(pendingCode + '\n')), 60_000);
   timer.unref();
   try { Object.assign(config, await loadConfiguration(configPath)); }
@@ -210,15 +216,16 @@ async function main() {
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => {
       clearInterval(timer);
-      broker.stop();
-      // systemd bounds a stop. Surviving records are retired next start.
+      broker.stop({ drain: true });
+      // Maintenance closes admission to new connections and lets existing
+      // commands finish. Protected records survive a failed/uncertain stop.
     });
   }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   main().catch(error => {
-    process.stderr.write((error.code === 'NATIVE_GITHUB_CONFIGURATION_INVALID'
+    process.stderr.write((['NATIVE_GITHUB_CONFIGURATION_INVALID', pendingCode].includes(error.code)
       ? error.code : 'NATIVE_GITHUB_BROKER_UNAVAILABLE') + '\n');
     process.exitCode = 1;
   });

@@ -133,8 +133,30 @@ def test_actual_owned_catalogues_allow_source_identity_change_only():
     changes = upgrade.catalogue_transition(before, after, old, new, values['relay_config_root'], values['relay_release_root'])
     assert {Path(value['path']).name for value in changes} == {
         'reviewer-mcp.json', 'controller.json', 'consumer-general-runner-smoke.mjs',
-        'relay-diagnostics-store', 'relay-production-operation-stale-disposition'}
+        'relay-diagnostics-store', 'relay-production-operation-stale-disposition',
+        'client.mjs', 'protocol.mjs', 'broker.mjs', 'github-app-auth.mjs',
+        'codex-relay-native-github-broker.service', 'codex-relay.json'}
     assert len(before['entries']) > 700
+    # Source-only promotion may move passive exact-release references, never
+    # enable a broker or change a selected service's behavior/permissions.
+    for kind in ['enable', 'service', 'mode']:
+        altered = copy.deepcopy(after)
+        entry = next(row for row in altered['entries'] if row['path'].endswith(
+            '/codex-relay.json' if kind == 'enable' else '/codex-relay-native-github-broker.service'))
+        if kind == 'mode':
+            entry['mode'] = 0o666
+        else:
+            raw = base64.b64decode(entry['contentBase64'])
+            if kind == 'enable':
+                value = json.loads(raw)
+                value['enabled'] = True
+                raw = json.dumps(value).encode()
+            else:
+                raw = raw.replace(b'NoNewPrivileges=yes', b'NoNewPrivileges=no')
+            entry['contentBase64'] = base64.b64encode(raw).decode()
+            entry['sha256'] = hashlib.sha256(raw).hexdigest()
+        with pytest.raises(NotEligible):
+            upgrade.catalogue_transition(before, altered, old, new, values['relay_config_root'], values['relay_release_root'])
 
 
 @pytest.mark.parametrize('host,pool,code', [(None, 0, 'HOST'), (1, 0, 'HOST'), (0, None, 'POOL'), (0, 1, 'POOL')])

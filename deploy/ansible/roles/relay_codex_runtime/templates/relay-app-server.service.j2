@@ -1,18 +1,21 @@
 [Unit]
 Description=Relay dedicated persistent Codex App Server
 After=network-online.target
+Requires={{ relay_app_server_service_name | replace('.service', '-accounts.service') }}
+After={{ relay_app_server_service_name | replace('.service', '-accounts.service') }}
 Wants=network-online.target
 
 [Service]
 Type=exec
 User={{ relay_app_server_user }}
 Group={{ relay_app_server_group }}
-SupplementaryGroups={{ relay_codex_work_group }}
+SupplementaryGroups={{ ([relay_codex_work_group] + ([relay_native_github_group] if relay_native_github_enabled | default(false) | bool else [])) | join(' ') }}
 UMask=0077
 WorkingDirectory={{ relay_app_server_home }}
 Environment=HOME={{ relay_app_server_home }}
 Environment=CODEX_HOME={{ relay_app_server_codex_home }}
 Environment=CODEX_NON_INTERACTIVE=1
+Environment=RELAY_NATIVE_GITHUB_INSTANCE={{ relay_namespace }}
 Environment=PATH={{ relay_codex_install_dir }}:{{ relay_rust_toolchain_root }}/bin:/usr/local/bin:/usr/bin:/bin
 # Use the root-owned launch definition to select the profile over user/project
 # config while retaining the host administrator's managed policy.
@@ -26,11 +29,13 @@ PrivateTmp=true
 # namespace. Debian command aliases resolve to public OS executables.
 # Preserve symlinks so GCC resolves its actual installation prefix and plugins.
 TemporaryFileSystem=/etc:ro
-BindReadOnlyPaths=-/etc/resolv.conf -/etc/hosts -/etc/nsswitch.conf -/etc/passwd -/etc/group -/etc/ld.so.cache
+BindReadOnlyPaths=-/etc/resolv.conf -/etc/hosts -/etc/nsswitch.conf -/etc/ld.so.cache
+BindReadOnlyPaths={{ relay_app_server_config_root }}/accounts/passwd:/etc/passwd {{ relay_app_server_config_root }}/accounts/group:/etc/group
 BindReadOnlyPaths=-/etc/ssl/certs -/etc/ca-certificates
 BindReadOnlyPaths={{ relay_app_server_requirements_file }}:/etc/codex/requirements.toml
 BindReadOnlyPaths=-/etc/codex/managed_config.toml
 BindReadOnlyPaths={{ relay_app_server_alternatives_root }}:/etc/alternatives
+BindReadOnlyPaths=-/etc/codex-relay-native-github.d
 InaccessiblePaths=-{{ relay_codex_home }}
 # Native turn-scoped interruption belongs to Relay. A deliberate whole-server
 # stop/restart follows drain and affects every thread on this dedicated server.
