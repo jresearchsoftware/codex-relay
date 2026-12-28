@@ -18,10 +18,3 @@ link = "dynamic"
 name = "producer"
 url = "vibevm/vibepacks"
 auth = "none"
-
-# Available for explicit development projection only; no boot or role adoption.
-[[skill]]
-name = "notification-dispatcher"
-path = "packages/notification-dispatcher/skill"
-agents = ["codex"]
-include = ["SKILL.md", "LICENSE", "agents/openai.yaml", "references/**", "scripts/dispatcher.js"]

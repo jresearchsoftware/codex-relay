@@ -105,14 +105,19 @@ replace a live dispatcher as part of a candidate test.
 
 ## Relay development opt-in
 
-Relay's root `vibe.toml` declares this authored Skill without adding a dependency,
-boot entry or role route. In an accepted Relay checkout the supported opt-in is:
+In an accepted Relay checkout the supported development opt-in selects the
+package's own manifest:
 
 ```sh
-vibe --offline --json skill install --skill notification-dispatcher --agent codex --scope project --yes
+vibe --offline --json skill install --path packages/notification-dispatcher --skill notification-dispatcher --agent codex --scope project --yes
 ```
 
-Read the exact resulting project file. This makes the Skill available; it does
-not activate notifications in Native PM/Coordinator roles. Such role integration
-is separate work. Candidate qualification projects only in disposable copies;
+Read `packages/notification-dispatcher/.agents/skills/notification-dispatcher/SKILL.md`
+explicitly, or read the canonical `packages/notification-dispatcher/skill/SKILL.md`
+directly. The former is a projection relative to the selected package, not the
+repository root's Skill directory. Do not assume root-wide name discovery.
+VibeVM 1.0.12 rejects a `[[skill]]` declaration on a `[project]` manifest without
+`[package]`; the Relay root retains its existing graph and boot. This opt-in does
+not activate notifications in Native PM/Coordinator roles. Such integration is
+separate work. Candidate qualification projects only in disposable copies;
 it never activates this candidate in its own implementing/reviewing session.

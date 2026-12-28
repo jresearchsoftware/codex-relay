@@ -45,7 +45,7 @@ def structural():
                    "include": ["SKILL.md", "LICENSE", "agents/openai.yaml", "references/**", "scripts/dispatcher.js"]}
     require(manifest == {"package": metadata, "skill": [declaration]}, "Expected dependency-free passive Skill manifest")
     project = tomllib.loads((ROOT / "vibe.toml").read_text())
-    require(project["skill"] == [{**declaration, "path": str(PACKAGE / "skill")}], "Missing explicit development source route")
+    require("skill" not in project and COORDINATE not in project["requires"]["packages"], "Independent package must not change Relay root adoption")
     skill = inventory(root / "skill")
     require(set(skill) == {"SKILL.md", "LICENSE", "agents/openai.yaml", "references/installation.md", "scripts/dispatcher.js"}, "Unexpected Skill public inventory")
     digest = hashlib.sha256(skill["scripts/dispatcher.js"]).hexdigest()
@@ -171,7 +171,7 @@ def native(vibe, publisher, revision, export_to=None):
         for name in ("vibe.toml", "README.md", "skill/SKILL.md", "LICENSES.json"):
             path = newer / name; path.write_text(path.read_text().replace("1.0.0", "1.0.1"))
         (consumer / "vibe.toml").write_text(manifest.replace("=1.0.0", "=1.0.1"))
-        run(consumer, "update", COORDINATE, "--assume-yes", "--no-default-registry")
+        run(consumer, "update", COORDINATE, "--assume-yes")
         require(tomllib.loads((consumer / "vibe.lock").read_text())["package"][0]["version"] == "1.0.1", "Native update selected wrong version")
         run(consumer, *args, "both", "--yes")
         changed = dict(expected); changed["SKILL.md"] = changed["SKILL.md"].replace(b"1.0.0", b"1.0.1")
@@ -192,12 +192,12 @@ def native(vibe, publisher, revision, export_to=None):
         (user / "scripts/dispatcher.js").write_bytes(expected["scripts/dispatcher.js"])
         run(consumer, "skill", "uninstall", "--skill", "notification-dispatcher", "--agent", "codex", "--scope", "both", "--yes")
         require(not project.exists() and not user.exists(), "Owned uninstall left projection")
-        # The Relay declaration exposes the same authored bytes without a package/boot/role dependency.
+        # Explicit package-path projection preserves the Relay root graph and roles.
         development = root / "development"; development.mkdir()
         (development / "vibe.toml").write_bytes((ROOT / "vibe.toml").read_bytes())
-        shutil.copytree(ROOT / PACKAGE / "skill", development / PACKAGE / "skill")
-        run(development, *args, "project", "--yes")
-        helper_check(development / ".agents/skills/notification-dispatcher", expected)
+        shutil.copytree(destination, development / PACKAGE)
+        run(development, *args, "project", "--path", str(PACKAGE), "--yes")
+        helper_check(development / PACKAGE / ".agents/skills/notification-dispatcher", expected)
         require(not (development / ".agents/skills/codex-relay").exists(), "Opt-in touched another Skill")
         require(not (development / "vibe.lock").exists() and not (development / "AGENTS.md").exists(), "Opt-in introduced policy resolution")
         return {"native": "PASS", "source_revision": revision, "publisher_revision": PUBLISHER,

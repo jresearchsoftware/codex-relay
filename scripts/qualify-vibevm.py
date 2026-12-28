@@ -602,9 +602,6 @@ def check_project(root):
         "rev": selection["revision"], "auth": "none"} for selection in LANDSCAPE})
     require(manifest == {"project": {"name": "codex-relay", "version": "0.0.0", "spec_format": "mixed"},
                          "requires": {"packages": requirements},
-                         "skill": [{"name": "notification-dispatcher",
-                                    "path": "packages/notification-dispatcher/skill", "agents": ["codex"],
-                                    "include": ["SKILL.md", "LICENSE", "agents/openai.yaml", "references/**", "scripts/dispatcher.js"]}],
                          "registry": [{"name": "producer", "url": "vibevm/vibepacks", "auth": "none"}]},
             "Consumer must retain exact Shared/Landscape Git and native first-party requirements")
     files = check_package(root / SLOT)
@@ -729,7 +726,7 @@ def copy_project(source, destination):
         "vibe.toml", "vibe.lock", "guidance/source.json", *AGENTS, SKILL_RECEIPT,
         LOCAL_SUBAGENTS, LOCAL_GOVERNANCE, "packages/codex-relay/skill/references/workflow.md")}
     for relative in ("guidance/artifacts", "vibevm/vibedeps", "vibevm/vibepacks",
-                     "vibevm/vibespecs/boot", PROJECTION, "packages/notification-dispatcher/skill"):
+                     "vibevm/vibespecs/boot", PROJECTION):
         files.update({str(Path(relative) / name): data
                       for name, data in files_in(source / relative).items()
                       if name != ".vibe-boot-artifacts.lock"})

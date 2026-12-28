@@ -15,10 +15,11 @@ proposal data until independently accepted.
 
 Relay also authors the independent
 [Notification Dispatcher package](../packages/notification-dispatcher/README.md).
-Its root `[[skill]]` declaration makes the same canonical source available for
-explicit development projection. Follow its
+Its package manifest makes the canonical source available for explicit
+development projection using the package path. Follow its
 [installation/selection procedure](../packages/notification-dispatcher/skill/references/installation.md#relay-development-opt-in)
-after source acceptance. It adds no root dependency, boot entry or Native role
+after source acceptance. VibeVM 1.0.12 requires `[[skill]]` on a package, so
+the project root keeps its existing manifest. This adds no dependency, boot entry or Native role
 adoption. Candidate tests project only in isolated consumers. The package's
 version, wire protocol, personal installation and future publication are separate
 from the codex-relay product and Apply.
