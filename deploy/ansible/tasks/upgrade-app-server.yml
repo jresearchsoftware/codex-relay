@@ -23,7 +23,7 @@
           'controlSocket': relay_app_server_control_socket,
           'nativeSocket': relay_app_server_native_socket,
           'node': '/usr/bin/node',
-          'clientModule': relay_install_root ~ '/current/reviewed-source/controller/src/app-server-connection.mjs',
+          'clientModule': relay_install_root ~ '/current/reviewed-source/deploy/app-server-connection.mjs',
           'operationLock': relay_production_operation_lock_path,
           'operationRecord': relay_production_operation_record_path,
           'boundedRecovery': relay_install_root ~ '/current/reviewed-source/deploy/bounded_recovery.py',

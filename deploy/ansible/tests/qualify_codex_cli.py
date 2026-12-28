@@ -565,7 +565,7 @@ async function checkTurn(threadId, turnId) {
   assert.equal(input.content[0].text, 'Managed fixture input');
   assert.equal(items.find(item => item.type === 'agentMessage').text, 'Managed fixture result');
 }
-""", (REPO / "controller/src/app-server-connection.mjs").as_uri(),
+""", (REPO / "deploy/app-server-connection.mjs").as_uri(),
                         str(physical_socket), env["CODEX_HOME"], str(work), profile_mode,
                         str(root / "completed-turn.json"), json.dumps(linked)],
                        env=env, cwd=work, check=True, timeout=90 if profile_mode.endswith("-worktrees") else 40)

@@ -5,7 +5,7 @@
     stdin: >-
       {{ {'action': 'idle', 'unit': relay_app_server_service_name,
           'codexHome': relay_app_server_codex_home, 'nativeSocket': relay_app_server_native_socket,
-          'clientModule': relay_install_root ~ '/current/reviewed-source/controller/src/app-server-connection.mjs'} | to_json }}
+          'clientModule': relay_install_root ~ '/current/reviewed-source/deploy/app-server-connection.mjs'} | to_json }}
     stdin_add_newline: false
   register: relay_native_idle_result
   changed_when: false

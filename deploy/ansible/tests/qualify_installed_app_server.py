@@ -59,7 +59,7 @@ def install_and_probe(binary, node):
         'controlSocket': '{{ relay_app_server_control_socket }}',
         'nativeSocket': '{{ relay_app_server_native_socket }}',
         'binary': str(install), 'node': str(node),
-        'clientModule': str(REPO / 'controller/src/app-server-connection.mjs'),
+        'clientModule': str(REPO / 'deploy/app-server-connection.mjs'),
     }
     # Keep real service, requirements, namespaces, account and fingerprint tasks.
     # The runner account and work group are the installer's synthetic prerequisites.

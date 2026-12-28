@@ -498,7 +498,7 @@ def main():
              'alternatives': '/etc/fixture-standard/app-server/alternatives',
              'controlSocket': '/run/fixture-standard-app-server/control.sock',
              'nativeSocket': '/var/lib/fixture-standard/app-server/codex-home/app-server-control/app-server-control.sock',
-             'binary': '/opt/fixture-standard/bin/codex', 'clientModule': str(SOURCE / 'controller/src/app-server-connection.mjs'),
+             'binary': '/opt/fixture-standard/bin/codex', 'clientModule': str(SOURCE / 'deploy/app-server-connection.mjs'),
              'socketActive': True, 'wasActive': True, 'socketWasActive': True,
              'operation': 'fixture-native-maintenance', 'target': args.revision,
              'operationLock': str(ROOT / 'operation.lock'), 'operationRecord': str(ROOT / 'operation.json'),

@@ -252,7 +252,7 @@ def test_native_config_rpc_tracks_managed_policy_across_project_trust_changes(tm
         requirements = {'defaultPermissions': ':danger-full-access',
                         'allowedPermissionProfiles': {':danger-full-access': True}, **requirements}
         config = {'default_permissions': ':danger-full-access', **config}
-        shared = Path(__file__).parents[2] / 'controller/src/app-server-connection.mjs'
+        shared = Path(__file__).parents[2] / 'deploy/app-server-connection.mjs'
         client.write_text('export { MANAGED_PERMISSION_PROFILE, PREDECESSOR_PERMISSION_PROFILE, verifyManagedTarget } from '
             + json.dumps(shared.as_uri()) + ';\n'
             + 'export async function connectAppServer() { return { codexHome: "/fixture/codex-home", '

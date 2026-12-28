@@ -9,7 +9,6 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { createBroker, reviewerPermissions } from '../../deploy/native-github/broker.mjs';
 import { readMessage, sendMessage } from '../../deploy/native-github/protocol.mjs';
-import * as retainedAuth from '../src/github-app-auth.mjs';
 import * as infrastructureAuth from '../../deploy/native-github/github-app-auth.mjs';
 const { repositoryCredential } = infrastructureAuth;
 
@@ -43,8 +42,6 @@ async function fixture(t, options = {}) {
 }
 
 test('installed broker closure runs both identities without Controller executable files', async t => {
-  assert.deepEqual(Object.keys(retainedAuth), Object.keys(infrastructureAuth));
-  for (const name of Object.keys(infrastructureAuth)) assert.equal(retainedAuth[name], infrastructureAuth[name]);
   const root = await mkdtemp(join(tmpdir(), 'relay-native-closure-'));
   t.after(() => rm(root, { force: true, recursive: true }));
   const files = JSON.parse(execFileSync('python3', ['-c',

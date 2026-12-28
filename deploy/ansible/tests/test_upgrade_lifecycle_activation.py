@@ -230,7 +230,7 @@ class UpgradeActivationTests(unittest.TestCase):
         target_profile = ':danger-full-access'
         predecessor = 'relay-developer'
         mixed = 'mixed'
-        verifier = ROOT.parents[1] / 'controller/src/app-server-connection.mjs'
+        verifier = ROOT.parents[1] / 'deploy/app-server-connection.mjs'
         for source, active, failure, failure_phase in (
                 (predecessor, target_profile, None, None),
                 (target_profile, target_profile, None, None),
