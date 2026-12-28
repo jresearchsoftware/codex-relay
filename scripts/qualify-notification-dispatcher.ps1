@@ -186,6 +186,7 @@ auth = "none"
     Check (@($repeated.results | Where-Object status -ne 'unchanged').Count -eq 0) 'Repeat projection changed bytes'
     @{
         result = 'PASS'; source_revision = $SourceRevision; version = '1.0.0'; protocol = 1
+        probe_os = [Runtime.InteropServices.RuntimeInformation]::OSDescription
         export_payload_sha256 = $receipt.payload_sha256; archive_sha256 = $ExpectedArchiveSha256.ToLowerInvariant()
         vibe_version = $version; vibe_sha256 = $ExpectedVibeSha256.ToLowerInvariant()
         helper_sha256 = $ExpectedHelperSha256.ToLowerInvariant(); calls = $calls
@@ -197,7 +198,7 @@ auth = "none"
         user_projection_provenance_sha256 = $userProvenanceHash
         user_projection_provenance = $userProvenance
         limitation = $(if ($ProofMode -eq 'split') {
-            'Native Windows USER write not performed. Windows preview/project proof plus transported verified Linux USER bytes; Desktop execution/callback needs separate evidence.'
+            'Native USER write not performed by this probe. Native preview/project proof on the reported OS plus transported verified Linux USER bytes; Windows Desktop execution/callback needs separate evidence.'
         } else { 'Native projection on the reported OS and PowerShell loader only; Desktop discovery and callback need separate evidence.' })
     } | ConvertTo-Json -Depth 10
 } catch {
