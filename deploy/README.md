@@ -577,7 +577,8 @@ Before installation, prepare the distinct App installations and repository
 permissions listed in the integration reference, record the intended production
 and General runner groups, and restrict scheduling outside candidate-controlled
 YAML to selected repositories and trusted exact workflow refs. Routing and
-publication recovery use the configured base branch on General. The Git-managed
+publication recovery use the configured base branch on General. Paired-main
+Project Root refresh uses its fixed dedicated workflow ref on General. The Git-managed
 owner lifecycle uses its deployment repository's exact `main` workflow ref on
 General. The opt-in installed-source lifecycle also runs on General, from its
 installation anchor. Verify the separate Production group's isolation under
@@ -710,8 +711,8 @@ and remote identity. `ownerAdmin` lists the separate GitHub and ingress
 verification handoffs. A successful observation grants no mutation authority.
 
 The runner-policy handoff shows the repositories, workflow paths and base ref
-for General routing and recovery, plus the exact owner lifecycle ref when
-configured. Those refs scope verification.
+for General routing and recovery, eligible fixed Project Root refresh refs,
+and the exact owner lifecycle ref when configured. Those refs scope verification.
 They may omit independently qualified consumers of the same General group,
 and the configured refs may include workflows awaiting adoption. The complete
 ACL is undetermined. Before any organization settings write, the owner-admin
@@ -1237,11 +1238,13 @@ shared General Runner group/pool selector. Current deployment input and projecti
 require the managed pool, including capacity 1; SERIAL and separate explicit-slot
 configurations are retained-history formats, not new installation options.
 
-For each receiving repository, check the exact routing projection against
+For each receiving repository, check the exact projected workflow paths against
 the [Actions event policy procedure](#actions-event-policy-for-public-repositories)
-before enabling the integration. A paired App Server target on `main` needs
-`push` as well as the three routing events in every applicable active event
-restriction.
+before enabling the integration. Current routing needs its three routing events;
+the dedicated paired-main refresh workflow needs `push` on its own path. Retained
+older combined routing/refresh projections need all four events on routing until
+the complete update is integrated. Preserve inherited restrictions and the
+corresponding exact runner-group workflow refs throughout the transition.
 
 Separately authorized orchestration may still prepare target PRs. For the
 owner-selected four-repository rollout, those separate target PRs belong

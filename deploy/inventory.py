@@ -465,6 +465,11 @@ def _runner_policy(config, repository):
                  'ref': 'refs/heads/' + consumer['baseBranch'],
                  'routingWorkflow': consumer['routingWorkflow'],
                  'recoveryWorkflow': consumer['recoveryWorkflow']}
+    # This file is also transported standalone to the target. Keep the fixed
+    # product path literal here; no peer modules or executable discovery.
+    refresh_refs = [target + '/.github/workflows/codex-relay-project-root-refresh.yml@refs/heads/main'
+                    for target, pair in consumer.get('repositoryAppServerTargets', {}).items()
+                    if consumer['baseBranch'] == 'main' and pair.get('privileged')]
     local_apply = environment['localApply']
     lifecycle = '/.github/workflows/manual-main-production-deploy.yml'
     lifecycle_ref = None
@@ -479,9 +484,10 @@ def _runner_policy(config, repository):
         'aclTarget': 'undetermined',
         'production': {'group': environment['runner']['group'],
                        'verification': 'verify the separate Production group against its reviewed policy. '
-                                       'Exclude General routing, recovery and projected owner lifecycle refs'},
+                                       'Exclude General routing, recovery, Project Root refresh and projected owner lifecycle refs'},
         'general': {'scope': scope, 'group': general.get('group'),
                     'configuredRoutingAndRecovery': automatic,
+                    'configuredProjectRootRefreshWorkflowRefs': refresh_refs,
                     'configuredLifecycleWorkflowRef': lifecycle_ref},
         'next': 'owner-admin reads back live GitHub registrations, selected repositories and exact workflow refs '
                 'before any organization settings write. Compare with reviewed consumer policy and, for a '
