@@ -5,7 +5,7 @@ description: Route Windows Codex chat notifications across projects. Use for WAT
 
 # Notification Dispatcher
 
-Package: `org.jresearch.ai/notification-dispatcher@1.0.0`. Wire protocol: **1**.
+Package: `org.jresearch.ai/notification-dispatcher@1.1.0`. Wire protocol: **1**.
 Existing unversioned JSON commands below are protocol 1; package SemVer is
 independent. No handshake or forced migration is required.
 See [installation and rollback](references/installation.md) for both scopes.
@@ -32,7 +32,7 @@ clear the cached code and repeat this load after an update or rollback.
 
 ```js
 const r = await tools.exec_command({cmd: `$p=Join-Path 'SELECTED_SKILL_DIRECTORY' 'scripts/dispatcher.js'
-if ((Get-FileHash -LiteralPath $p).Hash -ne '1A6DB0DD2AD3508E6850B816DC794F22A46389326DFD13F5C626C8322522DD66') { throw 'Dispatcher helper changed' }
+if ((Get-FileHash -LiteralPath $p).Hash -ne '9789DA72702F67B86FE7FEF0709019C1C0D0C2ED4996B1265E6A8D650FC15E5A') { throw 'Dispatcher helper changed' }
 Get-Content -LiteralPath $p -Raw`})
 if (r.exit_code !== 0) throw Error('Cannot load dispatcher helper')
 store('nd.code',r.output)
@@ -47,8 +47,10 @@ const nd=(0,eval)(load('nd.code'))(async (name,args)=>{
   if (typeof call!=='function') throw Error('Native read unavailable: '+name)
   const raw=await call(args)
   const result=typeof raw==='string' ? JSON.parse(raw) : raw
-  if (result.isError) throw Error('App read failed: '+name)
-  return result.content ? JSON.parse(result.content[0].text) : result
+  if (result.isError) throw Error('App read failed: '+name,{cause:result})
+  const value=result.content ? JSON.parse(result.content[0].text) : result
+  if (value.error) throw Error('App read failed: '+name,{cause:value.error})
+  return value
 })
 ```
 
@@ -66,6 +68,31 @@ Use `send_message_to_thread` with hostId local, discovered threadId and prompt c
 ```
 
 Each line is an alternative. A sender has one watch per source and starting turn. Identical active requests are idempotent. Cancel before replacing conditions. A turn watch reports the exact terminal status, including failed or interrupted. A marker watch starts **inclusively** at START and follows later completed turns in order until the first matching line of the last final assistant answer. Match case, punctuation and whitespace exactly, allowing CRLF or LF. Commentary, user messages, tool results and substrings do not match. Choose assignment-specific markers if a thread is reused. Cancel abandoned watches.
+
+Independent WATCHes are independent one-shot subscriptions. If sender A watches
+`ALPHA` and sender B watches `BETA` at the same source/anchor, a completed last
+final answer ending with the separate lines `ALPHA` and `BETA` satisfies both:
+one callback to A and one to B. An unmatched `GAMMA` watch stays active. One
+WATCH with `markers:["BETA","ALPHA"]` gets only `ALPHA` in this example, because
+the helper chooses the first matching **line in the answer**, not the first
+entry in the marker list. Never compare the whole multiline answer as a single
+marker. One sender can hold additional independent watches at different
+sources/anchors; repeated identical active WATCHes create no duplicate.
+
+The helper constructs each callback. For a WATCH of source host `remote`,
+thread `SOURCE` and starting turn `START`, a later completed turn `RESULT`
+containing `ALPHA` yields exactly:
+
+```json
+{"event":"marker","hostId":"remote","threadId":"SOURCE","turnId":"RESULT","registrationTurn":"START","status":"completed","marker":"ALPHA"}
+```
+
+`hostId`/`threadId` identify the watched source, `registrationTurn` is the
+original WATCH.turnId, and `turnId`/`status` identify the matched source turn.
+Never substitute the dispatcher's current turn. Verify send permission and
+send the helper-produced event unchanged. LIST **requests** have the sole
+shape `{"action":"LIST"}`; a LIST **reply** is the helper's sender-scoped row
+snapshot, never an event or another command to execute.
 
 Never send ACKs back to the dispatcher. Report callback verification locally to the user only. Ignore non-event status rows. Report registration sent separately from acceptance or delivery. End the PM turn without a waiter when appropriate. On a callback check its native source, the original assignment, exact turn and actual result before acting. Reconcile duplicate or late callbacks. No automatic launch, integration or closure.
 
@@ -129,6 +156,11 @@ original native attempt/recipient history before settling unknown as sent, or
 as `'not-sent'` only with positive non-delivery evidence. Unknown never blindly
 repeats. A permission gap pauses that reply record locally. These replies are
 explicit LIST results, never WATCH/UNWATCH receipts or protocol ACKs.
+Before each reply send, refresh/store the native inbox and handle any new
+commands in arrival order, preserving the LIST snapshot taken when its request
+was handled. Keep the current LIST's receipt pending until its reply outcome is
+recorded; rereading that same item never permits another reply. This final
+inbox checkpoint does not make the send atomic with later arrivals.
 
 Only **after** actually handling an item (including a reported rejection),
 receipt its stable native ID with `const inbox=load('nd.inbox'); nd.ackInbox(inbox,['ACTUALLY_PROCESSED_ITEM_ID']); store('nd.inbox',inbox)`.
@@ -152,8 +184,10 @@ const nd=(0,eval)(load('nd.code'))(async (name,args)=>{
   if (typeof call!=='function') throw Error('Native read unavailable: '+name)
   const raw=await call(args)
   const result=typeof raw==='string' ? JSON.parse(raw) : raw
-  if (result.isError) throw Error('App read failed: '+name)
-  return result.content ? JSON.parse(result.content[0].text) : result
+  if (result.isError) throw Error('App read failed: '+name,{cause:result})
+  const value=result.content ? JSON.parse(result.content[0].text) : result
+  if (value.error) throw Error('App read failed: '+name,{cause:value.error})
+  return value
 })
 const rows=load('nd.rows')??[]
 const inbox=load('nd.inbox')
@@ -205,8 +239,28 @@ again if `next(rows)` is `observe`. Never infer inbox from `wake:null`,
 from watched histories, and functions.exec store is not a live channel between
 running cells. Actual read/evidence errors return control for local disposition;
 preserve the actual failure for reconciliation and pause affected observation
-routes before resuming unaffected watches. A failed native wait/App read is a
-real error, never a normal empty wake or implicit expiry. Permission gaps and unknown
-sends keep their separate handling below.
+routes before resuming unaffected watches.
+
+Transient **wait** transport failures are recovered inside this same pump.
+This includes MCP -32000 `Codex app tool request failed` and recognized
+connection-reset/timeout errors. The helper retains watches, native senders,
+source anchors and verified history positions, discards affected wait cursors,
+refreshes the inbox and rereads source history before another wait. It catches
+matching turns that arrived during the gap without a replacement WATCH or
+repeating the underlying assignment. Wait attempts back off by 5, 10, 20, 40,
+then at most 60 seconds; during backoff source history and inbox are checked
+about every five seconds. A successful wait resets that sequence. Keep the
+volatile `inbox.waitRecovery` state with the rest of the bound inbox across
+command handling/helper reloads. Ordinary timeouts, short wakes, nonmatches
+and slice boundaries retain the watch indefinitely while the pump is held.
+
+Denied/invalid requests, explicit cancellation, unavailable tools, malformed
+results, failed inbox/source reads and unverifiable history do **not** enter
+this retry path. Preserve the actual error and use the existing reconciliation
+path. Retry applies only to read-only observation, never to callback/LIST
+delivery with an unknown effect. Actual loss of volatile watch/inbox state
+still needs manual PM reconciliation against original work and, when needed,
+fresh registration; there is no persistence, automatic restart or resend service.
+Permission gaps and unknown sends keep their separate handling below.
 
 3. Before any ready send, run `text(await nd.readInbox(load('nd.inbox')))` and store the updated inbox. If any pending items are visible, process/receipt all of them first, including cancellation of ready rows. Reconcile prior attempts too. This gives visible pending cancellation precedence at that checkpoint; it cannot promise atomicity against arrivals after the check. Under verified user permission call `nd.beginSend(rows,row)` and `store('nd.rows',rows)` **before** sending only `JSON.stringify(row.event)` once via send_message_to_thread to local row.sender. After the call use `nd.settleSend(rows,row,'sent')` only on confirmed send. An error, timeout or lost response with unknown effect uses `'unknown'`, which pauses the row; observation never resends it. Reconcile the original native send and recipient history before any retry. Reconciliation may settle `'sent'` when delivery is established or `'not-sent'` only when non-delivery is positively established; absence of an ACK proves nothing because clients send no ACK. If uncertainty remains, leave paused. If permission is missing, pause that route. Never claim recipient wake from a send response. Persist changes with store('nd.rows',rows) and continue remaining watches. End when no active rows or pending inputs remain. Do not restart completed assignments.

@@ -10,7 +10,7 @@ background process or new registry is required.
 ## Project
 
 Before public distribution, use the reviewed source export as a local-directory
-registry at `REGISTRY/org.jresearch.ai/notification-dispatcher/v1.0.0/`. Obtain
+registry at `REGISTRY/org.jresearch.ai/notification-dispatcher/v1.1.0/`. Obtain
 the export from the exact accepted Git source using the existing Shared
 Publisher's tree-v1 exporter. Do not copy an ambient personal Skill as an export.
 For isolated candidate tests, use a disposable consumer and settings/home.
@@ -21,7 +21,7 @@ path. Preserve unrelated requirements, registries and project overlays.
 
 ```toml
 [requires.packages]
-"org.jresearch.ai/notification-dispatcher" = "=1.0.0"
+"org.jresearch.ai/notification-dispatcher" = "=1.1.0"
 
 [[registry]]
 name = "reviewed-notification-dispatcher"
@@ -120,6 +120,16 @@ queued messages may materialize only at an outer yield; the helper cannot read
 an input absent from native history. Elapsed
 time or a count of empty returns is not an error. Actual evidence/read errors
 and uncertain sends still need their documented reconciliation.
+Version 1.1.0 also recovers transient wait transport failures inside that pump,
+retaining sender/source/anchor/history identity and discarding affected wait
+cursors. Wait retry delays are 5, 10, 20, 40, then at most 60 seconds, with
+history/inbox checks about every five seconds during backoff and reset on a
+successful wait. Preserve the volatile inbox's recovery state across command
+handling; no new WATCH or repeated assignment is needed. Denied/invalid requests,
+explicit cancellation, unavailable tools, malformed results, failed reads and
+unverifiable history still need their existing error disposition. A lost
+volatile state needs manual reconciliation; automatic observation retries do
+not replay callback/LIST sends with unknown delivery.
 A projection update does not restart the dispatcher or grant
 send permission. Choose the new reviewed package version, intentionally update
 the consumer's requirement and native lock with `vibe update`, inspect selected

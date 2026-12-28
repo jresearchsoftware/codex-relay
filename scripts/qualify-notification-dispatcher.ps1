@@ -48,12 +48,12 @@ try {
     Check ((Hash $ExportArchive) -eq $ExpectedArchiveSha256.ToLowerInvariant()) 'Export archive hash mismatch'
     Check ($SourceRevision -cmatch '^[0-9a-f]{40}$') 'Expected full source revision'
     $registry = Join-Path $taskRoot 'registry'
-    $packageRoot = Join-Path $registry 'org.jresearch.ai/notification-dispatcher/v1.0.0'
+    $packageRoot = Join-Path $registry 'org.jresearch.ai/notification-dispatcher/v1.1.0'
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($packageRoot))
     ExpandCheckedArchive $ExportArchive $packageRoot
     $receipt = Get-Content -LiteralPath (Join-Path $packageRoot 'DISTRIBUTION.json') -Raw | ConvertFrom-Json
     Check ($receipt.package -ceq 'org.jresearch.ai/notification-dispatcher') 'Wrong package'
-    Check ($receipt.version -ceq '1.0.0') 'Wrong version'
+    Check ($receipt.version -ceq '1.1.0') 'Wrong version'
     Check ($receipt.source_revision -ceq $SourceRevision) 'Wrong source revision'
     $expectedNames = @($receipt.sha256.PSObject.Properties.Name) + 'DISTRIBUTION.json'
     CheckInventory $packageRoot $expectedNames
@@ -101,7 +101,7 @@ try {
 name = "notification-windows-fixture"
 version = "0.0.0"
 [requires.packages]
-"org.jresearch.ai/notification-dispatcher" = "=1.0.0"
+"org.jresearch.ai/notification-dispatcher" = "=1.1.0"
 [[registry]]
 name = "reviewed-fixture"
 url = $registryLiteral
@@ -185,7 +185,7 @@ auth = "none"
     $repeated = InvokeVibe ($install + @($applyScope,'--yes')) | ConvertFrom-Json
     Check (@($repeated.results | Where-Object status -ne 'unchanged').Count -eq 0) 'Repeat projection changed bytes'
     @{
-        result = 'PASS'; source_revision = $SourceRevision; version = '1.0.0'; protocol = 1
+        result = 'PASS'; source_revision = $SourceRevision; version = '1.1.0'; protocol = 1
         probe_os = [Runtime.InteropServices.RuntimeInformation]::OSDescription
         export_payload_sha256 = $receipt.payload_sha256; archive_sha256 = $ExpectedArchiveSha256.ToLowerInvariant()
         vibe_version = $version; vibe_sha256 = $ExpectedVibeSha256.ToLowerInvariant()

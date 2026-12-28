@@ -7,6 +7,20 @@
   const same = (a,b) => a.hostId === b.hostId && a.threadId === b.threadId
   const cursorKey = w => JSON.stringify([w.hostId,w.threadId])
   const waitCursors = new Map()
+  const waitRecovery = {failures:0,retryAt:0}
+  function transientWait(error) {
+    // Retry observation only. Unknown/denied requests and malformed evidence keep
+    // their existing reconciliation path, even inside a generic MCP envelope.
+    if (['SyntaxError','AbortError'].includes(error?.name)) return false
+    let detail
+    try { detail=JSON.stringify(error, (key,value)=>value instanceof Error
+      ? {name:value.name,code:value.code,message:value.message,cause:value.cause,data:value.data} : value) ?? String(error) }
+    catch { return false }
+    if (/-3260[012]|-32800|denied|forbidden|unauthori[sz]ed|permission|invalid|cancel(?:led|ed|lation)|unavailable|not found|unsupported|malformed|parse error/i.test(detail)) return false
+    return /\b(?:ECONNRESET|ECONNABORTED|ETIMEDOUT|EPIPE|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)\b/.test(detail)
+      || /\b(?:timed out|connection (?:reset|closed)|socket hang up)\b/i.test(detail)
+      || /-32000/.test(detail) && /Codex app tool request failed/i.test(detail)
+  }
   async function discover() {
     const found = new Set(), seen = new Set()
     let cursor
@@ -220,7 +234,7 @@
     for (const id of ids) if (!inbox.processedIds.includes(id)) inbox.processedIds.push(id)
     inbox.pending=inbox.pending.filter(item=>!ids.includes(item.id))
   }
-  async function run(rows, budgetMs=300000, stopOnError=false, interrupt) {
+  async function run(rows, budgetMs=300000, stopOnError=false, interrupt, recovery=waitRecovery) {
     check(Number.isFinite(budgetMs) && budgetMs >= 0, 'Invalid observation budget')
     const end = now()+budgetMs
     const backoff = async () => {
@@ -234,7 +248,7 @@
     }
     let quickWake = false
     while (true) {
-      if (interrupt && await interrupt()) return 'inbox'
+      if (interrupt && await interrupt(now()<recovery.retryAt)) return 'inbox'
       const active = []
       const observed = []
       let pending = false
@@ -252,6 +266,12 @@
       if (next(rows)==='deliver') return 'deliver'
       if (next(rows)==='idle') return 'idle'
       if (now()>=end) return 'resume'
+      if (now()<recovery.retryAt) {
+        // Keep verified source positions and inspect history/inbox every five
+        // seconds during recovery, including events that never produce a wake.
+        await sleep(Math.min(5000,recovery.retryAt-now(),end-now()))
+        continue
+      }
       if (quickWake) {
         if (await backoff()) return 'inbox'
         return 'resume'
@@ -259,16 +279,29 @@
       const started = now()
       const targets = (active.length ? active : observed).map(t=>({...t,
         ...(waitCursors.has(cursorKey(t)) ? {afterCursor:waitCursors.get(cursorKey(t))} : {})}))
-      const result = await read('wait_threads',{targets,timeoutMs:Math.min(pending?10000:120000,Math.max(1,end-now()))})
+      let result
+      try { result=await read('wait_threads',{targets,timeoutMs:Math.min(pending?10000:120000,Math.max(1,end-now()))}) }
+      catch(e) {
+        if (!transientWait(e)) throw e
+        for (const t of targets) waitCursors.delete(cursorKey(t))
+        recovery.failures=Math.min(5,recovery.failures+1)
+        recovery.retryAt=now()+Math.min(60000,5000*2**(recovery.failures-1))
+        quickWake=false
+        continue
+      }
       // Confirmed native control result, not a marker or text from a source item.
       if (result?.timedOut===false && result.message==='Wait interrupted by new input.'
-        && !Object.hasOwn(result,'wake') && !Object.hasOwn(result,'polls')) return 'inbox'
+        && !Object.hasOwn(result,'wake') && !Object.hasOwn(result,'polls')) {
+        recovery.failures=0; recovery.retryAt=0
+        return 'inbox'
+      }
       check(typeof result?.timedOut==='boolean' && !Object.hasOwn(result,'message'), 'Unsupported native wait result')
       for (const poll of result.polls ?? []) {
         const address = {hostId:poll.thread?.hostId,threadId:poll.thread?.id}
         if (typeof poll.cursor==='string' && targets.some(t=>same(t,address)))
           waitCursors.set(cursorKey(address),poll.cursor)
       }
+      recovery.failures=0; recovery.retryAt=0
       quickWake = now()-started < 1000
       if (!result.timedOut && result.wake?.reason !== 'turnCompleted') {
         if (quickWake && await backoff()) return 'inbox'
@@ -289,7 +322,7 @@
       if (next(rows)!=='observe') return next(rows)
       const started = now()
       let reason
-      try { reason=await run(rows,sliceMs,true,interrupt) }
+      try { reason=await run(rows,sliceMs,true,interrupt,inbox.waitRecovery??={failures:0,retryAt:0}) }
       finally { await checkpoint(rows) }
       if (reason==='inbox') { await readInbox(inbox); await checkpoint(rows); return reason }
       if (reason==='error') return reason

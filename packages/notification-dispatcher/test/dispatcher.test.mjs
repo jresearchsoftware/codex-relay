@@ -20,7 +20,7 @@ const delegation = (id, command = '{"action":"LIST"}') => ({ type: 'functionCall
 test('public package inventory, license and selected helper remain coherent', () => {
   const facts = JSON.parse(execFileSync('python3', ['scripts/qualify-notification-dispatcher.py'], { encoding: 'utf8' }));
   assert.equal(facts.structural, 'PASS');
-  assert.equal(facts.version, '1.0.0');
+  assert.equal(facts.version, '1.1.0');
   assert.deepEqual(facts.included_dependencies, []);
 });
 test('both copyable native adapters normalize raw JSON strings, MCP content and direct objects', async () => {
@@ -39,6 +39,31 @@ test('both copyable native adapters normalize raw JSON strings, MCP content and 
     }
     const nd = Function('tools', 'load', snippet + ';return nd')({ [alias]: async () => JSON.stringify({ isError: true }) }, () => code);
     await assert.rejects(nd.readInbox(inboxBinding()), /App read failed: read_thread/);
+  }
+});
+test('both adapters retain transient native error evidence and reject denied or malformed wait results', async () => {
+  const skill = readFileSync(new URL('../skill/SKILL.md', import.meta.url), 'utf8');
+  const adapters = [...skill.matchAll(/const nd=\(0,eval\)\(load\('nd.code'\)\)\(async \(name,args\)=>\{[\s\S]*?\n\}\)/g)];
+  for (const [snippet] of adapters) for (const alias of ['codex_app__', 'mcp__codex_app__']) {
+    for (const kind of ['thrown', 'mcp', 'json-rpc', 'raw-json', 'denied', 'malformed']) {
+      let waits = 0;
+      const tools = { [alias + 'read_thread']: async args => args.threadId === 'dispatcher' ? inboxPage()
+        : page([turn('anchor', 'READY', waits ? 'completed' : 'inProgress')]),
+      [alias + 'wait_threads']: async () => {
+        waits++;
+        if (kind === 'thrown') throw waitFailure();
+        if (kind === 'malformed') return '{broken';
+        const error = { code: -32000, message: 'Codex app tool request failed',
+          ...(kind === 'denied' ? { data: { code: -32602, message: 'Invalid request' } } : {}) };
+        return kind === 'mcp' || kind === 'denied' ? { isError: true, content: [{ type: 'text', text: JSON.stringify(error) }] }
+          : kind === 'raw-json' ? JSON.stringify({ error }) : { error };
+      } };
+      const nd = Function('tools', 'load', snippet + ';return nd')(tools, () => code);
+      const rows = register(nd);
+      if (['denied', 'malformed'].includes(kind)) await assert.rejects(nd.pump(rows, { inbox: inboxBinding() }));
+      else { assert.equal(await nd.pump(rows, { inbox: inboxBinding() }), 'deliver'); assert.equal(rows[0].event.marker, 'READY'); }
+      assert.equal(waits, 1);
+    }
   }
 });
 function helper(read, sleep = async () => {}, now = () => Date.now(), self = async () => inboxPage()) {
@@ -656,14 +681,146 @@ test('a cancel visible at the post-inspection checkpoint precedes ready delivery
   assert.equal(await nd.pump(rows, { inbox }), 'idle'); assert.equal(rows.length, 0);
 });
 
-test('a failed native wait remains an error for reconciliation, never ordinary resume or duplicate delivery', async () => {
+const waitFailure = () => Object.assign(Error('Codex app tool request failed'), { code: -32000 });
+
+test('timeout then transient wait failure retains source identity/history and catches a marker 24 minutes later', async () => {
+  let time = 0, waits = 0, cursor, selfReads = 0;
+  const attempts = [], histories = [];
+  const nd = helper(async (name, args) => {
+    if (name === 'wait_threads') {
+      attempts.push(time); waits++;
+      if (waits === 1) {
+        time += args.timeoutMs; cursor = 'before-failure';
+        return { timedOut: true, polls: [{ thread: { id: 'source', hostId: 'local' }, cursor }] };
+      }
+      if (waits === 2) { assert.equal(args.targets[0].afterCursor, cursor); throw waitFailure(); }
+      assert.equal(args.targets[0].afterCursor, undefined);
+      time += args.timeoutMs;
+      return { timedOut: true };
+    }
+    histories.push({ time, last: rows[0].last });
+    return page(time < 26 * 60000 ? [turn('anchor', 'Intermediate')]
+      : [turn('result', 'Finished\r\nREADY'), turn('anchor', 'Intermediate')]);
+  }, async ms => { assert.ok(ms > 0 && ms <= 5000); time += ms; }, () => time,
+  async () => { selfReads++; return inboxPage(); });
+  const inbox = inboxBinding(), rows = register(nd), original = rows[0];
+  assert.equal(await nd.pump(rows, { inbox, sliceMs: 20000 }), 'deliver');
+  assert.equal(rows[0], original); assert.equal(original.last, 'anchor');
+  assert.equal(attempts[2] - attempts[1], 5000);
+  assert.ok(time >= 26 * 60000 && waits > 10 && selfReads > 10);
+  assert.ok(histories.some(x => x.time === attempts[1] && x.last === 'anchor'));
+  assert.deepEqual(nd.beginSend(rows, original), { event: 'marker', ...source, turnId: 'result',
+    registrationTurn: 'anchor', status: 'completed', marker: 'READY' });
+  nd.settleSend(rows, original, 'sent');
+  assert.equal(await nd.pump(rows, { inbox }), 'idle');
+});
+
+test('repeated transient failures back off 5/10/20/40/60 seconds, poll history and reset after success in both modes', async () => {
+  for (const mode of ['marker', 'turn-completed']) {
+    let time = 0, waits = 0;
+    const attempts = [], history = [], inboxReads = [];
+    const nd = helper(async name => {
+      if (name === 'wait_threads') {
+        attempts.push(time); waits++;
+        if (waits !== 8) throw waitFailure();
+        return { timedOut: false, wake: null };
+      }
+      history.push(time);
+      return page([turn('anchor', 'READY', time >= 325000 ? 'completed' : 'inProgress')]);
+    }, async ms => { assert.ok(ms > 0 && ms <= 5000); time += ms; }, () => time,
+    async () => { inboxReads.push(time); return inboxPage(); });
+    const rows = register(nd, watch({ mode, markers: mode === 'marker' ? ['READY'] : undefined }));
+    assert.equal(await nd.pump(rows, { sliceMs: 17000 }), 'deliver');
+    assert.deepEqual(attempts, [0, 5000, 15000, 35000, 75000, 135000, 195000, 255000, 260000, 265000, 275000, 295000]);
+    for (const reads of [history, inboxReads]) for (let i = 1; i < reads.length; i++)
+      assert.ok(reads[i] - reads[i - 1] <= 5000, 'history and inbox remain checked during backoff');
+    assert.equal(rows[0].event.event, mode); assert.equal(rows[0].state, 'ready');
+  }
+});
+
+test('marker and exact-turn events arriving during a failed wait gap are delivered before another attempt', async () => {
+  for (const mode of ['marker', 'turn-completed']) {
+    let time = 0, waits = 0;
+    const nd = helper(async name => {
+      if (name === 'wait_threads') { waits++; throw waitFailure(); }
+      return page([turn('anchor', 'READY', time >= 30000 ? 'completed' : 'inProgress')]);
+    }, async ms => { time += ms; }, () => time);
+    const rows = register(nd, watch({ mode, markers: mode === 'marker' ? ['READY'] : undefined }));
+    assert.equal(await nd.pump(rows), 'deliver');
+    assert.equal(time, 30000); assert.equal(waits, 3);
+    assert.equal(rows[0].event.status, 'completed');
+  }
+});
+
+test('native registration and sender-isolated UNWATCH during recovery retain backoff across helper reload', async () => {
+  let time = 0;
+  const attempts = [], native = [];
+  const read = async (name, args) => {
+    if (name === 'wait_threads') { attempts.push(time); throw waitFailure(); }
+    return { ...page([turn('anchor', 'working', 'inProgress')]), thread: { id: args.threadId, hostId: 'local' } };
+  };
+  const make = () => helper(read, async ms => { time += ms; }, () => time, async () => {
+    if (time >= 20000 && !native.length) {
+      native.push(delegation('add', JSON.stringify(watch({ threadId: 'added' }))),
+        delegation('cancel', JSON.stringify({ action: 'UNWATCH', ...source })));
+    }
+    if (time >= 40000 && !native.some(x => x.id === 'cancel-second')) native.push({
+      ...delegation('cancel-second', JSON.stringify({ action: 'UNWATCH', ...source })),
+      output: { truncated: false, text: delegation('unused', JSON.stringify({ action: 'UNWATCH', ...source })).output.text.replace('<source_thread_id>sender', '<source_thread_id>second') } });
+    return inboxPage(native);
+  });
+  let nd = make();
+  const rows = register(nd), inbox = inboxBinding();
+  nd.command(rows, 'second', watch());
+  assert.equal(await nd.pump(rows, { inbox }), 'inbox');
+  assert.equal(time, 20000); assert.deepEqual(attempts, [0, 5000, 15000]);
+  for (const item of inbox.pending.slice()) { nd.handleInbox(rows, inbox, item.id, 'sender'); nd.ackInbox(inbox, [item.id]); }
+  assert.deepEqual(rows.map(x => [x.sender, x.threadId]), [['second', 'source'], ['sender', 'added']]);
+  nd = make(); // The copyable cell reloads the helper, but the volatile inbox keeps recovery state.
+  native.push(delegation('cancel-added', JSON.stringify({ action: 'UNWATCH', ...source, threadId: 'added' })));
+  assert.equal(await nd.pump(rows, { inbox }), 'inbox');
+  nd.handleInbox(rows, inbox, 'cancel-added', 'sender'); nd.ackInbox(inbox, ['cancel-added']);
+  assert.equal(await nd.pump(rows, { inbox }), 'inbox');
+  assert.equal(time, 40000); assert.deepEqual(attempts, [0, 5000, 15000, 35000]);
+  nd.handleInbox(rows, inbox, 'cancel-second', 'second'); nd.ackInbox(inbox, ['cancel-second']);
+  assert.equal(await nd.pump(rows, { inbox }), 'idle'); assert.equal(attempts.length, 4);
+});
+
+test('independent watches across two senders use exact LF/CRLF lines, first alternative and actual result identity once', async () => {
+  for (const newline of ['\n', '\r\n']) {
+    const nd = helper(async () => page([turn('result', ['Done', 'ALPHA', 'BETA'].join(newline)),
+      turn('anchor', 'Starting'), turn('earlier', 'Preparing')]));
+    const rows = register(nd, watch({ markers: ['ALPHA'] }));
+    nd.command(rows, 'second', watch({ markers: ['BETA'] }));
+    nd.command(rows, 'sender', watch({ turnId: 'earlier', markers: ['BETA', 'ALPHA'] }));
+    nd.command(rows, 'second', watch({ turnId: 'earlier', markers: ['GAMMA'] }));
+    assert.equal(await nd.pump(rows), 'deliver');
+    const sent = [];
+    for (const row of rows.filter(x => x.state === 'ready')) {
+      // Same final-inbox/permission boundary used by the Skill caller.
+      assert.deepEqual(await nd.readInbox(inboxBinding()), []);
+      sent.push({ recipient: row.sender, event: nd.beginSend(rows, row) }); nd.settleSend(rows, row, 'sent');
+    }
+    assert.deepEqual(sent, ['sender', 'second', 'sender'].map((recipient, i) => ({ recipient,
+      event: { event: 'marker', hostId: 'local', threadId: 'source', turnId: 'result', registrationTurn: i === 2 ? 'earlier' : 'anchor',
+        status: 'completed', marker: i === 1 ? 'BETA' : 'ALPHA' } })));
+    assert.equal(await nd.run(rows, 0), 'resume'); assert.equal(rows.length, 1);
+    assert.equal(rows[0].sender, 'second'); assert.equal(rows[0].state, 'watching');
+  }
+});
+
+test('denied, invalid, cancelled, unavailable and unknown wait errors keep manual reconciliation', async () => {
+  for (const error of [Error('App read failed: wait_threads'), Error('Native read unavailable: wait_threads'),
+    ...['Permission denied', 'Invalid request', 'Request cancelled', 'Tool unavailable', 'Malformed result'].map(message =>
+      Object.assign(waitFailure(), { cause: Error(message) })),
+    Object.assign(waitFailure(), { cause: { code: -32601 } }), new SyntaxError('Codex app tool request failed -32000')]) {
   let waits = 0;
   const nd = helper(async name => {
-    if (name === 'wait_threads') { waits++; throw Error('App read failed: wait_threads'); }
+    if (name === 'wait_threads') { waits++; throw error; }
     return page([turn('anchor', '', 'inProgress')]);
   });
   const inbox = inboxBinding(), rows = register(nd);
-  await assert.rejects(nd.pump(rows, { inbox }), /App read failed: wait_threads/);
+  await assert.rejects(nd.pump(rows, { inbox }), e => e === error);
   assert.equal(waits, 1); assert.equal(rows[0].state, 'watching');
   assert.equal(rows[0].event, undefined); assert.throws(() => nd.beginSend(rows, rows[0]), /not ready/);
   // The caller records/disposes the real read failure, then a native UNWATCH stays silent.
@@ -671,6 +828,45 @@ test('a failed native wait remains an error for reconciliation, never ordinary r
   assert.equal(await nd.pump(rows, { inbox }), 'idle'); assert.equal(waits, 1);
   nd.command(rows, 'sender', { action: 'UNWATCH', ...source });
   assert.equal(rows.length, 0); assert.equal(await nd.pump(rows, { inbox }), 'idle');
+  }
+});
+
+test('recovery cannot hide malformed waits, source/inbox failure, lost history or unknown sends/replies', async () => {
+  for (const failure of ['malformed-wait', 'source', 'inbox', 'history']) {
+    let time = 0, waits = 0;
+    const nd = helper(async name => {
+      if (name === 'wait_threads') {
+        if (waits++) return { timedOut: 'yes' };
+        throw waitFailure();
+      }
+      if (waits && failure === 'source') throw Error('Source read failed');
+      if (waits && failure === 'history') return page([turn('unverifiable', 'READY')]);
+      return page([turn('anchor', '', 'inProgress')]);
+    }, async ms => { time += ms; }, () => time, async () => {
+      if (waits && failure === 'inbox') throw Error('Inbox read failed');
+      return inboxPage();
+    });
+    const rows = register(nd);
+    if (['source', 'history'].includes(failure)) {
+      assert.equal(await nd.pump(rows), 'error'); assert.equal(rows[0].state, 'paused');
+    } else await assert.rejects(nd.pump(rows), failure === 'inbox' ? /Inbox read failed/ : /Unsupported native wait result/);
+    assert.equal(rows[0].event, undefined);
+  }
+  let time = 0;
+  const nd = helper(async name => {
+    if (name === 'wait_threads') throw waitFailure();
+    return page(time >= 10000 ? [turn('result', 'READY'), turn('anchor', 'working')] : [turn('anchor', 'working')]);
+  }, async ms => { time += ms; }, () => time, async () => inboxPage([delegation('list')]));
+  const rows = register(nd), inbox = inboxBinding();
+  await nd.readInbox(inbox); nd.handleInbox(rows, inbox, 'list', 'sender');
+  nd.beginReply(inbox, 'list'); nd.settleReply(inbox, 'list', 'unknown'); nd.ackInbox(inbox, ['list']);
+  const unknown = nd.command(rows, 'second', watch());
+  unknown.state = 'ready'; unknown.event = { event: 'marker' };
+  nd.beginSend(rows, unknown); nd.settleSend(rows, unknown, 'unknown');
+  assert.equal(await nd.pump(rows, { inbox }), 'deliver');
+  assert.equal(unknown.reason, 'delivery-unknown'); assert.throws(() => nd.beginSend(rows, unknown), /not ready/);
+  assert.throws(() => nd.beginReply(inbox, 'list'), /not ready/);
+  assert.equal(inbox.handled.length, 1); assert.equal(rows.length, 2);
 });
 
 test('history frontier advances across self-tool items with bounded incremental pages and retained pending order', async () => {
