@@ -3,8 +3,11 @@
 Use the accepted project boot and the
 [route binding](native-workflow.md#route-and-authority) first. For Controller,
 follow the [existing Reviewer contract](../../reviewer/README.md#independent-review-and-finding-provenance).
-For Native, accept a fresh independent assignment with the Task, authority, PR,
-full head, verification, limitations and prior findings. A Developer on the
+For Native, accept an initially fresh independent assignment with current
+requirements, authority, the exact result, verification, limitations and prior
+findings. Reuse this independent role on corrections by default. A no-PR result
+needs an identifiable artifact and independent assessment, not a fictional SHA
+or GitHub PR approval. Review each PR separately for multi-PR work. A Developer on the
 same result cannot perform independent review.
 
 For direct Native access, use the installed
@@ -17,7 +20,7 @@ and does not establish independence; an authorized socket caller can select
 either App. Keep the fresh independent assignment and review strategy below.
 
 After boot and before planning, prioritize Independent Review IR-003–008,
-IR-011–012 and IR-016–020, requirement provenance and CD-003/004. Read the
+IR-009, IR-011–012 and IR-016–020, PC-013–014, requirement provenance and CD-003/004. Read the
 complete triggered protocols through [AGENTS](../../AGENTS.md). Use the
 [FPF guidance](../using-fpf-library.md) to challenge both the design and credible
 simpler alternatives when their choice matters.
@@ -31,17 +34,23 @@ and warning surfaces. Test actual behavior where evidence
 is insufficient. Explain every material unexamined path and what it means for
 the verdict. Distinguish binding defects, evidence gaps and optional improvements.
 
+Before making another test of an implementation restriction an acceptance
+condition, identify the required behavior at risk, concrete failure and owning
+layer. Consider a narrower rule or removal of an unsupported restriction while
+preserving actual protections and required evidence.
+
 Return findings and assessment to Task Coordinator. Own any focused
 consultation and the final judgment. In Direct mode, publish the genuine
 exact-head approval when the independent assessment, authority and checks
-permit it. In Deliberative mode send a substantive non-approving assessment
-for owner discussion and wait for an explicit trusted Task Decision before
-approval. Resolve the strategy from the live Task authority first, then any
-applicable project rule. Otherwise use Direct for agreed requirements and
-Deliberative when acceptance requires owner judgment on a proposed choice.
-Resolve material ambiguity before approval. In either mode obtain owner
-authorization after a negative preview before publishing
-`REQUEST_CHANGES`. A deliberation hold does not itself constitute a defect.
+permit it. For agreed Native requirements, publish APPROVE or REQUEST_CHANGES under the
+standing delegation without an extra owner preview or permission. Tie blockers
+to accepted obligations and evidence. Substantive review may overlap CI; resolve
+required checks, validation gaps and material warnings before final approval.
+When acceptance requires a reserved owner choice, give a substantive
+non-approving assessment for that discussion and preserve its attributable
+resolution before approval. A deliberation hold does not itself constitute a
+defect. Original Controller assignments retain their own Direct/Deliberative,
+negative-preview and native publication permissions.
 A native review cannot grant new scope or amend the charter.
 
 Refresh PR and authority immediately before publication. Use the

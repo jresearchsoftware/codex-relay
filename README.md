@@ -1,5 +1,12 @@
 # Codex Relay
 
+For **development of this repository**, new owner-assigned work follows the
+[local Native workflow](docs/codex/native-workflow.md): current Issue prose,
+direct Codex App execution, independent exact-head review and authorized PM
+integration/completion. Existing Controller assignments and installed consumers
+retain their original contracts. The product/runtime description below does
+not change those installations or authorize their removal.
+
 Codex Relay coordinates owner-authorized Codex work and independent review
 through GitHub Issues and pull requests. It turns an admitted task or native
 Change Request into an isolated implementation run, preserves useful commits,

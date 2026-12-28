@@ -8,6 +8,22 @@ manual is guidance, not proof that a consumer installation or connected App is
 qualified. [Guidance maintenance](relay-guidance.md) covers source assembly and
 provenance; product contracts remain the implementation references below.
 
+## New Relay work
+
+Use the [local Native workflow](codex/native-workflow.md) and
+[Native Skill](../.agents/skills/codex-relay-native/SKILL.md) for new work in this
+repository. The Issue holds current agreed requirements in ordinary prose;
+PM maintains it, launches clear owner assignments and verifies integration and
+completion. No service fields, formal Decisions, Step, admission, machine
+Outcome or executable CR are required. Short inquiries can stay in conversation;
+substantive no-PR results and multi-PR Tasks use actual artifacts and independent
+assessment. [Role guides](codex/role-cards.md) own responsibilities and the
+[Issue template](../.github/ISSUE_TEMPLATE/codex-task.md) is an authoring aid.
+
+The following product references describe installed consumers and retained
+Controller/standalone assignments under their original terms. They do not
+supply a fresh Controller route for Relay development or override Native rules.
+
 ## Owner acceptance and execution routes
 
 See the manual's [owner acceptance and execution routes](../packages/codex-relay/skill/references/workflow.md#owner-acceptance-and-execution-routes)

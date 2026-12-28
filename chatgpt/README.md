@@ -13,9 +13,12 @@ The human-owned [custom.md](custom.md) supplies ChatGPT's role and local routes;
 [binding.json](binding.json) supplies identity, paths, budget and optional cache
 selection. [instructions.md](instructions.md) is the complete generated desired
 Project Instructions, including its marker. Shared policy remains in the selected
-Shared slot, repository policy in root AGENTS and its owning contracts, and
-product methodology in the accepted Relay Skill. This consumer neither forks
-the generator nor duplicates the product bundle owned by Task 91.
+Shared slot and repository policy in root AGENTS and its owning contracts.
+The local [Native workflow](../docs/codex/native-workflow.md) and
+[Native Skill](../.agents/skills/codex-relay-native/SKILL.md) route new Relay
+work; the accepted Relay Skill retains existing Controller and standalone
+bindings. Ordinary human contributions retain CONTRIBUTING. This consumer
+neither forks the generator nor duplicates the product bundle owned by Task 91.
 
 ## Deliberate maintenance
 
@@ -84,6 +87,21 @@ against accepted Relay `0b05f1bbde55758944ad959bd15f0904ceb8fc0b` and the
 [owner Decision](https://github.com/jresearchsoftware/codex-relay/issues/328#issuecomment-7458435594).
 The effective text changes within the existing character budget. Follow the
 post-integration Settings handoff below.
+
+Task #407 projects the Relay-local Native default and simplified authority
+routing against independently accepted Relay
+`912469d13112c95fc3f90f6dd7b8512d302f1e21` and its
+[Task](https://github.com/jresearchsoftware/codex-relay/issues/407), implementing
+the four current 28 December owner decision sections at the top of
+[#301](https://github.com/jresearchsoftware/codex-relay/issues/301). The local
+custom text removes global Controller Step/Outcome/Decision requirements and
+routes new work to the Native owning guides. Existing assignments keep their
+original contracts. The Shared generator and its conditional Outcome section
+are unchanged. The complete effective Instructions change within the existing
+8,000-character budget. Source review and merge can proceed independently;
+after accepted integration the PM must follow the full-text live Settings
+reconciliation below before claiming Task completion or closing #407. This
+source assignment performs no live settings operation.
 
 The first projection used accepted starting source
 `b9de15342525da0144edf18b457f7e640a9bf087` (Shared 7.0.0 adoption, PR 214),
@@ -167,9 +185,9 @@ receiving work and its native trust boundaries remain in force.
 | Situation | Expected disposition |
 | --- | --- |
 | Suitable source Task or newly commencing PR with two eligible Issues across multiple pages, including unrelated work | Check all pages of the exact open `small-improvement` label in Relay. Include both bounded corrections under standing delegation and link their Issues in the receiving record and result. Freeze native scope at launch. |
-| First source Step after analysis or relevant CR | Discover at preparation. A CR stays within its authority, and a label alone grants none. |
+| First source-changing opportunity after analysis or an in-scope correction | Discover while preparing authorized source work. Native scope comes from the assignment; retained Controller admission and CR limits keep their original force. A label alone grants no authority. |
 | One candidate requires protected work or conflicts with an express exclusion | Record the concrete deferral and authorized route. Keep its source Issue open and labeled. |
-| Analysis-only work, unchanged later Step, already admitted scope or approved PR | Skip ceremonial rescans and retain the existing bounds. |
+| Analysis-only work, unchanged continuation, retained admission or approved PR | Skip ceremonial rescans and retain the existing bounds. |
 | No eligible candidates or incomplete discovery | Continue authorized work and report any tracker capability gap. |
 | Unfinished or partially delivered candidate | Preserve source provenance, label and open state with the exact remainder. |
 | Optional settings at an applicable bootstrap or settings decision | Show observed values or unknown, impact and recommendations. Reuse recorded unchanged choices or ask Yes/No per relevant setting. Defer unanswered settings and apply only through established settings authority with readback. |
@@ -186,9 +204,13 @@ The following owner/client exercises remain explicit acceptance evidence:
 
 | Exercise | Required observation |
 | --- | --- |
-| Normal discussion and new Task planning | Relevant complete accepted guidance is retrieved JIT; planning alone allocates no Step. |
-| Exact-head PR assessment | Live authority, entire candidate and primary checks/warnings are inspected; native verdict requires the qualified independent capability. |
-| Bare local Outcome with pending required CI | Reconcile the original result, assess available evidence, and recheck required CI before dependent acceptance or integration. Carry authorized actions through completion or a concrete blocker. A discussion-framed link stays in discussion. |
+| Normal discussion and new Task planning | Relevant complete accepted guidance is retrieved JIT; discussion, authoring and preparation alone authorize no execution. A clear owner instruction to perform agreed work uses the Native route. |
+| Exact-head PR assessment | Live authority, entire candidate and primary checks/warnings are inspected; the independent Reviewer publishes a GitHub review bound to the complete current head. |
+| Retained Controller Outcome with pending required CI | Reconcile the original result, assess available evidence, and recheck required CI before dependent acceptance or integration. Carry authorized actions through completion or a concrete blocker. A discussion-framed link stays in discussion. |
+| Native PR report while CI is pending | Developer owns validation and CI. Substantive independent review can proceed in parallel; required checks, evidence gaps and material warnings must resolve before final approval and merge. |
+| Native no-PR or multi-PR result | Use a report or operational evidence without an artificial PR. Substantive research and material operational qualification receive independent assessment; each code PR receives independent exact-head review, and combined completion controls closure. |
+| Native corrections or changed head | Coordinator manages in-scope corrections with the same participants, branch and PR by default. Reuse valid evidence, inspect prior findings and affected behavior, and independently assess the complete current head before approval. |
+| Native completion | PM follows the accepted guarded merge and readback procedure, verifies Project Root refresh and remaining obligations, and closes only when the agreed completion conditions and explicit holds permit. |
 | Routine Project Root synchronization | Follow canonical accepted main through the existing update path. Preserve the frozen governing revision for admitted work and use exact evidence for independent review or reproduction. |
 | ChatGPT lacks a deployment App; assigned Codex has an already authorized shell/SSH path | Apply the [shared capability distinction](../packages/codex-relay/skill/references/workflow.md#owner-acceptance-and-execution-routes) and accepted shell routing; the missing App alone does not block the Codex operation. No additional probe or credentials are implied. |
 | Required Codex transport is actually unavailable or unauthorized | Stop the affected operation and identify that concrete capability/authority boundary; another client's tools do not supply it. |

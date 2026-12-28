@@ -30,8 +30,8 @@ readback and replay decisions with the caller.
 ## End-to-end Native example
 
 This is one synthetic assignment: Task #123 in `example-org/relay-test`, branch
-`task/123-native-example`, PR #12 targeting `main`, and Task Coordinator thread
-`11111111-2222-4333-8444-555555555555`. Replace all sample values, text and
+`task/123-native-example` and PR #12 targeting `main`. Private routing stays in
+the original conversation; never publish real thread/turn IDs or histories. Replace all sample values, text and
 evidence with the actual authorized assignment and observations. Writer and
 Reviewer are separate participants. Compare App user IDs and logins with the
 deployment owner's expected identities or accepted attribution evidence;
@@ -75,14 +75,16 @@ relay-native-github writer "$repo" git ls-remote origin "refs/heads/$branch"
 
 The remote full SHA must equal `candidate`. If no matching PR exists, create
 the one Draft with an ordinary body. The temporary files contain prose, never
-credentials. This synthetic Task uses `keep-open`, so its reference is non-closing.
+credentials. This synthetic Task requires later installed verification, so its reference
+is non-closing; ordinary completion prose supplies that intent without a
+mandatory service field.
 
 ```sh
 scratch=$(mktemp -d)
 cat > "$scratch/draft.md" <<EOF
 Execution workflow: Native
 Task: https://github.com/example-org/relay-test/issues/123
-Task Coordinator thread: 11111111-2222-4333-8444-555555555555
+Assignment: Original owner-authorized Native Task #123; private routing retained in the original conversation
 Result head: $candidate
 Handoff: Incomplete; validation and durable evidence pending.
 
@@ -96,7 +98,7 @@ relay-native-github writer "$repo" gh pr create --draft --base main \
 The example creation returns PR #12. For reuse, take the number from the
 verified matching PR. Read it back before editing; compare the Writer user
 ID/login, both repository names, open state, Draft state, base, branch, full
-head, Task and Coordinator thread with the original assignment.
+head, Task and ordinary assignment attribution with the original assignment.
 
 ```sh
 pr=12
@@ -115,7 +117,7 @@ CLI's `pr edit` queries deprecated GraphQL fields.
 cat > "$scratch/handoff.md" <<EOF
 Execution workflow: Native
 Task: https://github.com/example-org/relay-test/issues/123
-Task Coordinator thread: 11111111-2222-4333-8444-555555555555
+Assignment: Original owner-authorized Native Task #123; private routing retained in the original conversation
 Result head: $candidate
 Handoff: Complete; independent exact-head review pending.
 
@@ -176,7 +178,7 @@ relay-native-github reviewer "$repo" gh pr diff "$pr"
 relay-native-github reviewer "$repo" gh api --paginate "repos/$repo/commits/$candidate/check-runs?per_page=100"
 ```
 
-Verify Writer authorship, repository/base/branch, Ready state, Task/thread link
+Verify Writer authorship, repository/base/branch, Ready state, Task/assignment link
 and exact head. Inspect the complete substantive change against its base,
 affected contracts and recovery paths, prior findings, actual validation and
 supported warning surfaces. File names and green summaries alone are
@@ -197,12 +199,15 @@ disclose the gap; broker access grants no permission expansion.
 
 Resolve the strategy from live Task authority and the
 [Reviewer guide](../../docs/codex/reviewer.md). `COMMENT` is a non-approving
-assessment, not acceptance. In Deliberative mode send a substantive non-approving
-assessment for owner discussion and wait for an explicit trusted Task Decision
-before approval. A hold is not itself a defect. In either mode, publishing
-`REQUEST_CHANGES` requires owner authorization after a negative preview.
+assessment, not acceptance. For agreed requirements, the independent Reviewer may publish APPROVE or
+REQUEST_CHANGES without another owner preview or permission. For a reserved
+owner choice, send a substantive non-approving assessment for discussion and
+preserve its attributable resolution before approval. A hold is not itself a
+defect. CI and substantive review may overlap; required checks, validation gaps
+and material warnings resolve before final approval. Retained assignments keep
+their original publication permissions.
 
-For Direct acceptance, publish `APPROVE` only when the independent substantive
+For agreed-requirement acceptance, publish `APPROVE` only when the independent substantive
 assessment, authority and checks justify it. Prepare a real assessment, then
 refresh the live Task/Decisions and PR immediately before the POST. Stop for a
 changed head, authority or material evidence gap and reconcile it first.
@@ -211,9 +216,9 @@ changed head, authority or material evidence gap and reconcile it first.
 cat > "$scratch/review.md" <<EOF
 Execution workflow: Native
 Task: https://github.com/example-org/relay-test/issues/123
-Task Coordinator thread: 11111111-2222-4333-8444-555555555555
+Assignment: Original owner-authorized Native Task #123; private routing retained in the original conversation
 Reviewed head: $candidate
-Authority: Owner-authorized Direct independent review of this assignment.
+Authority: Independent review of agreed requirements under the Native delegation.
 
 Replace this paragraph with the independent assessment of the complete change,
 criteria, primary checks, prior findings, warnings and any remaining limitations.
@@ -226,6 +231,12 @@ relay-native-github reviewer "$repo" gh api --method POST "repos/$repo/pulls/$pr
   -f "commit_id=$candidate" -f event=APPROVE -F "body=@$scratch/review.md" \
   --jq '{id,url:.html_url,author:{id:.user.id,login:.user.login},state,commit_id,body}'
 ```
+
+For a substantiated blocking defect within agreed requirements, use
+`event=REQUEST_CHANGES` with the same full `commit_id`, substantive findings and
+readback. Coordinator manages corrections on the same PR; no executable CR or
+new owner launch is needed. A changed head requires renewed assessment of the
+complete result and affected evidence, reusing still-valid prior proof.
 
 Never submit the placeholder assessment. Bind `commit_id` to the full reviewed
 SHA even if the PR head appears unchanged. Suppose this synthetic POST returns

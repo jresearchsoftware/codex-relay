@@ -353,9 +353,9 @@ class SmallImprovementPlanningGuidanceTests(unittest.TestCase):
                 for phrase in (
                     "docs/relay-guidance-ownership.md", "locked Shared 12.5.2",
                     "repo:jresearchsoftware/codex-relay is:issue is:open label:small-improvement",
-                    "first source Step after analysis, relevant CR or newly commencing PR",
+                    "Apply SI at the first suitable source-changing opportunity",
                     "Include all eligible same-repository candidates, including unrelated topics",
-                    "Freeze native scope at admission",
+                    "Bind Native scope to the assignment",
                     "Honor exclusions, revocations, prior admissions, approved PRs and protected limits",
                     "Keep unfinished work open and labeled", "Skip analysis-only and unchanged work",
                 ):
@@ -413,19 +413,22 @@ class SmallImprovementPlanningGuidanceTests(unittest.TestCase):
                        "Rely on scoped guarantees. Routine sync uses canonical accepted tips",
                        "Use exact IDs for independent review or reproduction",
                        "is a discovery link, never an acceptance pin",
-                       "Refresh live authority/admission/head/checks before dependent action",
+                       "Refresh live authority/head/checks before dependent action",
                        "Stop actions lacking qualified tools"):
             self.assertIn(clause, text)
 
-    def test_current_bootstrap_keeps_qualified_closure_and_existing_check_obligations(self):
+    def test_current_bootstrap_routes_native_authority_and_existing_check_obligations(self):
         text = (ROOT / "chatgpt/instructions.md").read_text()
         for clause in ("Trace required CI and optional or unsolicited suites through GH-011 and IR-007/008",
                        "Assess actual optional failures",
-                       "Author with close-authorized or keep-open while Relay requires them",
-                       "Only genuinely completing close-authorized PRs get verified closing linkage",
-                       "keep-open PRs stay neutral",
-                       "on verified conditions and acceptance without policy conversion or renewed permission",
-                       "Preserve old admitted terms/holds"):
+                       "Native is default and sole execution route for new Relay work",
+                       "existing Controller and standalone assignments, holds and recovery under their original terms",
+                       "Native follows current Issue prose and attributable owner choices",
+                       "PM maintains agreed requirements",
+                       "A clear owner instruction to perform agreed work authorizes execution; discussion/preparation do not",
+                       "Use Native role guides for no-PR/multi-PR work, review, corrections and PM integration/completion",
+                       "Keep private routing IDs and transcripts out of public records",
+                       "reconcile changed effective text after acceptance/integration and before Task completion"):
             self.assertIn(clause, text)
         self.assertLess(len(text), json.loads((ROOT / "chatgpt/binding.json").read_text())["character_budget"])
 

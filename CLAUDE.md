@@ -70,3 +70,12 @@ no additional instruction sources or exceptions to required project reading.
 
 For intellectual work, follow [Using FPF Library](docs/using-fpf-library.md)
 at substantive decision points.
+
+Resolve the [Relay workflow](docs/codex/native-workflow.md#route-and-authority)
+through accepted root [AGENTS](AGENTS.md). Native is the default and sole
+execution route for new Relay work. Read the local
+[Native Skill](.agents/skills/codex-relay-native/SKILL.md) and applicable
+[role guide](docs/codex/role-cards.md); role and tool access supply no assignment
+authority. Preserve existing Controller and standalone assignments, holds and
+recovery under their original contracts. Keep private routing identifiers and
+transcripts out of public records.

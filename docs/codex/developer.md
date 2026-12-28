@@ -20,17 +20,27 @@ and the working paths the fix could disturb. Reuse earlier evidence when its
 revision, inputs and exercised behavior still support the claim. Choose a
 different observation when an approach stops yielding progress.
 
-An explicitly selected Native Developer implements and publishes through the
+For new Native work, Developer implements and publishes through the
 [Native Developer procedure](native-workflow.md#execute-and-hand-off-the-pr),
 then returns the verified PR, exact head and evidence to Task Coordinator.
+Own validation and CI follow-through: run affected checks, inspect exact-head CI
+results and annotations, correct clear in-scope failures and obtain supplemental
+proof for uncovered requirements. Reuse adequate authoritative exact-head results
+without duplicate full runs. CI and substantive review may overlap; disclose
+pending checks and resolve required checks, gaps and material warnings before
+final approval. Coordinator checks sufficiency without routine duplicate polling.
 Use the installed `relay-native-github writer <owner/repo> ...` client; the
 [canonical Writer example](../../deploy/native-github/README.md#developer-publish-and-complete-the-handoff)
 covers Draft creation or reuse, durable evidence and Ready readback. This direct
 Native path needs neither Controller admission nor Reviewer MCP. Broker access
 authenticates the selected App and repository; it supplies no Task, publication
-or review authority. Preserve the assignment and leave independent acceptance
+or review authority. For a no-PR result return the actual report or operational evidence without an
+artificial PR or commit. For multiple PRs identify each exact result and handoff;
+each code change needs independent review. Preserve the assignment and leave independent acceptance
 to the separately assigned Reviewer.
-The governed assignments below use their original Controller bindings.
+Retained Controller assignments below use their original bindings. Native
+corrections reuse this Developer, branch and PR by default, re-enter Draft before
+source changes and obtain renewed review of the complete updated head.
 
 For analysis, trace the relevant behavior through the source and verify what
 the available evidence supports. For implementation, check the assigned

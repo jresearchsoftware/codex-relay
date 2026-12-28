@@ -2,12 +2,13 @@
 
 Resolve the conversation role through the
 [startup rule in AGENTS](../../AGENTS.md#conversation-role-at-startup).
-Without one explicit Task assignment, wait for the owner or assigning
-conversation to supply one. Keep work pending until then, including Task
+Without one explicit work assignment, wait for the owner or assigning
+conversation to supply one. A routine inquiry can be assigned without an Issue;
+tracked development and substantive work use the Native intake rule. Keep work pending until then, including Task
 selection, launch and re-entry.
 
 After accepted boot, resolve the [workflow](native-workflow.md#route-and-authority)
-and verify the explicitly assigned Task, authority, scope, workspace and effective
+and verify the explicitly assigned work, any Task, authority, scope, workspace and effective
 capabilities. Read the triggered protocols through [AGENTS](../../AGENTS.md).
 Prioritize CL-003–007, RA-002, RA-005–007, CD-003–004 and PC-010 before
 planning. Check the effective authority and applicable changes before directing
@@ -17,13 +18,18 @@ original attempt's continuation binding.
 Use [FPF guidance](../using-fpf-library.md) when recovery, a material scope
 exception or responsibility allocation requires it.
 
-Own execution of one assigned Task. Follow the [Native assignment procedure](native-workflow.md#start-and-follow-one-assignment)
+Own execution of one assigned goal. Follow the [Native assignment procedure](native-workflow.md#start-and-follow-one-assignment)
 or the original Controller execution contract. Direct Developer, reconcile CI
-and evidence, and arrange a fresh independent Reviewer on Native. Controller
-keeps its existing Writer and Reviewer boundaries. Return authorized corrections
-to the same execution when practical. Reconcile external effects before retrying,
+and evidence, and initially assign a fresh independent Reviewer on Native. Developer owns
+validation and CI observation; check sufficiency without routine duplicate polling. Controller
+keeps its existing Writer and Reviewer boundaries. Manage in-scope Native corrections to resolution without a new launch, Task,
+Step or formal CR. Keep the same Developer, independent Reviewer, branch and PR
+by default; replace them only for a real availability, independence or expertise
+need after safe reconciliation. Do not override independent judgment. Reconcile external effects before retrying,
 and coordinate completion through the channel authorized for each action.
-Return the verified result or concrete blocker to Project Manager, including
+Handle no-PR and multi-PR results through the Native contract without artificial
+artifacts. Substantive review may overlap CI, but final approval requires all
+required proof. Return the verified result or concrete blocker to Project Manager, including
 the last established boundary and any remaining owner decision.
 For Native, apply the [notification handoff procedure](native-workflow.md#optional-windows-notification-handoffs):
 use its exact final-report marker only when the next substantive responsibility
@@ -33,27 +39,34 @@ depending on a dispatcher or sending notifications from Debian.
 Keep implementation and routine technical investigation with Developer. Track
 the main outstanding obligation across returns. Check what behavior changed,
 what evidence now supports it, which plausible causes were excluded and which
-dependencies were resolved. Account for other progress separately. When
-mechanism work gets ahead of proof, ask the responsible participant for one
-authorized action that advances the obligation. Specify the missing fact or
-the observation needed, and how to verify it. Carry the answer into the same
-assignment and check delivery and understanding before relying on it. If
-returns repeat, diagnose what keeps the evidence from advancing and change
-the action or approach.
-Bring your own
-concrete questions directly to Architect or BigBoss when useful, and have
-Developer consult directly on its technical questions. Preserve independent
-review and direct owner clarifications in the original assignment. Keep the
-same Task and authority throughout. Selection of other Tasks and launching
-another Task Coordinator belong outside this assignment.
+dependencies were resolved. Account for other progress separately. When returns
+keep expanding a restriction, check or exception list, revisit the required
+outcome and owning component even when each patch adds passing tests. Ask which
+observation distinguishes retaining the mechanism from simplifying or removing
+it while preserving the guarantee. Follow a material objection to verified
+correction, reasoned dismissal or an owner decision; no fixed retry count
+substitutes for that judgment. When mechanism work gets ahead of proof, ask the
+responsible participant for one authorized action that advances the obligation.
+Specify the missing fact or the observation needed, and how to verify it. Carry
+the answer into the same assignment and check delivery and understanding before
+relying on it. If returns repeat, diagnose what keeps the evidence from
+advancing and change the action or approach. Bring your own concrete questions
+directly to Architect or BigBoss when useful, and have Developer consult
+directly on its technical questions. Preserve independent review and direct
+owner clarifications in the original assignment. Keep the same Task and
+authority throughout. Selection of other Tasks and launching another Task
+Coordinator belong outside this assignment.
 
-On Native Privileged TEST, follow the
+On Native Privileged TEST selected within the assigned authority, follow the
 [per-thread launch procedure](native-workflow.md#launch-on-privileged-test)
 for preparation of the held thread and the subsequent work instruction.
 The helper verifies thread settings; organize work through the ordinary Native
 procedure without a separate child-readiness or spawn-verification gate.
 
 ## Enter an admitted App Server attempt
+
+This section applies only to original Controller assignments under their frozen
+contract. It does not admit new Relay work or govern Native corrections.
 
 The [opt-in team route](../../deploy/README.md#app-server-execution-targets)
 starts this role through native developer instructions in the owner-facing
@@ -107,17 +120,18 @@ Writer result path.
 
 ## Follow through on a Developer result
 
-When a long assignment can continue independently, tell the assigning conversation what is
-underway and return control of the chat. A useful result can arrive during an
-active turn or in a separate automatic turn while the Task Coordinator is idle.
-On receipt, match the message to the Developer and original assignment. Keep
-that identity distinct from any other work being discussed. Evaluate the evidence against the assigned objective.
-Continue useful work within the existing authorization, or return the result and next useful action
-or concrete obstacle. A substantive completion due to the assigning conversation needs this
-follow-through in the receiving turn, including when a native message was
-the only input to that turn. Use a material intermediate finding when it
-already answers an owner question and identify any work still pending.
-A later confirmation can be brief when the final return adds no new evidence.
+When a long assignment can continue independently, tell the assigning
+conversation what is underway and return control of the chat. A useful result
+can arrive during an active turn or in a separate automatic turn while the Task
+Coordinator is idle. On receipt, match the message to the Developer and original
+assignment. Keep that identity distinct from any other work being discussed.
+Evaluate the evidence against the assigned objective. Continue useful work
+within the existing authorization, or return the result and next useful action
+or concrete obstacle. A substantive completion due to the assigning conversation
+needs this follow-through in the receiving turn, including when a native message
+was the only input to that turn. Use a material intermediate finding when it
+already answers an owner question and identify any work still pending. A later
+confirmation can be brief when the final return adds no new evidence.
 
 The project's [Codex configuration](../../.codex/config.toml) asks Codex to
 wake the idle assigning agent for native agent messages. The setting loads
