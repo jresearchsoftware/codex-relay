@@ -20,11 +20,11 @@ REPO = Path(__file__).resolve().parents[2]
 HEAD, OLD = 'a' * 40, 'b' * 40
 
 
-def test_render_preserves_regular_route_and_limits_bootstrap_to_recover():
+def test_render_preserves_regular_route_and_selects_bootstrap_for_git_lifecycle():
     normal = bootstrap.render(REPO, Path('/opt/example')).decode()
     recovered = bootstrap.render(REPO, Path('/opt/example'), '/var/lib/example/controllers/' + HEAD).decode()
     assert '--installed-source' not in normal
-    assert 'if [[ "$1" == git:recover:* ]]' in recovered
+    assert 'if [[ "$1" == git:* ]]' in recovered
     assert '--installed-source "$PRODUCT_ROOT"' in recovered
     assert 'root = release /' in recovered
     for content in [normal, recovered]:
@@ -131,11 +131,12 @@ def test_bootstrap_only_refreshes_transport_and_rejects_drift(
         assert (install / 'current').readlink() == before
         controller = root / 'var/lib/fixture/owner-lifecycle-controllers' / HEAD
         assert final == bootstrap.render(controller, install, controller)
-        request = 'git:recover:' + OLD + ':' + HEAD + ':31'
-        selected = subprocess.run([str(helper), request], text=True, capture_output=True, timeout=15)
-        assert selected.returncode == 0, selected.stderr
-        assert json.loads(selected.stdout.removeprefix('BOOTSTRAP_SELECTED=')) == [
-            request, '--installed-source', str(installed_source)]
+        for action in ['apply', 'stop', 'resume', 'recover']:
+            request = 'git:' + action + ':' + OLD + ':' + HEAD + ':31'
+            selected = subprocess.run([str(helper), request], text=True, capture_output=True, timeout=15)
+            assert selected.returncode == 0, selected.stderr
+            assert json.loads(selected.stdout.removeprefix('BOOTSTRAP_SELECTED=')) == [
+                request, '--installed-source', str(installed_source)]
         # A normal command still reaches installed code, never the bootstrap controller.
         normal = subprocess.run([str(helper), 'stop:' + OLD + ':' + HEAD],
                                 text=True, capture_output=True, timeout=15)

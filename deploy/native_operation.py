@@ -1,0 +1,119 @@
+"""Native maintenance uses the existing deployment record and host mutex.
+
+This record describes one installation mutation and the service intent it must
+preserve. It contains no Task, execution, admission or publication state.
+"""
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import tempfile
+import uuid
+
+
+def require(value, code):
+    if not value:
+        raise ValueError('NATIVE_OPERATION_' + code)
+
+
+def stamp(info):
+    return tuple(getattr(info, 'st_' + field) for field in
+                 ('dev', 'ino', 'mode', 'uid', 'gid', 'nlink', 'size', 'mtime_ns', 'ctime_ns'))
+
+
+def protected(path, *, directory=False, owner_uid=0):
+    path = Path(path)
+    require(path.is_absolute() and str(path) == os.path.normpath(path), 'PATH_INVALID')
+    for current in [path, *path.parents]:
+        info = current.lstat()
+        require(info.st_uid == owner_uid and not info.st_mode & 0o022
+                and (stat.S_ISDIR(info.st_mode) if current != path or directory else
+                     stat.S_ISREG(info.st_mode) and info.st_nlink == 1), 'PATH_UNSAFE')
+    return path.lstat()
+
+
+def read(path, *, owner_uid=0):
+    path = Path(path)
+    before = protected(path, owner_uid=owner_uid)
+    require(stat.S_IMODE(before.st_mode) == 0o600 and before.st_size <= 65536, 'RECORD_UNSAFE')
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, 'rb') as stream:
+        require(stamp(os.fstat(stream.fileno())) == stamp(before), 'RECORD_CHANGED')
+        raw = stream.read(65537)
+        require(stamp(os.fstat(stream.fileno())) == stamp(before), 'RECORD_CHANGED')
+    require(stamp(path.lstat()) == stamp(before), 'RECORD_CHANGED')
+    value = json.loads(raw)
+    validate(value)
+    return value
+
+
+def validate(value):
+    require(isinstance(value, dict) and set(value) == {
+        'schemaVersion', 'state', 'phase', 'target_head', 'operationId', 'previousRevision', 'previousActive'},
+        'RECORD_INVALID')
+    require(value['schemaVersion'] == '2' and value['state'] == 'RECOVERY_REQUIRED'
+            and value['phase'] == 'apply'
+            and re.fullmatch('[a-f0-9]{40}', value['target_head'] or '')
+            and re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', value['operationId'] or '')
+            and (value['previousRevision'] == 'none'
+                 or re.fullmatch('[a-f0-9]{40}', value['previousRevision'] or '')), 'RECORD_INVALID')
+    services = value['previousActive']
+    require(isinstance(services, dict) and all(
+        isinstance(unit, str) and re.fullmatch(r'[A-Za-z0-9_.@-]+[.](?:service|socket)', unit)
+        and isinstance(state, dict) and set(state) == {'active', 'enabled'}
+        and type(state['active']) is bool and type(state['enabled']) is bool
+        for unit, state in services.items()), 'SERVICE_INTENT_INVALID')
+    return value
+
+
+def atomic(path, value, *, owner_uid=0):
+    path = Path(path)
+    protected(path.parent, directory=True, owner_uid=owner_uid)
+    descriptor, temporary = tempfile.mkstemp(prefix='.' + path.name + '-', dir=path.parent)
+    try:
+        with os.fdopen(descriptor, 'w') as stream:
+            json.dump(validate(value), stream, sort_keys=True)
+            stream.write('\n')
+            stream.flush()
+            os.fchmod(stream.fileno(), 0o600)
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        descriptor = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def begin(path, target, previous, services, *, recover=None, owner_uid=0):
+    """The caller holds the existing host deployment mutex throughout Apply."""
+    path = Path(path)
+    if path.exists() or path.is_symlink():
+        retained = read(path, owner_uid=owner_uid)
+        require(recover is not None and retained['operationId'] == recover
+                and retained['target_head'] == target, 'PENDING_INSPECT_BEFORE_RECOVERY')
+        # A retry cannot replace the original activity snapshot with post-crash
+        # observations. The same record owns its recovery until final proof.
+        return retained
+    require(recover is None, 'RECOVERY_RECORD_MISSING')
+    value = validate({'schemaVersion': '2', 'state': 'RECOVERY_REQUIRED', 'phase': 'apply',
+                      'target_head': target, 'operationId': str(uuid.uuid4()),
+                      'previousRevision': previous, 'previousActive': services})
+    atomic(path, value, owner_uid=owner_uid)
+    return read(path, owner_uid=owner_uid)
+
+
+def complete(path, expected, *, owner_uid=0):
+    """Call only after exact installed identity and surviving service proof."""
+    path = Path(path)
+    require(read(path, owner_uid=owner_uid) == expected, 'RECORD_CHANGED')
+    path.unlink()
+    descriptor = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)

@@ -292,6 +292,7 @@ def test_real_managed_git_preflight_uses_actual_node_and_legacy_guard_without_ow
         for component in ['consumer', 'controller', 'contracts', 'runtime', 'reviewer', 'deploy/native-github']:
             shutil.copytree(ROOT / component, source / component,
                 ignore=shutil.ignore_patterns('__pycache__', 'node_modules', 'target'))
+        shutil.copyfile(ROOT / 'deploy/app-server-connection.mjs', source / 'deploy/app-server-connection.mjs')
         for path in [root, *root.rglob('*')]:
             path.chmod(0o755 if path.is_dir() else 0o644)
         (source / '.relay-source.json').write_text(json.dumps({'revision': revision, 'tree': tree}))

@@ -10,7 +10,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'deploy'))
-import serial_pool_transition as transition
+import source_verification as transition
 from managed_pool import PoolError
 
 FIXTURE = 'controller/test/fixtures/historical-runtime/3f4d4348cfb05866b2108eadcc35b7a17153ff14.json'

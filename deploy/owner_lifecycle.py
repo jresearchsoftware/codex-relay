@@ -501,7 +501,6 @@ def run_git(request, token, *, installed_source=None):
     owner_started = time.monotonic()
     observe_failure_state(phase=action, run=run_id, config=config_sha, git_owner=True)
     progress('PREFLIGHT', installed)
-    require(installed_source is None or action == 'recover', 'recovery-bootstrap-route-only')
     install, binding, previous_manifest = (git_anchor(installed) if installed_source is None
                                           else git_anchor(installed, installed_source))
     observe_failure_state(boundary='installed-anchor', installed=installed, installed_anchor=installed)
@@ -839,7 +838,7 @@ def main(arguments=None, token_stream=None):
         signal.signal(signal.SIGTERM, interrupted)
     observation = start_failure_observation('owner')
     try:
-        require(len(arguments) == 1 or (len(arguments) == 3 and arguments[0].startswith('git:recover:')
+        require(len(arguments) == 1 or (len(arguments) == 3 and arguments[0].startswith('git:')
                 and arguments[1] == '--installed-source' and Path(arguments[2]).is_absolute()), 'argument-contract')
         if arguments[0].startswith('diagnose:'):
             run_diagnosis(arguments[0])

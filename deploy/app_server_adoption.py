@@ -2,7 +2,7 @@
 
 The launch fingerprint is a systemd Environment drop-in, not an update receipt.
 No journal, version selection or admission policy is created here. Existing
-operation/admission locks own the drained activation and its recovery.
+deployment operation lock and record own activation and its recovery.
 """
 import fcntl
 import hashlib
@@ -397,17 +397,20 @@ def observe(payload):
         return {'eligible': False, 'reason': 'APP_SERVER_LOADED_INPUTS_UNPROVEN'}
 
 
-def admission(payload):
-    result = subprocess.run([*payload['admission'], 'status', '--operation', payload['operation']],
-                            capture_output=True, check=True, timeout=60)
-    gate = json.loads(result.stdout)
-    require(gate['operationId'] == payload['operation'] and gate['target'] == payload['target']
-            and gate['phase'] == 'applying' and gate['active'] == [] and gate['unknown'] == [])
-    previous = gate['previousActive']
-    require(('appServer' in previous) == ('appServerSocket' in previous))
-    require(previous.get('appServer', {'active': False})['active'] == payload['wasActive']
-            and previous.get('appServerSocket', {'active': False})['active'] == payload['socketWasActive'])
-    return gate
+def maintenance_operation(payload):
+    """The existing deployment record owns preserved service intent."""
+    record = json.loads(protected(payload['operationRecord']))
+    require(isinstance(record, dict) and record.get('schemaVersion') == '2'
+            and record.get('state') == 'RECOVERY_REQUIRED' and record.get('phase') == 'apply'
+            and record.get('operationId') == payload['operation']
+            and record.get('target_head') == payload['target'], 'APP_SERVER_OPERATION_BINDING_UNPROVEN')
+    previous = record.get('previousActive')
+    require(isinstance(previous, dict) and all(key in previous for key in [payload['unit'], payload['socketUnit']]),
+            'APP_SERVER_OPERATION_BINDING_UNPROVEN')
+    require(previous[payload['unit']].get('active') is payload['wasActive']
+            and previous[payload['socketUnit']].get('active') is payload['socketWasActive'],
+            'APP_SERVER_OPERATION_BINDING_UNPROVEN')
+    return record
 
 
 IDLE_PROBE = r'''
@@ -464,7 +467,7 @@ try {
 
 
 def native_idle(payload):
-    """Controller drain does not account for direct Native users of this daemon."""
+    """Observe loaded Native threads, input queues and active goals."""
     state = service(payload, 'unit')
     if not active(state):
         return
@@ -501,8 +504,8 @@ def replace_active(payload, native_matches):
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError):
         # A failed native launch can otherwise remain in systemd auto-restart
         # and prevent the existing recovery snapshot from observing stable
-        # intent. Contain only this helper's attempted activation; the retained
-        # first admission snapshot still owns subsequent recovery activity.
+        # intent. Contain only this helper's attempted activation; the original
+        # deployment activity snapshot still owns subsequent recovery activity.
         try:
             systemctl('stop', payload['socketUnit'], payload['proxyUnit'],
                       *([payload['unit']] if native_attempted else []))
@@ -517,20 +520,7 @@ def activate(payload):
         info = os.fstat(lock.fileno())
         require(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022 and info.st_nlink == 1)
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        gate = admission(payload)
-        if payload.get('recovery', False):
-            record = json.loads(protected(payload['operationRecord']))
-            require(record['state'] == 'RECOVERY_REQUIRED' and record['phase'] == 'apply')
-            if record['target_head'] != payload['target']:
-                # Reuse the protected operation's existing bounded continuation
-                # reader when its immutable original target differs from Apply.
-                result = subprocess.run(['/usr/bin/python3', '-I', payload['boundedRecovery'],
-                    'backend-validate-applying', payload['operationRecord'], payload['target'], payload['operation']],
-                    capture_output=True, check=True, timeout=60)
-                proof = json.loads(result.stdout)
-                require(proof.get('operationId') == payload['operation']
-                        and proof.get('originalTarget') == record['target_head']
-                        and proof.get('desiredTarget') == payload['target'])
+        operation = maintenance_operation(payload)
         restarted = False
         systemctl('daemon-reload')
         observed = observe({**payload, 'socketActive': payload['socketWasActive']}) if payload['wasActive'] else None
@@ -555,7 +545,7 @@ def activate(payload):
                 require(socket_loaded(payload, socket_state), 'APP_SERVER_SOCKET_ACTIVATION_UNPROVEN')
             else:
                 require(not active(socket_state, socket=True), 'APP_SERVER_SOCKET_INTENT_CHANGED')
-        require(admission(payload) == gate)
+        require(maintenance_operation(payload) == operation)
         current = os.lstat(payload['operationLock'])
         require((current.st_dev, current.st_ino) == (info.st_dev, info.st_ino))
         return {'restarted': restarted, **(observed or {'eligible': True, 'proof': None})}
