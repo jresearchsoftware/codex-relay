@@ -12,11 +12,15 @@ TEMPLATE='deploy/ansible/roles/relay_controller/templates/relay-manual-outcome.s
 
 @pytest.fixture
 def original(tmp_path):
-    root=Path(__file__).resolve().parents[2]
-    result=subprocess.run(['git','-C',str(root),'show',BASELINE+':'+TEMPLATE],capture_output=True,check=True)
-    source=tmp_path/'original-source';path=source/TEMPLATE;path.parent.mkdir(parents=True);path.write_bytes(result.stdout)
+    import hashlib,json
+    fixture=Path(__file__).parent/'fixtures/historical-e75'
+    metadata=json.loads((fixture/'PROVENANCE.json').read_text())
+    raw=(fixture/'relay-manual-outcome.socket.j2').read_bytes()
+    assert metadata['revision']==BASELINE
+    assert metadata['files']['relay-manual-outcome.socket.j2']=={'sourcePath':TEMPLATE,'sha256':hashlib.sha256(raw).hexdigest()}
+    source=tmp_path/'original-source';path=source/TEMPLATE;path.parent.mkdir(parents=True);path.write_bytes(raw)
     context={'install':Path('/opt/fixture'),'source':source,'config':{'environment':{'reviewerUser':'fixture-reviewer'}}}
-    rendered=result.stdout.decode().replace('{{ relay_namespace }}','fixture').replace('{{ relay_reviewer_group }}','fixture-reviewer')
+    rendered=raw.decode().replace('{{ relay_namespace }}','fixture').replace('{{ relay_reviewer_group }}','fixture-reviewer')
     return context,rendered
 
 
