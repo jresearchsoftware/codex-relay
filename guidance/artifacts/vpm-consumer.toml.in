@@ -1,10 +1,9 @@
-# Generated example. Review and replace only the Relay distribution URL/revision.
-# VibeVM 1.0.7 needs both explicit Git source roots; transitive Git tables are ignored.
+# Synthetic example: merge reviewed roots into consumer config; never overwrite it.
 [project]
-name = "relay-guidance-consumer"
+name = "native-relay-consumer"
 version = "0.0.0"
 spec_format = "mixed"
 
 [requires.packages]
-"org.jresearch.ai/codex-relay" = { version = "=12.1.0", git = "REPLACE_WITH_SELECTED_RELAY_DISTRIBUTION_GIT_URL", rev = "REPLACE_WITH_IMMUTABLE_RELAY_DISTRIBUTION_COMMIT", auth = "none" }
+"org.jresearch.ai/codex-relay" = { version = "=13.0.0", git = "REPLACE_WITH_REVIEWED_RELAY_DISTRIBUTION_URL", rev = "REPLACE_WITH_IMMUTABLE_DISTRIBUTION_COMMIT", auth = "none" }
 "org.jresearch.ai/development-governance" = { version = "=12.1.0", git = "https://github.com/jrs-vibevm/org.jresearch.ai.development-governance.git", rev = "8dfe533015339e560ba923bb58961595b9e544f3", auth = "none" }

@@ -6,7 +6,7 @@ or admitted manual handoff, under its frozen source and authority. The root
 binding. These rules do not launch new Relay work or govern Native assignments;
 use the [local Native contract](native-workflow.md) for new work.
 
-Follow the canonical [manual result PR Step-label procedure](../../packages/codex-relay/skill/references/workflow.md#manual-result-pr-step-labels)
+Follow the canonical [manual result PR Step-label procedure](../../vibevm/vibepacks/org.jresearch.ai/codex-relay/v12.1.0/skill/references/workflow.md#manual-result-pr-step-labels)
 for manual Codex responsibility, Issue/admission consistency checks and the
 shared Writer projection for validated manual results. Task #177 is included in
 Task #199; the old manual-executor labeling workaround is superseded.

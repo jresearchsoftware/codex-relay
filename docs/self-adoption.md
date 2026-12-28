@@ -7,27 +7,44 @@ This document supplies the native materialization, accepted-source binding and
 recovery mechanics. [AGENTS](../AGENTS.md) and the
 [ownership mapping](relay-guidance-ownership.md) bind the other adopted topics.
 
-The first-party `org.jresearch.ai/codex-relay` **12.1.0** candidate uses the
-native export. Registry, slot, lock, boot index and projected native Skill travel
-together. Root [AGENTS](../AGENTS.md) adopts Shared **12.5.2**, independently
+The first-party `org.jresearch.ai/codex-relay` **13.0.0** candidate uses the
+single native export. Registry, slot, lock, boot index, projected native Skill
+and six thin Codex roles travel together. The same reviewed distribution serves
+Relay and ordinary consumers; local development additions remain separately
+owned. Root [AGENTS](../AGENTS.md) adopts Shared **12.5.2**, independently
 pinned at the exact Git identity in [the identity contract](vibevm.md#selected-immutable-identities).
-The native product's `>=12.1.0` floor covers GH-014 and HC-001–003. Standalone
-and publisher evidence include exact 12.1.0. The
+The native product's `>=12.1.0` floor covers GH-014 and HC-001–003. Retained
+publisher evidence includes exact 12.1.0. The
 [release classification](relay-guidance.md#version-and-provenance) explains
-the MINOR from accepted 12.0.0. Frozen 12.0.0 and earlier registry payloads
-preserve their bytes. Source acceptance, publication, installed activation
+the MAJOR from accepted 12.1.0. Frozen 12.1.0 and earlier registry payloads
+and the historical standalone artifact preserve their bytes. Source acceptance, publication, installed activation
 and consumer adoption remain separate.
 
 ## Accepted-source binding and ordinary use
 
 A clean accepted checkout provides plain committed files. Codex discovers
 `.agents/skills/codex-relay/SKILL.md`; the boot index independently routes relevant
-work to the compact package pointer and Skill. Unrelated work skips full
+work to the compact package pointer and Skill. The six `.codex/agents/*.toml`
+definitions point to portable role guidance in that same Skill. The former
+local `codex-relay-native` Skill is retired; it is not a second workflow owner.
+Relay-only defaults, validation, authority and protected-operation bindings stay
+in the repository overlay. Unrelated work skips full
 references. Ordinary use needs no materializer, Python, registry, cache, network
 or additional owner command. Checkout/pull advances the accepted ready files.
 
 Relay's execution binding identifies the independently accepted source commit,
-separately from candidate root/nested AGENTS, boot and Skills. Task #199's execution freezes independently accepted Relay source
+separately from candidate root/nested AGENTS, boot, Skills and role definitions.
+Task #367 freezes increment A's accepted source
+`aab3981e762ee5188041f4cc836076df5c1ed5cb` before candidate routes. Its six-role
+Native distribution is a proposal until independent acceptance and integration;
+its files cannot govern their own development or assessment. The assignment's
+Deliberative hold requires substantive assessment for owner discussion before
+approval. It authorizes no merge, closure, publication, Apply or external
+consumer change.
+
+The following bindings preserve earlier source and attempt evidence; their
+historical delivery descriptions do not reactivate retired new-release paths.
+Task #199's execution freezes independently accepted Relay source
 `512b2b5ea2867b92958580f17f6aee24c23b1fba` before candidate edits;
 its historical Skill product-contract baseline was
 `61bfe2be5bdf5632449cd7f544c6c5ba4d4146d4`. Task 57 froze its accepted execution guidance at
@@ -113,28 +130,54 @@ python3 scripts/prepare-relay-self-adoption.py
 /absolute/path/to/pinned/vibe --json install --no-default-registry --assume-yes
 /absolute/path/to/pinned/vibe --offline --json skill install \
   --skill codex-relay --agent codex --scope project --yes
+python3 .agents/skills/codex-relay/scripts/roles.py install --project . --diff
+python3 .agents/skills/codex-relay/scripts/roles.py install --project . --apply
+python3 .agents/skills/codex-relay/scripts/roles.py status --project .
+python3 scripts/prepare-relay-self-adoption.py --seed
 python3 scripts/prepare-relay-self-adoption.py --check
 python3 scripts/qualify-vibevm.py
 ```
 
+Pinned VibeVM 1.0.12, source
+`98a9716d93ec9a9f3ea07084c0f9a370df38466e`, owns the Skill projection but
+does not populate `.codex/agents`. Invoke the bundled role helper from the
+actual resolved/projected Skill. It plans by default and manages only
+`project_manager`, `coordinator`, `developer`, `reviewer`, `architect`, `bigboss`
+and `.codex/.codex-relay-roles.json` with `--apply`. It does not own config,
+AGENTS, profiles, additional roles or the local overlay. On the first transfer
+of Relay's exact accepted six local definitions, add `--migrate-relay` to both
+the role install plan and apply. Modified files refuse mutation and remain
+intact. Consumer copies of the exact accepted #366 two-role kit instead use
+`--migrate-366`; this is not permission to rewrite another project's files.
+See the [migration order](relay-skill-compatibility.md#upgrade-order-and-recovery).
+
+This role-maintenance step requires Python **3.11 or newer**, standard library
+only; use the platform's equivalent of `python3` when needed. The helper needs
+neither Node, Broker access, a separate Relay checkout nor administrative
+privilege. Ordinary use reads the committed files without executing it.
+
 For a project-only Shared update or root Landscape flow integration, use the
 existing frozen builder/registry `--check` modes; no Relay artifact generation
 or version change is needed. The [Landscape integration](vibevm.md#landscape-flows-and-local-adoption)
-is root development guidance outside the standalone Skill and release-evidence
+is root development guidance outside the portable Skill and release-evidence
 closure. Its installed boot/AGENTS routes remain candidate data until accepted;
 continue under the independently frozen admitted guidance. Native root install
 produces its lock, slots/receipts and INDEX together. Run explicit Skill
 projection in a disposable copy for qualification. With 1.0.12, projection
 consumes the committed schema-1 seed and stores absolute activation state in
-ignored `.vibe/package-skills.toml`. Keep the portable seed and verified Skill
-bytes in Git for fresh checkouts.
+ignored `.vibe/package-skills.toml`. After native projection, `prepare-relay-self-adoption.py --seed` verifies its
+bytes against the selected export and writes the portable schema-1 seed. Native
+1.0.12 keeps its absolute activation state in ignored `.vibe`; this producer-only
+ready-file maintenance retains a fresh checkout's seed without replacing native
+Skill ownership. Keep the seed and verified Skill bytes in Git. Consumers use
+the ordinary supported install commands and need no seed-generation step.
 The single `build-relay-guidance.py` builder reads the pinned Shared 12.1.0
 release-evidence slot directly under `guidance/dependency-closure`; it needs no
 disposable input adapter or unselected root slot. This retains the accepted
 builder provenance mechanism while preserving frozen older registry payloads. The active root policy graph selects Shared 12.5.2.
-The verifier
-compares the complete standalone snapshot with its own accepted distribution
-and separately validates the root consumer lock/slot. Native install prunes retired active slots. Git and the frozen registry
+The verifier separately validates the active native export and root consumer
+lock/slot. New source does not build or verify standalone; its retained 12.1.0
+copy and earlier frozen registry packages remain historical evidence. Native install prunes retired active slots. Git and the frozen registry
 retain the previous selected payloads.
 
 For the 10.0.0 to 11.0.0 transition, VibeVM 1.0.12 refused the held version
@@ -148,13 +191,14 @@ projection. Keep the portable seed with relative paths and hashes from the
 verified projected files, and preserve local additions.
 
 `prepare-relay-self-adoption.py` stages/checks the selected deterministic VPM
-export at `vibevm/vibepacks/org.jresearch.ai/codex-relay/v12.1.0`. It performs no
+export at `vibevm/vibepacks/org.jresearch.ai/codex-relay/v13.0.0`. It performs no
 resolution or Skill installation and preserves/reports unknown files. It does
-not rewrite frozen accepted versions through `v12.0.0`. Native VibeVM
+not rewrite frozen accepted versions through `v12.1.0`. Native VibeVM
 owns slot, lock, index,
-managed agent blocks and Skill receipt. Review generated and authored changes
-in the same source candidate; [relay-guidance.md](relay-guidance.md) covers the
-standalone export and external consumer instructions.
+managed agent blocks and Skill receipt. The bundled role helper owns only its
+six role files and role receipt. Review generated and authored changes in the
+same source candidate; [relay-guidance.md](relay-guidance.md) covers the sole
+new-release delivery and external consumer instructions.
 
 The root relative `[[registry]]` composes local first-party discovery with the
 explicit anonymous Shared Git root. **Do not pass `--registry`**: The retained mixed-graph interface
@@ -180,7 +224,7 @@ the warning before the fresh solve and its absence afterward.
 The structural verifier binds the exact project requirements, the native
 Shared lower bound, selected Shared payload/receipt, first-party native
 export/registry/slot equality, native metadata, boot order, managed blocks and
-project Skill/receipt. The full pinned 12.1.0 publisher snapshot remains inert
+project Skill/receipt and role projection. The full pinned 12.1.0 publisher snapshot remains inert
 in the first-party package and the active native route selects Shared 12.5.2. It checks that native shared routing reads this project's
 selected dependency rather than a standalone bundle. A native install/check exit
 code alone cannot establish those invariants. Use the existing checks:
@@ -198,10 +242,21 @@ pinned Git sources, relocation repair and clean-install checks. `--project-root 
 complete fixture when the actual destination is unavailable; it does not prove
 missing outputs exist in the governed checkout. The existing
 `qualify-relay-guidance-vpm.py` covers delivery-specific content and shared
-routing, product contract parity, selected-version update/rollback, repeated/
+routing, same-package roles, selected-version update/rollback, repeated/
 offline projection, drift, collisions and removal.
 Actual results and limitations remain candidate evidence, not claims implied by
 these instructions.
+
+Use the correct trusted Project Root and actual checkout in a fresh Codex
+session to verify effective discovery of all six roles. Exercise bounded
+Developer delegation and attributable return with the requested profile,
+independent Reviewer capability and PM handoff. Record the actual runtime,
+checkout and package/source; distinguish requested profile from actual values
+when observable. File presence, parsed TOML, role status and disposable native
+projection are not discovery or successful-spawn evidence. When the runtime
+lacks a clean-fixture discovery/verification interface, report that exact gap;
+existing-session roles cannot qualify a different fixture. This work adds no
+role-loading claim or consumer rollout by implication.
 
 Recover missing/corrupt outputs from the frozen accepted Git revision. Native
 `vibe --offline reinstall . --assume-yes` rebuilds boot from retained slots; it
@@ -209,7 +264,8 @@ does not promise fresh acquisition or changed same-version adoption. Deliberate
 changes need a truthful selected version and source/generated comparison.
 
 Rollback restores accepted authored inputs, registry, manifest, lock, slots,
-boot and Skill together through Git. It needs no network or materializer.
+boot, Skill, six roles and matching ownership receipts together through Git.
+It needs no network or materializer.
 Preserve local overlays and unrelated Skills; investigate drift/collisions.
 If the actual native destination is inaccessible, report the missing projection
 and preserve useful source work. Do not change protected permissions, switch
@@ -226,6 +282,16 @@ projected guidance remains readable. The optional
 [native filesystem probe](codex/cli-integration.md#native-filesystem-probe)
 distinguishes these cases without a model call.
 
+For planned removal, inspect and remove owned roles using the selected Skill's
+`roles.py remove --project . --diff`, then `--apply`, while that helper remains
+available. Uninstall the native Skill afterward and reconcile the graph/routes
+through the reviewed Git change. Preserve changed or unowned files and local
+policy. After a partial failure inspect native receipts, role status and actual
+files; recover the complete accepted state before claiming activation. A new
+session establishes what the client actually loads. New releases provide no
+standalone or ChatGPT bootstrap. Existing standalone migration uses only its
+frozen conservative removal path; unknown edits remain preserved.
+
 Intentional Shared dependency updates require assessment of the used protocol
 semantics, applicability, exceptions and Relay bindings. Compatible or irrelevant
 updates do not require a Relay Skill release; a new Shared major alone does not
@@ -234,3 +300,6 @@ change that. See the [compatibility assessment](relay-skill-compatibility.md) an
 
 Self-adoption machinery does not perform external publication, client-settings
 updates, deployment, merge, independent approval or Issue closure.
+Runtime Broker, refresh workflow and deployment separation belong to increment
+C; optional notifications depend on a separately selected Dispatcher Skill and
+the consumer's permission. They are not bundled self-adoption effects.

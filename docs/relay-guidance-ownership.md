@@ -10,8 +10,10 @@ pointer selects reading, never individual clauses. The authored
 [product Skill](../packages/codex-relay/skill/SKILL.md) preserves the product
 bindings below. Native delivery reads complete shared protocols from the
 consuming project's reviewed lock and selected Shared slot through its generated
-`references/shared-protocols.md`; standalone includes the attributed immutable
-12.1.0 snapshot. Consumers deliberately select and adopt their own compatible
+`references/shared-protocols.md`. The **13.0.0** candidate supplies one portable
+Native Skill and six model-neutral roles through VibeVM only. Frozen standalone
+12.1.0 and older releases keep their attributed snapshots and original evidence;
+they are not a delivery path for new releases. Consumers deliberately select and adopt their own compatible
 Shared dependency. No fixed bundled native route supersedes that selection.
 The historical
 [Task #108 analysis](task-handoff-methodology-analysis.md) and earlier
@@ -48,10 +50,15 @@ needs no new Decision or formal supersession. Shared adoption neither renumbers
 history nor qualifies an installation.
 
 The canonical [manual](../packages/codex-relay/skill/references/workflow.md)
-retains automatic, admitted-manual and explicitly authorized standalone routes.
-Manual operation does not fabricate admission or Writer provenance. The full
-copyable admitted prompt and profile remain available; its snapshot is subordinate
-to live canonical authority. Exact thread-title/readback is a client binding.
+owns the portable Native procedure. Original Controller and already-authorized
+standalone/manual assignments retain their
+[frozen manual](https://github.com/jresearchsoftware/codex-relay/blob/aab3981e762ee5188041f4cc836076df5c1ed5cb/packages/codex-relay/skill/references/workflow.md)
+and [compatibility binding](../packages/codex-relay/skill/references/compatibility.md).
+They do not offer a fresh Controller route. Retained manual operation does not
+fabricate admission or Writer provenance. Its full copyable admitted prompt
+and profile remain available, subordinate to live canonical authority under
+that assignment's original contract. Exact thread-title/readback remains its
+client binding.
 
 ## Result and acceptance bindings
 
@@ -104,7 +111,7 @@ GitHub Ready for review for the already published exact candidate if the stoppin
 reason has been disposed of. The executor leaves its original Outcome intact.
 Ordinary Reviewer and continuation authority applies. Active work, ambiguous
 publication and explicit holds keep their existing controls. The exception
-covers this Relay binding, including its Skill, and leaves the selected Shared
+covers this retained Relay binding, including its frozen product Skill, and leaves the selected Shared
 release and other consumers' policies intact. Follow the [owning-project proposal
 handoff](audits/task-307.md#shared-governance-proposal) for the portable change.
 
@@ -138,7 +145,7 @@ Task #194 implementation/release scope.
 
 RA-007 binds this project context to Relay's declared accepted scope. Common
 ownership, connector access, URLs and dependencies do not extend it. In a
-Relay-bound ChatGPT conversation, check the ownership of a bare project link
+conversation bound to Relay, check the ownership of a bare project link
 with no stated task or established in-scope purpose using the URL or minimal
 lookup. For a foreign link without cross-project intent, name both projects
 and stop before substantive inspection. State any unresolved ownership gap.
@@ -175,6 +182,12 @@ waiver. No Settings application or former client qualification is claimed.
 Shared TH-029 remains unchanged for consumers that still intentionally use
 generated Instructions, and older Task histories keep their own evidence and
 PM tracker disposition.
+Increment B [#367](https://github.com/jresearchsoftware/codex-relay/issues/367)
+also retires ChatGPT Projects as a supported Relay control interface for new
+releases, removing product bootstrap instructions and Settings dependencies.
+Shared tooling and other projects' own files, live settings and histories keep
+their owners. This delivery change performs no consumer or live-settings
+migration and does not erase original obligations or historical gaps.
 
 Shared Contract/Decision Maintenance owns material-contract authorization,
 durable accepted decisions and same-change human guidance. Relay binds this to
@@ -185,14 +198,21 @@ component, environment and runtime entrypoints.
 
 ## Relay-local Native workflow binding
 
-The [Native procedure](codex/native-workflow.md) is the default and sole route
+The [portable Native procedure](../packages/codex-relay/skill/references/workflow.md)
+is the default and sole route
 for new Relay work under the [four 28 December owner decisions in #301](https://github.com/jresearchsoftware/codex-relay/issues/301)
-and [increment A #407](https://github.com/jresearchsoftware/codex-relay/issues/407).
+and [increment A #407](https://github.com/jresearchsoftware/codex-relay/issues/407),
+delivered in increment B [#367](https://github.com/jresearchsoftware/codex-relay/issues/367).
 It owns intake, current Issue prose, attributable decisions, ordinary results,
 independent review, corrections, guarded PM integration and completion, including
 no-PR and multi-PR work. Existing Controller and standalone/manual assignments
 keep their original permissions, source and recovery. No runtime, broker,
 deployment or consumer adoption changes follow from this local guidance.
+The [local Native overlay](codex/native-workflow.md) retains Relay development
+defaults, validation, authority and protected-operation bindings. Consumers
+retain their AGENTS, language, validation, profiles, additional roles and
+merge, closure and privilege choices; installation does not adopt Relay's
+internal defaults or broaden local authority.
 
 Under TH-001, the entire Shared Task Handoff lifecycle is outside this new
 Native binding, including stable-charter/formal-Decision chronology (TH-002–005),
@@ -228,11 +248,20 @@ supply its own authority or retrospectively expand an existing assignment.
 
 Context Loading, Self-Adoption, Package Versioning, GitHub Repository Governance,
 Small Improvements and Human Command Interaction retain their complete adopted
-conditional scopes. This change edits local source guidance, not the versioned
-portable Relay Skill, upstream protocols or materialized dependencies. Root
-AGENTS and accepted source/candidate separation retain their owners. Local role
-and Skill files ship with Project Root refresh; other consumers separately adopt
-roles under #367. No package selection or frozen published payload changes here.
+conditional scopes. The **13.0.0** candidate replaces duplicate local workflow
+instructions with the same versioned portable Native Skill and six thin roles
+used by consumers, with repository-specific policy kept in the overlay. Root
+AGENTS and accepted source/candidate separation retain their owners. VibeVM
+owns resolution and Skill projection; its pinned 1.0.12 lacks role projection,
+so the bundled helper projects six known TOMLs from that same selected Skill
+and records bounded ownership. File presence or parsed TOML does not prove
+effective role discovery, delegation or return in the actual trusted checkout.
+Use the [delivery and migration contract](relay-guidance.md#native-installation-and-lifecycle)
+and [self-adoption runbook](self-adoption.md); preserve frozen accepted releases
+and consumers' deliberate adoption. Runtime Broker, refresh workflow and
+deployment separation belong to increment C. Optional notifications use the
+separately selected Dispatcher Skill and local permission, with no bundled
+runtime or required delivery channel.
 
 ## Small Improvements binding
 
@@ -298,8 +327,9 @@ runtime, convening of a new Task from the queue or separate approval stage.
 
 Relay adopts the complete [HC-001–003 protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/human-command-interaction.md)
 for project and product interactions asking a person to run shell commands or
-perform administrative work. The [Skill workflow](../packages/codex-relay/skill/references/workflow.md#human-command-interaction)
-binds the next action and copyback to actual capability and authority. Compose
+perform administrative work. The [Skill's shared protocol route](../packages/codex-relay/skill/references/shared-protocols.md)
+selects the complete topic through the consumer's reviewed lock. Bind the next
+action and copyback to actual capability and authority. Compose
 the action for the real shell using the existing
 [shell routing and failure rules](../CONTRIBUTING.md#execution-environment-and-shell-routing).
 Apply it to human diagnostics, setup and handoff instructions. Autonomous tool
@@ -377,7 +407,7 @@ differences there. An estimate reserves no version and creates no gate. Guidance
 `packages/codex-relay/skill` and selected identities in `guidance/source.json`.
 Version **3.0.0** removes native bundled Shared protocol paths and changes
 dependency routing/packaging; its major is independent of Shared major numbers.
-Accepted earlier registry payloads, including 2.0.1, remain immutable. The native
+Accepted earlier registry payloads through 12.1.0 remain immutable. The native
 VibeVM resolver/projector,
 exact schema/workflow pins, generator, source release and external publication
 mechanics remain [Relay delivery](relay-guidance.md) responsibilities.
@@ -391,7 +421,9 @@ The publisher reports both immutable identities; callers do not select a
 separate publisher revision. Current tree-v1 closure qualification can use
 source-time lock/slots beneath the package root without exporting them.
 Existing frozen Relay payloads retain their deliberately exported evidence;
-a future thin-package change needs separate authorization and a new version.
+the 13.0.0 delivery change preserves that nested evidence as inert release
+qualification input, outside the consumer's active Shared route. Any future
+omission requires its own authorized packaging change and version.
 See [Relay delivery](relay-guidance.md#shared-publisher-and-immutable-publication)
 for retry identity, native/offline limits and immutable-tag safeguards.
 This integration changes no Shared protocol adoption or release authority and
@@ -399,15 +431,22 @@ introduces no additional release gate. A consumer-only
 compatible or irrelevant Shared update needs no Relay release. Assess actually
 used protocol semantics, applicability, exceptions and product bindings; a change to Relay's own supported behavior, guidance, interfaces, requirements,
 packaging or shipped immutable bytes needs its own classified release (PV-018).
-The root dependency is a separate project selection. Task #273 prepares Relay 10.0.0 with a 12.1.0 semantic floor and exact release evidence. Frozen releases retain their own snapshots and remain checked under PV-013. They never
+The root dependency is a separate project selection. Task #273 prepared Relay
+10.0.0 with a 12.1.0 semantic floor and exact release evidence; increment B
+prepares 13.0.0 MAJOR from frozen 12.1.0 for the changed workflow and delivery
+contract. Frozen releases retain their own snapshots under PV-013. They never
 replace the native consumer's selected protocol authority (PV-015). See the
 [compatibility assessment](relay-skill-compatibility.md).
 
 Shared Producer Self-Adoption owns accepted-source/candidate separation and
 committed ready state. The [native runbook](self-adoption.md) retains exact
 registry/slot/projection commands, byte checks, rollback and the known client
-sandbox boundary. Structural/tool probes establish files and native discovery,
-not model compliance or production installation.
+sandbox boundary. Structural/tool probes establish file identity and routing;
+effective six-role discovery, bounded delegation/return and native review
+capability require evidence from the intended client and trusted checkout.
+Disclose missing clean-fixture discovery APIs and requested versus observable
+actual profiles. Neither files nor an available tool confer delegated authority,
+model compliance or production installation.
 
 Routine synchronization of the persistent Project Root follows the current
 canonical accepted `main` through the established owner update. It can rely on

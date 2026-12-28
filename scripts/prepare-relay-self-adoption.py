@@ -16,7 +16,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = Path("vibevm/vibepacks")
 SELF_COORDINATE = "org.jresearch.ai/codex-relay"
-SELF_VERSION = "12.1.0"
+SELF_VERSION = "13.0.0"
 SELF_SOURCE = REGISTRY / SELF_COORDINATE / ("v" + SELF_VERSION)
 SELF_SLOT = Path("vibevm/vibedeps/org.jresearch.ai.codex-relay") / SELF_VERSION
 PROJECTION = Path(".agents/skills/codex-relay")
@@ -76,9 +76,25 @@ def stage(root=ROOT, check=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="compare generated registry inputs without writing")
+    parser.add_argument("--seed", action="store_true", help="write portable Skill seed after verifying the native projection")
     args = parser.parse_args()
     try:
-        print(json.dumps(stage(check=args.check), sort_keys=True))
+        if args.seed:
+            qualification = load("qualify-vibevm")
+            package = expected()[SELF_SOURCE]
+            skill = {name.removeprefix("skill/"): data for name, data in package.items()
+                     if name.startswith("skill/")}
+            qualification.require(qualification.files_in(ROOT / PROJECTION) == skill,
+                                  "Run native Skill projection before creating its portable seed")
+            lines = ['schema = 1', 'skill = "codex-relay"']
+            import hashlib
+            for name, data in sorted(skill.items()):
+                lines += ['\n[[file]]', 'path = ' + json.dumps(name),
+                          'sha256 = ' + json.dumps(hashlib.sha256(data).hexdigest())]
+            (ROOT / SKILL_RECEIPT).write_text('\n'.join(lines) + '\n')
+            print(json.dumps({"portable_skill_seed": "GENERATED", "files": len(skill)}))
+        else:
+            print(json.dumps(stage(check=args.check), sort_keys=True))
     except (OSError, ValueError, RuntimeError, KeyError) as error:
         print(str(error), file=sys.stderr)
         return 1

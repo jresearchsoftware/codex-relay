@@ -111,7 +111,7 @@ boundaries even when the Developer uses the same GitHub App identity as Writer.
 The owner or an explicitly owner-authorized orchestration client submits
 `codex-ready-app-server` or `codex-ready-manual` on the canonical Issue or
 remediation PR through GitHub as the configured owner. See the
-[admission workflow](../packages/codex-relay/skill/references/workflow.md#author-and-admit-current-work).
+[admission workflow](../vibevm/vibepacks/org.jresearch.ai/codex-relay/v12.1.0/skill/references/workflow.md#author-and-admit-current-work).
 The trusted workflow uses the configured base branch,
 not PR-controlled code. For fresh execution, Writer checks native owner/event/run
 identity, current v4 charter/Decision authority with any applicable v4 CR,

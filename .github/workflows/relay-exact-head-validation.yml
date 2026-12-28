@@ -68,6 +68,7 @@ jobs:
           python3 scripts/test-download-vibevm.py
           python3 scripts/download-vibevm.py "$RUNNER_TEMP/relay-vibe"
           python3 scripts/qualify-vibevm.py --vibe "$RUNNER_TEMP/relay-vibe"
+          python3 scripts/qualify-relay-guidance-vpm.py --vibe "$RUNNER_TEMP/relay-vibe"
 
       - name: Qualify sandbox cleanup across synthetic Unix identities
         run: sudo python3 scripts/qualify-sandbox-cleanup.py

@@ -1,17 +1,104 @@
 # Relay Skill and Shared Governance compatibility
 
-Task #273 prepared Relay **10.0.0** with a native dependency floor of
-**`>=12.1.0`** and an exact **12.1.0** standalone and publisher snapshot.
-The first-party development root selects **12.5.2** in Task #325.
-Native product guidance reads the consumer lock. Each consumer retains its own
-policy and compatibility review.
+The current candidate is Relay **13.0.0**, a **MAJOR** from frozen **12.1.0**.
+Its single delivery channel is VibeVM and its portable workflow is Native.
+Native guidance reads the consumer's selected compatible Shared slot through
+its reviewed lock. The product floor remains **`>=12.1.0`**; Relay development
+separately selects Shared **12.5.2**. A consumer's package selection does not
+automatically adopt every Shared topic or Relay's internal policy.
+
+## Task 367: Native VibeVM-only delivery
+
+The [owner's increment B](https://github.com/jresearchsoftware/codex-relay/issues/367)
+supersedes the earlier five-role and dual-delivery proposal. The independently
+accepted execution source is increment A,
+`aab3981e762ee5188041f4cc836076df5c1ed5cb`. The new package supplies one
+portable Skill and six thin model-neutral roles: `project_manager`, `coordinator`,
+`developer`, `reviewer`, `architect` and `bigboss`. Role instructions and the
+bundled projector come from that same resolved/projected Skill. Relay's own
+development overlay preserves its defaults, validation, access and protected
+operations; consumers retain theirs.
+
+| Surface | 13.0.0 contract and compatibility boundary |
+| --- | --- |
+| Workflow | Native intake, assignment, validation, review, corrections, recovery, integration and completion, including zero or multiple PRs. Architect/BigBoss are on demand. New Native work is outside Shared Task Handoff's lifecycle under TH-001; other applicable adopted Shared principles retain their owners. |
+| Delivery | `org.jresearch.ai/codex-relay` through VibeVM only. Frozen standalone 12.1.0 and older packages remain historical; no new standalone build, verification or bootstrap path. |
+| ChatGPT Projects | Retired as a supported Relay control interface. New guidance has no product bootstrap or Settings dependency. Shared tools and consumers' files, live settings and histories remain owner-controlled. This performs no live retirement or historical qualification. |
+| Roles | Six known TOMLs plus `.codex/.codex-relay-roles.json` only. Config, AGENTS, models/profiles, additional roles and local policy remain consumer-owned. An available role/capability is separate from permission to perform an operation. |
+| Notifications | Optional separate Dispatcher Skill, explicitly selected installation and local permission. No bundled Dispatcher runtime or mandatory delivery channel. |
+| Infrastructure | Existing authorized Broker and client access remain prerequisites where used. Runtime Broker, refresh workflow and deployment separation belong to increment C; source guidance neither installs nor qualifies them. |
+
+Removing standalone and ChatGPT control paths and replacing the supported
+Controller-oriented product workflow determines the major classification under
+PV-002/018. No previous release is rewritten. Original Controller and manual
+attempts keep their frozen source, permissions, result and recovery obligations.
+New package availability does not migrate an active attempt or authorize
+decommissioning a service it still needs.
+
+The pinned VibeVM **1.0.12** source,
+`98a9716d93ec9a9f3ea07084c0f9a370df38466e`, supports native Skill projection
+into `.agents/skills/codex-relay` but has no `.codex/agents` projection. The
+supported fallback is the bounded `scripts/roles.py` in that actual selected
+Skill, not a second package resolver or a copy of Relay development guides.
+`install`, `status` and `remove` expose reviewable lifecycle behavior; mutation
+requires `--apply`, with plan and `--diff` available before writes.
+That bounded maintenance step adds a Python **3.11 or newer** standard-library
+prerequisite; use the platform's equivalent `python3` command. It needs no
+separate Relay checkout, Node, Broker or administrative access. Ordinary reading
+of committed ready files does not execute the helper.
+
+The role projector's file inventory, receipt and TOML validation establish
+managed bytes only. They are not evidence of effective role discovery, native
+Developer spawn/return, requested or actual profile, independent review or PM
+handoff. Verify those through a fresh Codex session in the intended trusted
+Project Root and actual checkout, recording package/source/runtime identity and
+the observed native capabilities. An unavailable clean-fixture discovery API
+remains an explicit evidence gap; existing-runtime delegation cannot prove that
+the clean fixture loaded its roles. Do not claim rollout from file presence.
+
+### Upgrade order and recovery
+
+1. Reconcile original attempts, participants, useful local work and uncertain
+   effects under their original frozen authority before selecting new work.
+   Preserve histories, original handoffs and consumer-owned settings. Select
+   reviewed compatible package and Shared revisions and keep the previous
+   manifest/lock/slots/Skill/roles/receipts available for rollback.
+2. Resolve and project the native Skill with VibeVM. For an existing standalone
+   copy, first inspect its frozen ownership and use its original helper only
+   for conservative migration/removal of that existing copy. Preserve modified
+   or unknown files and diagnose conflicting projection owners before writing.
+   Do not install a new standalone release or overwrite it with native output.
+3. Use the role helper from the selected projected Skill. Plan with
+   `install --project . --diff`, review, then apply. Exact [#366 two-role copies](https://github.com/jresearchsoftware/codex-relay/tree/0e89c784cc31930c3117ea37d7bb6965c5dd5252/deploy/examples/consumer-roles)
+   require explicit `--migrate-366`; exact accepted local Relay six-role copies
+   require `--migrate-relay`. Use the same option on plan and apply. These
+   migrations accept only the known original bytes. Modified files refuse
+   mutation and remain intact, as do additional roles and local configuration.
+4. Inspect role status and the native Skill/lock/slot state together. Use the
+   correct trusted checkout and Project Root in a fresh Codex session and
+   verify actual discovery and bounded delegation/return before relying on
+   the roles. Diagnose missing roles at that effective client boundary.
+
+Repeat install uses the same native and role plan/apply sequence. Update and
+rollback select the complete reviewed version first, project its Skill, then
+reconcile its matching roles. A partial failure is not proof of activation:
+inspect actual receipts and files, preserve drift, and complete or restore the
+coherent reviewed state. No new workflow ledger, service or approval gate is
+needed. Follow the [installation reference](../packages/codex-relay/skill/references/installation.md)
+for exact commands. Remove owned roles while their matching helper is still
+available, then uninstall the native Skill and reconcile package graph/routes;
+preserve unowned files and local policy. Fresh sessions establish the effective
+state after installation, update, rollback or removal.
+
+## Historical version-scoped assessments
 
 The dated assessments below preserve their original source, scope and evidence.
-Relay later [retired its own generated ChatGPT Instructions integration](../chatgpt/README.md)
-under the #407 owner amendment. Their historical Settings directions do not
-reactivate that use or add a #407 completion condition. Retirement claims no
-former live reconciliation or client qualification and does not dispose older
-Issues; continuing consumers retain applicable TH-029 support and obligations.
+They describe their then-current delivery and Settings contracts. Increment A
+[retired Relay's own generated Instructions integration](../chatgpt/README.md);
+increment B retires ChatGPT Projects as a supported Relay control interface for
+new releases. Neither change performs former live reconciliation, modifies
+consumer settings/history or disposes older Issues. Retained old assignments
+and separately governed consumers keep their original applicable obligations.
 
 ## Task 325: Shared 12.5.0 through 12.5.2
 

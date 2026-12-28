@@ -17,8 +17,7 @@ missing, ambiguous or drifted files require restoration of reviewed consumer
 state, not another bundled source, a runtime resolver or a `latest` lookup.
 Do not infer the selected protocol version from this Relay artifact's provenance.
 
-Read each triggered complete file below inside the selected slot; conditions
-remain in SKILL.md and local adoption remains consumer-owned:
+Read each triggered complete file below inside the selected slot; local adoption remains consumer-owned:
 - `vibevm/vibespecs/protocols/task-handoff.md`
 - `vibevm/vibespecs/protocols/independent-review.md`
 - `vibevm/vibespecs/protocols/contract-and-decision-maintenance.md`
@@ -32,11 +31,12 @@ remain in SKILL.md and local adoption remains consumer-owned:
 
 The minimum compatible semantic contract is Shared Governance 12.1.0. Version
 12.0.0 supplies GH-014, and 12.1.0 supplies the adopted HC-001–003 topic.
-Both are used by this Skill, alongside earlier closure, evidence and
-project-context rules. The floor follows those semantics. Consumers still
+These topic routes are available when adopted by the consumer, alongside earlier
+evidence and project-context rules. Installation does not adopt them; the floor
+retains the established route layout and topic availability. Consumers still
 select their own exact reviewed version and retain product authority.
 
-The package's nested `vibe.lock` and `vibevm/vibedeps` are frozen publisher
+Any historical package's nested `vibe.lock` and `vibevm/vibedeps` are frozen publisher
 release-closure evidence. They are not the consuming project's lock or active
 protocol route. Never read their snapshot as a fallback or apply its boot as a
 second policy. The Skill contains no shared protocol bundle. Deliberate consumer

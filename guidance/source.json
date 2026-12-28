@@ -1,20 +1,15 @@
 {
-  "authority_schema": "4.0",
   "contract_repository": "https://github.com/jresearchsoftware/codex-relay",
-  "contract_revision": "2aa2d348439bdf5330c45b36fde2ec654ffbcdf3",
+  "contract_revision": "aab3981e762ee5188041f4cc836076df5c1ed5cb",
   "contract_revision_role": "accepted-baseline",
-  "contract_source": "source-tree",
   "name": "codex-relay",
-  "publication": "MINOR 12.1.0 from independently accepted 12.0.0. Task 351 adds optional paired App Server targets and Project Root refresh through the existing owner command and routing integration.",
-  "retained_authority_schema": "3.0",
+  "publication": "MAJOR 13.0.0 from frozen 12.1.0: portable Native workflow, six roles, VibeVM-only new delivery; standalone and ChatGPT Projects product bootstrap retired.",
   "schema_version": 1,
-  "serial_workflow_contract": "relay-workflows-v3",
   "shared_coordinate": "org.jresearch.ai/development-governance",
   "shared_distribution_revision": "8dfe533015339e560ba923bb58961595b9e544f3",
   "shared_distribution_tree_hash": "sha256:165f6d8d6dab0e8f018f6f1df52051337579cd827fa8699054723587fd189f89",
   "shared_requirement": ">=12.1.0",
   "shared_source_revision": "e4b5b738ae0918014dd06b5616fe37a5dcb93290",
   "shared_version": "12.1.0",
-  "version": "12.1.0",
-  "workflow_contract": "relay-workflows-v4"
+  "version": "13.0.0"
 }

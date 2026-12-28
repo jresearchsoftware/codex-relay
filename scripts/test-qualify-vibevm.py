@@ -81,6 +81,10 @@ class CommittedFlowTests(unittest.TestCase):
             receipt += ['\n[[file]]', 'path = ' + json.dumps(name),
                         'sha256 = ' + json.dumps(hashlib.sha256(data).hexdigest())]
         (self.root / QUALIFICATION.SKILL_RECEIPT).write_text("\n".join(receipt) + "\n")
+        for name in (QUALIFICATION.ROLE_RECEIPT,
+                     *(Path(f".codex/agents/{role}.toml") for role in QUALIFICATION.ROLE_NAMES)):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(QUALIFICATION.ROOT / name, self.root / name)
         QUALIFICATION.check_project(self.root)
 
     def rejects(self):
@@ -98,7 +102,7 @@ class CommittedFlowTests(unittest.TestCase):
                               (QUALIFICATION.TREE_HASH.encode(), b"sha256:" + b"0" * 64),
                               (QUALIFICATION.DISTRIBUTION_REVISION.encode(), b"0" * 40),
                               (metadata["generated_by"].encode(), b"other"),
-                              (b'@=12.1.0', b'@=6.0.0'),
+                              (b'@=13.0.0', b'@=6.0.0'),
                               (b'file://', b'file:///changed/')):
             with self.subTest(field=before):
                 self.assertIn(before, original)
@@ -122,8 +126,8 @@ class CommittedFlowTests(unittest.TestCase):
                               (first["content_hash"].encode(), b"sha256:" + b"0" * 64),
                               (QUALIFICATION.TREE_HASH.encode(), b"sha256:" + b"0" * 64),
                               (QUALIFICATION.DISTRIBUTION_REVISION.encode(), b"0" * 40),
-                              (b'@=12.1.0', b'@=6.0.0'),
-                              (b'version = "12.1.0"', b'version = "5.0.0"'),
+                              (b'@=13.0.0', b'@=6.0.0'),
+                              (b'version = "13.0.0"', b'version = "5.0.0"'),
                               (lock["meta"]["generated_by"].encode(), b'other'),
                               (b'file://', b'file:///foreign/')):
             with self.subTest(field=before):
@@ -145,8 +149,8 @@ class CommittedFlowTests(unittest.TestCase):
         self.assertEqual(facts["project_skill"], "PASS")
         self.assertEqual(facts["payload_files"], 24)
         self.assertEqual(len(QUALIFICATION.PROTOCOLS), 9)
-        self.assertEqual(facts["first_party_version"], "12.1.0")
-        self.assertEqual(facts["standalone_snapshot"], "12.1.0")
+        self.assertEqual(facts["first_party_version"], "13.0.0")
+        self.assertEqual(facts["delivery"], "VibeVM only")
         self.assertEqual({name: value["version"] for name, value in facts["landscape"].items()}, {
             "org.jresearch.ai/landscape-model-guidance": "1.1.0",
             "org.jresearch.ai/landscape-subagents": "1.1.0"})
@@ -354,7 +358,7 @@ class CommittedFlowTests(unittest.TestCase):
         self.rejects()
 
     def test_manual_handoff_wait_requires_original_writer_prompt_and_failure_boundary(self):
-        path = self.root / "packages/codex-relay/skill/references/workflow.md"
+        path = self.root / "vibevm/vibepacks/org.jresearch.ai/codex-relay/v12.1.0/skill/references/workflow.md"
         original = path.read_text()
         for before, after in (("complete, unmodified Writer prompt", "shortened prompt"),
                               ("concrete terminal diagnostic", "success message"),
@@ -413,16 +417,12 @@ class CommittedFlowTests(unittest.TestCase):
                 self.rejects()
             path.write_text(original)
 
-    def test_human_and_settings_bindings_keep_applicability_and_stop_conditions(self):
-        path = self.root / "packages/codex-relay/skill/references/workflow.md"
+    def test_product_shared_routes_keep_consumer_adoption_and_selected_slot(self):
+        path = self.root / "guidance/artifacts/vpm/skill/references/shared-protocols.md"
         original = path.read_text()
-        for phrase in ("explicit Yes or No per relevant optional setting",
-                       "Ordinary Task execution and Skill updates alone do",
-                       "one coherent result to return", "preserve native process failure",
-                       "human judgment, a choice, new permission or a safety reassessment"):
-            with self.subTest(boundary=phrase):
-                self.assertIn(phrase, original)
-                path.write_text(original.replace(phrase, "replaced boundary", 1))
+        for topic in ("github-repository-governance", "human-command-interaction"):
+            with self.subTest(topic=topic):
+                path.write_text(original.replace(topic + ".md", "missing-topic.md"))
                 self.rejects()
         path.write_text(original)
 
@@ -650,20 +650,16 @@ class CommittedFlowTests(unittest.TestCase):
         shutil.rmtree(frozen)
         self.rejects()
 
-    def test_standalone_snapshot_cannot_drift_or_become_an_active_native_route(self):
-        snapshot = Path("guidance/artifacts/standalone/codex-relay/references/shared")
-        path = self.root / snapshot / "vibevm/vibespecs/protocols/task-handoff.md"
+    def test_frozen_12_1_registry_cannot_drift_or_become_active_protocol_route(self):
+        snapshot = Path("vibevm/vibepacks/org.jresearch.ai/codex-relay/v12.1.0")
+        path = self.root / snapshot / "skill/references/workflow.md"
         original = path.read_bytes()
-        path.write_bytes(original + b"\nChanged standalone snapshot\n")
+        path.write_bytes(original + b"\nChanged frozen workflow\n")
         self.rejects()
         path.write_bytes(original)
         QUALIFICATION.check_project(self.root)
-        path.unlink()
-        self.rejects()
-        path.write_bytes(original)
         index = self.root / QUALIFICATION.BOOT / "INDEX.md"
-        index.write_text(index.read_text().replace(QUALIFICATION.SLOT.as_posix(),
-                                                   snapshot.as_posix()))
+        index.write_text(index.read_text().replace(QUALIFICATION.SLOT.as_posix(), snapshot.as_posix()))
         self.rejects()
 
     def test_unselected_registry_version_is_rejected(self):
