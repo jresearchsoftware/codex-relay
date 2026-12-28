@@ -21,21 +21,21 @@ def record():
 
 def test_interrupted_apply_retains_original_identity_and_service_intent(record):
     state = {'example.service': {'active': True, 'enabled': False}}
-    first = operation.begin(record, 'a' * 40, 'b' * 40, state)
+    first = operation.begin(record, 'a' * 40, 'b' * 40, state, config_digest='d' * 64)
     assert operation.read(record) == first
     with pytest.raises(ValueError, match='PENDING_INSPECT_BEFORE_RECOVERY'):
-        operation.begin(record, 'a' * 40, 'b' * 40, state)
-    resumed = operation.begin(record, 'a' * 40, 'a' * 40, {}, recover=first['operationId'])
+        operation.begin(record, 'a' * 40, 'b' * 40, state, config_digest='d' * 64)
+    resumed = operation.begin(record, 'a' * 40, 'a' * 40, {}, config_digest='d' * 64, recover=first['operationId'])
     assert resumed == first
     with pytest.raises(ValueError, match='PENDING_INSPECT_BEFORE_RECOVERY'):
-        operation.begin(record, 'c' * 40, 'b' * 40, {}, recover=first['operationId'])
+        operation.begin(record, 'c' * 40, 'b' * 40, {}, config_digest='d' * 64, recover=first['operationId'])
     operation.complete(record, first)
     assert not record.exists()
 
 
 @pytest.mark.parametrize('fault', ['symlink', 'hardlink', 'writable', 'malformed', 'legacy-operation'])
 def test_unknown_or_unsafe_operation_cannot_be_overwritten(record, fault):
-    value = operation.begin(record, 'a' * 40, 'b' * 40, {})
+    value = operation.begin(record, 'a' * 40, 'b' * 40, {}, config_digest='d' * 64)
     if fault == 'symlink':
         actual = record.with_name('actual')
         record.rename(actual)
@@ -51,12 +51,12 @@ def test_unknown_or_unsafe_operation_cannot_be_overwritten(record, fault):
                                      'phase': 'apply', 'target_head': 'a' * 40}))
     before = record.read_bytes()
     with pytest.raises((ValueError, OSError)):
-        operation.begin(record, 'a' * 40, 'b' * 40, {}, recover=value['operationId'])
+        operation.begin(record, 'a' * 40, 'b' * 40, {}, config_digest='d' * 64, recover=value['operationId'])
     assert record.read_bytes() == before
 
 
 def test_completion_is_bound_to_the_exact_original_record(record):
-    value = operation.begin(record, 'a' * 40, 'none', {})
+    value = operation.begin(record, 'a' * 40, 'none', {}, config_digest='d' * 64)
     changed = {**value, 'previousRevision': 'b' * 40}
     with pytest.raises(ValueError, match='RECORD_CHANGED'):
         operation.complete(record, changed)
@@ -65,7 +65,7 @@ def test_completion_is_bound_to_the_exact_original_record(record):
 
 def test_no_synthetic_recovery_or_execution_fields_are_accepted(record):
     with pytest.raises(ValueError, match='RECOVERY_RECORD_MISSING'):
-        operation.begin(record, 'a' * 40, 'none', {}, recover='c' * 36)
-    value = operation.begin(record, 'a' * 40, 'none', {})
+        operation.begin(record, 'a' * 40, 'none', {}, config_digest='d' * 64, recover='c' * 36)
+    value = operation.begin(record, 'a' * 40, 'none', {}, config_digest='d' * 64)
     with pytest.raises(ValueError, match='RECORD_INVALID'):
         operation.atomic(record, {**value, 'task': 414})

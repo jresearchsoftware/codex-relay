@@ -36,11 +36,11 @@ def protected(path, *, directory=False, owner_uid=0):
 def read(path, *, owner_uid=0):
     path = Path(path)
     before = protected(path, owner_uid=owner_uid)
-    require(stat.S_IMODE(before.st_mode) == 0o600 and before.st_size <= 65536, 'RECORD_UNSAFE')
+    require(stat.S_IMODE(before.st_mode) == 0o600 and before.st_size <= 524288, 'RECORD_UNSAFE')
     descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(descriptor, 'rb') as stream:
         require(stamp(os.fstat(stream.fileno())) == stamp(before), 'RECORD_CHANGED')
-        raw = stream.read(65537)
+        raw = stream.read(524289)
         require(stamp(os.fstat(stream.fileno())) == stamp(before), 'RECORD_CHANGED')
     require(stamp(path.lstat()) == stamp(before), 'RECORD_CHANGED')
     value = json.loads(raw)
@@ -50,15 +50,20 @@ def read(path, *, owner_uid=0):
 
 def validate(value):
     require(isinstance(value, dict) and set(value) == {
-        'schemaVersion', 'state', 'phase', 'target_head', 'operationId', 'previousRevision', 'previousActive'},
+        'schemaVersion', 'state', 'phase', 'target_head', 'operationId', 'configSha256',
+        'previousRevision', 'previousActive', 'previousConfig'},
         'RECORD_INVALID')
     require(value['schemaVersion'] == '2' and value['state'] == 'RECOVERY_REQUIRED'
             and value['phase'] == 'apply'
+            and re.fullmatch('[a-f0-9]{64}', value['configSha256'] or '')
             and re.fullmatch('[a-f0-9]{40}', value['target_head'] or '')
             and re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', value['operationId'] or '')
             and (value['previousRevision'] == 'none'
                  or re.fullmatch('[a-f0-9]{40}', value['previousRevision'] or '')), 'RECORD_INVALID')
     services = value['previousActive']
+    require(value['previousConfig'] is None or isinstance(value['previousConfig'], str)
+            and 0 < len(value['previousConfig'].encode()) <= 262144
+            and isinstance(json.loads(value['previousConfig']), dict), 'ORIGINAL_CONFIG_INVALID')
     require(isinstance(services, dict) and all(
         isinstance(unit, str) and re.fullmatch(r'[A-Za-z0-9_.@-]+[.](?:service|socket)', unit)
         and isinstance(state, dict) and set(state) == {'active', 'enabled'}
@@ -89,19 +94,21 @@ def atomic(path, value, *, owner_uid=0):
             os.unlink(temporary)
 
 
-def begin(path, target, previous, services, *, recover=None, owner_uid=0):
+def begin(path, target, previous, services, *, config_digest, previous_config=None, recover=None, owner_uid=0):
     """The caller holds the existing host deployment mutex throughout Apply."""
     path = Path(path)
     if path.exists() or path.is_symlink():
         retained = read(path, owner_uid=owner_uid)
         require(recover is not None and retained['operationId'] == recover
-                and retained['target_head'] == target, 'PENDING_INSPECT_BEFORE_RECOVERY')
+                and retained['target_head'] == target and retained['configSha256'] == config_digest,
+                'PENDING_INSPECT_BEFORE_RECOVERY')
         # A retry cannot replace the original activity snapshot with post-crash
         # observations. The same record owns its recovery until final proof.
         return retained
     require(recover is None, 'RECOVERY_RECORD_MISSING')
     value = validate({'schemaVersion': '2', 'state': 'RECOVERY_REQUIRED', 'phase': 'apply',
                       'target_head': target, 'operationId': str(uuid.uuid4()),
+                      'configSha256': config_digest, 'previousConfig': previous_config,
                       'previousRevision': previous, 'previousActive': services})
     atomic(path, value, owner_uid=owner_uid)
     return read(path, owner_uid=owner_uid)

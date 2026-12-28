@@ -421,6 +421,7 @@ const p = JSON.parse(input);
 const { connectAppServer } = await import(pathToFileURL(p.clientModule).href);
 const c = await connectAppServer(await realpath(p.nativeSocket),
   { onNotification() {}, ownsRequest() { return false; } });
+const busy = () => { process.stderr.write('NATIVE_MAINTENANCE_APP_SERVER_BUSY\n'); throw Error('Native work is active'); };
 try {
   if (c.codexHome !== p.codexHome) throw Error();
   let cursor;
@@ -432,14 +433,16 @@ try {
       if (typeof id !== 'string' || seen.has(id)) throw Error();
       seen.add(id);
       const { thread } = await c.request('thread/read', { threadId: id });
-      if (thread?.id !== id || thread.status?.type !== 'idle' || thread.status.activeFlags?.length)
-        throw Error();
+      if (thread?.id !== id || typeof thread.status?.type !== 'string') throw Error();
+      if (thread.status.type !== 'idle' || thread.status.activeFlags?.length) busy();
       const queue = await c.request('thread/queue/list', { threadId: id, limit: 1 });
-      if (!Array.isArray(queue?.data) || queue.data.length || queue.nextCursor !== null) throw Error();
+      if (!Array.isArray(queue?.data) || !('nextCursor' in queue)) throw Error();
+      if (queue.data.length || queue.nextCursor !== null) busy();
       if (!thread.ephemeral) {
         try {
           const { goal } = await c.request('thread/goal/get', { threadId: id });
-          if (goal !== null && (!goal || !['complete', 'paused', 'blocked', 'usageLimited', 'budgetLimited'].includes(goal.status))) throw Error();
+          if (goal !== null && (!goal || typeof goal.status !== 'string')) throw Error();
+          if (goal !== null && !['complete', 'paused', 'blocked', 'usageLimited', 'budgetLimited'].includes(goal.status)) busy();
         } catch (error) {
           if (error.code !== 'APP_SERVER_GOALS_DISABLED') throw error;
           let found = false, featureCursor;

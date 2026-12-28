@@ -220,3 +220,34 @@ def git_tree_identity(files, logical, *, aliases=None):
         return object_id('tree', b''.join(raw for _, raw in sorted(rows)))
     return digest(tree).hex()
 
+
+
+def protected_read(path, *, limit=1024 * 1024, owner_uid=0, boundary=Path('/')):
+    path = Path(path)
+    for parent in path.parents:
+        info = parent.lstat()
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid == owner_uid and not info.st_mode & 0o022,
+                'SOURCE_UPGRADE_PARENT_UNSAFE')
+        if parent == boundary:
+            break
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, 'rb') as stream:
+        before = os.fstat(stream.fileno())
+        require(stat.S_ISREG(before.st_mode) and before.st_uid == owner_uid
+                and not before.st_mode & 0o022 and before.st_nlink == 1 and before.st_size <= limit,
+                'SOURCE_UPGRADE_FILE_UNSAFE')
+        raw = stream.read(limit + 1)
+        require(len(raw) == before.st_size and file_stamp(os.fstat(stream.fileno())) == file_stamp(before),
+                'SOURCE_UPGRADE_FILE_MOVED')
+    require(file_stamp(path.lstat()) == file_stamp(before), 'SOURCE_UPGRADE_FILE_MOVED')
+    return raw, file_stamp(before)
+
+def file_stamp(info):
+    return [info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid,
+            info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+
+def require_unchanged_pool_plan(plan):
+    require(plan.get('status') == 'PASS' and not plan['createParents'] and bool(plan['members']) and all(
+        not row['createDirectories'] and not row['installPackage']
+        and not row['installUnit'] and not row['retiring'] for row in plan['members'].values()),
+        'SOURCE_UPGRADE_POOL_RECONCILIATION_REQUIRED')

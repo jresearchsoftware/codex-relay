@@ -90,7 +90,7 @@ def _path(root, relative):
     return path
 
 
-def render(config, revision, source_root, repository=None, *, deployment=False, component_aware=True):
+def render(config, revision, source_root, repository=None, *, deployment=False):
     """Return deterministic current pool bytes from validated owner inputs."""
     require(isinstance(config.get('consumer', {}).get('generalRunnerPool'), dict),
             'generalRunnerPool.required')
@@ -116,39 +116,23 @@ def render(config, revision, source_root, repository=None, *, deployment=False, 
         'BASE_BRANCH': consumer['baseBranch'],
         'BASE_BRANCH_YAML': json.dumps(consumer['baseBranch']),
         'NAMESPACE': environment['namespace'],
-        'CONTROL_GROUP_YAML': json.dumps(environment['namespace'] + '-control-${{ github.run_id }}'),
-        'RECOVERY_GROUP_YAML': json.dumps(environment['namespace'] + '-recovery-${{ inputs.run_id }}'),
         'PRODUCTION_GROUP_YAML': json.dumps(environment['namespace'] + '-production'),
         'PRODUCTION_WORKFLOW_PATH': PRODUCTION,
         'GENERAL_RUNS_ON_YAML': json.dumps(general_runs_on),
         'OWNER_RECOVERY_GUARD': '',
         'OWNER_RESERVATION_RUNTIME_CHECK': '',
-        'LIFECYCLE_COMPONENT_NEEDS': '', 'LIFECYCLE_COMPONENT_CONDITION': '',
-        'LIFECYCLE_STEPS_ANCHOR': '', 'COMPONENT_APPLY_JOB': '',
-        'RECOVERY_RUNS_ON_YAML': json.dumps(general_runs_on),
-        'RECOVERY_SLOT_INPUT': '',
-        'RECOVERY_SLOT_ENV': '',
         'PRODUCTION_RUNS_ON_YAML': json.dumps({'group': production['group'], 'labels': labels}),
         'GENERAL_RUNNER_NAME': shlex.quote(general['name']),
         'GENERAL_RUNNER_USER': shlex.quote(general['user']),
         'PRODUCTION_RUNNER_NAME': shlex.quote(production['name']),
         'PRODUCTION_RUNNER_USER': shlex.quote(production['user']),
     }
-    # Native groups are repository-local. The configured finite runner pool
-    # bounds active controllers. Independent owner commands for the same
-    # Task may overlap; trusted admission owns physical resource conflicts
-    # and Writer owns exact publication targets and event deduplication.
-    values['CONTROL_GROUP_YAML'] = json.dumps(environment['namespace'] + '-control-${{ github.run_id }}')
-    values['RECOVERY_GROUP_YAML'] = json.dumps(environment['namespace'] + '-recovery-${{ inputs.run_id }}')
     lines = ['case "$RUNNER_NAME:$(/usr/bin/id -un)" in']
     lines.extend('            ' + shlex.quote(slot['runnerName'] + ':' + slot['runnerUser'])
                  + ') export RELAY_EXECUTION_SLOT=' + shlex.quote(slot['id']) + ' ;;' for slot in slots)
     lines.extend(['            *) echo RELAY_RUNNER_SLOT_IDENTITY_MISMATCH >&2; exit 1 ;;', '          esac'])
     values['GENERAL_RUNNER_GUARD'] = '\n'.join(lines)
-    # Any active pool member transports recovery; Writer selects the
-    # immutable original execution slot from its retained claim.
-    values['RECOVERY_RUNNER_GUARD'] = values['GENERAL_RUNNER_GUARD']
-    templates = {consumer['routingWorkflow']: 'routing', consumer['recoveryWorkflow']: 'recovery'}
+    templates = {}
     if not deployment and repository in project_root_refresh_repositories(consumer):
         require(PROJECT_ROOT_REFRESH_WORKFLOW not in [*templates, consumer['validationWorkflow'], PRODUCTION],
                 'workflow-refresh-path-conflict')
@@ -174,8 +158,7 @@ def render(config, revision, source_root, repository=None, *, deployment=False, 
             from intent_install import contract as installation_contract
             installation = installation_contract(json.loads(_read(source_root / 'deploy/installation-contract.json'),
                                                              object_pairs_hook=unique_object))
-            require(POOL_RESERVATION_CAPABILITY in installation['capabilities']
-                    and (not component_aware or 'default-model-apply-v1' in installation['capabilities']),
+            require(POOL_RESERVATION_CAPABILITY in installation['capabilities'],
                     'deployment-pool-reservation-capability')
             selectors['apply'] = recovery_runs_on
             selector = "inputs.action == 'apply' && 'apply' || " + selector
@@ -191,31 +174,13 @@ def render(config, revision, source_root, repository=None, *, deployment=False, 
                 "            const contract = JSON.parse(await readFile(`${release}/reviewed-source/deploy/installation-contract.json`, 'utf8'));\n"
                 "            if (process.env.RELAY_EXECUTION_SLOT !== 'primary' || contract.schemaVersion !== 1 ||\n"
                 "                !Array.isArray(contract.capabilities) ||\n"
-                + ("                !contract.capabilities.includes('" + POOL_RESERVATION_CAPABILITY + "') ||\n"
-                 "                (process.env.GITHUB_JOB === 'component_apply' && !contract.capabilities.includes('default-model-apply-v1'))) {\n"
-                 if component_aware else "                !contract.capabilities.includes('" + POOL_RESERVATION_CAPABILITY + "')) {\n")
-                + "              throw new Error('RELAY_POOL_RESERVATION_RUNTIME_UNQUALIFIED');\n"
+                "                !contract.capabilities.includes('" + POOL_RESERVATION_CAPABILITY + "')) {\n"
+                "              throw new Error('RELAY_POOL_RESERVATION_RUNTIME_UNQUALIFIED');\n"
                 "            }\n"
                 "          }\n")
         selectors = json.dumps(selectors, separators=(',', ':'))
         values['GENERAL_RUNS_ON_YAML'] = json.dumps("${{ fromJSON('" + selectors
             + "')[" + selector + "] }}")
-        if pool_reservation and component_aware:
-            values['LIFECYCLE_COMPONENT_NEEDS'] = '    needs: component_apply\n'
-            values['LIFECYCLE_COMPONENT_CONDITION'] = ("!cancelled() && "
-                "(inputs.action != 'apply' || (needs.component_apply.result == 'success' && needs.component_apply.outputs.full_required == 'true')) && ")
-            values['LIFECYCLE_STEPS_ANCHOR'] = '&owner_lifecycle_steps'
-            values['COMPONENT_APPLY_JOB'] = ("\n  component_apply:\n"
-                "    if: >-\n"
-                "      ${{ github.repository == '" + repository + "' && inputs.action == 'apply' &&\n"
-                "          github.event_name == 'workflow_dispatch' &&\n"
-                "          github.actor == '" + consumer['owner'] + "' && github.triggering_actor == '" + consumer['owner'] + "' &&\n"
-                "          github.ref == 'refs/heads/main' }}\n"
-                "    runs-on: " + values['GENERAL_RUNS_ON_YAML'] + "\n"
-                "    timeout-minutes: 120\n"
-                "    outputs:\n"
-                "      full_required: ${{ steps.apply.outputs.full_required }}\n"
-                "    steps: *owner_lifecycle_steps\n")
         values['OWNER_RECOVERY_GUARD'] = ('if [[ "$RELAY_LIFECYCLE_ACTION" == recover ]]; then\n'
             + '            test "$RELAY_EXECUTION_SLOT" = primary || { echo RELAY_RECOVERY_PRIMARY_TRANSPORT_REQUIRED >&2; exit 1; }\n'
             + '          fi')
@@ -226,8 +191,7 @@ def render(config, revision, source_root, repository=None, *, deployment=False, 
     result = {}
     for path, template in sorted(templates.items()):
         require(WORKFLOW.fullmatch(path), 'workflow-path')
-        suffix = '.yml.legacy.in' if template == 'deployment' and not component_aware else '.yml.in'
-        text = _read(source_root / 'deploy/workflows' / (template + suffix)).decode('utf-8')
+        text = _read(source_root / 'deploy/workflows' / (template + '.yml.in')).decode('utf-8')
         if template == 'deployment':
             text, boundary, holder_job = text.partition('@@POOL_RESERVATION_JOBS@@\n')
             require(not pool_reservation or boundary, 'deployment-pool-reservation-template')
@@ -235,7 +199,7 @@ def render(config, revision, source_root, repository=None, *, deployment=False, 
                 text += holder_job
         tokens = set(re.findall(r'@@([A-Z_]+)@@', text))
         if 'LIFECYCLE_OBSERVER' in tokens:
-            observer = 'lifecycle-observer.js.legacy.in' if template == 'deployment' and not component_aware else 'lifecycle-observer.js.in'
+            observer = 'lifecycle-observer.js.in'
             values['LIFECYCLE_OBSERVER'] = _read(source_root / 'deploy/workflows' / observer).decode('utf-8').rstrip().replace('\n', '\n          ')
         require(tokens <= values.keys(), 'workflow-template-token')
         for token in tokens:
@@ -245,11 +209,10 @@ def render(config, revision, source_root, repository=None, *, deployment=False, 
     return result
 
 
-def render_deployment(config, revision, source_root, *, component_aware=False):
-    # Installed older owner helpers invoke this exact three-argument ABI while
-    # staging an upgrade. Retain its full-route bytes so rollout does not need
-    # a new workflow before the new protected helper can safely run it.
-    return render(config, revision, source_root, deployment=True, component_aware=component_aware)
+def render_deployment(config, revision, source_root):
+    # Full Native lifecycle projection. Historical installed helpers settle
+    # their original operations through their exact preserved source.
+    return render(config, revision, source_root, deployment=True)
 
 
 def project_deployment(config, revision, source_root, output_root):
@@ -260,7 +223,7 @@ def project_deployment(config, revision, source_root, output_root):
     unowned deployment workflow. The caller compares it with the receiving Git
     tree and owns any reviewable update there.
     """
-    rendered = render_deployment(config, revision, source_root, component_aware=True)
+    rendered = render_deployment(config, revision, source_root)
     destination = Path(output_root).absolute()
     require(not destination.resolve().is_relative_to(Path(source_root).resolve()),
             'projection-output-outside-checkouts')
@@ -326,7 +289,7 @@ def integration(config, revision, source_root, consumer_root, output_root):
     if config['environment']['localApply'].get('source') == 'git':
         deployment_directory = destination.parent / (destination.name + '-deployment')
         deployment_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        for path, content in render_deployment(config, revision, source_root, component_aware=True).items():
+        for path, content in render_deployment(config, revision, source_root).items():
             target = _path(deployment_directory, path)
             target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             if target.exists() or target.is_symlink():
@@ -395,7 +358,7 @@ def _existing(root):
                  re.fullmatch(r'relay-workflows-v[1-9][0-9]*', manifest[identity])), 'workflow-manifest-version')
     _source_repository_identity(manifest['sourceRepository'])
     files = manifest['files']
-    require(isinstance(files, dict) and 2 <= len(files) <= 4, 'workflow-manifest-files')
+    require(isinstance(files, dict) and 0 <= len(files) <= 4, 'workflow-manifest-files')
     observed = {MANIFEST: raw}
     for path, expected in files.items():
         require(WORKFLOW.fullmatch(path) and isinstance(expected, str)
@@ -409,11 +372,15 @@ def _existing(root):
 
 
 def _path_transition(previous, rendered, config, repository=None):
-    """Allow the additive fixed refresh extraction, never arbitrary path moves."""
+    """Retire only the exact old managed routing/recovery paths after drift checks."""
     old, new = set(previous['files']), set(rendered)
-    selected = deployment_repository(config, repository)
-    require(old == new or (new - old == {PROJECT_ROOT_REFRESH_WORKFLOW} and not old - new
-            and selected in project_root_refresh_repositories(config['consumer'])),
+    retired = {config['consumer'].get('routingWorkflow', '.github/workflows/codex-relay-routing.yml'),
+               config['consumer'].get('recoveryWorkflow', '.github/workflows/manual-writer-publication-recovery.yml')}
+    additions = new - old
+    require(old - new <= retired
+            and (not additions or additions == {PROJECT_ROOT_REFRESH_WORKFLOW}
+                 and deployment_repository(config, repository)
+                     in project_root_refresh_repositories(config['consumer'])),
             'workflow-path-migration-required')
 
 
@@ -460,15 +427,16 @@ def project_result(config, revision, source_root, consumer_root, repository=None
         destination = _path(root, path)
         require(not destination.exists() and not destination.is_symlink(), 'workflow-unmanaged:' + path)
 
+    retired = set(observed) - set(rendered) - {MANIFEST}
     changes = {**rendered, MANIFEST: _json(expected)}
-    changed = any(observed.get(path) != content for path, content in changes.items())
+    changed = bool(retired) or any(observed.get(path) != content for path, content in changes.items())
     # The public no-op promise includes canonical manifest bytes. Preserve
     # installation integration's established parsed-manifest classification,
     # while exposing a formatting-only rewrite as a public reviewable update.
     if changed and compatibility == 'compatible':
         compatibility = 'stale-compatible'
     result = {'manifest': expected, 'compatibility': compatibility,
-              'files': list(changes), 'changed': changed}
+              'files': list(changes), 'changed': changed, 'retired': sorted(retired)}
     if not changed:
         return result
     for path in changes:
@@ -482,10 +450,14 @@ def project_result(config, revision, source_root, consumer_root, repository=None
     try:
         # Recheck all files under the local projection lock, before the first
         # mutation. No remote operations, commits or publication happen here.
-        for path in changes:
+        for path in set(changes) | retired:
             destination = _path(root, path)
             current = _read(destination) if destination.exists() or destination.is_symlink() else None
             require(current == observed.get(path), 'workflow-concurrent-change:' + path)
+        for path in sorted(retired):
+            require(_read(_path(root, path)) == observed[path], 'workflow-concurrent-change:' + path)
+            _path(root, path).unlink()
+            written.append(path)
         for path, content in changes.items():
             if observed.get(path) != content:
                 destination = _path(root, path)

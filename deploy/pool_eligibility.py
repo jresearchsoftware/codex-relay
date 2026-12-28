@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 
 from managed_pool import LIFECYCLE_WORKFLOW, PROJECT_ROOT_REFRESH_WORKFLOW, PoolError, require
 
@@ -133,15 +134,19 @@ def _peer_refs(config, namespace, contract):
             and app.get('installationId') == contract['installationId'],
             'ELIGIBILITY_PROFILE_CONFLICT')
     branch = consumer.get('baseBranch')
-    workflows = [consumer.get(key) for key in
-                 ['routingWorkflow', 'recoveryWorkflow', 'validationWorkflow']]
-    require(_branch(branch) and all(isinstance(value, str) and WORKFLOW.fullmatch(value)
-                                   for value in workflows)
-            and len(set(workflows)) == 3, 'ELIGIBILITY_WORKFLOWS_UNPROVEN')
+    historical = any(key in consumer for key in ['routingWorkflow', 'recoveryWorkflow'])
+    workflows = [consumer.get(key) for key in ['routingWorkflow', 'recoveryWorkflow', 'validationWorkflow']] if historical else []
+    require(_branch(branch) and (not historical or all(isinstance(value, str) and WORKFLOW.fullmatch(value)
+                                   for value in workflows) and len(set(workflows)) == 3),
+            'ELIGIBILITY_WORKFLOWS_UNPROVEN')
     anchor = environment.get('repository', consumer.get('repository'))
     require(isinstance(anchor, str) and anchor in repositories, 'ELIGIBILITY_REPOSITORY_UNPROVEN')
+    # Old refs are read only from this exact protected installed snapshot.
+    # They permit a separately authorized ACL transition, never new projection.
     result = {repository: [repository + '/' + workflow + '@refs/heads/' + branch
                            for workflow in workflows[:2]] for repository in repositories}
+    pairs = {repository: values[:] for repository, values in result.items()} if historical else {}
+    lifecycle_evidence = set()
     targets = consumer.get('repositoryAppServerTargets', {})
     require(isinstance(targets, dict) and set(targets) <= set(repositories),
             'ELIGIBILITY_WORKFLOWS_UNPROVEN')
@@ -167,6 +172,7 @@ def _peer_refs(config, namespace, contract):
                 and branch == 'main' and LIFECYCLE_WORKFLOW not in workflows,
                 'ELIGIBILITY_WORKFLOWS_UNPROVEN')
         result[anchor].append(anchor + '/' + LIFECYCLE_WORKFLOW + '@refs/heads/' + branch)
+        lifecycle_evidence.add(anchor)
     elif isinstance(local_apply, dict) and local_apply.get('source') == 'git':
         deployment = local_apply.get('repository')
         require(set(local_apply) - {'poolReservation'} == {'source', 'repository', 'configPath'}
@@ -180,7 +186,8 @@ def _peer_refs(config, namespace, contract):
                 'ELIGIBILITY_WORKFLOWS_UNPROVEN')
         result.setdefault(deployment, []).append(
             deployment + '/' + LIFECYCLE_WORKFLOW + '@refs/heads/main')
-    return result
+        lifecycle_evidence.add(deployment)
+    return result, pairs, lifecycle_evidence
 
 
 def _peer(opt, namespace, contract, owner_uid):
@@ -243,7 +250,41 @@ def _peer(opt, namespace, contract, owner_uid):
         return result
 
 
-def eligible_workflows(contract, *, root=Path('/'), owner_uid=0):
+def transition_workflows(contract, maintenance_reader=None):
+    """Use the selected protected Native reader for the original installed policy."""
+    namespace = contract['namespace']
+    current = Path('/opt') / namespace / 'current'
+    if not os.path.lexists(current):
+        return {}
+    from managed_pool import maintenance_reader_source, protected
+    physical = maintenance_reader_source(contract, maintenance_reader) / 'deploy/native_maintenance.py'
+    protected(physical)
+    result = subprocess.run(['/usr/bin/python3', '-I', str(physical), 'transition-policy',
+        '--installed-source', str(current / 'reviewed-source')],
+        env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'}, capture_output=True, timeout=330, check=False)
+    require(result.returncode == 0 and len(result.stdout) <= MAX_SNAPSHOT,
+            'ELIGIBILITY_TRANSITION_POLICY_UNPROVEN')
+    receipt = _json(result.stdout)
+    require(set(receipt) == {'revision', 'legacyWorkflowRefsByRepository'}
+            and isinstance(receipt['revision'], str) and REVISION.fullmatch(receipt['revision'])
+            and isinstance(receipt['legacyWorkflowRefsByRepository'], dict), 'ELIGIBILITY_TRANSITION_POLICY_UNPROVEN')
+    refs = receipt['legacyWorkflowRefsByRepository']
+    require(len(refs) <= MAX_DISCOVERY, 'ELIGIBILITY_TRANSITION_POLICY_UNPROVEN')
+    for repository, workflows in refs.items():
+        require(_repository(repository) and repository.split('/')[0] == contract['organization']
+                and isinstance(workflows, list) and len(workflows) == 2
+                and all(isinstance(ref, str) for ref in workflows) and len(set(workflows)) == 2,
+                'ELIGIBILITY_TRANSITION_POLICY_UNPROVEN')
+        for ref in workflows:
+            prefix = repository + '/'
+            require(isinstance(ref, str) and ref.startswith(prefix) and '@refs/heads/' in ref,
+                    'ELIGIBILITY_TRANSITION_POLICY_UNPROVEN')
+            workflow, branch = ref[len(prefix):].rsplit('@refs/heads/', 1)
+            require(WORKFLOW.fullmatch(workflow) and _branch(branch), 'ELIGIBILITY_TRANSITION_POLICY_UNPROVEN')
+    return refs
+
+
+def eligible_workflows(contract, *, root=Path('/'), owner_uid=0, maintenance_reader=None):
     """Map configured candidates to permitted refs, without requiring adoption.
 
     The caller must compare *every* native selected repository/workflow with
@@ -264,33 +305,21 @@ def eligible_workflows(contract, *, root=Path('/'), owner_uid=0):
             and (deployment is None or _repository(deployment))
             and contract['repository'] in result, 'ELIGIBILITY_CONTRACT_INVALID')
     for repository, refs in result.items():
+        expected_refs = []
+        if repository in refresh_repositories:
+            expected_refs.append(repository + '/' + PROJECT_ROOT_REFRESH_WORKFLOW + '@refs/heads/main')
+        if repository == deployment or repository == contract['repository'] and deployment is None:
+            # Current installed lifecycle may be absent when localApply is disabled.
+            lifecycle = repository + '/' + LIFECYCLE_WORKFLOW + '@refs/heads/main'
+            if lifecycle in refs:
+                expected_refs.append(lifecycle)
         require(_repository(repository) and repository.split('/')[0] == contract['organization']
-                and isinstance(refs, list)
-                and len(refs) in ([3, 4] if repository == deployment and repository in targets else
-                                 [1] if repository == deployment else [2, 3, 4])
-                and all(isinstance(value, str) for value in refs) and len(set(refs)) == len(refs),
-                'ELIGIBILITY_CONTRACT_INVALID')
-        branches = []
-        for value in refs:
-            prefix = repository + '/'
-            require(value.startswith(prefix) and '@refs/heads/' in value,
-                    'ELIGIBILITY_CONTRACT_INVALID')
-            workflow, branch = value[len(prefix):].rsplit('@refs/heads/', 1)
-            require(WORKFLOW.fullmatch(workflow) and _branch(branch), 'ELIGIBILITY_CONTRACT_INVALID')
-            branches.append(branch)
-        require(len(set(branches)) == 1, 'ELIGIBILITY_CONTRACT_INVALID')
-        if repository == deployment:
-            require(refs[-1] == repository + '/' + LIFECYCLE_WORKFLOW + '@refs/heads/main',
-                    'ELIGIBILITY_CONTRACT_INVALID')
-        if len(refs) > 1:
-            optional = []
-            if repository in refresh_repositories:
-                require(branches[0] == 'main', 'ELIGIBILITY_CONTRACT_INVALID')
-                optional.append(repository + '/' + PROJECT_ROOT_REFRESH_WORKFLOW + '@refs/heads/main')
-            if repository in [contract['repository'], deployment]:
-                optional.append(repository + '/' + LIFECYCLE_WORKFLOW + '@refs/heads/' + branches[0])
-            require(all(ref in optional for ref in refs[2:]), 'ELIGIBILITY_CONTRACT_INVALID')
+                and isinstance(refs, list) and len(refs) <= 2 and len(set(refs)) == len(refs)
+                and set(refs) == set(expected_refs), 'ELIGIBILITY_CONTRACT_INVALID')
     result = {repository: refs[:] for repository, refs in result.items()}
+    legacy_pairs = {}
+    lifecycle_evidence = {repository for repository, refs in result.items()
+                          if repository + '/' + LIFECYCLE_WORKFLOW + '@refs/heads/main' in refs}
     with ExitStack() as stack:
         descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         stack.callback(os.close, descriptor)
@@ -312,24 +341,33 @@ def eligible_workflows(contract, *, root=Path('/'), owner_uid=0):
             peer = _peer(opt, namespace, contract, owner_uid)
             if peer is None:
                 continue
-            for repository, workflows in peer.items():
+            peer_refs, peer_pairs, peer_lifecycle = peer
+            for repository, workflows in peer_refs.items():
                 # One protected installation may expose only this repository's
                 # fixed lifecycle while another also configures ordinary Tasks.
                 # Combine that evidence without unioning conflicting automatic pairs.
                 previous = result.get(repository, [])
+                prior_pair, pair = legacy_pairs.get(repository, []), peer_pairs.get(repository, [])
+                require(not prior_pair or not pair or prior_pair == pair,
+                        'ELIGIBILITY_REPOSITORY_AMBIGUOUS')
+                legacy = prior_pair or pair
                 lifecycle = repository + '/' + LIFECYCLE_WORKFLOW + '@refs/heads/main'
-                automatic = workflows[:2] if len(workflows) > 1 else []
-                previous_automatic = previous[:2] if len(previous) > 1 else []
-                has_lifecycle = (previous == [lifecycle] or workflows == [lifecycle]
-                                 or lifecycle in previous[2:] or lifecycle in workflows[2:])
-                refresh = repository + '/' + PROJECT_ROOT_REFRESH_WORKFLOW + '@refs/heads/main'
-                has_refresh = refresh in previous[2:] or refresh in workflows[2:]
-                combined_automatic = previous_automatic or automatic
-                require(not previous_automatic or not automatic
-                        or set(previous_automatic) == set(automatic),
+                has_lifecycle = repository in lifecycle_evidence or repository in peer_lifecycle
+                require(not has_lifecycle or lifecycle not in legacy,
                         'ELIGIBILITY_REPOSITORY_AMBIGUOUS')
-                require(not has_lifecycle or lifecycle not in combined_automatic,
-                        'ELIGIBILITY_REPOSITORY_AMBIGUOUS')
-                result[repository] = (combined_automatic + ([refresh] if has_refresh else [])
-                                      + ([lifecycle] if has_lifecycle else []))
+                combined = list(dict.fromkeys([*previous, *workflows]))
+                result[repository] = [*legacy, *[ref for ref in combined if ref not in legacy]]
+                if legacy:
+                    legacy_pairs[repository] = legacy
+                if has_lifecycle:
+                    lifecycle_evidence.add(repository)
+    if Path(root) == Path('/') and owner_uid == 0:
+        for repository, workflows in transition_workflows(contract, maintenance_reader).items():
+            previous = result.get(repository, [])
+            prior = legacy_pairs.get(repository, [])
+            require(not prior or prior == workflows, 'ELIGIBILITY_REPOSITORY_AMBIGUOUS')
+            lifecycle = repository + '/' + LIFECYCLE_WORKFLOW + '@refs/heads/main'
+            require(repository not in lifecycle_evidence or lifecycle not in workflows,
+                    'ELIGIBILITY_REPOSITORY_AMBIGUOUS')
+            result[repository] = [*workflows, *[ref for ref in previous if ref not in workflows]]
     return result

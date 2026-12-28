@@ -30,8 +30,6 @@ def project_root_refresh_repositories(consumer):
     return [repository for repository, target in consumer.get('repositoryAppServerTargets', {}).items()
             if isinstance(target, dict) and target.get('privileged')]
 
-_PROGRESS_REPOSITORY = r'[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}'
-
 
 class PoolError(RuntimeError):
     pass
@@ -52,31 +50,19 @@ def pool_contract(config):
     name = general['name']
     repository = deployment_repository(config)
     repositories = configured_repositories(config)
-    workflows = {target: [target + '/' + consumer[key] + '@refs/heads/' + consumer['baseBranch']
-                          for key in ['routingWorkflow', 'recoveryWorkflow']]
-                 for target in repositories}
+    workflows = {target: [] for target in repositories}
     refresh_repositories = project_root_refresh_repositories(consumer)
-    if refresh_repositories:
-        require(PROJECT_ROOT_REFRESH_WORKFLOW not in [consumer[key] for key in
-                ['routingWorkflow', 'recoveryWorkflow', 'validationWorkflow']],
-                'ELIGIBILITY_WORKFLOWS_UNPROVEN')
-        for target in refresh_repositories:
-            workflows[target].append(target + '/' + PROJECT_ROOT_REFRESH_WORKFLOW + '@refs/heads/main')
+    for target in refresh_repositories:
+        workflows[target].append(target + '/' + PROJECT_ROOT_REFRESH_WORKFLOW + '@refs/heads/main')
     # The opt-in installed owner lifecycle runs on General so it can restart
     # Production. Only its protected installation anchor owns this workflow.
     if environment['localApply'].get('source') == 'installed':
-        require(LIFECYCLE_WORKFLOW not in [consumer[key] for key in
-                ['routingWorkflow', 'recoveryWorkflow', 'validationWorkflow']],
-                'ELIGIBILITY_WORKFLOWS_UNPROVEN')
         workflows[repository].append(repository + '/' + LIFECYCLE_WORKFLOW
                                      + '@refs/heads/' + consumer['baseBranch'])
     deployment = environment['localApply'].get('repository') if environment['localApply'].get('source') == 'git' else None
     if deployment is not None:
         require(deployment.split('/')[0] == repository.split('/')[0],
                 'DEPLOYMENT_REPOSITORY_UNPROVEN')
-        require(deployment not in repositories or LIFECYCLE_WORKFLOW not in [consumer[key] for key in
-                ['routingWorkflow', 'recoveryWorkflow', 'validationWorkflow']],
-                'ELIGIBILITY_WORKFLOWS_UNPROVEN')
         workflows.setdefault(deployment, []).append(
             deployment + '/' + LIFECYCLE_WORKFLOW + '@refs/heads/main')
     return {'version': 1, 'name': name, 'runnerUser': general['user'],
@@ -84,8 +70,7 @@ def pool_contract(config):
             'appId': general['poolApp']['appId'], 'installationId': general['poolApp']['installationId'],
             'desiredCapacity': consumer['generalRunnerPool']['desiredCapacity'],
             'repository': repository, 'repositories': repositories, 'namespace': environment['namespace'],
-            'admission': '/opt/' + environment['namespace'] + '/relay-admission',
-            'readiness': '/opt/' + environment['namespace'] + '/relay-reviewer-readiness',
+            'maintenance': '/opt/' + environment['namespace'] + '/relay-native-maintenance',
             'workflowRefs': workflows[repository],
             'workflowRefsByRepository': workflows,
             **({'projectRootRefreshRepositories': refresh_repositories} if refresh_repositories else {}),
@@ -115,6 +100,41 @@ def protected(path, *, directory=False):
 def protected_parents(path):
     for parent in [Path(path), *Path(path).parents]:
         protected(parent, directory=True)
+
+
+def maintenance_reader_source(contract, selection=None):
+    """Resolve only protected staged/installed source from this installation."""
+    namespace = contract['namespace']
+    require(isinstance(namespace, str) and re.fullmatch(r'[a-z][a-z0-9-]{0,30}', namespace),
+            'NATIVE_MAINTENANCE_BINDING_UNPROVEN')
+    if selection is None:
+        source = (Path('/opt') / namespace / 'current/reviewed-source').resolve(strict=True)
+    elif isinstance(selection, dict):
+        require(set(selection) == {'source'} and isinstance(selection['source'], str),
+                'NATIVE_MAINTENANCE_BINDING_UNPROVEN')
+        source = Path(selection['source'])
+    else:
+        stage = selection[0] if isinstance(selection, (tuple, list)) else selection
+        require(isinstance(stage, str) and Path(stage).is_absolute() and '..' not in Path(stage).parts
+                and re.fullmatch(r'\.stage-[a-f0-9-]{36}', Path(stage).name),
+                'NATIVE_MAINTENANCE_BINDING_UNPROVEN')
+        source = Path(stage) / 'release/reviewed-source'
+    require(source.is_absolute() and '..' not in source.parts,
+            'NATIVE_MAINTENANCE_BINDING_UNPROVEN')
+    if isinstance(selection, dict) or selection is None:
+        require(re.fullmatch('/opt/' + re.escape(namespace) + r'/releases/[a-f0-9]{40}/reviewed-source', str(source)),
+                'NATIVE_MAINTENANCE_BINDING_UNPROVEN')
+    protected_parents(source)
+    from source_verification import ProtectedFiles, git_tree_identity
+    files = ProtectedFiles()
+    identity = json.loads(files.read(str(source / '.relay-source.json'), modes={0o644, 0o640, 0o600}))
+    require(isinstance(identity, dict) and isinstance(identity.get('revision'), str)
+            and re.fullmatch('[a-f0-9]{40}', identity['revision'])
+            and (not isinstance(selection, dict) or source.parent.name == identity['revision'])
+            and isinstance(identity.get('tree'), str) and re.fullmatch('[a-f0-9]{40}', identity['tree'])
+            and git_tree_identity(files, str(source)) == identity['tree'],
+            'NATIVE_MAINTENANCE_SOURCE_UNPROVEN')
+    return source
 
 
 class State:
@@ -172,19 +192,6 @@ class GitHub:
         except (urllib.error.URLError, ValueError) as error:
             raise PoolError('MANAGED_POOL_API_UNPROVEN_INSPECT_BEFORE_RETRY') from None
 
-    def workflow_status(self, repository, run_id):
-        # This token grants only organization runner administration. A public
-        # Actions read needs no token. Private run status may be unavailable.
-        # Admission binds the initial native attempt, even if the run has since
-        # been rerun with the same ID.
-        value = self.request('GET', f'/repos/{repository}/actions/runs/{run_id}/attempts/1',
-                             timeout=5, authenticated=False)
-        if (isinstance(value, dict) and value.get('id') == run_id and value.get('run_attempt') == 1
-                and isinstance(value.get('repository'), dict)
-                and value['repository'].get('full_name') == repository):
-            return {'workflowStatus': value.get('status'), 'workflowConclusion': value.get('conclusion')}
-        return {}
-
     def pages(self, path, field):
         values = []
         page = 1
@@ -201,10 +208,10 @@ class GitHub:
     def runners(self):
         return self.pages('/orgs/' + self.organization + '/actions/runners', 'runners')
 
-    def qualify(self, contract, eligible=None):
+    def qualify(self, contract, eligible=None, *, maintenance_reader=None):
         if eligible is None:
             from pool_eligibility import eligible_workflows
-            eligible = eligible_workflows(contract)
+            eligible = eligible_workflows(contract, maintenance_reader=maintenance_reader)
         groups = self.pages('/orgs/' + self.organization + '/actions/runner-groups', 'runner_groups')
         matches = [group for group in groups if group.get('name') == contract['group']]
         require(len(matches) == 1, 'GROUP_UNPROVEN')
@@ -223,10 +230,6 @@ class GitHub:
         trusted = {ref for repository in selected for ref in eligible[repository]}
         active = set(workflows)
         require(active <= trusted, 'GROUP_UNTRUSTED_WORKFLOW_REF')
-        for repository in selected:
-            automatic = set(eligible[repository][:2])
-            require(not automatic.intersection(active) or automatic <= active,
-                    'GROUP_TRUSTED_WORKFLOW_REFS_UNPROVEN')
         return group['id']
 
     def in_group(self, group_id, runner_id):
@@ -330,12 +333,12 @@ class Host:
         state = self.service(member)
         return state.get('ActiveState') == 'active' and re.fullmatch('[1-9][0-9]*', state.get('MainPID', '')) is not None
 
-    def check_readiness(self):
-        protected(self.contract['readiness'])
-        self.command([self.contract['readiness']])
+    def verify_runtime(self, consumers=None):
+        self.native_status(consumers or {self.contract['repository']: {
+            'namespace': self.contract['namespace'], 'maintenance': self.contract['maintenance']}}, 'verify')
 
     def start(self, member, *, enable=True):
-        self.check_readiness()
+        self.verify_runtime()
         self.command(['/usr/bin/systemctl', *(['enable', '--now'] if enable else ['start']), member['service']])
 
     def owner_transport(self, member, pid):
@@ -372,89 +375,57 @@ class Host:
         require(identity(pid)[1] == started, 'MAINTENANCE_OWNER_PROCESS_CHANGED')
         return {'pid': pid, 'started': started, 'cgroup': expected}
 
-    def admission_statuses(self, consumers):
+    def native_status(self, consumers, action):
+        """Use the owning Native maintenance interface; never account for Tasks."""
+        require(action in ['verify', 'idle'], 'NATIVE_MAINTENANCE_ACTION_INVALID')
         endpoints = {}
-        for repository, consumer in sorted(consumers.items()):
-            namespace = consumer['namespace']
-            admission = consumer['admission']
+        for consumer in consumers.values():
+            require(isinstance(consumer, dict) and set(consumer) in [
+                {'namespace', 'maintenance'}, {'namespace', 'admission'}],
+                'NATIVE_MAINTENANCE_BINDING_UNPROVEN')
+            namespace = consumer.get('namespace')
+            endpoint = consumer.get('maintenance')
+            historical = consumer.get('admission')
             require(isinstance(namespace, str) and namespace != 'root'
                     and re.fullmatch(r'[a-z][a-z0-9-]{0,30}', namespace)
-                    and admission == f'/opt/{namespace}/relay-admission',
-                    'MAINTENANCE_ADMISSION_BINDING_UNPROVEN')
-            endpoints.setdefault(admission, (namespace, repository))
-        for admission in sorted(endpoints):
-            protected(admission)
-            if self.maintenance_reader is None:
-                yield json.loads(self.command([admission, 'status'], text=True, timeout=60))
-                continue
-            from tempfile import TemporaryDirectory
+                    and (endpoint == f'/opt/{namespace}/relay-native-maintenance'
+                         or endpoint is None and historical == f'/opt/{namespace}/relay-admission'),
+                    'NATIVE_MAINTENANCE_BINDING_UNPROVEN')
+            endpoints[f'/opt/{namespace}/relay-native-maintenance'] = namespace
+        require(bool(endpoints), 'NATIVE_MAINTENANCE_BINDING_UNPROVEN')
+        for endpoint, namespace in sorted(endpoints.items()):
+            if self.maintenance_reader is None and namespace == self.contract['namespace']:
+                protected(endpoint)
+                argv = [endpoint, action]
+            else:
+                reader = maintenance_reader_source(self.contract, self.maintenance_reader) / 'deploy/native_maintenance.py'
+                protected(reader)
+                argv = ['/usr/bin/python3', '-I', str(reader), action,
+                        '--installed-source', f'/opt/{namespace}/current/reviewed-source']
+                if namespace != self.contract['namespace']:
+                    legacy_argv = [*argv]
+                    legacy_argv[3] = 'legacy-obligations'
+                    proof = subprocess.run(legacy_argv, env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'},
+                                           text=True, capture_output=True, timeout=210, check=False)
+                    require(proof.returncode == 0, 'PEER_LEGACY_OBLIGATIONS_UNSETTLED')
+            result = subprocess.run(argv, env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'},
+                                    text=True, capture_output=True, timeout=210, check=False)
+            if action == 'idle' and result.returncode and result.stderr.strip() == 'NATIVE_MAINTENANCE_APP_SERVER_BUSY':
+                return False
+            require(result.returncode == 0 and len(result.stdout.encode()) <= 16384,
+                    'NATIVE_MAINTENANCE_UNPROVEN')
+            try:
+                receipt = json.loads(result.stdout)
+            except (ValueError, TypeError):
+                require(False, 'NATIVE_MAINTENANCE_RECEIPT_UNPROVEN')
+            require(isinstance(receipt, dict) and set(receipt) == {'status', 'revision'}
+                    and receipt['status'] == ('NATIVE_RUNTIME_VERIFIED' if action == 'verify' else 'NATIVE_RUNTIME_IDLE')
+                    and isinstance(receipt['revision'], str) and re.fullmatch(r'[0-9a-f]{40}', receipt['revision']),
+                    'NATIVE_MAINTENANCE_RECEIPT_UNPROVEN')
+        return True
 
-            stage, desired = self.maintenance_reader
-            namespace, repository = endpoints[admission]
-            reader = Path(stage) / 'release/reviewed-source/controller/src/consumer-preflight-cli.mjs'
-            require(reader.is_absolute() and '..' not in reader.parts
-                    and re.fullmatch(r'\.stage-[a-f0-9-]{36}', Path(stage).name)
-                    and re.fullmatch(r'[a-f0-9]{64}', desired), 'MAINTENANCE_ADMISSION_BINDING_UNPROVEN')
-            protected_parents(reader.parent)
-            protected(reader)
-            # Only the installer retains a restoration view. Each pool poll
-            # owns its scratch, including any independently proven drift view.
-            with TemporaryDirectory(prefix='pool-consumer-', dir=stage) as scratch:
-                argv = ['/usr/bin/node', str(reader),
-                        '--config', f'/etc/{namespace}/consumer.json', '--install-root', f'/opt/{namespace}',
-                        '--stage-root', scratch, '--desired-digest', desired, '--repository', repository]
-                receipt = json.loads(self.command(argv, text=True, timeout=210))
-            yield receipt
-
-    def attempts_idle(self, consumers):
-        return not self.admission_activity(consumers)['active']
-
-    def admission_activity(self, consumers, *, unresolved=None, diagnostic_repository=None):
-        endpoint_count = len({consumer['admission'] for consumer in consumers.values()})
-        active = set()
-        pending = set()
-        blocker = None
-        for observed, status in enumerate(self.admission_statuses(consumers), 1):
-            require(isinstance(status, dict), 'MAINTENANCE_ADMISSION_STATUS_UNPROVEN')
-            active_runs, unknown = status.get('active'), status.get('unknown')
-            require(all(isinstance(runs, list) and all(type(run) is int and run > 0 for run in runs)
-                        for runs in (active_runs, unknown)),
-                    'MAINTENANCE_ADMISSION_STATUS_UNPROVEN')
-            active.update(active_runs)
-            runs = set(active_runs) | set(unknown)
-            locations = status.get('pending')
-            if isinstance(locations, list):
-                for location in locations:
-                    if not isinstance(location, dict):
-                        continue
-                    repository = location.get('repository')
-                    task, step, run = (location.get(key) for key in ('task', 'step', 'runId'))
-                    if (isinstance(repository, str) and repository in consumers
-                            and re.fullmatch(_PROGRESS_REPOSITORY, repository)
-                            and all(type(value) is int and 0 < value < 10**16 for value in (task, step, run))
-                            and run in runs):
-                        pending.add(f'Task-{task}/Step-{step}/run-{run}[repository={repository}]')
-                        if (blocker is None and repository == diagnostic_repository and run in active_runs
-                                and all(value <= 9007199254740991 for value in (task, step, run))):
-                            blocker = {key: location[key] for key in
-                                       ('repository', 'task', 'step', 'runId', 'inventoryState',
-                                        'controllerLifecycle', 'outcome') if key in location}
-            if unknown and unresolved is not None:
-                # Stop at the first unresolved endpoint. Pool-wide counts
-                # are unavailable if any bound endpoint was not observed.
-                complete = observed == endpoint_count
-                unresolved({'active': len(active) if complete else None,
-                            'unknown': len(set(unknown)) if complete else None,
-                            'pending': sorted(pending)[:10]})
-            require(not unknown, 'MAINTENANCE_ADMISSION_UNRESOLVED',
-                    observation={'unknownRuns': unknown[:20]})
-        activity = {'active': len(active), 'unknown': 0, 'pending': sorted(pending)[:10]}
-        if blocker is not None:
-            activity['blocker'] = blocker
-        return activity
-
-    def admission_open(self, consumers):
-        return all(status.get('phase') == 'open' for status in self.admission_statuses(consumers))
+    def native_idle(self, consumers):
+        return self.native_status(consumers, 'idle')
 
     def stop_idle(self, member, remote_idle, *, now=time.monotonic, wait=time.sleep, timeout=5,
                   disable=True):
@@ -546,60 +517,61 @@ def wait_ready(member, runner_id, observe, host, *, now=time.monotonic, wait=tim
         wait(min(0.5, max(0, deadline - now())))
 
 
-def maintenance_consumers(contract, state):
+def maintenance_consumers(contract, state, *, require_current=True):
     consumers = state.get('consumers')
-    consumer_binding = {'namespace': contract['namespace'], 'admission': contract['admission']}
-    require(isinstance(consumers, dict) and consumers.get(contract['repository']) == consumer_binding,
+    require(isinstance(consumers, dict) and (not require_current or contract['repository'] in consumers),
             'MAINTENANCE_CONSUMERS_UNPROVEN')
-    return consumers
+    result = {}
+    for repository, observed in consumers.items():
+        require(isinstance(observed, dict) and isinstance(observed.get('namespace'), str),
+                'MAINTENANCE_CONSUMERS_UNPROVEN')
+        namespace = observed['namespace']
+        require(re.fullmatch(r'[a-z][a-z0-9-]{0,30}', namespace), 'MAINTENANCE_CONSUMERS_UNPROVEN')
+        binding = {'namespace': namespace, 'maintenance': f'/opt/{namespace}/relay-native-maintenance'}
+        historical = {'namespace': namespace, 'admission': f'/opt/{namespace}/relay-admission'}
+        require(observed in [binding, historical], 'MAINTENANCE_CONSUMERS_UNPROVEN')
+        result[repository] = binding if namespace == contract['namespace'] else observed.copy()
+    if require_current:
+        require(result[contract['repository']] == {'namespace': contract['namespace'],
+                                                  'maintenance': contract['maintenance']},
+                'MAINTENANCE_CONSUMERS_UNPROVEN')
+    return result
 
 
 def pool_drain_reporter(phase, emit, now, timeout, runner_count):
     started = now()
-    last_observation = None
-    last_elapsed = None
+    previous = None
     emitted = 0
 
-    def report(reason, admissions=None, runners=None):
-        nonlocal last_observation, last_elapsed, emitted
+    def report(reason, native_idle=None, runners=None):
+        nonlocal previous, emitted
         if emit is None:
             return
-        if admissions is None:
-            admissions = {'active': None, 'unknown': None, 'pending': []}
-        if runners is None:
-            runners = {'busy': None, 'ready': None, 'unknown': runner_count}
+        runners = runners or {'busy': None, 'ready': None, 'unknown': runner_count}
         elapsed = min(99999, max(0, int(now() - started)))
-        observation = (reason, admissions, runners)
-        if (reason.startswith('waiting') and last_elapsed is not None and last_observation[0].startswith('waiting')
-                and (emitted >= 256 or elapsed - last_elapsed < (30 if observation == last_observation else 5))):
+        observation = (reason, native_idle, runners)
+        if reason.startswith('waiting') and previous is not None and previous[0][0].startswith('waiting') and (emitted >= 256 or
+                elapsed - previous[1] < (30 if observation == previous[0] else 5)):
             return
-        last_observation, last_elapsed = observation, elapsed
+        previous = (observation, elapsed)
         emitted += 1
-        active, unknown, busy, ready = ('UNAVAILABLE' if value is None else str(value)
-            for value in (admissions['active'], admissions['unknown'], runners['busy'], runners['ready']))
-        pending = ','.join(admissions['pending']) or (
-            'none' if admissions['active'] == admissions['unknown'] == 0 else 'UNAVAILABLE')
-        line = (f'POOL_DRAIN_PROGRESS phase=general-runner-{phase} active={active} unknown={unknown}'
-                f' busy={busy} ready={ready} runnerUnknown={runners["unknown"]} elapsedSeconds={elapsed}'
-                f' timeoutSeconds={int(timeout)} pending={pending} reason={reason}')
-        emit(line)
+        idle = 'UNAVAILABLE' if native_idle is None else str(native_idle).lower()
+        busy, ready = ('UNAVAILABLE' if runners[key] is None else str(runners[key]) for key in ['busy', 'ready'])
+        emit(f'POOL_DRAIN_PROGRESS phase=general-runner-{phase} nativeIdle={idle}'
+             f' busy={busy} ready={ready} runnerUnknown={runners["unknown"]} elapsedSeconds={elapsed}'
+             f' timeoutSeconds={int(timeout)} reason={reason}')
     return report
 
 
-def observe_admission_activity(host, consumers, report, *, runners=None, diagnostic_repository=None):
+def observe_native_idle(host, consumers, report, *, runners=None):
     try:
-        return host.admission_activity(consumers,
-            unresolved=lambda activity: report('unresolved-admissions', activity, runners),
-            diagnostic_repository=diagnostic_repository)
-    except Exception as error:
-        if str(error) != 'MANAGED_POOL_MAINTENANCE_ADMISSION_UNRESOLVED':
-            report('inventory-unavailable', runners=runners)
+        return host.native_idle(consumers)
+    except Exception:
+        report('native-observation-unavailable', runners=runners)
         raise
 
 
-def maintenance_admission_preflight(contract, state_store, host, *, progress=None):
-    # A serial or fresh pool has no managed state to inspect. Ordinary
-    # preflight still owns validation of that installation shape.
+def maintenance_native_preflight(contract, state_store, host, *, progress=None):
     state = state_store.read()
     if not isinstance(state, dict) or state.get('version') != 1 or state.get('binding') != binding(contract):
         return
@@ -607,7 +579,7 @@ def maintenance_admission_preflight(contract, state_store, host, *, progress=Non
     records = state.get('members')
     require(isinstance(records, dict) and len(records) <= CAPACITY, 'MAINTENANCE_MEMBERS_UNPROVEN')
     report = pool_drain_reporter('preflight', progress, time.monotonic, 0, len(records))
-    observe_admission_activity(host, consumers, report)
+    require(observe_native_idle(host, consumers, report), 'MAINTENANCE_NATIVE_WORK_ACTIVE')
 
 
 def maintenance(contract, state_store, github, host, *, operation, action, owner_pid=None,
@@ -615,11 +587,10 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
                 progress=None, reservation=None, check_released=None):
     """Maintain existing registrations under the caller's existing pool lock.
 
-    Pause happens before closing admission: an assignment already in flight
-    must still be allowed to run normally. Drain uses live runner/process state,
-    never historical Task completion. All bound Controller/Writer endpoints
-    must be idle before stopping runners and open before restoring eligibility.
-    No phase changes capacity or runner identity.
+    Pause withdraws runner eligibility while preserving in-flight assignments.
+    Drain observes actual Native endpoint idleness and live runner/process state.
+    Surviving runtime verification precedes restored eligibility. No phase
+    changes capacity, runner identity or historical Task records.
     """
     require(isinstance(operation, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,127}', operation),
             'MAINTENANCE_OPERATION_INVALID')
@@ -644,8 +615,8 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
     consumers = maintenance_consumers(contract, state)
     if action == 'pause' and state.get('maintenance') is None:
         intake_progress = pool_drain_reporter('intake', progress, now, 0, len(records))
-        observe_admission_activity(host, consumers, intake_progress)
-    group_id = github.qualify(contract)
+        require(observe_native_idle(host, consumers, intake_progress), 'MAINTENANCE_NATIVE_WORK_ACTIVE')
+    group_id = github.qualify(contract, maintenance_reader=getattr(host, 'maintenance_reader', None))
 
     def observe(member):
         matches = [runner for runner in github.runners() if runner.get('name') == member['name']
@@ -672,8 +643,7 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
     if intent is None:
         # Pause writes its original labels before making any native change.
         if action == 'rollback':
-            require(host.admission_open(consumers), 'MAINTENANCE_ADMISSION_NOT_OPEN')
-            host.check_readiness()
+            host.verify_runtime(consumers)
             return report
         require(action == 'pause', 'MAINTENANCE_PAUSE_REQUIRED')
         snapshots = {}
@@ -736,7 +706,7 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
     if action == 'verify':
         require(intent['phase'] == 'drained', 'MAINTENANCE_DRAIN_REQUIRED')
         verify_reservation()
-        require(host.attempts_idle(consumers), 'MAINTENANCE_ADMISSION_DRAIN_TIMEOUT')
+        require(host.native_idle(consumers), 'MAINTENANCE_NATIVE_IDLE_TIMEOUT')
         for identity in records:
             member, _, remote = snapshot(identity)
             require(labels(remote) == [] and host.ready(member) and remote.get('status') == 'online',
@@ -767,32 +737,19 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
         deadline = started + timeout
         drain_progress = pool_drain_reporter('drain', progress, now, timeout, len(records))
 
-        def check_admission_deadline(admissions, runners=None):
-            elapsed = now() - started
-            if elapsed < timeout:
-                return
-            observation = {key: admissions[key] for key in ('active', 'unknown')}
-            observation['elapsedSeconds'] = int(max(0, elapsed))
-            if runners is not None and not runners['unknown']:
+        def check_native_deadline(idle, runners=None):
+            observation = {'nativeIdle': idle, 'elapsedSeconds': int(max(0, now() - started))}
+            if runners is not None:
                 observation['busyRunners'] = runners['busy']
-            if blocker := admissions.get('blocker'):
-                observation['blocker'] = blocker
-                try:
-                    blocker.update(github.workflow_status(blocker['repository'], blocker['runId']))
-                except (AttributeError, OSError, PoolError):
-                    pass  # The bound admission inventory still identifies the blocker.
-            require(False, 'MAINTENANCE_ADMISSION_DRAIN_TIMEOUT', observation=observation)
+            require(now() < deadline, 'MAINTENANCE_NATIVE_IDLE_TIMEOUT', observation=observation)
 
         drain_progress('observing')
         while True:
             report.update(stopped=[], preserved=[], busy=[])
-            admissions = observe_admission_activity(host, consumers, drain_progress,
-                                                    diagnostic_repository=contract['repository'])
-            if admissions['active']:
-                # The admission inventory is decisive. No runner was inspected
-                # in this iteration and no runner can be stopped on this path.
-                drain_progress('waiting-for-controllers', admissions)
-                check_admission_deadline(admissions)
+            idle = observe_native_idle(host, consumers, drain_progress)
+            if not idle:
+                drain_progress('waiting-for-native-work', idle)
+                check_native_deadline(idle)
                 wait(min(0.5, max(0, deadline - now())))
                 continue
             verify_reservation()
@@ -838,16 +795,15 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
                 runners['unknown'] += int(runner_unknown)
                 state_store.write(state)
             if not report['busy']:
-                admissions = observe_admission_activity(host, consumers, drain_progress, runners=runners,
-                                                        diagnostic_repository=contract['repository'])
-                if not admissions['active']:
+                idle = observe_native_idle(host, consumers, drain_progress, runners=runners)
+                if idle:
                     save('drained')
-                    drain_progress('drained', admissions, runners)
+                    drain_progress('drained', idle, runners)
                     return report
-                drain_progress('waiting-for-controllers', admissions, runners)
-                check_admission_deadline(admissions, runners)
+                drain_progress('waiting-for-native-work', idle, runners)
+                check_native_deadline(idle, runners)
             else:
-                drain_progress('waiting-for-runners', admissions, runners)
+                drain_progress('waiting-for-runners', idle, runners)
                 require(now() < deadline, 'MAINTENANCE_DRAIN_TIMEOUT', observation=report)
             wait(min(0.5, max(0, deadline - now())))
 
@@ -862,7 +818,7 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
                 if saved['active'] and saved['phase'] == 'stopped' and saved['labels']), None)
         connect_after_restore = intent['connectAfterRestore']
         save('restarting')
-        host.check_readiness()
+        host.verify_runtime(consumers)
         for identity in records:
             member, saved, remote = snapshot(identity)
             require(labels(remote) == [], 'MAINTENANCE_INTAKE_REOPENED')
@@ -898,17 +854,17 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
                 and intent.get('connectAfterRestore') is None, 'MAINTENANCE_ROLLBACK_UNPROVEN')
     else:
         require(intent['phase'] in ['ready', 'restoring', 'restore-unverified'], 'MAINTENANCE_RESTART_REQUIRED')
-    require(host.admission_open(consumers), 'MAINTENANCE_ADMISSION_NOT_OPEN')
+    host.verify_runtime(consumers)
     verify_reservation()
     if action == 'rollback':
-        host.check_readiness()
+        host.verify_runtime(consumers)
     connect_after_restore = intent.get('connectAfterRestore')
     require(connect_after_restore is None or connect_after_restore in records
             and intent['members'][connect_after_restore]['active']
             and intent['members'][connect_after_restore]['labels'], 'MAINTENANCE_INTENT_CHANGED')
 
     if recovering and (connect_after_restore is None or intent['phase'] == 'recovering-reservation'):
-        require(host.attempts_idle(consumers), 'MAINTENANCE_ADMISSION_DRAIN_TIMEOUT')
+        require(host.native_idle(consumers), 'MAINTENANCE_NATIVE_IDLE_TIMEOUT')
         observations = {identity: snapshot(identity) for identity in records}
         if connect_after_restore is None:
             connect_after_restore = next((identity for identity in reversed(members)
@@ -922,7 +878,7 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
                         'MAINTENANCE_RESTART_UNPROVEN')
         member, _, remote = observations[connect_after_restore]
         require(not labels(remote), 'MAINTENANCE_INTAKE_REOPENED')
-        host.check_readiness()
+        host.verify_runtime(consumers)
         intent['connectAfterRestore'] = connect_after_restore
         save('recovering-reservation')
 
@@ -933,7 +889,6 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
         require(host.removal_stopped(member) or host.stop_idle(member, remote_idle, disable=False),
                 'MAINTENANCE_RECOVERY_STOP_UNPROVEN')
         report['stopped'].append(connect_after_restore)
-        require(host.admission_open(consumers), 'MAINTENANCE_ADMISSION_NOT_OPEN')
 
     def offline(remote):
         return remote.get('status') == 'offline' and remote.get('busy') is False
@@ -950,7 +905,7 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
             if not host.removal_stopped(member):
                 require_reserved_connection(saved, remote)
                 continue
-            host.check_readiness()
+            host.verify_runtime(consumers)
             deadline = now() + min(timeout, 30)
             while not offline(remote):
                 require(now() < deadline, 'MAINTENANCE_CONNECTION_OFFLINE_UNPROVEN')
@@ -1021,8 +976,14 @@ def reconcile(contract, state_store, github, host):
         # labels, activate capacity or retire registrations behind maintenance.
         return {'capacity': contract['desiredCapacity'], 'ready': [],
                 'draining': list(state['maintenance']['members']), 'retired': []}
-    group_id = github.qualify(contract)
-    consumer_binding = {'namespace': contract['namespace'], 'admission': contract['admission']}
+    group_id = github.qualify(contract, maintenance_reader=getattr(host, 'maintenance_reader', None))
+    consumer_binding = {'namespace': contract['namespace'], 'maintenance': contract['maintenance']}
+    if state['consumers']:
+        migrated = maintenance_consumers(contract, state, require_current=False)
+        if migrated != state['consumers']:
+            host.native_status({key: value for key, value in migrated.items()
+                                if value['namespace'] == contract['namespace']}, 'verify')
+            state['consumers'] = migrated
     for repository in contract.get('repositories', [contract['repository']]):
         require(state['consumers'].get(repository, consumer_binding) == consumer_binding,
                 'CONSUMER_NAMESPACE_CONFLICT')
@@ -1049,7 +1010,7 @@ def reconcile(contract, state_store, github, host):
                 return not any(runner.get('name') == member['name'] or runner.get('id') == record['runnerId']
                                for runner in github.runners())
             require(remote_absent(), 'REMOVAL_UNCERTAIN_INSPECT_BEFORE_RETRY')
-            require(host.attempts_idle(state['consumers']) and host.removal_stopped(member),
+            require(host.native_idle(state['consumers']) and host.removal_stopped(member),
                     'REMOVAL_LOCAL_CLEANUP_UNPROVEN')
             if host.registration_metadata_present(member):
                 host.forget_registration(member)
@@ -1104,7 +1065,7 @@ def reconcile(contract, state_store, github, host):
         def remote_idle():
             current = observe(member)
             return current is not None and current.get('busy') is False
-        if remote.get('busy') is not False or not host.attempts_idle(state['consumers']) or not host.stop_idle(member, remote_idle):
+        if remote.get('busy') is not False or not host.native_idle(state['consumers']) or not host.stop_idle(member, remote_idle):
             report['draining'].append(member['id'])
             continue
         token = github.ephemeral('remove')
@@ -1136,9 +1097,6 @@ def installed_main(revision):
             'TARGET_CONFIG_BINDING_UNPROVEN')
     github = GitHub(payload['installationToken'], contract['organization'])
     github.qualify(contract)
-    from serial_pool_installation import preflight, current_consumer_digest
-    transition = preflight(config, github, current_consumer_digest(config, source))
-    require(transition is None or transition.get('phase') == 'retired', 'SERIAL_TRANSITION_RETIRED')
     root = Path('/var/lib/codex-relay-pools') / contract['name']
     protected_parents(root)
     descriptor = os.open(root / 'pool.lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
@@ -1162,7 +1120,7 @@ def installed_recover_reservation(revision, operation):
     from deployment_lock import acquire
     from pool_authorization import installation_authorization
     from runner_reservation import RunnerReservationError, verify_released_reservation
-    from source_upgrade_proof import protected_read, require_unchanged_pool_plan
+    from source_verification import protected_read, require_unchanged_pool_plan
 
     contract = pool_contract(config)
     root = Path('/var/lib/codex-relay-pools') / contract['name']

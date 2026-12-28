@@ -13,7 +13,7 @@ from config import deployment_repository
 
 
 def installation_authorization(config, api_factory=GitHub):
-    """Sign only on the protected target; never return authorization to a controller."""
+    """Sign only on the protected target; never return authorization to a remote caller."""
     require(os.geteuid() == 0, 'TARGET_ROOT_REQUIRED')
     app = config['environment']['generalRunner']['poolApp']
     key = Path(app['privateKeyFile'])
