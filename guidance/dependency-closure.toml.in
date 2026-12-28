@@ -3,4 +3,4 @@ name = "relay-release-dependencies"
 version = "0.0.0"
 spec_format = "mixed"
 [requires.packages]
-"org.jresearch.ai/development-governance" = { version = "=12.1.0", git = "https://github.com/jrs-vibevm/org.jresearch.ai.development-governance.git", rev = "8dfe533015339e560ba923bb58961595b9e544f3", auth = "none" }
+"org.jresearch.ai/development-governance" = { version = "=12.5.2", git = "https://github.com/jrs-vibevm/org.jresearch.ai.development-governance.git", rev = "ba48b4cd587c4d42a3241d7b85a115964964bb39", auth = "none" }

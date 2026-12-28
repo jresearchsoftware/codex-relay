@@ -54,7 +54,7 @@ class CommittedFlowTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name) / "project"
         self.root.mkdir()
-        for name in ("vibe.toml", "vibe.lock", *QUALIFICATION.AGENTS):
+        for name in ("vibe.toml", "vibe.lock", "vibe-publisher.json", *QUALIFICATION.AGENTS):
             shutil.copyfile(QUALIFICATION.ROOT / name, self.root / name)
         shutil.copytree(QUALIFICATION.ROOT / QUALIFICATION.BOOT, self.root / QUALIFICATION.BOOT)
         shutil.copytree(QUALIFICATION.ROOT / QUALIFICATION.SLOT, self.root / QUALIFICATION.SLOT)

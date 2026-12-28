@@ -37,7 +37,7 @@ def expected(root=ROOT):
     qualification.require(metadata["name"] == "codex-relay" and metadata["version"] == SELF_VERSION,
                           "Self-adoption requires the owner-selected first-party " + SELF_VERSION + " identity")
     qualification.check_package(root / qualification.SLOT)
-    artifact = qualification.files_in(root / "guidance/artifacts/vpm")
+    artifact = qualification.public_export(root)
     qualification.require(artifact, "Build Relay guidance artifacts before native source staging")
     return {SELF_SOURCE: artifact}
 

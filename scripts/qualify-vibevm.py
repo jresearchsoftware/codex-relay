@@ -496,11 +496,39 @@ def check_first_party_registry(root, expected):
         "Unexpected first-party registry package or file")
 
 
+def public_export(root):
+    """Use the Publisher-owned inventory; source-time closure is not public payload."""
+    binding = json.loads(read_file(root, "vibe-publisher.json"))
+    packages = [p for p in binding.get("packages", []) if p.get("coordinate") == SELF_COORDINATE]
+    require(len(packages) == 1 and packages[0].get("root") == "guidance/artifacts/vpm",
+            "Missing or ambiguous first-party public export")
+    package = root / "guidance/artifacts/vpm"
+    names = packages[0]["files"]
+    require(len(names) == len(set(names)) and all(isinstance(n, str) and not Path(n).is_absolute()
+            and ".." not in Path(n).parts for n in names), "Unsafe or duplicate public export path")
+    exported = {name: read_file(package, name) for name in names}
+    all_files = files_in(package)
+    closure = check_package(package / SLOT)
+    require(set(all_files) == set(exported) | {"vibe.lock"} | {
+        (SLOT / name).as_posix() for name in closure}, "Unexpected source-time package content")
+    required = {"LICENSE", "LICENSES.json", "README.md", "vibe.toml", SELF_BOOT} | {
+        name for name in all_files if name.startswith("skill/")}
+    require(set(exported) == required, "Public export must contain the complete thin Skill package")
+    lock = tomllib.loads(read_file(package, "vibe.lock").decode())
+    selected = lock.get("package", [])
+    require(len(selected) == 1 and selected[0].get("name") == "development-governance"
+            and selected[0].get("group") == "org.jresearch.ai" and selected[0].get("version") == VERSION
+            and selected[0].get("content_hash") == TREE_HASH
+            and selected[0].get("resolved_commit") == DISTRIBUTION_REVISION,
+            "Frozen source-time dependency closure differs from native selected identity")
+    return exported
+
+
 def check_first_party(root):
     metadata = json.loads(read_file(root, "guidance/source.json"))
     require(metadata["name"] == "codex-relay" and metadata["version"] == SELF_VERSION,
             "First-party source must retain owner-selected " + SELF_VERSION + " identity")
-    expected = files_in(root / "guidance/artifacts/vpm")
+    expected = public_export(root)
     require(expected and files_in(root / SELF_SOURCE) == expected,
             "First-party registry differs from generated package export")
     check_first_party_registry(root, expected)
@@ -687,7 +715,7 @@ def copy_project(source, destination):
     files = {name: read_file(source, name) for name in (
         "vibe.toml", "vibe.lock", "guidance/source.json", *AGENTS, SKILL_RECEIPT,
         LOCAL_SUBAGENTS, LOCAL_GOVERNANCE, "packages/codex-relay/skill/references/workflow.md",
-        ROLE_RECEIPT, *(f".codex/agents/{role}.toml" for role in ROLE_NAMES))}
+        ROLE_RECEIPT, "vibe-publisher.json", *(f".codex/agents/{role}.toml" for role in ROLE_NAMES))}
     for relative in ("guidance/artifacts", "vibevm/vibedeps", "vibevm/vibepacks",
                      "vibevm/vibespecs/boot", PROJECTION):
         files.update({str(Path(relative) / name): data

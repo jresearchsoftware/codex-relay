@@ -28,9 +28,19 @@ schemas. Do not edit the consumer's `.codex/config.toml` to manufacture success.
 Review `vibe.toml` requirements and the existing `vibe.lock`. Select an exact
 reviewed Relay version/revision through VibeVM, with a matching explicit source
 for Shared Governance. VibeVM 1.0.12 needs source roots in the consumer manifest;
-transitive source tables do not replace them. The package's generated
-`vpm-consumer.toml.in` gives a synthetic manifest to adapt, never blindly replace
-a consumer manifest. No registry service is required. Initial acquisition may
+transitive source tables do not replace them. Merge reviewed roots into the
+consumer manifest; never replace its unrelated configuration. For example:
+
+```toml
+[requires.packages]
+"org.jresearch.ai/codex-relay" = { version = "=13.0.0", git = "https://github.com/jrs-vibevm/org.jresearch.ai.codex-relay.git", rev = "REPLACE_WITH_REVIEWED_RELAY_DISTRIBUTION_COMMIT", auth = "none" }
+"org.jresearch.ai/development-governance" = { version = "=12.5.2", git = "https://github.com/jrs-vibevm/org.jresearch.ai.development-governance.git", rev = "ba48b4cd587c4d42a3241d7b85a115964964bb39", auth = "none" }
+```
+
+Select the actual published reviewed Relay revision and locally accepted
+compatible Shared version; the placeholder is not an executable revision.
+Candidate source is not proof of package publication. No registry service is
+required. Initial acquisition may
 need network; retained ready files work offline.
 
 From the consumer project root:

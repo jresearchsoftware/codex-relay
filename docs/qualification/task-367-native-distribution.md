@@ -84,6 +84,21 @@ absolute native activation state stays ignored. The deliberately retained inacti
 Shared 7.0.1 evidence slot was restored after native pruning. No frozen registry
 or historical standalone release was rewritten.
 
+## Source-time Publisher proof
+
+The first exact-head CI at `dc012ed9ce5647f1239570fb0be1f0f5ac64d55a`
+reported `DEPENDENCY_CLOSURE_UNQUALIFIED` in Guidance publisher readiness.
+The correction retains VibeVM-generated frozen Shared 12.5.2 lock/slots under
+the package **source root** for Publisher qualification. Its existing explicit
+public inventory excludes those source-time files. The public export, local
+self-registry, installed slot and projected Skill remain the same thin package;
+no Shared snapshot is shipped as a fallback authority. The native source-time
+closure was generated with the pinned tool, not hand-authored hash metadata.
+
+The first Candidate check also exposed three tests tied to superseded local
+guide paths/anchors. They now verify portable role entrypoints, local overlays,
+original startup precedence and the frozen Controller compatibility route.
+
 ## Runtime evidence still missing
 
 The supported session tools expose roles for this Relay project but provide no
@@ -92,6 +107,14 @@ spawn has no cwd/Project Root argument. Available App observation tools cannot
 create the required clean fixture session. No separate CLI worker or private RPC
 was used as a substitute. TOML presence, status and this session's role list do
 not establish fresh fixture discovery.
+
+The installed CLI reports `codex-cli 0.180.0`. A bounded source inspection of
+upstream `rust-v0.180.0` (`cc8ab2ea5654c15673ca3095fee461c88429a0c3`)
+found no supported offline effective role diagnostic in the inspected entrypoints.
+The [role loader](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/agent-roles/src/loader.rs#L23-L116)
+is distinct from static schema generation. The [debug prompt entrypoint](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/prompt_debug.rs#L35-L85)
+reads auth/config and starts a thread, so it was not run as an alleged pure
+inspection. No alternative worker, server or private RPC was launched.
 
 Therefore actual six-role discovery, bounded candidate Developer delegation and
 attributable return, independent Reviewer capability and PM handoff **in the
@@ -104,7 +127,12 @@ The responsible next actor needs a supported fresh-session launch/readback in
 the intended trusted non-Relay project and an actual bounded team exercise.
 Until required evidence is supplied or the owner explicitly dispositions it,
 the implementation handoff remains incomplete/Draft. Source checks cannot waive
-that condition. Windows candidate role discovery is likewise unverified.
+that condition. Windows candidate role discovery is likewise unverified. A usable disposable
+Git fixture with its actual local provider, lock, projected Skill/roles and
+requested profile can be retained using the existing qualifier's
+`--keep-fixture <new-absolute-directory>` option. Its path, package hash and Git
+head belong in the private assignment handoff; the public evidence needs no
+private routing history.
 
 ## Boundaries and remaining obligations
 

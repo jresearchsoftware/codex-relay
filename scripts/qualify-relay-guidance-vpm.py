@@ -37,10 +37,13 @@ def qualify(vibe, keep=None):
             'VibeVM differs from pinned 1.0.12')
     with tempfile.TemporaryDirectory(prefix='relay-native-delivery-') as temporary:
         scratch = Path(temporary)
-        project = scratch / 'consumer'
+        project = keep.absolute() if keep else scratch / 'consumer'
         project.mkdir()
-        registry = scratch / 'registry'
-        package = files(ROOT / 'guidance/artifacts/vpm')
+        registry = project / 'fixture-registry' if keep else scratch / 'registry'
+        spec = importlib.util.spec_from_file_location('relay_native_qualification', ROOT / 'scripts/qualify-vibevm.py')
+        qualification = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(qualification)
+        package = qualification.public_export(ROOT)
         materialize(package, registry / 'org.jresearch.ai/codex-relay/v13.0.0')
         shared = files(ROOT / 'vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2')
         shared.pop('.vibe-slot.toml')
@@ -158,7 +161,22 @@ auth = "none"
         require((project / '.codex/agents/local.toml').read_text() == 'name = "local"\n', 'Additional role changed')
         require((project / '.codex/config.toml').read_text() == 'model = "consumer-profile"\n', 'Consumer profile changed')
         if keep:
-            shutil.copytree(project, keep)
+            # Retain actual supported installation outputs and their local provider,
+            # not the removed terminal lifecycle state or relocated absolute metadata.
+            select('13.0.0')
+            native('retained-install', 'install', '--no-default-registry', '--assume-yes')
+            native('retained-skill', 'skill', 'install', '--skill', 'codex-relay', '--agent', 'codex', '--scope', 'project', '--yes')
+            role('retained-roles', 'install', '--apply')
+            role('retained-status', 'status')
+            # The preservation assertion above uses a synthetic consumer profile.
+            # A retained runtime fixture explicitly requests this Task's profile.
+            (project / '.codex/config.toml').write_text(
+                'model = "gpt-6.1-sol"\nmodel_reasoning_effort = "xhigh"\n')
+            (project / '.gitignore').write_text('.vibe/\n**/__pycache__/\n')
+            run('retained-git-init', ['git', 'init', '--initial-branch=main'])
+            run('retained-git-add', ['git', 'add', '.'])
+            run('retained-git-commit', ['git', '-c', 'user.name=Native fixture',
+                '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'Retain the resolved Native fixture'])
         return {'delivery': 'PASS', 'runtime': 'vibe 1.0.12', 'package': 'org.jresearch.ai/codex-relay@13.0.0',
                 'fixture': 'clean non-Relay project; no Relay development docs', 'cases': reports,
                 'role_discovery': 'UNAVAILABLE: supported fresh fixture session launch/discovery interface absent',

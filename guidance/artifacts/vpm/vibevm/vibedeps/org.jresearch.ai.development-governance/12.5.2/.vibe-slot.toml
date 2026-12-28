@@ -1,0 +1,103 @@
+schema = 1
+source_hash = "sha256:7a12844e5fe394ab4f0b747922fc4849ef95f0674e6b20b81c716a131f27819a"
+spec_format = "mixed"
+
+[[file]]
+path = "CHANGELOG.md"
+sha256 = "0b1171434ebe35116eeddf3185f21e041ce4da3f65e4d50a549313369f02c1b6"
+
+[[file]]
+path = "DISTRIBUTION.json"
+sha256 = "49ccbcbe65f9ee3f66f7a7c8dfa9423559b39bbf7043df63beeafb2408e37a53"
+
+[[file]]
+path = "LICENSE"
+sha256 = "89a08ec77ff61e57c9e2da6d604d696bbe894f7f6f70de0d557022b2a9a8b853"
+
+[[file]]
+path = "README.md"
+sha256 = "0402c9ccff22f498dcfc56d324624dad5c38063143674af8902fe2e5ee1cb68d"
+
+[[file]]
+path = "tools/chatgpt/README.md"
+sha256 = "d48fa76f00991f2e5f0f54e8b759f06d6cab07a50c9c9d17ab3d695f2241e4c3"
+
+[[file]]
+path = "tools/chatgpt/base.md"
+sha256 = "12ed73e1184d8e3142daa2039b99b4f6c91f28f0dca079f4279064788928d106"
+
+[[file]]
+path = "tools/chatgpt/project.py"
+sha256 = "f77ec2b3e5c4e01a42d2bce4a7a711c21416ae749669dc317f12422e31e8faeb"
+
+[[file]]
+path = "vibe.toml"
+sha256 = "7c4633445e90c0c7304b32ce81f4079988192143eda74f94fb69003313f92f80"
+
+[[file]]
+path = "vibevm/vibespecs/boot/development-governance.md"
+sha256 = "6b8ffe45ed4e38617f76ce73908f7c9d6916ac11bf3b7f9a6a559553aac47688"
+
+[[file]]
+path = "vibevm/vibespecs/guides/engineering-methods.md"
+sha256 = "01103c8d52ab6ebd1acfecbce35e7b425db4d747094c6a2ac76289b875906248"
+
+[[file]]
+path = "vibevm/vibespecs/guides/human-command-interaction.md"
+sha256 = "7591ac240ea5da1f352ba6746557dc028260029367811c066b3e5e4dde58d390"
+
+[[file]]
+path = "vibevm/vibespecs/guides/onboarding-examples.md"
+sha256 = "a4ecd41a080e88e038c8443c4254c82cb356b537613e9a1bf9a0fcfa8c91d4eb"
+
+[[file]]
+path = "vibevm/vibespecs/guides/onboarding.md"
+sha256 = "cd8eb3b3c62af305bc22cbf23992fd3d99c9108e3f60453ac8f3adc9142a5baa"
+
+[[file]]
+path = "vibevm/vibespecs/guides/small-improvements.md"
+sha256 = "cc313a9ee9ddf4fa4a3e39df8a0b6fab4f5c336020e69683175ecf97dc21f1d2"
+
+[[file]]
+path = "vibevm/vibespecs/protocols/context-loading.md"
+sha256 = "a65b20cae499cb443d2abc2e0f4176e0d191ce848249daab859fe8056abddf48"
+
+[[file]]
+path = "vibevm/vibespecs/protocols/contract-and-decision-maintenance.md"
+sha256 = "9ebf6f5760e7368d1091f6033e8d5c4d1d6d64bc82c3537b8f9af1c28cafdd3b"
+
+[[file]]
+path = "vibevm/vibespecs/protocols/github-repository-governance.md"
+sha256 = "e21d88cd7ec067b2eef13719b9e69f5fdcf06e1aa5ea9d88ca17855c2849e545"
+
+[[file]]
+path = "vibevm/vibespecs/protocols/human-command-interaction.md"
+sha256 = "ffe657504dc1c7ff21fc798b65b0fa32fd37fe7f6e5c99f7d8598e5a7f172a14"
+
+[[file]]
+path = "vibevm/vibespecs/protocols/independent-review.md"
+sha256 = "b0f32d198bc6dceba04b4d9cab84d036139df17355c426974e06e9f5f8cb8b9d"
+
+[[file]]
+path = "vibevm/vibespecs/protocols/package-versioning.md"
+sha256 = "65314439821d754dcdf0631773a73bc6dc636e8951125aeeec07b85f3bb3bce8"
+
+[[file]]
+path = "vibevm/vibespecs/protocols/proportional-controls.md"
+sha256 = "0a6e9e3b114a9e7a24c03f7dbe724bcb2b1d0e5a58193373940b9fa8941bc5c9"
+
+[[file]]
+path = "vibevm/vibespecs/protocols/requirement-authority.md"
+sha256 = "6b1b2983e45aa4bd3463fbc2ee8691ecb1b3e7d4c065ea33a3f28971ecb01d6a"
+
+[[file]]
+path = "vibevm/vibespecs/protocols/self-adoption.md"
+sha256 = "d49a3a8bdb648cfbc24a823e7f6e9abb6315f71ded6677453c0260849255ece4"
+
+[[file]]
+path = "vibevm/vibespecs/protocols/small-improvements.md"
+sha256 = "e0a80b9dce4c8ace409b17eae0e19725c637c944012fab98ea4b5cfc7381882b"
+
+[[file]]
+path = "vibevm/vibespecs/protocols/task-handoff.md"
+sha256 = "5c3939ad64e9f4eb6493e48a0516ed0a55a4e1d59455a6ab1a407b01651e95df"
