@@ -172,7 +172,7 @@ auth = "none"
         Check ((Get-Content -LiteralPath $skillPath -Raw).Contains($ExpectedHelperSha256.ToUpperInvariant())) 'Skill digest anchor mismatch'
         # This is the Skill loader's exact PowerShell hash/read boundary, with the selected sibling only.
         $loadedCode = Get-Content -LiteralPath $helperPath -Raw
-        Check ($loadedCode.Contains('return {discover,command,run,pump,next,beginSend,settleSend}')) 'Wrong helper loaded'
+        Check ($loadedCode.Contains('return {discover,command,readInbox,ackInbox,run,pump,next,beginSend,settleSend}')) 'Wrong helper loaded'
         $locations[$row.scope] = $skillPath
     }
     if ($ProofMode -eq 'split') {
@@ -180,7 +180,7 @@ auth = "none"
         $locations['user'] = Join-Path $selectedUser 'SKILL.md'
         Check ((Hash (Join-Path $selectedUser 'scripts/dispatcher.js')) -ceq $ExpectedHelperSha256.ToLowerInvariant()) 'Transported selected helper changed'
         $loadedCode = Get-Content -LiteralPath (Join-Path $selectedUser 'scripts/dispatcher.js') -Raw
-        Check ($loadedCode.Contains('return {discover,command,run,pump,next,beginSend,settleSend}')) 'Wrong transported helper loaded'
+        Check ($loadedCode.Contains('return {discover,command,readInbox,ackInbox,run,pump,next,beginSend,settleSend}')) 'Wrong transported helper loaded'
     }
     $repeated = InvokeVibe ($install + @($applyScope,'--yes')) | ConvertFrom-Json
     Check (@($repeated.results | Where-Object status -ne 'unchanged').Count -eq 0) 'Repeat projection changed bytes'

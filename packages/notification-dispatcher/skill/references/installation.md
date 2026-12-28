@@ -103,9 +103,14 @@ reads and nonmatching intermediate finals never expire or pause an existing
 watch. Launch the Skill's complete continuous `pump` cell and hold its returned
 running cell with `functions.wait` until it settles. Ordinary `run` slices stay
 inside that one executable pump; do not finalize a dispatcher turn while a pump
-or observing watch remains. Idle sources receive native waits too, allowing the
-confirmed native new-input interruption to return control for registrations and
-cancellations. Empty wakes and source changes are not inbox commands. Elapsed
+or observing watch remains. Bind the actual current dispatcher thread/turn and
+preserve explicit processed-item receipts. Self-read checkpoints detect all new
+provider-native delegations between waits/during backoff and before delivery;
+only receipt items after handling them. The confirmed native wait interruption
+also returns control. Empty wakes and source changes are not inbox commands.
+The copyable cells request long yields, with mandatory continued waiting if the
+host returns a running cell earlier. This does not lengthen inbox backoff or
+guarantee indefinite cell lifetime. Elapsed
 time or a count of empty returns is not an error. Actual evidence/read errors
 and uncertain sends still need their documented reconciliation.
 A projection update does not restart the dispatcher or grant

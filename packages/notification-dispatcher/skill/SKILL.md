@@ -32,7 +32,7 @@ clear the cached code and repeat this load after an update or rollback.
 
 ```js
 const r = await tools.exec_command({cmd: `$p=Join-Path 'SELECTED_SKILL_DIRECTORY' 'scripts/dispatcher.js'
-if ((Get-FileHash -LiteralPath $p).Hash -ne 'EB5F57476431231BA16E002437497D97F8B65C7392FBB82A1C4485F60644B6F2') { throw 'Dispatcher helper changed' }
+if ((Get-FileHash -LiteralPath $p).Hash -ne '9FBCA61CFAF2D851ACE71F965A12CD5D057460834FD270475A750C11EADE6E0D') { throw 'Dispatcher helper changed' }
 Get-Content -LiteralPath $p -Raw`})
 if (r.exit_code !== 0) throw Error('Cannot load dispatcher helper')
 store('nd.code',r.output)
@@ -74,11 +74,43 @@ Use only the outer native `codex_app.send_message_to_thread` delegation's `sourc
 
 WATCH and UNWATCH are silent. Never send a registration receipt, a watching row, an ACK or any internal state. Only LIST explicitly requests a reply before an event. Use the bare native sender ID without a host prefix. Keep rows in this conversation only. functions.exec store is a cache, not durable storage. Keep a compact current snapshot in your own context across turns, restoring it if needed. If genuinely lost, report the gap and let PM re-register. Never infer ownership from a title. Do not publish private IDs or histories elsewhere.
 
-1. For each incoming command use `const rows=load('nd.rows')??[]; const result=nd.command(rows,sender,cmd); store('nd.rows',rows); text(result)` after the adapter. Supply the verified sender string and parsed input. LIST returns only that sender's watches. Reply to LIST only under permission, with source, starting turn, mode and state. UNWATCH removes only the matching sender's row. Report conflicts, do not overwrite. Drain new arrivals before resuming.
-2. Launch exactly one awaited **continuous pump**, using the complete functions.exec cell below. `nd.run` is an internal bounded slice, not the model's observation loop. The pump keeps ordinary `resume`, budget yields, timeouts, source attention and empty/no-change reads inside executable code. Such observations never pause or expire a watch. It returns only for delivery, a real error, a confirmed native inbox interruption, or no remaining observing/ready rows. Idle sources still get native wait calls and bounded backoff, so incoming commands have opportunities to interrupt.
+1. Bind the actual dispatcher thread and its **current in-progress turn** from your own native context and readback, not from a command payload or a watched source. After the adapter, run this initialization once per actual dispatcher turn, replacing both placeholders with those verified native IDs. Keep this binding and its processed-ID receipts volatile in this conversation. Do not initialize a new empty binding merely because a pump slice yielded.
 
 ```js
-// @exec: {"yield_time_ms": 1000, "max_output_tokens": 2000}
+const inbox={hostId:'local',threadId:'CURRENT_DISPATCHER_THREAD',turnId:'CURRENT_DISPATCHER_TURN',processedIds:[]}
+text(await nd.readInbox(inbox))
+store('nd.inbox',inbox)
+```
+
+`readInbox` uses includeOutputs:true and follows opaque native nextItemCursor
+pages, including the flat threadId/turnId/items continuation form. It returns
+**all** unprocessed current-turn provider-native delegation items: stable item
+ID, codex_app namespace, send_message_to_thread name and complete native wrapper.
+Assistant text, other tools/providers and watched source content are not inbox.
+It refuses changed bindings, truncated delegation evidence, missing continuation
+or conflicting duplicate IDs. It never interprets commands or chooses a route.
+
+Process every returned item against its actual outer native delegation and
+permission, in native arrival order. For each command use
+`const rows=load('nd.rows')??[]; const result=nd.command(rows,sender,cmd); store('nd.rows',rows); text(result)`
+after the adapter. Supply the verified sender and parsed JSON input. LIST returns
+only that sender's watches; reply only under permission with source, starting
+turn, mode and state. UNWATCH removes only the matching sender's row. Report
+conflicts, do not overwrite. A later UNWATCH does not erase an earlier LIST.
+
+Only **after** actually handling an item (including a reported rejection),
+receipt its stable native ID with `const inbox=load('nd.inbox'); nd.ackInbox(inbox,['ACTUALLY_PROCESSED_ITEM_ID']); store('nd.inbox',inbox)`.
+Reading is not processing: never baseline-ack all currently visible IDs, guess
+an ID, or mark a new item consumed before handling it. Initially visible WATCH
+items need this same explicit processing/receipt; otherwise the next pump
+correctly returns them again. Restore existing rows/receipts across runtime
+reloads; genuinely lost state needs reconciliation, not silent replay.
+These are local cache receipts only; they never send a protocol ACK or response.
+
+2. Launch exactly one awaited **continuous pump**, using the complete functions.exec cell below. `nd.run` is an internal bounded slice, not the model's observation loop. The pump keeps ordinary `resume`, budget yields, timeouts, source attention and empty/no-change reads inside executable code. Such observations never pause or expire a watch. It returns only for delivery, a real error, a confirmed native inbox interruption/new provider item, or no remaining observing/ready rows. Self-read checkpoints run between waits, during backoff at most one second apart (plus read latency), and before returning delivery. Both idle and active sources get inbox opportunities even when native waits return immediately.
+
+```js
+// @exec: {"yield_time_ms": 300000, "max_output_tokens": 4000}
 const nd=(0,eval)(load('nd.code'))(async (name,args)=>{
   if (!['list_threads','read_thread','wait_threads'].includes(name)) throw Error('Unsupported tool')
   const call=tools['mcp__codex_app__'+name] ?? tools['codex_app__'+name]
@@ -88,13 +120,16 @@ const nd=(0,eval)(load('nd.code'))(async (name,args)=>{
   return result.content ? JSON.parse(result.content[0].text) : result
 })
 const rows=load('nd.rows')??[]
+const inbox=load('nd.inbox')
+if (!inbox) throw Error('Bind/read/handle the current native inbox first')
 if (load('nd.pumpRunning')===true) throw Error('Wait for the existing pump cell; do not start another')
 store('nd.pumpRunning',true)
 try {
-  const reason=await nd.pump(rows,{checkpoint:current=>store('nd.rows',current)})
-  text({pump:'settled',reason,next:nd.next(rows),rows})
+  const reason=await nd.pump(rows,{inbox,checkpoint:current=>{store('nd.rows',current);store('nd.inbox',inbox)}})
+  text({pump:'settled',reason,incoming:inbox.pending,next:nd.next(rows),rows})
 } finally {
   store('nd.rows',rows)
+  store('nd.inbox',inbox)
   store('nd.pumpRunning',false)
 }
 ```
@@ -103,7 +138,7 @@ If functions.exec returns **Script running with cell ID**, the pump is still
 active. Immediately call **functions.wait** with that exact returned ID:
 
 ```json
-{"cell_id":"EXACT_RUNNING_CELL_ID","yield_time_ms":10000,"max_tokens":2000}
+{"cell_id":"EXACT_RUNNING_CELL_ID","yield_time_ms":300000,"max_tokens":4000}
 ```
 
 Repeat functions.wait on the same ID while it reports a running cell. Do not
@@ -115,16 +150,23 @@ holding the pump again, not a final answer. The cached flag is a guard, not proo
 that a native cell stopped: use its actual wait result. After a confirmed host
 abort, reconcile the original cell and volatile rows before clearing a stale
 flag; never clear it merely because waiting took time.
+The requested long yield minimizes routine model handoffs; it does not increase
+the helper's shorter poll/backoff intervals or guarantee an indefinitely held
+cell. If the host caps the wait or yields earlier, keep the same wait protocol.
 
-The only recognized native inbox result is the parsed wait response
+The recognized native wait interruption is the parsed response
 `{"message":"Wait interrupted by new input.","timedOut":false}` with no `wake`
-or `polls` fields. The pump returns `inbox` and preserves the rows. Process the
-actual incoming outer native messages under step 1, then start/hold the pump
+or `polls` fields. Independently, a complete new native item found by the bound
+self-read checkpoint also returns `inbox`. The pump preserves rows and returns
+all validated pending items without acknowledging any. Drain/receipt every
+actual incoming outer native message under step 1, then start/hold the pump
 again if `next(rows)` is `observe`. Never infer inbox from `wake:null`,
 `changed:true`, timeout counts or source text. The helper does not parse commands
-from observed histories, and functions.exec store is not a live channel between
+from watched histories, and functions.exec store is not a live channel between
 running cells. Actual read/evidence errors return control for local disposition;
-continue unaffected watches after that disposition. Permission gaps and unknown
+preserve the actual failure for reconciliation and pause affected observation
+routes before resuming unaffected watches. A failed native wait/App read is a
+real error, never a normal empty wake or implicit expiry. Permission gaps and unknown
 sends keep their separate handling below.
 
-3. For each ready row reconcile queued cancellations and prior attempts. Under verified user permission call `nd.beginSend(rows,row)` and `store('nd.rows',rows)` **before** sending only `JSON.stringify(row.event)` once via send_message_to_thread to local row.sender. After the call use `nd.settleSend(rows,row,'sent')` only on confirmed send. An error, timeout or lost response with unknown effect uses `'unknown'`, which pauses the row; observation never resends it. Reconcile the original native send and recipient history before any retry. Reconciliation may settle `'sent'` when delivery is established or `'not-sent'` only when non-delivery is positively established; absence of an ACK proves nothing because clients send no ACK. If uncertainty remains, leave paused. If permission is missing, pause that route. Never claim recipient wake from a send response. Persist changes with store('nd.rows',rows) and continue remaining watches. End when no active rows remain. Do not restart completed assignments.
+3. Before any ready send, run `text(await nd.readInbox(load('nd.inbox')))` and store the updated inbox. If any pending items are visible, process/receipt all of them first, including cancellation of ready rows. Reconcile prior attempts too. This gives visible pending cancellation precedence at that checkpoint; it cannot promise atomicity against arrivals after the check. Under verified user permission call `nd.beginSend(rows,row)` and `store('nd.rows',rows)` **before** sending only `JSON.stringify(row.event)` once via send_message_to_thread to local row.sender. After the call use `nd.settleSend(rows,row,'sent')` only on confirmed send. An error, timeout or lost response with unknown effect uses `'unknown'`, which pauses the row; observation never resends it. Reconcile the original native send and recipient history before any retry. Reconciliation may settle `'sent'` when delivery is established or `'not-sent'` only when non-delivery is positively established; absence of an ACK proves nothing because clients send no ACK. If uncertainty remains, leave paused. If permission is missing, pause that route. Never claim recipient wake from a send response. Persist changes with store('nd.rows',rows) and continue remaining watches. End when no active rows or pending inputs remain. Do not restart completed assignments.

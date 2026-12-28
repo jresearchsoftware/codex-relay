@@ -123,13 +123,16 @@ const rows=[];nd.command(rows,'sender',{action:'WATCH',hostId:'local',threadId:'
 nd.beginSend(rows,rows[0]);nd.settleSend(rows,rows[0],'unknown');
 if(await nd.run(rows)!=='idle'||rows[0].state!=='paused')throw Error('Uncertain delivery');
 let clock=0,waits=0;
-const pending=(0,eval)(fs.readFileSync(process.argv[1],'utf8'))(async name=>name==='wait_threads'
+const pending=(0,eval)(fs.readFileSync(process.argv[1],'utf8'))(async (name,args)=>name==='read_thread'&&args.threadId==='dispatcher'
+ ? {thread:{id:'dispatcher',hostId:'local'},turns:[{id:'current',status:'inProgress',items:[],nextItemCursor:null}]}
+ : name==='wait_threads'
  ? (waits++,{timedOut:false,wake:null})
  : {thread:{id:'fixture',hostId:'local'},turns:[{id:'anchor',status:waits>=4?'completed':'inProgress',items:[]}]},
  async ms=>{clock+=ms},()=>clock);
 const watches=[];pending.command(watches,'sender',{action:'WATCH',hostId:'local',threadId:'fixture',turnId:'anchor',mode:'turn-completed'});
 let checkpoints=0;
-if(await pending.pump(watches,{checkpoint:()=>{checkpoints++}})!=='deliver')throw Error('Late completion missed');
+const inbox={hostId:'local',threadId:'dispatcher',turnId:'current',processedIds:[]};
+if(await pending.pump(watches,{inbox,checkpoint:()=>{checkpoints++}})!=='deliver')throw Error('Late completion missed');
 if(waits!==4||clock!==20000||checkpoints<5)throw Error('Continuous pump/backoff missing');
 pending.beginSend(watches,watches[0]);pending.settleSend(watches,watches[0],'sent');
 if(pending.next(watches)!=='idle')throw Error('One-shot delivery');

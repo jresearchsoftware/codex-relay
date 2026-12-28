@@ -58,7 +58,10 @@ The source package adds explicit selected-directory loading, command shape
 validation, refusal of incomplete item pages, an executable continuous
 observation pump with bounded backoff and modeled send-state transitions.
 The Skill supplies copyable launch/wait cells: normal slice returns stay inside
-the pump, while a confirmed native inbox interruption permits command handling.
+the pump, while a confirmed native inbox interruption or new provider-native
+current-turn delegation permits command handling. Bound self-read checkpoints
+follow native item pagination, return every pending item and preserve explicit
+post-processing ID receipts; visible cancellation precedes ready delivery.
 The client must keep waiting for a running cell instead of finalizing its turn.
 The helper performs only reads; the caller retains permission, native sender
 verification, inbox/cancellation reconciliation and the actual send.

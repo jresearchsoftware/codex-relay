@@ -56,10 +56,40 @@ pause/reconciliation behavior. All registrations remain volatile.
 The Windows PM confirmed that a native incoming UNWATCH interrupts wait_threads
 with the parsed response `{"message":"Wait interrupted by new input.","timedOut":false}`
 and no wake/polls fields, followed by the actual delegation in model context.
-Only this typed control response is an inbox boundary. Ordinary timedOut true,
-wake null and even changed true polls continue internally. Idle sources also
-receive bounded native waits, preserving inbox opportunities without a guessed
-self-history command parser or cross-cell cache signaling.
+That typed control response preserves the working active-source path. At
+`1151fc8`, active UNWATCH worked in both selected forms, but idle waits returned
+in 24–70 ms even with afterCursor. LIST/UNWATCH delegations were visible in the
+current dispatcher turn while no wait interruption arrived, including a LIST
+pending more than 40 seconds. An event release later allowed cancellation, but
+did not recover that missed LIST. Wait interruption alone is insufficient.
+
+The pump therefore also reads its explicitly bound current dispatcher turn with
+includeOutputs:true between waits, during backoff at one-second checkpoints
+(plus read latency), and before returning delivery. It follows the actual native
+turn.nextItemCursor and flat threadId/turnId/items/nextItemCursor continuation
+shape, checking the binding and complete delegation outputs throughout. Only
+provider-native functionCallOutput items with codex_app/send_message_to_thread,
+stable item IDs and the complete native delegation wrapper are returned as
+pending inbox. Ordinary tool results and source/assistant content are ignored.
+The helper returns all pending items; reading never acknowledges processing.
+The model receipts each ID only after handling its actual outer delegation,
+including initially visible commands. Duplicate IDs deduplicate only identical
+evidence; conflicting IDs, truncation and incomplete pagination fail visibly.
+Source marker reads also refuse a remaining native nextItemCursor rather than
+claiming a clipped final is complete. There is no command execution/history
+parser, inferred callback address or cross-cell cache signaling.
+
+Pending cancellation visible at the checkpoint precedes ready delivery. There
+is no atomicity claim for arrivals after the last check. Both launch and wait
+cells request a long 300000 ms yield to reduce routine model handoffs, while the
+poll/backoff checkpoints stay short. A host may cap/yield earlier; the model
+must continue waiting for that exact running cell. This is not a guarantee of
+indefinite execution. One later PROJECT retry finalized around 131 seconds and
+also had a failed native wait later reported as App read failed; causal ordering
+is unknown. A separate USER callback/wake succeeded after 185 seconds. Preserve
+these as scoped observations, not proof that the failed wait was normal or that
+the complete candidate passed. Real read failures require error disposition and
+reconciliation; they are never converted to routine resume or silent expiry.
 
 Deterministic regressions keep a single pump pending through three ordinary
 slices of a 120-second exact-turn source, through 33 minutes of active waits,
@@ -70,6 +100,11 @@ also cover 400 immediate empty, timeout and stale-completion wakes per shape.
 These are simulated elapsed times, not claims of a live Windows soak. Temporal
 counterexamples and responsibility allocation settle this bounded choice;
 additional FPF method retrieval would not change it.
+Additional regressions cover immediate idle waits with LIST and UNWATCH arriving
+during backoff after 45 seconds, active registration between waits, all-item
+processing/explicit receipts, real item pagination, truncation/identity errors,
+visible cancellation against ready delivery, and failed native waits without
+duplicate callback or automatic retry.
 
 ## Linux
 
@@ -220,6 +255,11 @@ pump. Check bounded backoff and no duplicate callback. Do not pause because of
 wait count or elapsed time. Record actual durations and running-cell lifecycle;
 the deterministic long-duration cases do not substitute for this Desktop
 helper/native sender proof or claim a live 28-minute soak.
+Include LIST followed by UNWATCH while an idle wait returns immediately, and a
+registration during active backoff/between waits. Read back the current native
+turn binding, pending stable item IDs and explicit post-processing receipts;
+check that every command is handled once and that a visible cancellation blocks
+the pending callback. Keep actual read failures distinct from ordinary timeout.
 
 Report which selected path/version actually executed, exact source/registration
 and result correlation, send count, native receiver wake and absent ACKs.

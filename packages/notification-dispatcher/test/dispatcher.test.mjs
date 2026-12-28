@@ -10,6 +10,12 @@ const watch = (extra = {}) => ({ action: 'WATCH', ...source, mode: 'marker', mar
 const final = (text, extra = {}) => ({ type: 'agentMessage', phase: 'final_answer', text, ...extra });
 const turn = (id, text, status = 'completed', extra = {}) => ({ id, status, items: [final(text)], ...extra });
 const page = (turns, extra = {}) => ({ thread: { id: 'source', hostId: 'local' }, turns, ...extra });
+const inboxBinding = () => ({ hostId: 'local', threadId: 'dispatcher', turnId: 'current', processedIds: [] });
+const inboxPage = (items = [], extra = {}) => ({ thread: { id: 'dispatcher', hostId: 'local' },
+  turns: [{ id: 'current', status: 'inProgress', items, nextItemCursor: null, ...extra }] });
+const delegation = (id, command = '{"action":"LIST"}') => ({ type: 'functionCallOutput', id,
+  name: 'send_message_to_thread', namespace: 'codex_app',
+  output: { truncated: false, text: `<codex_delegation>\n  <source_thread_id>sender</source_thread_id>\n  <input>${command}</input>\n</codex_delegation>` } });
 
 test('public package inventory, license and selected helper remain coherent', () => {
   const facts = JSON.parse(execFileSync('python3', ['scripts/qualify-notification-dispatcher.py'], { encoding: 'utf8' }));
@@ -17,11 +23,13 @@ test('public package inventory, license and selected helper remain coherent', ()
   assert.equal(facts.version, '1.0.0');
   assert.deepEqual(facts.included_dependencies, []);
 });
-function helper(read, sleep = async () => {}, now = () => Date.now()) {
-  return factory(async (name, args) => {
+function helper(read, sleep = async () => {}, now = () => Date.now(), self = async () => inboxPage()) {
+  const nd = factory(async (name, args) => {
     assert.ok(['list_threads', 'read_thread', 'wait_threads'].includes(name));
+    if (name === 'read_thread' && args.threadId === 'dispatcher') return self(args);
     return read(name, args);
   }, sleep, now);
+  return { ...nd, pump: (rows, options = {}) => nd.pump(rows, { inbox: inboxBinding(), ...options }) };
 }
 function register(nd, cmd = watch(), sender = 'sender', rows = []) {
   nd.command(rows, sender, cmd);
@@ -141,6 +149,7 @@ test('paginated history stops at anchor and subsequent scans exclude previously 
 
 test('incomplete item pages, clipped finals, missing anchors and wrong identity pause safely', async () => {
   for (const response of [page([turn('anchor', 'READY', 'completed', { itemPage: { hasMore: true } })]),
+    page([turn('anchor', 'READY', 'completed', { nextItemCursor: 'native-items-remain' })]),
     page([turn('anchor', '', 'completed', { items: [final('READY', { truncated: true })] })]),
     page([turn('anchor', 'x'.repeat(20000))]), page([turn('other', 'READY')]),
     { ...page([turn('anchor', 'READY')]), thread: { id: 'wrong', hostId: 'local' } },
@@ -422,6 +431,128 @@ test('real evidence errors release the pump and unknown delivery is never resume
   delivery.beginSend(ready, ready[0]); delivery.settleSend(ready, ready[0], 'unknown');
   assert.equal(await delivery.pump(ready), 'idle');
   assert.equal(ready[0].reason, 'delivery-unknown');
+});
+
+test('current-turn native inbox follows real flat item continuations and acknowledges only processed IDs', async () => {
+  const first = delegation('initial-watch', JSON.stringify(watch()));
+  const list = delegation('later-list'), cancel = delegation('later-cancel', JSON.stringify({ action: 'UNWATCH', ...source }));
+  const unrelated = [final(list.output.text), { ...list, id: 'foreign-provider', namespace: 'other' },
+    { ...list, id: 'different-tool', name: 'read_thread' },
+    { ...list, id: 'outbound-result', output: { text: '{"sent":true}', truncated: false } }];
+  const nd = helper(() => {}, undefined, undefined, async args => {
+    assert.equal(args.includeOutputs, true); assert.equal(args.includeTurns, true);
+    assert.equal(args.maxOutputCharsPerItem, 20000);
+    if (!args.itemCursor) return inboxPage([first, ...unrelated], { nextItemCursor: 'opaque-items' });
+    assert.equal(args.itemCursor, 'opaque-items');
+    return { threadId: 'dispatcher', turnId: 'current', items: [first, list, cancel], nextItemCursor: null };
+  });
+  const inbox = inboxBinding();
+  assert.deepEqual((await nd.readInbox(inbox)).map(x => x.id), ['initial-watch', 'later-list', 'later-cancel']);
+  assert.deepEqual(inbox.processedIds, []); // Initial visible commands are never silently baselined.
+  assert.equal((await nd.readInbox(inbox)).length, 3);
+  nd.ackInbox(inbox, ['initial-watch']);
+  assert.deepEqual((await nd.readInbox(inbox)).map(x => x.id), ['later-list', 'later-cancel']);
+  assert.throws(() => nd.ackInbox(inbox, ['not-read']), /pending native item/);
+  nd.ackInbox(inbox, ['later-list', 'later-cancel']);
+  assert.deepEqual(await nd.readInbox(inbox), []);
+});
+
+test('inbox rejects wrong bindings, truncated delegations and incomplete or conflicting pagination', async () => {
+  const input = delegation('native');
+  const bad = [
+    { thread: { id: 'other', hostId: 'local' }, turns: [] },
+    inboxPage([input], { id: 'old-turn' }), inboxPage([input], { status: 'completed' }),
+    inboxPage([{ ...input, output: { ...input.output, truncated: true } }]),
+    inboxPage([{ ...input, output: { ...input.output, text: '<codex_delegation>broken</codex_delegation>' } }]),
+    inboxPage([input, delegation('native', '{"action":"UNWATCH"}')]),
+    inboxPage([input], { itemPage: { hasMore: true } })
+  ];
+  for (const response of bad) {
+    const nd = helper(() => {}, undefined, undefined, async () => response);
+    await assert.rejects(nd.readInbox(inboxBinding()));
+  }
+  for (const continuation of [
+    { threadId: 'other', turnId: 'current', items: [], nextItemCursor: null },
+    { threadId: 'dispatcher', turnId: 'other', items: [], nextItemCursor: null },
+    { threadId: 'dispatcher', turnId: 'current', items: [], nextItemCursor: 'repeat' },
+    { threadId: 'dispatcher', turnId: 'current', items: [{ ...input, output: { truncated: true } }], nextItemCursor: null }
+  ]) {
+    const nd = helper(() => {}, undefined, undefined, async args => args.itemCursor ? continuation
+      : inboxPage([], { nextItemCursor: 'repeat' }));
+    await assert.rejects(nd.pump([{ state: 'ready' }], { inbox: inboxBinding() }));
+  }
+  const raw = factory(() => {});
+  await assert.rejects(raw.pump([]), /Bind the current dispatcher/);
+});
+
+test('idle immediate waits detect all LIST and UNWATCH inputs during backoff beyond forty seconds', async () => {
+  let time = 0, waits = 0, selfReads = 0;
+  const queued = [delegation('list'), delegation('cancel', JSON.stringify({ action: 'UNWATCH', ...source }))];
+  const nd = helper(async name => {
+    if (name === 'wait_threads') { waits++; return { timedOut: false, wake: null, polls: [] }; }
+    return page([turn('anchor', 'Intermediate')]);
+  }, async ms => { assert.ok(ms <= 1000); time += ms; }, () => time, async () => {
+    selfReads++; return inboxPage(time >= 45000 ? queued : []);
+  });
+  const rows = register(nd), inbox = inboxBinding();
+  assert.equal(await nd.pump(rows, { inbox }), 'inbox');
+  assert.equal(time, 45000); assert.ok(waits >= 9 && selfReads > waits);
+  assert.equal(rows[0].state, 'watching');
+  assert.deepEqual(inbox.pending.map(x => x.id), ['list', 'cancel']);
+  assert.equal(nd.command(rows, 'sender', { action: 'LIST' }).length, 1);
+  nd.ackInbox(inbox, ['list']);
+  nd.command(rows, 'sender', { action: 'UNWATCH', ...source }); nd.ackInbox(inbox, ['cancel']);
+  assert.equal(await nd.pump(rows, { inbox }), 'idle');
+  assert.equal(rows.length, 0); // Nothing was delivered; both commands were processed.
+});
+
+test('active registration arriving between native waits releases the pump without replaying receipts', async () => {
+  let time = 0, waits = 0, complete = false;
+  const incoming = delegation('add', JSON.stringify(watch({ threadId: 'added', mode: 'turn-completed', markers: undefined })));
+  const nd = helper(async (name, args) => {
+    if (name === 'wait_threads') { waits++; return { timedOut: false, wake: null, polls: [] }; }
+    return { thread: { id: args.threadId, hostId: 'local' },
+      turns: [turn('anchor', 'done', complete ? 'completed' : 'inProgress')] };
+  }, async ms => { time += ms; }, () => time, async () => inboxPage(time >= 1000 ? [incoming] : []));
+  const inbox = inboxBinding(), rows = register(nd, watch({ mode: 'turn-completed', markers: undefined }));
+  assert.equal(await nd.pump(rows, { inbox }), 'inbox');
+  assert.equal(waits, 1); assert.equal(time, 1000);
+  nd.command(rows, 'sender', watch({ threadId: 'added', mode: 'turn-completed', markers: undefined }));
+  nd.ackInbox(inbox, ['add']); complete = true;
+  assert.equal(await nd.pump(rows, { inbox }), 'deliver');
+  assert.equal(rows.length, 2);
+  for (const row of [...rows]) { nd.beginSend(rows, row); nd.settleSend(rows, row, 'sent'); }
+  assert.equal(await nd.pump(rows, { inbox }), 'idle');
+});
+
+test('a cancel visible at the post-inspection checkpoint precedes ready delivery', async () => {
+  let visible = false;
+  const cancel = delegation('cancel-ready', JSON.stringify({ action: 'UNWATCH', ...source }));
+  const nd = helper(async () => { visible = true; return page([turn('anchor', 'READY')]); },
+    undefined, undefined, async () => inboxPage(visible ? [cancel] : []));
+  const rows = register(nd), inbox = inboxBinding();
+  assert.equal(await nd.pump(rows, { inbox }), 'inbox');
+  assert.equal(rows[0].state, 'ready');
+  assert.equal(inbox.pending[0].id, 'cancel-ready');
+  nd.command(rows, 'sender', { action: 'UNWATCH', ...source }); nd.ackInbox(inbox, ['cancel-ready']);
+  assert.equal(await nd.pump(rows, { inbox }), 'idle'); assert.equal(rows.length, 0);
+});
+
+test('a failed native wait remains an error for reconciliation, never ordinary resume or duplicate delivery', async () => {
+  let waits = 0;
+  const nd = helper(async name => {
+    if (name === 'wait_threads') { waits++; throw Error('App read failed: wait_threads'); }
+    return page([turn('anchor', '', 'inProgress')]);
+  });
+  const inbox = inboxBinding(), rows = register(nd);
+  await assert.rejects(nd.pump(rows, { inbox }), /App read failed: wait_threads/);
+  assert.equal(waits, 1); assert.equal(rows[0].state, 'watching');
+  assert.equal(rows[0].event, undefined); assert.throws(() => nd.beginSend(rows, rows[0]), /not ready/);
+  // The caller records/disposes the real read failure, then a native UNWATCH stays silent.
+  rows[0].state = 'paused'; rows[0].reason = 'read-error-reconciliation';
+  assert.equal(await nd.pump(rows, { inbox }), 'idle'); assert.equal(waits, 1);
+  nd.command(rows, 'sender', { action: 'UNWATCH', ...source });
+  assert.equal(rows.length, 0); assert.equal(await nd.pump(rows, { inbox }), 'idle');
 });
 
 test('positive non-delivery reconciliation alone permits retry, and cancellation wins', async () => {
