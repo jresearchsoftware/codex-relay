@@ -6,8 +6,9 @@ Human-owned [AGENTS](../AGENTS.md) adopts all eleven complete topics and the
 [ownership mapping](relay-guidance-ownership.md) retains native actors, trust
 boundaries, local-only SI adoption and the qualified legacy transition.
 Relay **13.0.0** is the Native, VibeVM-only candidate from frozen 12.1.0,
-with a native Shared floor of **`>=12.1.0`**. Retained publisher evidence carries
-exact Shared 12.1.0; standalone 12.1.0 and older packages remain historical. The
+with a native Shared floor of **`>=12.1.0`**. Source-time Publisher proof selects
+exact Shared 12.5.2 and is excluded from the public package; standalone 12.1.0
+and older registry snapshots remain historical. The
 [compatibility assessment](relay-skill-compatibility.md#task-325-shared-1250-through-1252)
 explains that development dependency update. The [increment B assessment](relay-skill-compatibility.md#task-367-native-vibevm-only-delivery)
 describes the new delivery, migration and capability boundaries. Candidate
@@ -205,13 +206,13 @@ boot index and projected Skill belong to the same reviewed source change.
 | Shared public distribution | `jrs-vibevm/org.jresearch.ai.development-governance` `ba48b4cd587c4d42a3241d7b85a115964964bb39` |
 | Shared annotated tag | `v12.5.2`, tag object `b21b738ed06554256264d065ed2d41d8b62f3a1c`, peels to that distribution |
 | Complete native distribution tree hash | `sha256:7a12844e5fe394ab4f0b747922fc4849ef95f0674e6b20b81c716a131f27819a` |
-| Relay guidance contract source | `source-tree`, actual input hashes in provenance, accepted baseline `aab3981e762ee5188041f4cc836076df5c1ed5cb` |
+| Relay accepted development baseline | `aab3981e762ee5188041f4cc836076df5c1ed5cb`; authored input hashes are in `skill/PROVENANCE.json` |
 
 The public receipt's payload digest and native tree hash use different recipes.
 The native tree also covers the receipt. Verify the complete file set and all
 payload bytes against the accepted producer path
 `packages/development-governance`. The enclosing accepted Relay commit identifies
-its guidance release. Frozen versioned registry payloads through 11.1.1 and the
+its guidance release. Frozen versioned registry payloads through 12.1.0 and the
 historical Git revision preserve reproducible rollback. The project version
 `0.0.0` identifies the VibeVM consumer, while the release package has its own
 version.
@@ -250,12 +251,18 @@ the selected asset at deliberate adoption. Routine CI uses the pinned digest.
 
 The root graph remains in lock schema 7 and the passive flows remain at epoch 1.
 Native generation records exact requirements on all four root edges and
-`resolved_commit` for each Git package. The first-party development slot
-preserves the frozen export's 12.1.0 publisher evidence. Its native Skill
-follows the consumer's selected Shared slot. The 1.0.12 tool adoption preserved
+`resolved_commit` for each Git package. The first-party development registry
+contains the thin **22-file** public export; the installed slot adds native
+metadata. Its **17-file** Skill follows the consumer's selected Shared slot and
+the bundled helper projects six project roles. Neither that public package nor
+the current first-party slot includes a Shared bundle or source-time closure
+lock/slot. The 1.0.12 tool adoption preserved
 then-current Skill content and portable receipt; 13.0.0 changes the reviewed
-distribution and projection together. The tool migrates the portable seed to ignored schema-4 project activation
-state when explicitly projecting the Skill. Keep the portable seed in Git.
+distribution and projection together. The tool migrates the portable seed to
+ignored schema-4 project activation state when explicitly projecting the Skill.
+Producer maintenance uses `prepare-relay-self-adoption.py --seed` only after
+verifying native projection to retain the portable seed in Git. Consumers use
+ordinary native installation and need no seed-generation step.
 
 The selected manifests use no `[hooks]` and Relay's qualification readers use
 status and their actual report fields, so removal of the lifecycle JSON
@@ -284,15 +291,22 @@ line. Ignored `.vibe/` state and the persistent boot transaction lock are not
 runtime authority. Follow [self-adoption](self-adoption.md) for the first-party
 export and projection commands.
 
-The retained publisher evidence selects exact Shared 12.1.0. The project lock selects 12.5.2.
-The single VPM-only `build-relay-guidance.py` builder reads the immutable release closure
-directly through the existing builder, preserving its source-tree input-hash
-provenance mechanism. No unselected root 5.0.0 slot is needed; frozen accepted
-registry payloads remain unchanged.
-The verifier separately checks both complete immutable dependencies
-and active consumer routing. New source does not build or verify standalone;
-its frozen 12.1.0 copy remains history. Neither build input nor nested release evidence is
-a runtime/policy fallback. Report actual native warnings and their impact.
+The canonical `guidance/dependency-closure` selects native-generated Shared
+**12.5.2** with the immutable identities above. The VPM-only
+`build-relay-guidance.py` copies that lock and complete slot beneath
+`guidance/artifacts/vpm` as source-time Publisher readiness proof.
+[vibe-publisher.json](../vibe-publisher.json) excludes them from its explicit
+public inventory; `prepare-relay-self-adoption.py` stages only the thin public
+export through `qualify-vibevm.py`'s `public_export`. Current provenance records
+the source-time identity without making it a consumer protocol source. The
+generated consumer example selects reviewed Shared 12.5.2; the manifest's
+justified semantic floor stays `>=12.1.0`.
+
+The verifier separately checks source-time closure, thin public
+export/registry/slot equality and active consumer routing. New source does not
+build or verify standalone; its frozen 12.1.0 copy and prior registry snapshots
+remain history. None of those historical snapshots or source-time inputs is a
+runtime/policy fallback. Report actual native warnings and their impact.
 
 Task #199 retains the exact accepted 7.0.0 slot, and Task #194 retains the
 previous 7.0.1 slot, at their original paths as inactive history. They are absent from the root lock and generated boot;
@@ -329,7 +343,12 @@ source/distribution directories must first be acquired at the selected immutable
 identities. These commands describe the
 qualification contract; actual candidate results and warnings belong in its
 PR and native checks. Retained Controller results use their original Outcome
-binding. These checks do not qualify a model or Relay installation.
+binding. The delivery qualifier's optional `--keep-fixture <new-dir>` retains
+the actual resolved/projected Git fixture, local provider, lock and requested
+profile for a supported fresh-session observation. File/status checks and a
+retained requested profile do not establish effective role discovery, actual
+profile, delegation/return, independent review or PM handoff. These checks do
+not qualify a model or Relay installation.
 Use the existing complete candidate checks rather than new per-topic rituals.
 
 Run mode/symlink probes on a Linux filesystem. Windows-mounted files can expose
@@ -342,7 +361,7 @@ historical evidence, not proof for this new candidate.
 ## Drift, missing files and rollback
 
 The verifier compares the exact four-package graph, lock/tree identities, complete
-Shared and Landscape slots/receipts, native export/registry
+Shared and Landscape slots/receipts, source-time 12.5.2 closure, public export/registry
 equality, the first-party native slot, projected Skill and six roles, local adoption
 boundaries and generated routing.
 Restore missing authored entrypoint bytes from the accepted Git revision. Native

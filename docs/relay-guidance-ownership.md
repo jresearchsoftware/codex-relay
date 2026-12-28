@@ -421,9 +421,11 @@ The publisher reports both immutable identities; callers do not select a
 separate publisher revision. Current tree-v1 closure qualification can use
 source-time lock/slots beneath the package root without exporting them.
 Existing frozen Relay payloads retain their deliberately exported evidence;
-the 13.0.0 delivery change preserves that nested evidence as inert release
-qualification input, outside the consumer's active Shared route. Any future
-omission requires its own authorized packaging change and version.
+the owner-authorized 13.0.0 change retains native Shared 12.5.2 lock/slots only
+as source-time Publisher proof under the package source root. Its explicit
+22-file public inventory excludes that proof; the local registry, installed
+slot and projected Skill consume the same thin export. Historical snapshots
+and source-time proof never replace the consumer's active Shared route.
 See [Relay delivery](relay-guidance.md#shared-publisher-and-immutable-publication)
 for retry identity, native/offline limits and immutable-tag safeguards.
 This integration changes no Shared protocol adoption or release authority and

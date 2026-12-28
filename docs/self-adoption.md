@@ -13,8 +13,9 @@ and six thin Codex roles travel together. The same reviewed distribution serves
 Relay and ordinary consumers; local development additions remain separately
 owned. Root [AGENTS](../AGENTS.md) adopts Shared **12.5.2**, independently
 pinned at the exact Git identity in [the identity contract](vibevm.md#selected-immutable-identities).
-The native product's `>=12.1.0` floor covers GH-014 and HC-001–003. Retained
-publisher evidence includes exact 12.1.0. The
+The native product's `>=12.1.0` floor covers GH-014 and HC-001–003. Current
+source-time Publisher evidence selects exact Shared 12.5.2 and is excluded from
+the thin public package. The
 [release classification](relay-guidance.md#version-and-provenance) explains
 the MAJOR from accepted 12.1.0. Frozen 12.1.0 and earlier registry payloads
 and the historical standalone artifact preserve their bytes. Source acceptance, publication, installed activation
@@ -171,14 +172,22 @@ bytes against the selected export and writes the portable schema-1 seed. Native
 ready-file maintenance retains a fresh checkout's seed without replacing native
 Skill ownership. Keep the seed and verified Skill bytes in Git. Consumers use
 the ordinary supported install commands and need no seed-generation step.
-The single `build-relay-guidance.py` builder reads the pinned Shared 12.1.0
-release-evidence slot directly under `guidance/dependency-closure`; it needs no
-disposable input adapter or unselected root slot. This retains the accepted
-builder provenance mechanism while preserving frozen older registry payloads. The active root policy graph selects Shared 12.5.2.
-The verifier separately validates the active native export and root consumer
-lock/slot. New source does not build or verify standalone; its retained 12.1.0
-copy and earlier frozen registry packages remain historical evidence. Native install prunes retired active slots. Git and the frozen registry
-retain the previous selected payloads.
+The single `build-relay-guidance.py` builder copies the native-generated
+Shared **12.5.2** lock and complete slot from `guidance/dependency-closure` into
+`guidance/artifacts/vpm` as source-time Publisher readiness proof. Its exact
+source, distribution and tree identities are recorded in
+[guidance/source.json](../guidance/source.json) and the
+[delivery identity table](relay-guidance.md#version-and-provenance).
+The explicit inventory in [vibe-publisher.json](../vibe-publisher.json) excludes
+that `vibe.lock` and Shared slot. They are neither public payload nor a consumer
+protocol route. The builder also generates the consumer example selecting
+reviewed Shared 12.5.2; the supported semantic floor stays `>=12.1.0`.
+
+The verifier checks source-time closure separately from the thin public export
+and the active root consumer lock/slot. New source does not build or verify
+standalone; its retained 12.1.0 copy and prior 12.1.0 registry release keep their
+original immutable snapshots. Native install prunes inactive slots; preserve
+the separately retained historical evidence when importing maintenance outputs.
 
 For the 10.0.0 to 11.0.0 transition, VibeVM 1.0.12 refused the held version
 on plain install. A fresh native solve in staging, with the old lock set aside,
@@ -190,13 +199,17 @@ move only the verified managed files and seed to staging before a clean native
 projection. Keep the portable seed with relative paths and hashes from the
 verified projected files, and preserve local additions.
 
-`prepare-relay-self-adoption.py` stages/checks the selected deterministic VPM
-export at `vibevm/vibepacks/org.jresearch.ai/codex-relay/v13.0.0`. It performs no
-resolution or Skill installation and preserves/reports unknown files. It does
-not rewrite frozen accepted versions through `v12.1.0`. Native VibeVM
-owns slot, lock, index,
-managed agent blocks and Skill receipt. The bundled role helper owns only its
-six role files and role receipt. Review generated and authored changes in the
+`prepare-relay-self-adoption.py` uses `qualify-vibevm.py`'s `public_export` to
+stage/check only the **22-file** public inventory at
+`vibevm/vibepacks/org.jresearch.ai/codex-relay/v13.0.0`, excluding the source-time
+closure. It performs no resolution or Skill installation and preserves/reports
+unknown files. It does not rewrite frozen accepted versions through `v12.1.0`.
+Native VibeVM owns the consumer lock, installed slot/metadata, index, managed
+agent blocks and Skill projection/activation. The **17-file** projected Skill
+comes from that thin package; the bundled role helper owns the six project role
+TOMLs and its role receipt. The producer-only `--seed` writes the portable Skill
+seed after verifying the native projection. Consumers need no `--seed` step.
+Review generated and authored changes in the
 same source candidate; [relay-guidance.md](relay-guidance.md) covers the sole
 new-release delivery and external consumer instructions.
 
@@ -221,13 +234,14 @@ the warning before the fresh solve and its absence afterward.
 
 ## Qualification, failure and rollback
 
-The structural verifier binds the exact project requirements, the native
-Shared lower bound, selected Shared payload/receipt, first-party native
-export/registry/slot equality, native metadata, boot order, managed blocks and
-project Skill/receipt and role projection. The full pinned 12.1.0 publisher snapshot remains inert
-in the first-party package and the active native route selects Shared 12.5.2. It checks that native shared routing reads this project's
-selected dependency rather than a standalone bundle. A native install/check exit
-code alone cannot establish those invariants. Use the existing checks:
+The structural verifier binds the exact project requirements, semantic Shared
+lower bound, source-time 12.5.2 closure, public inventory/registry/slot equality,
+native metadata, boot order, managed blocks, project Skill/seed and role
+projection. The first-party 13.0.0 package contains no Shared bundle or source-time
+lock/slot; the active native route reads the root consumer's selected Shared
+12.5.2 dependency. Historical standalone and prior registry snapshots are not
+fallbacks. A native install/check exit code alone cannot establish those
+invariants. Use the existing checks:
 
 ```sh
 python3 scripts/test-qualify-vibevm.py
@@ -246,6 +260,13 @@ routing, same-package roles, selected-version update/rollback, repeated/
 offline projection, drift, collisions and removal.
 Actual results and limitations remain candidate evidence, not claims implied by
 these instructions.
+
+For a later supported runtime observation, that delivery qualifier's optional
+`--keep-fixture <new-dir>` retains the actual resolved/projected Git fixture,
+its local provider, lock and requested profile. Retention does not establish
+that Codex trusted the checkout, loaded roles, used that profile or completed
+delegation, independent review or PM handoff. Its static/status results remain
+separate from effective discovery and runtime evidence.
 
 Use the correct trusted Project Root and actual checkout in a fresh Codex
 session to verify effective discovery of all six roles. Exercise bounded

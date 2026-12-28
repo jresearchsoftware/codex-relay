@@ -22,11 +22,24 @@ operations; consumers retain theirs.
 | Surface | 13.0.0 contract and compatibility boundary |
 | --- | --- |
 | Workflow | Native intake, assignment, validation, review, corrections, recovery, integration and completion, including zero or multiple PRs. Architect/BigBoss are on demand. New Native work is outside Shared Task Handoff's lifecycle under TH-001; other applicable adopted Shared principles retain their owners. |
-| Delivery | `org.jresearch.ai/codex-relay` through VibeVM only. Frozen standalone 12.1.0 and older packages remain historical; no new standalone build, verification or bootstrap path. |
+| Delivery | Thin 22-file `org.jresearch.ai/codex-relay` package through VibeVM only, with no Shared bundle or source-time closure lock/slot. Frozen standalone 12.1.0 and older packages remain historical; no new standalone build, verification or bootstrap path. |
 | ChatGPT Projects | Retired as a supported Relay control interface. New guidance has no product bootstrap or Settings dependency. Shared tools and consumers' files, live settings and histories remain owner-controlled. This performs no live retirement or historical qualification. |
 | Roles | Six known TOMLs plus `.codex/.codex-relay-roles.json` only. Config, AGENTS, models/profiles, additional roles and local policy remain consumer-owned. An available role/capability is separate from permission to perform an operation. |
 | Notifications | Optional separate Dispatcher Skill, explicitly selected installation and local permission. No bundled Dispatcher runtime or mandatory delivery channel. |
 | Infrastructure | Existing authorized Broker and client access remain prerequisites where used. Runtime Broker, refresh workflow and deployment separation belong to increment C; source guidance neither installs nor qualifies them. |
+
+Current source-time Publisher proof is the native-generated **Shared 12.5.2**
+lock and complete slot under `guidance/dependency-closure`, with the exact
+[source, distribution and tree identities](relay-guidance.md#version-and-provenance).
+The builder copies it under `guidance/artifacts/vpm` for readiness checking;
+`vibe-publisher.json` excludes that proof from the public inventory.
+Self-adoption uses the same thin public export for its registry and installed
+package, then projects the 17-file Skill and six project roles. The Skill's
+provenance records the source-time identity while `protocol_source` remains
+`consumer-vibe-lock`. Consumers resolve their own compatible Shared dependency;
+the generated example selects reviewed 12.5.2 and the justified package floor
+remains `>=12.1.0`. These selections do not rewrite the prior 12.1.0 registry
+release or historical standalone snapshots.
 
 Removing standalone and ChatGPT control paths and replacing the supported
 Controller-oriented product workflow determines the major classification under

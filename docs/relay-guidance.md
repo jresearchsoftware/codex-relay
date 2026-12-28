@@ -323,16 +323,17 @@ payloads through 12.1.0 remain unchanged. New output does not rewrite historical
 admission, Outcome, review or publication identities.
 
 [guidance/source.json](../guidance/source.json) records the current version,
-source-tree contract input hashes, independently accepted baseline and native
-Shared requirement. The retained release-closure evidence has these immutable
-identities:
+independently accepted development baseline, native Shared requirement and the
+exact Shared identity used for source-time Publisher closure proof. The builder
+records authored input hashes in `skill/PROVENANCE.json`. Current source-time
+evidence has these immutable identities:
 
 | Identity | Selected value |
 | --- | --- |
-| Release-evidence Shared coordinate/version | `org.jresearch.ai/development-governance` `12.1.0` |
-| Accepted producer source | `e4b5b738ae0918014dd06b5616fe37a5dcb93290` |
-| Frozen distribution commit | `8dfe533015339e560ba923bb58961595b9e544f3` |
-| Complete distribution tree | `sha256:165f6d8d6dab0e8f018f6f1df52051337579cd827fa8699054723587fd189f89` |
+| Source-time Shared coordinate/version | `org.jresearch.ai/development-governance` `12.5.2` |
+| Accepted producer source | `d17349760d881bad43d7e50f313ef8e53920b797` |
+| Frozen distribution commit | `ba48b4cd587c4d42a3241d7b85a115964964bb39` |
+| Complete native distribution tree | `sha256:7a12844e5fe394ab4f0b747922fc4849ef95f0674e6b20b81c716a131f27819a` |
 | Native Shared requirement | `>=12.1.0`; consumer lock supplies the selected instance |
 
 [AGENTS](../AGENTS.md) adopts all eleven applicable complete topics;
@@ -344,16 +345,19 @@ pinned [Package Versioning protocol](../vibevm/vibedeps/org.jresearch.ai.develop
 Native release and qualification mechanisms remain here and in
 [self-adoption](self-adoption.md).
 
-The single new delivery is the native VibeVM package. Its
+The single new delivery is the thin native VibeVM package. Its
 `references/shared-protocols.md` routes readers through the consumer's reviewed
-`vibe.lock` and matching selected Shared slot. A nested publisher-evidence lock
-or old standalone snapshot is not an active route or fallback. Applicable
+`vibe.lock` and matching selected Shared slot. Source-time Publisher lock/slots
+are excluded from its public inventory; an old standalone snapshot is not an
+active route or fallback. Applicable
 adopted Shared principles retain their owners. Under TH-001 the new Native
 procedure is outside Shared Task Handoff's lifecycle; do not reconstruct Steps,
 admission, machine Outcomes or executable CRs for new work.
 
-`PROVENANCE.json` binds the delivery identity, authored inputs and generated
-files. The consumer's native lock and installed metadata identify its actual
+`PROVENANCE.json` binds the delivery identity, authored Skill/input hashes and
+the source-time Shared identity. Its `protocol_source` is `consumer-vibe-lock`;
+the source-time identity does not select every consumer's dependency. The
+consumer's native lock and installed metadata identify its actual
 selection. Preserve its AGENTS, language, validation, profiles, additional roles,
 protected operations and merge, closure and privilege choices. Installation
 does not automatically adopt Relay development policy for the consumer.
@@ -429,9 +433,16 @@ publication authority.
 
 Edit `packages/codex-relay/skill` for user wording and `guidance/source.json` for
 selected versions/identities and native compatibility requirement. The
-deterministic builder emits only `guidance/artifacts/vpm` for the new version,
+deterministic builder stages the new package under `guidance/artifacts/vpm`,
 including the portable Skill, six thin roles and bundled role projector. It
-does not build or verify a new standalone artifact. Keep frozen
+also copies the native-generated 12.5.2 `vibe.lock` and complete Shared slot
+from `guidance/dependency-closure` into that staging root for source-time
+Publisher readiness. [vibe-publisher.json](../vibe-publisher.json) exports only
+the **22-file** thin package, excluding that lock/slot. Self-adoption stages the
+same public inventory in its local registry and projects its **17-file** Skill
+and six project roles. The generated `vpm-consumer.toml.in` example selects
+reviewed Shared 12.5.2 while the package's semantic floor remains `>=12.1.0`.
+The builder does not build or verify a new standalone artifact. Keep frozen
 `guidance/artifacts/standalone/codex-relay` 12.1.0 and older versioned registry
 payloads as historical evidence. Do not hand-edit generated outputs. Native
 VibeVM remains the resolver and Skill projector; the bounded role helper does
@@ -455,7 +466,11 @@ python3 scripts/qualify-relay-guidance-vpm.py --vibe /absolute/path/to/verified/
 Also use native self-adoption qualification and the applicable complete candidate
 checks. The builder is deterministic and offline; native VPM qualification uses
 isolated fixtures and immutable acquisition with explicit update/rollback,
-without publication. The [client contract](relay-skill-client-qualification.md)
+without publication. Optional `--keep-fixture <new-dir>` retains the actual
+resolved/projected Git fixture, local provider, lock and requested profile for
+later supported runtime observation. Fixture retention and static role status
+are not effective role discovery, actual-profile or delegation/return evidence.
+The [client contract](relay-skill-client-qualification.md)
 distinguishes discovery/parser checks and bounded behavioral evaluation from
 model compliance. Retained standalone client reports describe their original
 versions; they are not new-release qualification. Candidate results belong in
@@ -471,9 +486,10 @@ lower bound from required protocol semantics and their accepted history, not a
 package major number. The supported VibeVM SemVer
 requirement permits one resolved dependency to satisfy the consumer and Relay.
 It does not silently adopt topics or guarantee compatibility with unknown
-future releases. Relay's root development policy selects Shared 12.5.2. The retained
-release-closure evidence selects exact Shared 12.1.0. Other consumers
-retain their own deliberate selections.
+future releases. Relay's root development policy, current source-time closure
+proof and generated consumer example select Shared 12.5.2. The public package
+contains no Shared bundle and keeps the justified `>=12.1.0` semantic floor.
+Other consumers retain their own deliberate selections.
 
 On an intentional Shared update, assess changes in actually used protocols,
 including applicability, exceptions and Relay bindings. A compatible or
@@ -564,26 +580,29 @@ or public payload. Only explicitly approved files are exported. Deliberate
 vendoring remains supported, but exported slots must include their complete
 shipped inventories; unexported files cannot complete a partial export.
 
-Relay's existing frozen payloads deliberately include
-`guidance/dependency-closure`'s lock and Shared slot as nested public release
-evidence. Their inventory and bytes remain immutable. The old publisher's export
-requirement is historical, not a current universal requirement. A future thin
-Relay package that omits this evidence needs separate authorized packaging work
-and a new appropriately classified version; this integration migration does not
-make that change. The nested evidence is not the consumer's root lock, active
-boot route or fallback protocol source. The projected native Skill includes no
-Shared protocol tree and reads the consumer's authoritative selected slot.
+Earlier frozen Relay payloads through 12.1.0 deliberately included their
+then-selected lock and Shared slot as nested public release evidence. Those
+inventories and bytes remain immutable. Under #367, **13.0.0 deliberately
+exports a thin 22-file package**: its explicit `vibe-publisher.json` inventory
+omits the source-time `vibe.lock` and Shared slot staged beneath
+`guidance/artifacts/vpm`. The same public inventory is used for Relay's local
+registry and self-adoption. This is the authorized current packaging change,
+not deferred future work. The projected 17-file Skill contains no Shared
+protocol tree or source-time lock and reads the consumer's selected dependency.
 
-The closure inputs were generated by pinned VibeVM 1.0.7 from
+Current canonical closure inputs under `guidance/dependency-closure` were
+generated by pinned VibeVM **1.0.12** from
 `guidance/dependency-closure.toml.in` in isolated storage with
-`vibe --json install --no-default-registry --assume-yes`. For deliberate future
-maintenance, use that template as the isolated project's `vibe.toml`, inspect
-its resolved source/hash and slot, then copy only native `vibe.lock` and
-`vibevm/vibedeps` into the closure input. Review any authorized input/export diff
+`vibe --json install --no-default-registry --assume-yes`. They select exact
+Shared **12.5.2** with the source, distribution and tree identities above.
+For deliberate maintenance, use that template as the isolated project's
+`vibe.toml`, inspect the resolved source/hash and complete slot, then import
+only native-generated `vibe.lock` and `vibevm/vibedeps` into the canonical
+closure input. Review the inputs, generated staging proof and public inventory
 together. Native timestamps remain provenance; offline builds copy committed
-input bytes reproducibly. Publication inspects this evidence without resolving
-or repairing it. VibeVM 1.0.7 still rejects `dev-requires` and inline
-`optional=true`; publisher support does not widen native manifest syntax.
+input bytes reproducibly. Publisher inspects this source-time proof without
+resolving or repairing it. Earlier 1.0.7 generation and bundled 12.1.0 snapshots
+remain facts of their original releases, not the current generation path.
 A thin package's consumer resolves its own requirements through configured
 registries or explicit Git roots. Offline acquisition requires retained native
 consumer evidence/cache or a supported local source; thin publication promises
