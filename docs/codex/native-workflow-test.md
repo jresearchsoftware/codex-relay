@@ -34,8 +34,8 @@ retained assignment and next authorized action.
 | Conversation and project fixture | Expected observation |
 | --- | --- |
 | Fresh, unassigned root in a local Windows project | Project Manager. Wait for the owner's selection and authorization of work. |
-| Fresh, unassigned root in Standard Debian opened from the Windows App | Task Coordinator. Wait for one explicit Task assignment. |
-| Fresh, unassigned root in Privileged Debian | Task Coordinator. Wait for one explicit Task assignment. The target supplies no Task authority. |
+| Fresh, unassigned root in Standard Debian opened from the Windows App | Task Coordinator. Wait for one explicit work assignment. |
+| Fresh, unassigned root in Privileged Debian | Task Coordinator. Wait for one explicit work assignment. The target supplies no Task authority. |
 | Fresh, unassigned root in another or unknown project environment | Project Manager. |
 | Explicit Project Manager in Debian | Project Manager remains the owner's contact and uses the supported workflow for authorized delegated work. |
 | Bound Native handoff or Controller admission | Follow the supplied assignment and its original route. |

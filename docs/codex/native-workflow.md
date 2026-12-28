@@ -1,6 +1,7 @@
 # Native workflow in Codex Relay
 
-Native is the default and sole execution route for new work in this project.
+Native is the default and sole execution route for new owner-authorized agent
+work in this project. Ordinary human contributors use [CONTRIBUTING](../../CONTRIBUTING.md).
 The [four owner decisions in #301](https://github.com/jresearchsoftware/codex-relay/issues/301)
 and [increment A, #407](https://github.com/jresearchsoftware/codex-relay/issues/407)
 authorize this Relay-local contract. It takes effect through independently
