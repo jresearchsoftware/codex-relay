@@ -104,12 +104,25 @@ def preserve_stop_boundary(context):
             continue
         operation.protected(path)
         raw = path.read_text()
-        operation.require(str(context['install']) in raw or unit.endswith('.timer') and
-                          unit.removesuffix('.timer') + '.service' in raw, 'LEGACY_UNIT_OWNER_UNPROVEN')
+        operation.require(legacy_unit_owned(context, unit, raw), 'LEGACY_UNIT_OWNER_UNPROVEN')
         dependencies = maintenance.command(['/usr/bin/systemctl', 'show', unit,
             '--property=ConsistsOf,RequiredBy,BoundBy,RequisiteOf,PropagatesStopTo'], codes=(0, 4)).stdout.decode()
         reached = {name for row in dependencies.splitlines() if '=' in row for name in row.split('=', 1)[1].split()}
         operation.require(reached <= allowed, 'LEGACY_FOREIGN_STOP_PROPAGATION')
+
+
+def legacy_unit_owned(context, unit, raw):
+    namespace = context['install'].name
+    if unit == namespace + '-relay-manual-outcome.socket':
+        # This genuine historical listener has no /opt marker. Match its exact
+        # immutable source template and the original credential-owner group;
+        # never infer ownership from a socket name or a comment alone.
+        template = context['source'] / 'deploy/ansible/roles/relay_controller/templates/relay-manual-outcome.socket.j2'
+        expected = template.read_text().replace('{{ relay_namespace }}', namespace).replace(
+            '{{ relay_reviewer_group }}', context['config']['environment']['reviewerUser'])
+        return '{{' not in expected and '{%' not in expected and raw == expected
+    return str(context['install']) in raw or unit.endswith('.timer') and (
+        '\nUnit=' + unit.removesuffix('.timer') + '.service\n') in raw
 
 
 def prepare(payload):
