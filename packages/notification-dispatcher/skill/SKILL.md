@@ -32,7 +32,7 @@ clear the cached code and repeat this load after an update or rollback.
 
 ```js
 const r = await tools.exec_command({cmd: `$p=Join-Path 'SELECTED_SKILL_DIRECTORY' 'scripts/dispatcher.js'
-if ((Get-FileHash -LiteralPath $p).Hash -ne '9789DA72702F67B86FE7FEF0709019C1C0D0C2ED4996B1265E6A8D650FC15E5A') { throw 'Dispatcher helper changed' }
+if ((Get-FileHash -LiteralPath $p).Hash -ne 'F3BD081B087DE36F28F12AF2700C1E27C82B4FB37D6AA8C54A14163310DE0E8A') { throw 'Dispatcher helper changed' }
 Get-Content -LiteralPath $p -Raw`})
 if (r.exit_code !== 0) throw Error('Cannot load dispatcher helper')
 store('nd.code',r.output)

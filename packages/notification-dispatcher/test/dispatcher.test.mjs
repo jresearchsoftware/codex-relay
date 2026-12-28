@@ -45,22 +45,31 @@ test('both adapters retain transient native error evidence and reject denied or 
   const skill = readFileSync(new URL('../skill/SKILL.md', import.meta.url), 'utf8');
   const adapters = [...skill.matchAll(/const nd=\(0,eval\)\(load\('nd.code'\)\)\(async \(name,args\)=>\{[\s\S]*?\n\}\)/g)];
   for (const [snippet] of adapters) for (const alias of ['codex_app__', 'mcp__codex_app__']) {
-    for (const kind of ['thrown', 'mcp', 'json-rpc', 'raw-json', 'denied', 'malformed']) {
+    for (const kind of ['thrown', 'mcp', 'json-rpc', 'raw-json', 'denied', 'malformed',
+      'nested-abort', 'nested-syntax', 'mcp-nested-abort', 'mcp-nested-syntax']) {
       let waits = 0;
       const tools = { [alias + 'read_thread']: async args => args.threadId === 'dispatcher' ? inboxPage()
         : page([turn('anchor', 'READY', waits ? 'completed' : 'inProgress')]),
       [alias + 'wait_threads']: async () => {
         waits++;
         if (kind === 'thrown') throw waitFailure();
+        if (kind === 'nested-abort') throw Object.assign(waitFailure(), { cause: new DOMException('This operation was aborted', 'AbortError') });
+        if (kind === 'nested-syntax') throw Object.assign(waitFailure(), { data: { cause: new SyntaxError('Unexpected token in JSON') } });
         if (kind === 'malformed') return '{broken';
         const error = { code: -32000, message: 'Codex app tool request failed',
           ...(kind === 'denied' ? { data: { code: -32602, message: 'Invalid request' } } : {}) };
-        return kind === 'mcp' || kind === 'denied' ? { isError: true, content: [{ type: 'text', text: JSON.stringify(error) }] }
+        if (kind.startsWith('mcp-nested-')) error.data = { cause: { name: kind.endsWith('abort') ? 'AbortError' : 'SyntaxError',
+          message: kind.endsWith('abort') ? 'This operation was aborted' : 'Unexpected token in JSON' } };
+        return kind === 'mcp' || kind === 'denied' || kind.startsWith('mcp-nested-')
+          ? { isError: true, content: [{ type: 'text', text: JSON.stringify(error) }] }
           : kind === 'raw-json' ? JSON.stringify({ error }) : { error };
       } };
       const nd = Function('tools', 'load', snippet + ';return nd')(tools, () => code);
       const rows = register(nd);
-      if (['denied', 'malformed'].includes(kind)) await assert.rejects(nd.pump(rows, { inbox: inboxBinding() }));
+      if (['denied', 'malformed'].includes(kind) || kind.includes('nested-')) {
+        await assert.rejects(nd.pump(rows, { inbox: inboxBinding() }));
+        assert.equal(rows[0].state, 'watching'); assert.equal(rows[0].event, undefined);
+      }
       else { assert.equal(await nd.pump(rows, { inbox: inboxBinding() }), 'deliver'); assert.equal(rows[0].event.marker, 'READY'); }
       assert.equal(waits, 1);
     }
