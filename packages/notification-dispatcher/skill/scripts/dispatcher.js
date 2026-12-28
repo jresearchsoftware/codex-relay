@@ -1,5 +1,5 @@
 // Read-only factory for functions.exec. The caller owns consent and delivery.
-((read, sleep = ms => new Promise(resolve => setTimeout(resolve, ms))) => {
+((read, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), now = () => Date.now()) => {
   const title = 'Notification Dispatcher'
   const check = (ok, message) => { if (!ok) throw Error(message) }
   const id = s => typeof s === 'string' && /^[a-zA-Z0-9_:.-]{1,256}$/.test(s)
@@ -84,9 +84,15 @@
     }
     return false
   }
+  function next(rows) {
+    if (rows.some(w=>w.state==='ready')) return 'deliver'
+    return rows.some(w=>w.state==='watching') ? 'observe' : 'idle'
+  }
   async function run(rows, budgetMs=300000) {
     check(Number.isFinite(budgetMs) && budgetMs >= 0, 'Invalid observation budget')
-    const end = Date.now()+budgetMs
+    const end = now()+budgetMs
+    const backoff = () => sleep(Math.min(5000,Math.max(0,end-now())))
+    let quickWake = false
     while (true) {
       const active = []
       let pending = false
@@ -97,16 +103,20 @@
           } else if (w.state==='watching') pending=true
         } catch(e) { w.state='paused'; w.reason=String(e).slice(0,180) }
       }
-      if (rows.some(w=>w.state==='ready')) return 'deliver'
-      if (!active.length && !pending) return 'idle'
-      if (Date.now()>=end) return 'resume'
-      if (!active.length) {
-        await sleep(5000)
+      if (next(rows)==='deliver') return 'deliver'
+      if (next(rows)==='idle') return 'idle'
+      if (now()>=end) return 'resume'
+      if (!active.length || quickWake) {
+        await backoff()
         return 'resume'
       }
-      const result = await read('wait_threads',{targets:active,timeoutMs:Math.min(pending?10000:120000,Math.max(1,end-Date.now()))})
-      if (!result.timedOut && !result.wake) return 'check-inbox'
-      if (!result.timedOut && result.wake.reason !== 'turnCompleted') return 'attention'
+      const started = now()
+      const result = await read('wait_threads',{targets:active,timeoutMs:Math.min(pending?10000:120000,Math.max(1,end-now()))})
+      quickWake = now()-started < 1000
+      if (!result.timedOut && result.wake?.reason !== 'turnCompleted') {
+        if (quickWake) await backoff()
+        return 'check-inbox'
+      }
     }
   }
   function beginSend(rows,w) {
@@ -121,5 +131,5 @@
     else if (outcome === 'unknown') { w.state='paused'; w.reason='delivery-unknown' }
     else { w.state='ready'; delete w.reason }
   }
-  return {discover,command,run,beginSend,settleSend}
+  return {discover,command,run,next,beginSend,settleSend}
 })

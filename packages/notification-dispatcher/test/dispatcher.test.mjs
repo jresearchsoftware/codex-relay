@@ -17,11 +17,11 @@ test('public package inventory, license and selected helper remain coherent', ()
   assert.equal(facts.version, '1.0.0');
   assert.deepEqual(facts.included_dependencies, []);
 });
-function helper(read, sleep = async () => {}) {
+function helper(read, sleep = async () => {}, now = () => Date.now()) {
   return factory(async (name, args) => {
     assert.ok(['list_threads', 'read_thread', 'wait_threads'].includes(name));
     return read(name, args);
-  }, sleep);
+  }, sleep, now);
 }
 function register(nd, cmd = watch(), sender = 'sender', rows = []) {
   nd.command(rows, sender, cmd);
@@ -204,7 +204,7 @@ test('early wait return allows dynamic registration and cancellation before obse
   assert.equal(rows[0].sender, 'second'); assert.equal(rows[0].event.threadId, 'added');
 });
 
-test('idle sources sleep once, empty/paused sets return idle and attention never spins', async () => {
+test('idle sources back off once, empty/paused sets return idle and source attention preserves observation', async () => {
   const sleeps = [];
   const nd = helper(async () => page([turn('anchor', 'working')]), async ms => sleeps.push(ms));
   assert.equal(await nd.run(register(nd)), 'resume'); assert.deepEqual(sleeps, [5000]);
@@ -212,8 +212,93 @@ test('idle sources sleep once, empty/paused sets return idle and attention never
   const attention = helper(async name => name === 'wait_threads'
     ? { timedOut: false, wake: { reason: 'needsApproval' } }
     : page([turn('anchor', '', 'inProgress')]));
-  assert.equal(await attention.run(register(attention)), 'attention');
+  const watching = register(attention);
+  assert.equal(await attention.run(watching), 'check-inbox');
+  assert.equal(attention.next(watching), 'observe');
   await assert.rejects(nd.run([], NaN), /Invalid observation budget/);
+});
+
+test('long active source survives more than two long timeouts and budget yields through one delivery', async () => {
+  let time = 0, waits = 0, yields = 0;
+  const completedAt = 33 * 60 * 1000;
+  const nd = helper(async (name, args) => {
+    if (name === 'wait_threads') {
+      waits++; time += args.timeoutMs;
+      return { timedOut: true };
+    }
+    return page([turn('anchor', 'finished', time < completedAt ? 'inProgress' : 'completed')]);
+  }, async ms => { time += ms; }, () => time);
+  const rows = register(nd, watch({ mode: 'turn-completed', markers: undefined }));
+  while (nd.next(rows) === 'observe') {
+    assert.ok(yields++ < 20, 'bounded test driver');
+    const reason = await nd.run(rows);
+    if (reason !== 'deliver') {
+      assert.equal(reason, 'resume');
+      assert.equal(rows[0].state, 'watching');
+      assert.equal(nd.next(rows), 'observe');
+    }
+  }
+  assert.ok(time >= completedAt && waits > 2 && yields > 2);
+  const sent = [nd.beginSend(rows, rows[0])];
+  assert.equal(sent[0].turnId, 'anchor');
+  assert.equal(sent[0].status, 'completed');
+  nd.settleSend(rows, rows[0], 'sent');
+  assert.equal(nd.next(rows), 'idle');
+  assert.equal(await nd.run(rows), 'idle');
+  assert.equal(sent.length, 1);
+});
+
+test('intermediate final plus idle/no-change for over 27 minutes continues through one exact marker delivery', async () => {
+  let time = 0, reads = 0, yields = 0;
+  const markerAt = 28 * 60 * 1000;
+  const nd = helper(async name => {
+    assert.equal(name, 'read_thread'); reads++;
+    const intermediate = turn('anchor', 'Intermediate result\nRELAY_HANDOFF_EXTRA');
+    return page(time < markerAt ? [intermediate]
+      : [turn('result', 'Final result\nRELAY_HANDOFF'), intermediate]);
+  }, async ms => { assert.ok(ms > 0 && ms <= 5000); time += ms; }, () => time);
+  const rows = register(nd, watch({ markers: ['RELAY_HANDOFF'] }));
+  while (nd.next(rows) === 'observe') {
+    assert.ok(yields++ < 400, 'bounded test driver');
+    const reason = await nd.run(rows);
+    if (reason !== 'deliver') {
+      assert.equal(rows[0].last, 'anchor');
+      assert.equal(rows[0].state, 'watching');
+      assert.equal(nd.next(rows), 'observe');
+    }
+  }
+  assert.ok(time >= markerAt && reads > 300);
+  const sent = [nd.beginSend(rows, rows[0])];
+  assert.equal(sent[0].marker, 'RELAY_HANDOFF');
+  assert.equal(sent[0].turnId, 'result');
+  assert.equal(sent[0].registrationTurn, 'anchor');
+  nd.settleSend(rows, rows[0], 'sent');
+  assert.equal(nd.next(rows), 'idle');
+  assert.equal(await nd.run(rows), 'idle');
+  assert.equal(sent.length, 1);
+});
+
+test('repeated immediate empty/timeout/stale wakes have code-owned backoff without expiry or hot loops', async () => {
+  for (const result of [{ timedOut: false, wake: null }, { timedOut: true },
+    { timedOut: false, wake: { reason: 'turnCompleted' } }]) {
+    let time = 0, waits = 0, sleeps = 0;
+    const nd = helper(async name => {
+      if (name === 'wait_threads') { waits++; return result; }
+      return page([turn('anchor', '', 'inProgress')]);
+    }, async ms => { assert.equal(ms, 5000); sleeps++; time += ms; }, () => time);
+    const rows = register(nd);
+    for (let i = 0; i < 400; i++) {
+      assert.ok(['resume', 'check-inbox'].includes(await nd.run(rows)));
+      assert.equal(nd.next(rows), 'observe');
+      assert.equal(rows[0].state, 'watching');
+    }
+    assert.equal(waits, 400); assert.equal(sleeps, 400);
+    assert.equal(time, 400 * 5000);
+    nd.command(rows, 'sender', { action: 'UNWATCH', ...source });
+    nd.command(rows, 'other-sender', watch({ mode: 'turn-completed', markers: undefined }));
+    assert.equal(nd.next(rows), 'observe');
+    assert.equal(rows.length, 1); assert.equal(rows[0].sender, 'other-sender');
+  }
 });
 
 test('one-shot sending is recorded first; uncertain delivery pauses without automatic retry', async () => {

@@ -22,6 +22,33 @@ manifest; use the supported package manifest instead. Versioned distribution,
 source acceptance, public release and live consumer adoption are distinct.
 The prepared tree-v1 binding is inert and the dependency closure is empty.
 
+## Continuing observation correction
+
+The owner reported two premature live suspensions: an active source was paused
+after two ordinary long no-event waits, and an intermediate completed turn
+without the marker was followed by idle/no-change reads that led to a pause and
+a missed marker more than 27 minutes later. These are reported live failures,
+not evidence that the baseline helper itself expired a watch. At `33f0261`,
+helper-only timelines retained `watching`, but the Skill explicitly told the
+model to pause unresolved watches after repeated immediate empty returns. Such
+returns also lacked code-owned backoff. That prose/continuation boundary is
+corrected rather than claiming a nonexistent helper timeout-to-pause transition.
+
+The helper now owns `next(rows)`: `observe`, `deliver` or `idle`. Budget yields,
+normal timeouts, source attention, empty/no-change reads and intermediate finals
+never by themselves pause or expire a watch. Quick unproductive wakes back off
+for up to five seconds before yielding for inbox work; actual read/evidence
+errors and unknown sends keep their separate pause/reconciliation behavior.
+The caller drains incoming commands and follows `next` in the same dispatcher
+turn. This is volatile in-turn observation, with no store, daemon or restart.
+
+Deterministic regressions advance a virtual clock through 33 minutes of active
+timeouts/budget yields and 28 minutes of idle/no-change reads after an
+intermediate final, through eventual one-shot delivery. Another regression
+checks 400 immediate empty, timeout and stale-completion wakes per shape with
+bounded backoff and later cancellation/replacement. This is simulated elapsed
+time, not a claim of a live Windows soak.
+
 ## Linux
 
 Use the hash-checked development VibeVM 1.0.12 binary and accepted Shared Publisher
@@ -124,6 +151,12 @@ the receiver's previous turn finish; verify the fresh native callback against
 the actual source and original local sender, with no PM-to-dispatcher ACK.
 Use the two installation forms' selected files for helper execution; a native
 callback through each form can reuse the same bounded fixture sequence.
+Exercise ordinary no-event wait/budget yields for an active source and
+idle/no-change yields after an intermediate final. Verify `next: observe` and
+`state: watching`, continue the same watch and then verify its eventual callback.
+Do not pause because of wait count or elapsed time. Record actual observed
+durations; the deterministic long-duration cases do not substitute for the
+Desktop helper/native sender boundary and do not claim a live 28-minute soak.
 
 Report which selected path/version actually executed, exact source/registration
 and result correlation, send count, native receiver wake and absent ACKs.

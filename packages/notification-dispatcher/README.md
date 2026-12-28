@@ -28,7 +28,11 @@ clients send no ACK. Unknown send effects stay paused until reconciled against
 native evidence. Native sender metadata supplies the return route; message
 content never supplies an executable or arbitrary return address. Registrations
 are volatile: loss is acceptable, and PMs check original assignments and register
-again on request. Existing transport observations and installed behavior are
+again on request. Volatility does not impose a time limit: normal timeouts,
+budget yields, idle/no-change reads and nonmatching intermediate finals retain
+the watch. Code-owned `next(rows)` decisions and bounded backoff keep observation
+continuing without hot loops; only actual errors pause observation.
+Existing transport observations and installed behavior are
 recorded in [Task #395](https://github.com/jresearchsoftware/codex-relay/issues/395#issuecomment-8143229693).
 Those observations are bounded evidence, not delivery or latency guarantees.
 
@@ -51,7 +55,8 @@ The source contribution derives from three owner-supplied files. Input SHA-256:
 | `scripts/dispatcher.js` | `b06ecaaeae1de875bc68573bba4601e16178bcf1f2e04f0c4595138ab0148e86` |
 
 The source package adds explicit selected-directory loading, command shape
-validation, refusal of incomplete item pages and modeled send-state transitions.
+validation, refusal of incomplete item pages, continuing observation/backoff and
+modeled send-state transitions.
 The helper performs only reads; the caller retains permission, native sender
 verification, inbox/cancellation reconciliation and the actual send.
 The [MIT license](LICENSE) and metadata apply to the complete package.

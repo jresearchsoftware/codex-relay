@@ -85,7 +85,12 @@ the actual Windows client and explicitly loaded path separately.
 
 Before updating, reconcile any active/unknown sends and outstanding watches with
 their original native records. Registrations remain volatile; never introduce a
-subscription file. A projection update does not restart the dispatcher or grant
+subscription file. Ordinary wait timeouts, slice-budget yields, idle/no-change
+reads and nonmatching intermediate finals never expire or pause an existing
+watch. Continue with the helper's `next(rows)` decision and bounded backoff;
+elapsed time or a count of empty returns is not an error. Actual evidence/read
+errors and uncertain sends still need their documented reconciliation.
+A projection update does not restart the dispatcher or grant
 send permission. Choose the new reviewed package version, intentionally update
 the consumer's requirement and native lock with `vibe update`, inspect selected
 slot/version/content hash, and repeat explicit `skill install` in the same scope.
