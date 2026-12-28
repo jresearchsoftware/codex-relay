@@ -329,8 +329,12 @@ repository and workflow set against the current prospective owner configuration
 and protected installed peer snapshots with the same pool identity. Peer source,
 manifest and configuration bindings must agree; discovery never executes peer
 code. Every selected workflow must be an exact configured routing/recovery ref
-on that selected repository's trusted base branch, or the optional fixed owner
-lifecycle ref described below. If either automatic routing/recovery ref is
+on that selected repository's trusted base branch, the optional fixed owner
+lifecycle ref described below, or the fixed
+`.github/workflows/codex-relay-project-root-refresh.yml@refs/heads/main` ref for
+a configured Standard/Privileged pair on `main`. Refresh is an independent
+optional selection; old routing/recovery-only ACLs remain valid during transition.
+If either automatic routing/recovery ref is
 selected, both must be present; inactive targets need neither. Qualification
 runs under the deployment locks before lifecycle or backend mutations and runs
 again before pool-state or runner
@@ -348,8 +352,9 @@ workflow, change ACLs, authorize Apply or qualify installed execution.
 For `environment.localApply.source: git`, the exact configured private deployment
 repository owns that same fixed lifecycle path at `refs/heads/main`. It may also
 be explicitly listed in `consumer.repositories` for ordinary Tasks. In that case
-its eligible refs are its configured routing/recovery pair plus the sole fixed
-lifecycle ref; other consumers retain only their pair. In that dual-role
+its eligible refs are its configured routing/recovery pair, the fixed lifecycle
+ref and its fixed refresh ref when a pair is configured. Other consumers get
+only their ordinary pair and any eligible fixed refresh ref. In that dual-role
 repository, the lifecycle path must remain distinct from routing, recovery and
 validation paths. An ordinary consumer in another repository may retain the
 same filename for its own workflow; the filename alone grants no lifecycle role. A deployment
@@ -599,20 +604,25 @@ workflow YAML cannot override an administrative denial.
 Use [Actions Policies](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution)
 at repository scope, or an organization policy restricted to the consumer
 repository and exact routing workflow. Allow `issues`, `pull_request_target`
-and `workflow_dispatch` for routing. When the workflow has a `push` trigger
-on `main` for paired App Server Project Root refresh, also allow `push`.
+and `workflow_dispatch` for current routing. The dedicated Project Root
+refresh workflow needs only `push`. Retained older routing projections carry
+refresh themselves and still need all four events until the complete projection
+update is published.
 Examine the reviewed projection for the receiving repository before choosing
 the event set.
 Generate a reviewable proposal without contacting GitHub:
 
 ```sh
 python3 deploy/actions_policy.py --repository example-owner/example-repo \
-  --workflow .github/workflows/relay-routing.yml --proposal
+  --workflow .github/workflows/relay-routing.yml --without-project-root-refresh --proposal
 ```
 
 `--organization` adds the exact repository-name condition. The proposal and
-read-back include `push` by default. Pass `--without-project-root-refresh` to
-both commands when the exact routing workflow has no `push` trigger.
+read-back retain the older combined routing/refresh event set by default for
+compatibility. Pass `--without-project-root-refresh` to both commands for current
+routing. Use `--project-root-refresh-only` with the exact dedicated refresh path
+for its push-only proposal/read-back. These flags describe the reviewed workflow;
+they never change a GitHub policy.
 The repository administrator or organization owner separately authorizes and
 applies the proposal through Settings → Actions → Policies or the documented
 [policy API](https://docs.github.com/en/rest/actions/policies). Keep the
@@ -623,7 +633,9 @@ After independent acceptance, the owner reads back effective event policy:
 
 ```sh
 python3 deploy/actions_policy.py --repository example-owner/example-repo \
-  --workflow .github/workflows/relay-routing.yml
+  --workflow .github/workflows/relay-routing.yml --without-project-root-refresh
+python3 deploy/actions_policy.py --repository example-owner/example-repo \
+  --workflow .github/workflows/codex-relay-project-root-refresh.yml --project-root-refresh-only
 ```
 
 This owner-local interface uses authenticated `gh api` **GET** requests only.
@@ -1187,6 +1199,7 @@ merely because an update exists. There is currently no authoritative latest
 release lookup, so no update-available note is emitted.
 
 Canonical product sources are [routing](workflows/routing.yml.in),
+[paired Project Root refresh](workflows/project-root-refresh.yml.in),
 [publication recovery](workflows/recovery.yml.in), and the supported installed
 self-dogfood [production reconciliation](workflows/production.yml.in), plus
 the private Git [owner lifecycle](workflows/deployment.yml.in). Consumer
@@ -1197,12 +1210,17 @@ artifacts; product changes edit the templates. Self-dogfood uses this same rule.
 
 ### Per-repository installation preparation
 
-Ordinary installation emits a complete routing/recovery integration tree and
-`.github/relay-workflows.json`. Git mode also emits a separate deployment tree
+Ordinary installation emits a complete routing/recovery integration tree, the
+dedicated refresh workflow for eligible paired-main repositories, and
+`.github/relay-workflows.json`. Publish a complete generated transition together
+in one Git change; adding the refresh file and removing the old routing trigger
+are one projection update. The fixed additive migration checks prior managed
+bytes and refuses an unowned destination collision. Arbitrary workflow path
+migrations retain their existing diagnostic. Git mode also emits a separate deployment tree
 for the private lifecycle repository; the public consumer projection contains
 no new privileged lifecycle workflow. When the private deployment repository
 is also an explicit consumer, its ordinary target projection still contains
-only routing/recovery and their manifest; preserve its separately reviewed
+routing/recovery, any eligible refresh, and their manifest; preserve its separately reviewed
 fixed owner lifecycle workflow. The result names both receiving
 directories. Publish their contents through each repository's normal change
 process after installation; publication does not require repeating a successful
@@ -1520,13 +1538,14 @@ canonical owner authority and is not granted by this recovery flag.
 
 ## Lifecycle, upgrade and rollback
 
-Before publishing a routing projection that adds the paired Project Root
-refresh, read back the [Actions event policy](#actions-event-policy-for-public-repositories)
-for that exact workflow path. Owners of existing three-event restrictions
-should update each applicable active restriction, including inherited ones,
-to allow `push`, preserving workflow scope, actor restrictions and runner
-restrictions. Verify the policy and the refresh on the next authorized push to
-`main`. Projections without a `push` trigger keep the three-event allowance.
+Before publishing the dedicated paired Project Root refresh projection, read
+back its exact General Runner group ref and
+[Actions event policy](#actions-event-policy-for-public-repositories). Current
+routing needs three events, dedicated refresh needs `push`, and retained older
+routing/refresh needs four. Preserve owner scope, actor and runner restrictions.
+Use the [complete transition and recovery sequence](app-server.md#project-root-refresh),
+then verify both roots on the next authorized push to `main`. No external ACL
+or workflow change is performed by Apply or by source acceptance.
 
 For a Git-managed installation, ordinary Apply can change only the default Codex
 model under the existing host, backend operation and Writer locks. The accepted

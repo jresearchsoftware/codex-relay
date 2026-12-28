@@ -104,13 +104,16 @@ class ProjectionTests(unittest.TestCase):
             }
         }}
         validate(json.loads(json.dumps(self.config)), ROOT)
-        routing_bytes = projection.render(self.config, HEAD, ROOT)[consumer['routingWorkflow']]
-        self.assertTrue(routing_bytes.endswith(f'-owner-lifecycle refresh-project-roots:{repository}\n'.encode()))
-        routing = yaml.safe_load(routing_bytes)
-        event_policy = proposal(repository, consumer['routingWorkflow'])
-        self.assertEqual(set(event_policy['rules'][0]['parameters']['allowed_events']), set(routing[True]))
-        self.assertEqual(routing[True]['push']['branches'], ['main'])
-        refresh = routing['jobs']['refresh_project_roots']
+        rendered = projection.render(self.config, HEAD, ROOT)
+        routing = yaml.safe_load(rendered[consumer['routingWorkflow']])
+        self.assertNotIn('push', routing[True])
+        self.assertEqual(list(routing['jobs']), ['route'])
+        dedicated = yaml.safe_load(rendered[projection.PROJECT_ROOT_REFRESH_WORKFLOW])
+        self.assertEqual(dedicated[True], {'push': {'branches': ['main']}})
+        self.assertEqual(dedicated['concurrency'], {
+            'group': 'codex-relay-project-root-refresh-example-org-sample-project',
+            'cancel-in-progress': False, 'queue': 'max'})
+        refresh = dedicated['jobs']['refresh_project_roots']
         self.assertIn("github.event_name == 'push'", refresh['if'])
         self.assertNotIn('github.actor', refresh['if'])
         self.assertEqual(refresh['permissions'], {'contents': 'read'})
@@ -121,6 +124,65 @@ class ProjectionTests(unittest.TestCase):
         self.assertIn('printf "%s\\n" "$refresh_token" | /usr/bin/sudo -n', step['run'])
         self.assertIn(f'-owner-lifecycle refresh-project-roots:{repository}', step['run'])
         self.assertIn('app-server-privileged', routing[True]['workflow_dispatch']['inputs']['route']['options'])
+
+    def previous_refresh(self):
+        fixture = json.loads((ROOT / 'deploy/tests/fixtures/project-root-refresh-before.json').read_text())
+        self.assertEqual(fixture['sourceRevision'], 'aab3981e762ee5188041f4cc836076df5c1ed5cb')
+        self.config = fixture['config']
+        for path, content in fixture['files'].items():
+            target = self.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content)
+        return fixture
+
+    def test_complete_projection_extracts_refresh_without_a_runtime_contract_change(self):
+        fixture = self.previous_refresh()
+        routing = self.config['consumer']['routingWorkflow']
+        old_job = yaml.safe_load(fixture['files'][routing])['jobs']['refresh_project_roots']
+        old_manifest = json.loads(fixture['files'][projection.MANIFEST])
+        # Both runtime-first and projection-first retain the same protected ABI.
+        # Native runner-group/event permissions are separate deployment inputs.
+        result = projection.project_result(self.config, HEAD, ROOT, self.root)
+        self.assertEqual(result['compatibility'], 'stale-compatible')
+        self.assertEqual(result['manifest']['workflowContract'], old_manifest['workflowContract'])
+        self.assertEqual(set(result['manifest']['files']) - set(old_manifest['files']),
+                         {projection.PROJECT_ROOT_REFRESH_WORKFLOW})
+        projected = {path: yaml.safe_load((self.root / path).read_bytes())
+                     for path in result['manifest']['files']}
+        push = [value for value in projected.values() if 'push' in value[True]]
+        self.assertEqual(len(push), 1)
+        self.assertNotIn('refresh_project_roots', projected[routing]['jobs'])
+        self.assertEqual(push[0]['jobs']['refresh_project_roots'], old_job)
+        self.assertFalse(projection.project_result(self.config, HEAD, ROOT, self.root)['changed'])
+        self.assertEqual(self.verify(), result['manifest'])
+
+    def test_install_integration_and_prepare_accept_the_complete_additive_transition(self):
+        fixture = self.previous_refresh()
+        before = {path: (self.root / path).read_bytes() for path in fixture['files']}
+        with tempfile.TemporaryDirectory() as output:
+            proposal = projection.integration(self.config, HEAD, ROOT, self.root, Path(output) / 'integration')
+            self.assertEqual(proposal['compatibility'], 'stale-compatible')
+            self.assertIn(projection.PROJECT_ROOT_REFRESH_WORKFLOW, proposal['files'])
+            prepared = projection.prepare(self.config, HEAD, ROOT, self.root, Path(output) / 'prepare')
+            self.assertEqual(prepared['state'], 'workflow-review-required')
+            self.assertIn(projection.PROJECT_ROOT_REFRESH_WORKFLOW, prepared['files'])
+        self.assertEqual(before, {path: (self.root / path).read_bytes() for path in before})
+
+    def test_extracting_refresh_never_adopts_an_unowned_collision_or_drift(self):
+        fixture = self.previous_refresh()
+        collision = self.root / projection.PROJECT_ROOT_REFRESH_WORKFLOW
+        collision.write_text('consumer-owned\n')
+        with self.assertRaisesRegex(ValueError, 'workflow-unmanaged:'):
+            projection.project_result(self.config, HEAD, ROOT, self.root)
+        self.assertEqual(collision.read_text(), 'consumer-owned\n')
+        for path, content in fixture['files'].items():
+            self.assertEqual((self.root / path).read_text(), content)
+        collision.unlink()
+        routing = self.root / self.config['consumer']['routingWorkflow']
+        routing.write_text(routing.read_text() + '# consumer edit\n')
+        with self.assertRaisesRegex(ValueError, 'workflow-drift:'):
+            projection.project_result(self.config, HEAD, ROOT, self.root)
+        self.assertFalse(collision.exists())
 
     def test_owner_lifecycle_uses_configured_general_runner_and_fixed_namespace_helper(self):
         self.config = self_config()

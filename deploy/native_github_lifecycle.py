@@ -20,10 +20,12 @@ import sys
 import tempfile
 
 FILES = ['deploy/native-github/client.mjs', 'deploy/native-github/protocol.mjs',
-         'deploy/native-github/broker.mjs', 'controller/src/github-app-auth.mjs']
+         'deploy/native-github/broker.mjs', 'deploy/native-github/github-app-auth.mjs']
 LEGACY_LAUNCHER = b'#!/bin/sh\nexec /usr/bin/node /opt/codex-relay-native-github/deploy/native-github/client.mjs "$@"\n'
 # Accepted 36984fb8 runtime closure of the separately installed broker. Its
 # files stay in place during adoption, so bounded rollback needs no download.
+# Keep this independent of FILES: the historical broker imports its original
+# Controller path, whereas the managed broker has no Controller dependency.
 LEGACY_FILES = {
     'deploy/native-github/client.mjs': 'bc120f8acad2a432a0d280ad031a2a29a10ea5ef1721a1d9cecf617b041910e7',
     'deploy/native-github/protocol.mjs': '217b4503b065d5aeeae139ccebf8aa41ba7ebe224b32428fb2e8e05e4c7e4636',

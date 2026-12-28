@@ -28,7 +28,7 @@ SOURCE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(SOURCE / 'deploy'))
 import app_server_adoption as adoption
 from config import app_server_identity
-from native_github_lifecycle import Installation, FILES, LEGACY_LAUNCHER
+from native_github_lifecycle import Installation, FILES, LEGACY_FILES, LEGACY_LAUNCHER
 
 ROOT = Path('/qualification/native-github')
 REPO = 'example/shared'
@@ -218,6 +218,7 @@ def main():
         destination = source / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(SOURCE / name, destination)
+    assert not (source / 'controller').exists(), 'Managed Native closure must not require Controller executables'
     mock = ROOT / 'github'
     mock.mkdir(mode=0o700)
     run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=api.github.com',
@@ -249,13 +250,14 @@ def main():
             events = json.loads((mock / 'events.json').read_text())
             assert sum(e['kind'] == 'issue' for e in events) == sum(e['kind'] == 'retire' for e in events)
             report = {'candidate': args.revision, 'ordinaryNamespaceMatrix': 'PASS',
+                      'controllerFreeManagedRuntime': True, 'githubTransport': 'synthetic-loopback',
                       'namespaces': ['codex-relay', 'codex-relay-native-github'],
                       'routedExecution': False, 'fullConsumerInstall': False}
             write(ROOT / 'report.json', json.dumps(report, indent=2))
             print(json.dumps(report, sort_keys=True))
             return
         # Reproduce the accepted separate installation before adopting it.
-        for name in FILES:
+        for name in LEGACY_FILES:
             old = Path('/opt/codex-relay-native-github') / name
             old.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(args.legacy_source / name, old)
@@ -656,6 +658,7 @@ def main():
         for state in [Path('/var/lib/codex-relay-native-github'), *[Path('/var/lib', ns, 'native-github') for ns in NAMES]]:
             assert not list(state.glob('*.lease*'))
         report = {'candidate': args.revision, 'componentLifecycle': 'PASS', 'coexistence': 'PASS',
+                  'controllerFreeManagedRuntime': True, 'githubTransport': 'synthetic-loopback',
                   'adoptionRollback': 'PASS', 'standardStaleReproduced': True, 'standardRecovered': True,
                   'repeatPreservedPid': True, 'inactivePreserved': True, 'originalDeploymentNode': 'PASS',
                   'failedActivationRecovery': 'PASS', 'controllerActiveUnknown': 'PASS',

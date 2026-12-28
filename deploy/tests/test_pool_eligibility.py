@@ -126,6 +126,69 @@ def test_fresh_host_needs_only_prospective_configuration(tmp_path, contract):
     assert observe(tmp_path, contract) == {contract['repository']: contract['workflowRefs']}
 
 
+def refresh_ref(repository):
+    return repository + '/' + eligibility.PROJECT_ROOT_REFRESH_WORKFLOW + '@refs/heads/main'
+
+
+def test_dedicated_refresh_eligibility_follows_only_configured_main_pairs():
+    fixture = json.loads((ROOT / 'deploy/tests/fixtures/project-root-refresh-before.json').read_text())
+    value = fixture['config']
+    repository = value['consumer']['repository']
+    deployment_config.validate(value, ROOT)
+    current = pool_contract(value)
+    assert current['projectRootRefreshRepositories'] == [repository]
+    assert current['workflowRefs'][-1] == refresh_ref(repository)
+    value['consumer']['baseBranch'] = 'release/stable'
+    assert refresh_ref(repository) not in pool_contract(value)['workflowRefs']
+    value['consumer']['baseBranch'] = 'main'
+    del value['consumer']['repositoryAppServerTargets'][repository]['privileged']
+    assert refresh_ref(repository) not in pool_contract(value)['workflowRefs']
+
+
+def test_peer_refresh_and_lifecycle_are_optional_independent_of_the_ordinary_pair(tmp_path, contract):
+    first = peer(tmp_path, contract, 'paired-relay')
+    repository = first.config['consumer']['repository']
+    installed_lifecycle(first.config, repository)
+    first.config['consumer']['repositoryAppServerTargets'] = {
+        repository: {'projectRoot': '/srv/standard', 'privileged': {'projectRoot': '/srv/privileged'}}}
+    save(first)
+    # A second protected peer still using the older ordinary pair adds no
+    # competing identity and cannot erase the new fixed refresh eligibility.
+    second = peer(tmp_path, contract, 'older-relay')
+    second.config['consumer']['baseBranch'] = 'main'
+    save(second)
+    observed = observe(tmp_path, contract)
+    assert observed[repository] == refs(first.config) + [refresh_ref(repository), lifecycle_ref(repository)]
+    first.config['consumer']['repositoryAppServerTargets'][repository]['privileged'] = {'projectRoot': 'relative'}
+    save(first)
+    with pytest.raises(PoolError, match='ELIGIBILITY_WORKFLOWS_UNPROVEN'):
+        observe(tmp_path, contract)
+
+
+def test_new_recognizer_accepts_old_and_expanded_acl_without_changing_group(tmp_path, contract):
+    repository = contract['repository']
+    contract['projectRootRefreshRepositories'] = [repository]
+    contract['workflowRefs'].append(refresh_ref(repository))
+    fixture = native_group(tmp_path, contract)
+    assert fixture.github.qualify(contract, fixture.eligible) == 7
+    fixture.group['selected_workflows'].remove(refresh_ref(repository))
+    assert fixture.github.qualify(contract, fixture.eligible) == 7
+    fixture.group['selected_workflows'].append(refresh_ref(repository))
+    # Permission from a different branch or an unpaired peer is still refused.
+    for bad in [refresh_ref(repository).replace('/main', '/candidate'),
+                refresh_ref(fixture.first.config['consumer']['repository'])]:
+        fixture.group['selected_workflows'][-1] = bad
+        with pytest.raises(PoolError, match='GROUP_UNTRUSTED_WORKFLOW_REF'):
+            fixture.github.qualify(contract, fixture.eligible)
+    assert all(method == 'GET' and body is None for method, _, body in fixture.calls)
+
+
+def test_refresh_ref_without_configured_pair_is_not_prospective_eligibility(tmp_path, contract):
+    contract['workflowRefs'].append(refresh_ref(contract['repository']))
+    with pytest.raises(PoolError, match='ELIGIBILITY_CONTRACT_INVALID'):
+        observe(tmp_path, contract)
+
+
 @pytest.mark.parametrize('bad', ['path', 'branch', 'tag', 'repository', 'non-anchor', 'fourth'])
 def test_optional_lifecycle_contract_is_fixed_to_the_installation_anchor(tmp_path, contract, bad):
     repository = contract['repository']

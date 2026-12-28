@@ -1,14 +1,17 @@
 import { execFileSync, spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { createBroker, reviewerPermissions } from '../../deploy/native-github/broker.mjs';
 import { readMessage, sendMessage } from '../../deploy/native-github/protocol.mjs';
-import { repositoryCredential } from '../src/github-app-auth.mjs';
+import * as retainedAuth from '../src/github-app-auth.mjs';
+import * as infrastructureAuth from '../../deploy/native-github/github-app-auth.mjs';
+const { repositoryCredential } = infrastructureAuth;
 
 const repository = 'example-org/test-repo';
 const other = 'example-org/other-repo';
@@ -25,9 +28,10 @@ async function fixture(t, options = {}) {
     ? relativeSocket : absoluteSocket;
   const state = join(root, 'state');
   await mkdir(state, { mode: 0o700 });
-  const broker = await createBroker({ state, config, report: () => {},
+  const { factory = createBroker, ...overrides } = options;
+  const broker = await factory({ state, config, report: () => {},
     issueCredential: async ({ identity, retain }) => retain(credential(identity)),
-    revoke: async () => {}, ...options });
+    revoke: async () => {}, ...overrides });
   t.after(async () => {
     broker.stop();
     await Promise.all(broker.clients);
@@ -37,6 +41,35 @@ async function fixture(t, options = {}) {
   await once(broker.server, 'listening');
   return { ...broker, root: state, socketPath };
 }
+
+test('installed broker closure runs both identities without Controller executable files', async t => {
+  assert.deepEqual(Object.keys(retainedAuth), Object.keys(infrastructureAuth));
+  for (const name of Object.keys(infrastructureAuth)) assert.equal(retainedAuth[name], infrastructureAuth[name]);
+  const root = await mkdtemp(join(tmpdir(), 'relay-native-closure-'));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  const files = JSON.parse(execFileSync('python3', ['-c',
+    'import sys,json;sys.path.insert(0,"deploy");from native_github_lifecycle import FILES;print(json.dumps(FILES))'],
+  { encoding: 'utf8' }));
+  for (const file of files) {
+    const target = join(root, file);
+    await mkdir(join(target, '..'), { recursive: true });
+    await copyFile(file, target);
+  }
+  await assert.rejects(access(join(root, 'controller')), { code: 'ENOENT' });
+  const isolated = await import(pathToFileURL(join(root, 'deploy/native-github/broker.mjs')));
+  const revoked = [];
+  const { socketPath } = await fixture(t, { factory: isolated.createBroker,
+    revoke: async value => revoked.push(value.token) });
+  for (const identity of ['writer', 'reviewer']) {
+    const { socket, receipt } = request(socketPath, identity, repository);
+    assert.equal((await receipt).token, 'fixture-' + identity);
+    assert.deepEqual(await finish(socket), { retired: true });
+  }
+  const denied = request(socketPath, 'writer', other);
+  assert.deepEqual(await denied.receipt, { code: 'NATIVE_GITHUB_REPOSITORY_DENIED' });
+  denied.socket.destroy();
+  assert.deepEqual(revoked, ['fixture-writer', 'fixture-reviewer']);
+});
 
 function request(socketPath, identity, repository) {
   const socket = createConnection({ path: socketPath, allowHalfOpen: true });

@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 import stat
 
-from managed_pool import LIFECYCLE_WORKFLOW, PoolError, require
+from managed_pool import LIFECYCLE_WORKFLOW, PROJECT_ROOT_REFRESH_WORKFLOW, PoolError, require
 
 
 MAX_DISCOVERY = 1024
@@ -142,6 +142,20 @@ def _peer_refs(config, namespace, contract):
     require(isinstance(anchor, str) and anchor in repositories, 'ELIGIBILITY_REPOSITORY_UNPROVEN')
     result = {repository: [repository + '/' + workflow + '@refs/heads/' + branch
                            for workflow in workflows[:2]] for repository in repositories}
+    targets = consumer.get('repositoryAppServerTargets', {})
+    require(isinstance(targets, dict) and set(targets) <= set(repositories),
+            'ELIGIBILITY_WORKFLOWS_UNPROVEN')
+    if branch == 'main':
+        for repository, target in targets.items():
+            require(isinstance(target, dict), 'ELIGIBILITY_WORKFLOWS_UNPROVEN')
+            privileged = target.get('privileged')
+            if not privileged:
+                continue
+            require(isinstance(privileged, dict) and all(
+                isinstance(item.get('projectRoot'), str) and item['projectRoot'].startswith('/')
+                for item in [target, privileged]) and PROJECT_ROOT_REFRESH_WORKFLOW not in workflows,
+                'ELIGIBILITY_WORKFLOWS_UNPROVEN')
+            result[repository].append(repository + '/' + PROJECT_ROOT_REFRESH_WORKFLOW + '@refs/heads/main')
     local_apply = environment.get('localApply')
     if isinstance(local_apply, dict) and local_apply.get('source') == 'installed':
         source = config.get('source')
@@ -242,6 +256,9 @@ def eligible_workflows(contract, *, root=Path('/'), owner_uid=0):
     targets = contract.get('repositories', [contract['repository']])
     result = contract.get('workflowRefsByRepository', {contract['repository']: contract['workflowRefs']})
     deployment = contract.get('deploymentRepository')
+    refresh_repositories = contract.get('projectRootRefreshRepositories', [])
+    require(isinstance(refresh_repositories, list) and set(refresh_repositories) <= set(targets)
+            and len(set(refresh_repositories)) == len(refresh_repositories), 'ELIGIBILITY_CONTRACT_INVALID')
     expected = set(targets) | ({deployment} if isinstance(deployment, str) else set())
     require(isinstance(targets, list) and targets and set(result) == expected
             and (deployment is None or _repository(deployment))
@@ -249,8 +266,8 @@ def eligible_workflows(contract, *, root=Path('/'), owner_uid=0):
     for repository, refs in result.items():
         require(_repository(repository) and repository.split('/')[0] == contract['organization']
                 and isinstance(refs, list)
-                and len(refs) in ([3] if repository == deployment and repository in targets else
-                                 [1] if repository == deployment else [2, 3])
+                and len(refs) in ([3, 4] if repository == deployment and repository in targets else
+                                 [1] if repository == deployment else [2, 3, 4])
                 and all(isinstance(value, str) for value in refs) and len(set(refs)) == len(refs),
                 'ELIGIBILITY_CONTRACT_INVALID')
         branches = []
@@ -265,11 +282,14 @@ def eligible_workflows(contract, *, root=Path('/'), owner_uid=0):
         if repository == deployment:
             require(refs[-1] == repository + '/' + LIFECYCLE_WORKFLOW + '@refs/heads/main',
                     'ELIGIBILITY_CONTRACT_INVALID')
-        if len(refs) == 3:
-            require(repository in [contract['repository'], deployment]
-                    and all('/' + LIFECYCLE_WORKFLOW + '@' not in ref for ref in refs[:2])
-                    and refs[2] == repository + '/' + LIFECYCLE_WORKFLOW + '@refs/heads/' + branches[0],
-                    'ELIGIBILITY_CONTRACT_INVALID')
+        if len(refs) > 1:
+            optional = []
+            if repository in refresh_repositories:
+                require(branches[0] == 'main', 'ELIGIBILITY_CONTRACT_INVALID')
+                optional.append(repository + '/' + PROJECT_ROOT_REFRESH_WORKFLOW + '@refs/heads/main')
+            if repository in [contract['repository'], deployment]:
+                optional.append(repository + '/' + LIFECYCLE_WORKFLOW + '@refs/heads/' + branches[0])
+            require(all(ref in optional for ref in refs[2:]), 'ELIGIBILITY_CONTRACT_INVALID')
     result = {repository: refs[:] for repository, refs in result.items()}
     with ExitStack() as stack:
         descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -300,12 +320,16 @@ def eligible_workflows(contract, *, root=Path('/'), owner_uid=0):
                 lifecycle = repository + '/' + LIFECYCLE_WORKFLOW + '@refs/heads/main'
                 automatic = workflows[:2] if len(workflows) > 1 else []
                 previous_automatic = previous[:2] if len(previous) > 1 else []
-                has_lifecycle = len(previous) in [1, 3] or len(workflows) in [1, 3]
+                has_lifecycle = (previous == [lifecycle] or workflows == [lifecycle]
+                                 or lifecycle in previous[2:] or lifecycle in workflows[2:])
+                refresh = repository + '/' + PROJECT_ROOT_REFRESH_WORKFLOW + '@refs/heads/main'
+                has_refresh = refresh in previous[2:] or refresh in workflows[2:]
                 combined_automatic = previous_automatic or automatic
                 require(not previous_automatic or not automatic
                         or set(previous_automatic) == set(automatic),
                         'ELIGIBILITY_REPOSITORY_AMBIGUOUS')
                 require(not has_lifecycle or lifecycle not in combined_automatic,
                         'ELIGIBILITY_REPOSITORY_AMBIGUOUS')
-                result[repository] = combined_automatic + ([lifecycle] if has_lifecycle else [])
+                result[repository] = (combined_automatic + ([refresh] if has_refresh else [])
+                                      + ([lifecycle] if has_lifecycle else []))
     return result

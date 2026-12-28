@@ -308,7 +308,11 @@ managed interface.
 
 Each installation uses its exact ordinary sealed release under
 `/opt/<namespace>/releases/<revision>/reviewed-source/` for the public client,
-broker, protocol and App-auth dependency. Existing artifact attestation owns
+broker, protocol and infrastructure-owned `github-app-auth.mjs` dependency,
+all under `deploy/native-github/`. This executable closure needs no Controller
+files or Rust Reviewer service. Retained Controller consumers re-export the same
+App-auth implementation through their original module path; their permissions,
+credential lifecycle and diagnostics remain unchanged. Existing artifact attestation owns
 those immutable bytes; no second package/version cache is introduced. It owns a root-only config under
 `/etc/<namespace>/native-github/`, an isolated access group,
 `<namespace>-native-github-broker.socket` and `.service`, the socket
@@ -379,7 +383,10 @@ Explicit disablement can retain that adoption selection with `enabled: false`;
 adoption does not force activation or selection as the shared default.
 
 The migration recognizes the accepted separate launcher, units and exact runtime
-closure. It requires the existing protected App configuration to match the
+closure, including its original `controller/src/github-app-auth.mjs` path and
+exact historical file hashes. That retained rollback identity is separate from
+the new Controller-free managed closure; do not rebuild old files from current
+source. It requires the existing protected App configuration to match the
 selected identities, repositories and key references. An unknown layout,
 conflicting ownership or outstanding legacy lease refuses adoption. Existing
 manually activated state is never silently treated as a fresh disabled install.
