@@ -5,6 +5,7 @@ from pathlib import Path
 import pwd
 import re
 import tempfile
+from types import SimpleNamespace
 
 import pytest
 
@@ -21,10 +22,9 @@ def ordinary_tmp_path(tmp_path):
 
 def ordinary_identity():
     account = pwd.getpwuid(os.geteuid()) if os.geteuid() else pwd.getpwnam('nobody')
-    if os.geteuid():
-        account = account._replace(pw_gid=os.getegid())
-    assert account.pw_uid > 0 and account.pw_gid > 0, 'an actual unprivileged test identity is required'
-    return account
+    gid = os.getegid() if os.geteuid() else account.pw_gid
+    assert account.pw_uid > 0 and gid > 0, 'an actual unprivileged test identity is required'
+    return SimpleNamespace(pw_uid=account.pw_uid, pw_gid=gid, pw_name=account.pw_name)
 
 
 def process_identity(account):
