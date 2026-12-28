@@ -18,7 +18,7 @@ from jinja2 import Environment, StrictUndefined
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / 'roles/relay_codex_runtime/templates/relay-codex-cleanup.py.j2'
 sys.path.insert(0, str(ROOT.parent))
-from test_identity import ordinary_identity, own_fixture, process_identity
+from test_identity import ordinary_identity, own_fixture, process_identity, unprivileged_environment
 
 ORDINARY_CASES = {
     'test_os_failure_has_bounded_safe_context_and_retains_private_artifact',
@@ -108,7 +108,8 @@ class SandboxCleanupTests(unittest.TestCase):
         options = process_identity(self.ordinary) if self.ordinary else {}
         result = subprocess.run([sys.executable, '-I', '-S', str(self.helper),
             '--cwd', str(cwd or self.cwd), '--sandbox-identity', identity or self.identity],
-            cwd=self.base, text=True, capture_output=True, timeout=10, **options)
+            cwd=self.base, text=True, capture_output=True, timeout=10,
+            env=unprivileged_environment(self.ordinary, self.base) if self.ordinary else None, **options)
         self.assertEqual(result.stderr, '')
         if self.ordinary:
             print(f'cleanup child UID={self.ordinary.pw_uid} GID={self.ordinary.pw_gid}; {result.stdout.strip()}')
@@ -241,7 +242,8 @@ class SandboxCleanupTests(unittest.TestCase):
                 shutil.copytree(ROOT.parent.parent / name, source / name,
                                 ignore=shutil.ignore_patterns('__pycache__', 'target'))
         own_fixture(self.base, self.ordinary)
-        environment = {**os.environ, 'TMPDIR': str(self.sandbox / 'tmp'), 'PYTHONDONTWRITEBYTECODE': '1'}
+        environment = unprivileged_environment(self.ordinary, self.base) or dict(os.environ)
+        environment.update(TMPDIR=str(self.sandbox / 'tmp'), PYTHONDONTWRITEBYTECODE='1')
         environment.pop('RELAY_TEST_DISPOSABLE', None)
         environment.pop('RELAY_TEST_DISPOSABLE_PROJECT_ROOTS', None)
         result = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',

@@ -18,7 +18,8 @@ import config
 import managed_pool
 import pool_eligibility
 import workflow_projection
-from test_identity import ordinary_identity, ordinary_tmp_path, own_fixture, process_identity
+from test_identity import (launch_group, ordinary_identity, ordinary_tmp_path, own_fixture,
+                           process_identity, unprivileged_environment)
 from test_managed_pool import inputs, MemoryState, Remote, Host
 
 
@@ -301,15 +302,21 @@ def test_installed_launcher_binds_actual_user_to_repository_before_credential_ac
     import grp
     tmp_path = ordinary_tmp_path
     account = ordinary_identity()
+    if account.pw_gid == 0:
+        group = launch_group()
+        account.pw_gid = group.gr_gid
+    else:
+        group = grp.getgrgid(account.pw_gid)
     value = shared()
     actual_user = subprocess.check_output(['/usr/bin/id', '-un'], text=True,
+                                          env=unprivileged_environment(account, tmp_path),
                                           **process_identity(account)).strip()
     assert actual_user == account.pw_name
     value['consumer']['repositoryRuntimeUsers'] = {'example-org/second': actual_user}
     compiled = yaml.safe_load((ROOT / 'deploy/ansible/group_vars/all.yml').read_text())
     compiled.update(config.compile_inputs(value))
     compiled.update(relay_dispatch_work_root=str(tmp_path / 'work'), relay_config_root=str(tmp_path / 'config'),
-                    relay_codex_work_group=grp.getgrgid(account.pw_gid).gr_name,
+                    relay_codex_work_group=group.gr_name,
                     relay_diagnostics_config_path=str(tmp_path / 'diagnostics.json'),
                     relay_codex_diagnostic_path=str(tmp_path / 'relay-codex-diagnostic.mjs'))
     (tmp_path / 'relay-codex-diagnostic.mjs').write_text(
@@ -333,7 +340,8 @@ def test_installed_launcher_binds_actual_user_to_repository_before_credential_ac
         result = subprocess.run(['node', str(launcher), 'exec', '--json', '--model', 'synthetic',
                                  '--effort', 'low', '--input-file', str(sandbox / 'task-input.md'),
                                  '--cwd', str(cwd), '--owner-smoke'], capture_output=True, text=True,
-                                cwd=tmp_path, **process_identity(account))
+                                cwd=tmp_path, env=unprivileged_environment(account, tmp_path),
+                                **process_identity(account))
         assert result.returncode == 64
         assert 'CODEX_LAUNCHER_' + expected in result.stderr
     print(f'actual launcher UID={account.pw_uid} GID={account.pw_gid}; caller binding rejected before credentials')

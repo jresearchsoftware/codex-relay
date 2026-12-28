@@ -106,6 +106,9 @@ Node TAP and fail root qualification on skipped, todo, cancelled, failed or empt
 inventories. Missing required capabilities must be fixed in disposable TEST.
 Standard execution stays unprivileged; unavailable privileged capabilities may
 skip with their actual reasons and do not prove privileged coverage.
+Permission fixtures preserve the ordinary caller's actual GID, including zero.
+Selecting a compatible primary group belongs to the group-sensitive launcher
+fixture; an ordinary caller lacking that transition gets a reasoned skip.
 
 Before a whole-tree run the deployment entrypoint checks the actual POSIX semaphore
 operation Ansible needs in `/dev/shm` and the offline systemd prerequisites. It

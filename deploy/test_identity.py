@@ -21,9 +21,10 @@ def ordinary_tmp_path(tmp_path):
 
 
 def ordinary_identity():
+    """Select a nonroot UID; preserve an ordinary caller's actual GID."""
     account = pwd.getpwuid(os.geteuid()) if os.geteuid() else pwd.getpwnam('nobody')
     gid = os.getegid() if os.geteuid() else account.pw_gid
-    assert account.pw_uid > 0 and gid > 0, 'an actual unprivileged test identity is required'
+    assert account.pw_uid > 0, 'an actual unprivileged test identity is required'
     return SimpleNamespace(pw_uid=account.pw_uid, pw_gid=gid, pw_name=account.pw_name)
 
 
@@ -33,6 +34,16 @@ def process_identity(account):
         assert (os.geteuid(), os.getegid()) == (account.pw_uid, account.pw_gid)
         return {}
     return {'user': account.pw_uid, 'group': account.pw_gid, 'extra_groups': []}
+
+
+def unprivileged_environment(account, directory):
+    """Keep ambient root credentials out of newly unprivileged children."""
+    if os.geteuid():
+        return None  # The ordinary caller keeps its existing environment.
+    return {'PATH': os.environ.get('PATH', '/usr/bin:/bin'),
+            'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8',
+            'USER': account.pw_name, 'LOGNAME': account.pw_name,
+            'HOME': str(directory), 'TMPDIR': str(directory), 'PYTHONDONTWRITEBYTECODE': '1'}
 
 
 def own_fixture(path, account):
@@ -48,8 +59,11 @@ def own_fixture(path, account):
 
 def launch_group():
     """A real primary GID accepted by deployment's identity syntax."""
-    groups = [grp.getgrgid(os.getgid())] if os.getgid() else grp.getgrall()
+    groups = [grp.getgrgid(os.getgid())] if os.geteuid() else grp.getgrall()
     for group in groups:
         if group.gr_gid > 0 and re.fullmatch(r'[a-z][a-z0-9-]{0,30}', group.gr_name):
             return group
+    if os.geteuid():
+        pytest.skip('current primary group cannot exercise the launcher boundary; '
+                    'selecting a compatible nonzero primary GID requires privilege')
     raise AssertionError('a real nonzero primary group with deployment identity syntax is required')
