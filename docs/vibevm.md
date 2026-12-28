@@ -13,6 +13,16 @@ proposal data until independently accepted.
 
 ## Native route and conditional reading
 
+Relay also authors the independent
+[Notification Dispatcher package](../packages/notification-dispatcher/README.md).
+Its root `[[skill]]` declaration makes the same canonical source available for
+explicit development projection. Follow its
+[installation/selection procedure](../packages/notification-dispatcher/skill/references/installation.md#relay-development-opt-in)
+after source acceptance. It adds no root dependency, boot entry or Native role
+adoption. Candidate tests project only in isolated consumers. The package's
+version, wire protocol, personal installation and future publication are separate
+from the codex-relay product and Apply.
+
 ```text
 AGENTS.md                         human adoption and Relay-specific bindings
 CLAUDE.md / GEMINI.md              native managed routes

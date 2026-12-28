@@ -72,6 +72,8 @@ class CommittedFlowTests(unittest.TestCase):
         manual = Path("packages/codex-relay/skill/references/workflow.md")
         (self.root / manual).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(QUALIFICATION.ROOT / manual, self.root / manual)
+        shutil.copytree(QUALIFICATION.ROOT / "packages/notification-dispatcher/skill",
+                        self.root / "packages/notification-dispatcher/skill")
         # Construct a synthetic projection/receipt for structural counterexamples.
         # Actual native generation has separate pinned-tool qualification.
         shutil.copytree(QUALIFICATION.ROOT / "guidance/artifacts/vpm/skill",

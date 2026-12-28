@@ -1,0 +1,118 @@
+# Installation, selection and rollback
+
+Install only after reviewing the selected source/package and under the owner's
+authority for that scope. VibeVM **1.0.12** is the qualified development tool.
+Use an exact reviewed version and retain the consumer's manifest, lock, slots
+and activation state for rollback. There are no package dependencies. The
+package uses ordinary VibeVM resolution and Skill projection; no installer,
+background process or new registry is required.
+
+## Project
+
+Before public distribution, use the reviewed source export as a local-directory
+registry at `REGISTRY/org.jresearch.ai/notification-dispatcher/v1.0.0/`. Obtain
+the export from the exact accepted Git source using the existing Shared
+Publisher's tree-v1 exporter. Do not copy an ambient personal Skill as an export.
+For isolated candidate tests, use a disposable consumer and settings/home.
+
+In a consumer's `vibe.toml`, deliberately add this requirement and local registry
+alongside its existing configuration, substituting the actual export registry
+path. Preserve unrelated requirements, registries and project overlays.
+
+```toml
+[requires.packages]
+"org.jresearch.ai/notification-dispatcher" = "=1.0.0"
+
+[[registry]]
+name = "reviewed-notification-dispatcher"
+url = "file:///ABSOLUTE/REGISTRY"
+auth = "none"
+```
+
+```sh
+vibe --json install --no-default-registry --assume-yes
+vibe --offline --json skill list
+vibe --offline --json skill install --skill notification-dispatcher --agent codex --scope project --yes
+```
+
+The Codex project destination is `.agents/skills/notification-dispatcher/`.
+Read `SKILL.md` there explicitly and load only its sibling helper, with the digest
+embedded in that selected Skill. Native install/lock/slot evidence identifies the
+package bytes; a successful projection alone does not establish client loading.
+Public Git/registry acquisition can replace the temporary local registry only
+after a separately authorized release is verified. Use the actual immutable
+published tag/revision and receipt, never an assumed future URL or moving latest.
+
+## Personal
+
+Use a dedicated ordinary VibeVM consumer directory retaining the reviewed
+requirement, registry and lock above. Resolve it with `vibe install`, then:
+
+```sh
+vibe --offline --json skill install --skill notification-dispatcher --agent codex --scope user --yes
+```
+
+VibeVM chooses the Codex user Skill directory. Version 1.0.12 projects to
+`~/.agents/skills/notification-dispatcher/` in the qualified Linux fixture,
+whereas the legacy personal pilot used `~/.codex/skills/notification-dispatcher/`.
+Read back the actual target and
+activation receipt. This is a user projection of the selected consumer's package;
+it does not require adopting personal boot policy or changing any project roles.
+Keep that consumer as the owner of the projection for later update/uninstall.
+Do not install over the existing unmanaged working personal Skill. A collision
+requires preserving it and choosing an isolated user home for evaluation, or an
+explicitly authorized migration later. This Task leaves that installation intact.
+
+## Coexistence and explicit selection
+
+User and project projections occupy separate directories. Do not rely on an
+agent's same-name precedence to choose one. Explicitly read the intended full
+`SKILL.md` path and verify its version, helper directory and embedded digest at
+each selection. The loader in that Skill takes the selected directory; it never
+searches HOME or falls back to another copy. Clear `nd.code` and reload when
+switching. A mismatched or unavailable helper stops that load.
+
+Automatic name-only selection between different copies is outside this
+contract. To make ordinary name discovery deterministic, keep only the chosen
+projection visible to the client or use an isolated Codex home/project. Do not
+remove a working copy without authorization. Same-name ambiguity is a visible
+selection issue, not permission to silently use a different installation.
+Neither projection chooses the owner-designated dispatcher thread.
+CLI projection/listing does not prove Desktop discovery or precedence; qualify
+the actual Windows client and explicitly loaded path separately.
+
+## Update and rollback
+
+Before updating, reconcile any active/unknown sends and outstanding watches with
+their original native records. Registrations remain volatile; never introduce a
+subscription file. A projection update does not restart the dispatcher or grant
+send permission. Choose the new reviewed package version, intentionally update
+the consumer's requirement and native lock with `vibe update`, inspect selected
+slot/version/content hash, and repeat explicit `skill install` in the same scope.
+Confirm the actual projected bytes and reload the helper. Existing protocol-1
+clients need no handshake.
+
+For rollback, restore the previous accepted consumer requirement, lock and
+complete slots together, then repeat offline `skill install` in the same scope.
+Read back version and helper digest. Preserve unrelated files and overlays.
+VibeVM refuses unsafe drift/collisions; diagnose the actual output rather than
+forcing an overwrite. `vibe skill uninstall --skill notification-dispatcher
+--agent codex --scope project --yes` (or `--scope user`) removes only the owned
+projection. Keep the corresponding consumer/receipt available. Removing a
+package or projection does not roll back an already running conversation: load
+the chosen Skill explicitly in that chat under normal owner authority. Do not
+replace a live dispatcher as part of a candidate test.
+
+## Relay development opt-in
+
+Relay's root `vibe.toml` declares this authored Skill without adding a dependency,
+boot entry or role route. In an accepted Relay checkout the supported opt-in is:
+
+```sh
+vibe --offline --json skill install --skill notification-dispatcher --agent codex --scope project --yes
+```
+
+Read the exact resulting project file. This makes the Skill available; it does
+not activate notifications in Native PM/Coordinator roles. Such role integration
+is separate work. Candidate qualification projects only in disposable copies;
+it never activates this candidate in its own implementing/reviewing session.

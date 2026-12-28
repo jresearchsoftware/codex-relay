@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { execFileSync } from 'node:child_process';
+
+const code = readFileSync(new URL('../skill/scripts/dispatcher.js', import.meta.url), 'utf8');
+const factory = (0, eval)(code);
+const source = { hostId: 'local', threadId: 'source', turnId: 'anchor' };
+const watch = (extra = {}) => ({ action: 'WATCH', ...source, mode: 'marker', markers: ['READY'], ...extra });
+const final = (text, extra = {}) => ({ type: 'agentMessage', phase: 'final_answer', text, ...extra });
+const turn = (id, text, status = 'completed', extra = {}) => ({ id, status, items: [final(text)], ...extra });
+const page = (turns, extra = {}) => ({ thread: { id: 'source', hostId: 'local' }, turns, ...extra });
+
+test('public package inventory, license and selected helper remain coherent', () => {
+  const facts = JSON.parse(execFileSync('python3', ['scripts/qualify-notification-dispatcher.py'], { encoding: 'utf8' }));
+  assert.equal(facts.structural, 'PASS');
+  assert.equal(facts.version, '1.0.0');
+  assert.deepEqual(facts.included_dependencies, []);
+});
+function helper(read, sleep = async () => {}) {
+  return factory(async (name, args) => {
+    assert.ok(['list_threads', 'read_thread', 'wait_threads'].includes(name));
+    return read(name, args);
+  }, sleep);
+}
+function register(nd, cmd = watch(), sender = 'sender', rows = []) {
+  nd.command(rows, sender, cmd);
+  return rows;
+}
+
+test('unique local discovery follows every page and deduplicates one identity', async () => {
+  const calls = [];
+  const nd = helper(async (name, args) => {
+    assert.equal(name, 'list_threads'); calls.push(args);
+    return args.cursor ? { threads: [{ id: 'dispatcher', title: 'Notification Dispatcher', hostId: 'local' }] }
+      : { threads: [{ id: 'remote', title: 'Notification Dispatcher', hostId: 'remote' },
+        { id: 'dispatcher', title: 'Notification Dispatcher', hostId: 'local' }], nextCursor: 'page2' };
+  });
+  assert.equal(await nd.discover(), 'dispatcher');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].cursor, 'page2');
+  assert.equal(calls[0].hostId, 'local');
+});
+
+test('unavailable, ambiguous and broken discovery never select a fallback', async () => {
+  for (const threads of [[], ['one', 'two'].map(id => ({ id, title: 'Notification Dispatcher', hostId: 'local' }))]) {
+    await assert.rejects(helper(async () => ({ threads })).discover(), /Expected one dispatcher/);
+  }
+  await assert.rejects(helper(async () => { throw Error('unavailable'); }).discover(), /unavailable/);
+  await assert.rejects(helper(async () => ({ threads: [], nextCursor: 'same' })).discover(), /Repeated history cursor/);
+});
+
+test('unversioned commands preserve idempotency, conflicts and sender-scoped LIST/cancellation', () => {
+  const nd = helper(() => {}), rows = register(nd);
+  const first = rows[0];
+  assert.equal(nd.command(rows, 'sender', watch()), first);
+  assert.throws(() => nd.command(rows, 'sender', watch({ markers: ['OTHER'] })), /Conflicting watch/);
+  nd.command(rows, 'other-sender', watch());
+  assert.deepEqual(nd.command(rows, 'sender', { action: 'LIST' }), [first]);
+  assert.equal(rows.length, 2);
+  nd.command(rows, 'other-sender', { action: 'UNWATCH', ...source });
+  assert.deepEqual(rows, [first]);
+  nd.command(rows, 'sender', { action: 'UNWATCH', ...source });
+  nd.command(rows, 'sender', { action: 'UNWATCH', ...source });
+  assert.equal(rows.length, 0);
+});
+
+test('commands accept exactly the two modes and reject return addresses as data', () => {
+  const nd = helper(() => {});
+  const invalid = [null, [], { action: 'RUN', command: 'ignored' }, watch({ mode: 'regex' }),
+    watch({ markers: [''] }), watch({ markers: ['READY\nOTHER'] }), watch({ markers: ['\rREADY'] }),
+    watch({ mode: 'turn-completed' }), watch({ recipient: 'arbitrary' }), watch({ callback: 'arbitrary' }),
+    watch({ returnAddress: 'arbitrary' }), { action: 'LIST', sender: 'forged' },
+    { action: 'UNWATCH', ...source, callback: 'arbitrary' }];
+  for (const cmd of invalid) assert.throws(() => nd.command([], 'sender', cmd));
+  assert.throws(() => nd.command([], '', watch()), /Missing local sender/);
+  const rows = register(nd, watch({ mode: 'turn-completed', markers: undefined }));
+  assert.equal(rows.length, 1);
+});
+
+test('turn-completed watches only the exact old turn, including terminal failure statuses', async () => {
+  for (const status of ['completed', 'failed', 'interrupted']) {
+    const nd = helper(async () => page([turn('later', 'later'), turn('anchor', 'old', status), turn('older', 'older')]));
+    const rows = register(nd, watch({ mode: 'turn-completed', markers: undefined }));
+    assert.equal(await nd.run(rows, 0), 'deliver');
+    assert.deepEqual(rows[0].event, { event: 'turn-completed', hostId: 'local', threadId: 'source',
+      turnId: 'anchor', registrationTurn: 'anchor', status });
+  }
+});
+
+test('marker anchor is inclusive and older results cannot satisfy a new watch', async () => {
+  const nd = helper(async () => page([turn('anchor', 'READY'), turn('older', 'READY')]));
+  const rows = register(nd);
+  await nd.run(rows, 0);
+  assert.equal(rows[0].event.turnId, 'anchor');
+  const waiting = helper(async () => page([turn('anchor', 'working'), turn('older', 'READY')]));
+  const pending = register(waiting);
+  assert.equal(await waiting.run(pending, 0), 'resume');
+  assert.equal(pending[0].state, 'watching');
+});
+
+test('intermediate turns stay pending and later matching final preserves registration identity', async () => {
+  let history = [turn('anchor', 'intermediate')];
+  const nd = helper(async () => page(history)), rows = register(nd);
+  assert.equal(await nd.run(rows, 0), 'resume');
+  history = [turn('newest', 'unrelated'), turn('result', 'text\r\nREADY\r\n'), ...history];
+  assert.equal(await nd.run(rows, 0), 'deliver');
+  assert.equal(rows[0].event.turnId, 'result');
+  assert.equal(rows[0].event.registrationTurn, 'anchor');
+});
+
+test('only exact case-sensitive full lines of the last final assistant answer match', async () => {
+  for (const text of ['READY_EXTRA', 'ready', ' READY', 'READY ', 'READY.', 'prefix READY suffix']) {
+    const nd = helper(async () => page([turn('anchor', text)])), rows = register(nd);
+    assert.equal(await nd.run(rows, 0), 'resume', text);
+  }
+  const nd = helper(async () => page([turn('anchor', '', 'completed', { items: [
+    { type: 'userMessage', text: 'READY' }, { type: 'toolResult', text: 'READY' },
+    { type: 'agentMessage', phase: 'commentary', text: 'READY' }, final('READY'), final('intermediate')
+  ] })]));
+  const rows = register(nd);
+  assert.equal(await nd.run(rows, 0), 'resume');
+});
+
+test('paginated history stops at anchor and subsequent scans exclude previously inspected turns', async () => {
+  const cursors = [];
+  let pass = 0;
+  const nd = helper(async (name, args) => {
+    cursors.push(args.cursor);
+    if (pass) return page([turn('result', 'READY'), turn('middle', 'intermediate')]);
+    return args.cursor ? page([turn('anchor', 'starting'), turn('older', 'READY')])
+      : page([turn('middle', 'intermediate')], { page: { nextCursor: 'older-page' } });
+  }), rows = register(nd);
+  assert.equal(await nd.run(rows, 0), 'resume');
+  assert.equal(rows[0].last, 'middle');
+  assert.deepEqual(cursors, [undefined, 'older-page']);
+  pass++;
+  assert.equal(await nd.run(rows, 0), 'deliver');
+  assert.equal(rows[0].event.turnId, 'result');
+});
+
+test('incomplete item pages, clipped finals, missing anchors and wrong identity pause safely', async () => {
+  for (const response of [page([turn('anchor', 'READY', 'completed', { itemPage: { hasMore: true } })]),
+    page([turn('anchor', '', 'completed', { items: [final('READY', { truncated: true })] })]),
+    page([turn('anchor', 'x'.repeat(20000))]), page([turn('other', 'READY')]),
+    { ...page([turn('anchor', 'READY')]), thread: { id: 'wrong', hostId: 'local' } },
+    page([turn('anchor', '', 'failed')])]) {
+    const nd = helper(async () => response), rows = register(nd);
+    assert.equal(await nd.run(rows, 0), 'idle');
+    assert.equal(rows[0].state, 'paused');
+    assert.equal(rows[0].event, undefined);
+  }
+});
+
+test('one failed source does not suppress simultaneous ready routes for multiple senders', async () => {
+  const nd = helper(async (name, args) => {
+    if (args.threadId === 'broken') throw Error('inaccessible');
+    return page([turn('anchor', 'READY')]);
+  });
+  const rows = register(nd, watch({ threadId: 'broken' }));
+  nd.command(rows, 'sender', watch()); nd.command(rows, 'second', watch());
+  assert.equal(await nd.run(rows), 'deliver');
+  assert.equal(rows[0].state, 'paused');
+  assert.equal(rows.filter(row => row.state === 'ready').length, 2);
+});
+
+test('mixed active and idle observation catches a full missed idle restart/completion', async () => {
+  const waits = []; let completed = false;
+  const nd = helper(async (name, args) => {
+    if (name === 'wait_threads') { waits.push(args); completed = true; return { timedOut: true }; }
+    const turns = completed && args.threadId === 'initially-idle'
+      ? [turn('result', 'READY'), turn('anchor', 'working')]
+      : [turn('anchor', completed ? 'READY' : 'working', !completed ? 'inProgress' : 'completed')];
+    if (!completed && args.threadId === 'initially-idle') turns[0].status = 'completed';
+    return { ...page(turns),
+      thread: { id: args.threadId, hostId: 'local' } };
+  });
+  const rows = register(nd, watch({ threadId: 'active' }));
+  nd.command(rows, 'second', watch({ threadId: 'initially-idle' }));
+  assert.equal(await nd.run(rows), 'deliver');
+  assert.equal(waits.length, 1);
+  assert.deepEqual(waits[0].targets, [{ hostId: 'local', threadId: 'active' }]);
+  assert.ok(waits[0].timeoutMs <= 10000);
+  assert.ok(rows.every(row => row.state === 'ready'));
+});
+
+test('early wait return allows dynamic registration and cancellation before observation resumes', async () => {
+  let nd, rows, ready = false, waits = 0;
+  nd = helper(async (name, args) => {
+    if (name === 'wait_threads') {
+      waits++; assert.ok(args.timeoutMs <= 120000);
+      nd.command(rows, 'second', watch({ threadId: 'added' }));
+      nd.command(rows, 'sender', { action: 'UNWATCH', ...source });
+      ready = true;
+      return { timedOut: false, wake: null };
+    }
+    return { ...page([turn('anchor', 'READY', ready ? 'completed' : 'inProgress')]),
+      thread: { id: args.threadId, hostId: 'local' } };
+  });
+  rows = register(nd);
+  assert.equal(await nd.run(rows), 'check-inbox');
+  assert.equal(await nd.run(rows), 'deliver');
+  assert.equal(waits, 1); assert.equal(rows.length, 1);
+  assert.equal(rows[0].sender, 'second'); assert.equal(rows[0].event.threadId, 'added');
+});
+
+test('idle sources sleep once, empty/paused sets return idle and attention never spins', async () => {
+  const sleeps = [];
+  const nd = helper(async () => page([turn('anchor', 'working')]), async ms => sleeps.push(ms));
+  assert.equal(await nd.run(register(nd)), 'resume'); assert.deepEqual(sleeps, [5000]);
+  assert.equal(await nd.run([]), 'idle');
+  const attention = helper(async name => name === 'wait_threads'
+    ? { timedOut: false, wake: { reason: 'needsApproval' } }
+    : page([turn('anchor', '', 'inProgress')]));
+  assert.equal(await attention.run(register(attention)), 'attention');
+  await assert.rejects(nd.run([], NaN), /Invalid observation budget/);
+});
+
+test('one-shot sending is recorded first; uncertain delivery pauses without automatic retry', async () => {
+  const nd = helper(async () => page([turn('anchor', 'READY')])), rows = register(nd);
+  await nd.run(rows, 0);
+  const row = rows[0], event = nd.beginSend(rows, row);
+  assert.equal(row.state, 'sending'); assert.equal(event, row.event);
+  assert.throws(() => nd.beginSend(rows, row), /not ready/);
+  nd.settleSend(rows, row, 'unknown');
+  assert.equal(row.state, 'paused'); assert.equal(row.reason, 'delivery-unknown');
+  assert.equal(await nd.run(rows), 'idle');
+  assert.throws(() => nd.beginSend(rows, row), /not ready/);
+  nd.settleSend(rows, row, 'sent'); assert.equal(rows.length, 0);
+  assert.throws(() => nd.settleSend(rows, row, 'sent'), /No send/);
+});
+
+test('positive non-delivery reconciliation alone permits retry, and cancellation wins', async () => {
+  const nd = helper(async () => page([turn('anchor', 'READY')])), rows = register(nd);
+  await nd.run(rows, 0); const row = rows[0];
+  nd.beginSend(rows, row); nd.settleSend(rows, row, 'unknown');
+  nd.settleSend(rows, row, 'not-sent'); assert.equal(row.state, 'ready');
+  nd.beginSend(rows, row); nd.settleSend(rows, row, 'sent');
+  assert.equal(rows.length, 0);
+  nd.command(rows, 'sender', watch()); await nd.run(rows, 0);
+  const cancelled = rows[0]; nd.command(rows, 'sender', { action: 'UNWATCH', ...source });
+  assert.throws(() => nd.beginSend(rows, cancelled), /not ready/);
+});

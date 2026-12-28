@@ -1,0 +1,125 @@
+// Read-only factory for functions.exec. The caller owns consent and delivery.
+((read, sleep = ms => new Promise(resolve => setTimeout(resolve, ms))) => {
+  const title = 'Notification Dispatcher'
+  const check = (ok, message) => { if (!ok) throw Error(message) }
+  const id = s => typeof s === 'string' && /^[a-zA-Z0-9_:.-]{1,256}$/.test(s)
+  const target = w => ({hostId:w.hostId, threadId:w.threadId})
+  const same = (a,b) => a.hostId === b.hostId && a.threadId === b.threadId
+  async function discover() {
+    const found = new Set(), seen = new Set()
+    let cursor
+    do {
+      check(!seen.has(cursor), 'Repeated history cursor')
+      seen.add(cursor)
+      const page = await read('list_threads', {mode:'history',source:'codex',hostId:'local',limit:50,...(cursor ? {cursor} : {})})
+      for (const t of page.threads)
+        if (t.title === title && t.hostId === 'local' && id(t.id)) found.add(t.id)
+      cursor = page.nextCursor
+    } while (cursor)
+    check(found.size === 1, 'Expected one dispatcher, found '+found.size)
+    return [...found][0]
+  }
+  function command(rows, sender, cmd) {
+    check(id(sender), 'Missing local sender')
+    check(cmd && typeof cmd === 'object' && !Array.isArray(cmd), 'Expected JSON command')
+    const fields = {LIST:['action'],UNWATCH:['action','hostId','threadId','turnId'],
+      WATCH:['action','hostId','threadId','turnId','mode','markers']}
+    check(Object.hasOwn(fields,cmd.action) && Object.keys(cmd).every(k=>fields[cmd.action].includes(k)), 'Unsupported command fields')
+    const own = w => w.sender === sender
+    if (cmd.action === 'LIST') return rows.filter(own)
+    check(id(cmd.hostId) && id(cmd.threadId) && id(cmd.turnId), 'Missing source or initial turn')
+    const match = w => own(w) && same(w,cmd) && w.turnId === cmd.turnId
+    if (cmd.action === 'UNWATCH') {
+      for (let i=rows.length-1;i>=0;i--) if (match(rows[i])) rows.splice(i,1)
+      return rows.filter(own)
+    }
+    check(cmd.action === 'WATCH', 'Invalid registration')
+    const markers = cmd.markers
+    if (cmd.mode === 'marker') {
+      check(Array.isArray(markers) && markers.length && markers.every(s =>
+        typeof s === 'string' && s.trim() && !/[\n\r]/.test(s)), 'Expected exact nonempty lines')
+    } else check(cmd.mode === 'turn-completed' && markers === undefined, 'Unsupported mode')
+    const old = rows.find(match)
+    if (old) {
+      check(old.mode === cmd.mode && JSON.stringify(old.markers) === JSON.stringify(markers), 'Conflicting watch; unwatch first')
+      return old
+    }
+    const w = {...target(cmd),sender,turnId:cmd.turnId,mode:cmd.mode,markers,state:'watching'}
+    rows.push(w)
+    return w
+  }
+  async function inspect(w) {
+    const anchor = w.last || w.turnId
+    let cursor, history = []
+    const seen = new Set()
+    while (true) {
+      check(!seen.has(cursor), 'Repeated source cursor')
+      seen.add(cursor)
+      const x = await read('read_thread',{...target(w),turnLimit:10,itemLimit:100,maxOutputCharsPerItem:20000,...(cursor?{cursor}:{})})
+      check(x.thread.id === w.threadId && x.thread.hostId === w.hostId, 'Wrong source')
+      const at = x.turns.findIndex(t => t.id === anchor)
+      if (at >= 0) {
+        history.push(...x.turns.slice(0,at+(w.last?0:1)))
+        break
+      }
+      history.push(...x.turns)
+      cursor = x.page?.nextCursor
+      check(cursor, 'Anchor missing; reconcile manually')
+    }
+    for (const t of history.reverse()) {
+      if (t.status === 'inProgress') return true
+      check(['completed','failed','interrupted'].includes(t.status), 'Unknown turn status')
+      let marker
+      if (w.mode === 'marker') {
+        check(t.status === 'completed', 'Source stopped: '+t.status)
+        const answer = t.items.filter(i=>i.type==='agentMessage' && i.phase==='final_answer').at(-1)
+        check(!t.itemPage?.hasMore && !answer?.truncated && (!answer || typeof answer.text === 'string' && answer.text.length < 20000), 'Incomplete answer')
+        if (!answer && (t.items.length >= 100 || t.itemPage?.hasMore)) throw Error('Check clipped turn')
+        marker = answer?.text.split(/\r?\n/).find(line=>w.markers.includes(line))
+        if (marker === undefined) { w.last = t.id; continue }
+      }
+      w.event = {event:w.mode,...target(w),turnId:t.id,registrationTurn:w.turnId,status:t.status,...(marker===undefined?{}:{marker})}
+      w.state = 'ready'
+      return false
+    }
+    return false
+  }
+  async function run(rows, budgetMs=300000) {
+    check(Number.isFinite(budgetMs) && budgetMs >= 0, 'Invalid observation budget')
+    const end = Date.now()+budgetMs
+    while (true) {
+      const active = []
+      let pending = false
+      for (const w of rows.filter(w=>w.state==='watching')) {
+        try {
+          if (await inspect(w)) {
+            if (!active.some(a=>same(a,w))) active.push(target(w))
+          } else if (w.state==='watching') pending=true
+        } catch(e) { w.state='paused'; w.reason=String(e).slice(0,180) }
+      }
+      if (rows.some(w=>w.state==='ready')) return 'deliver'
+      if (!active.length && !pending) return 'idle'
+      if (Date.now()>=end) return 'resume'
+      if (!active.length) {
+        await sleep(5000)
+        return 'resume'
+      }
+      const result = await read('wait_threads',{targets:active,timeoutMs:Math.min(pending?10000:120000,Math.max(1,end-Date.now()))})
+      if (!result.timedOut && !result.wake) return 'check-inbox'
+      if (!result.timedOut && result.wake.reason !== 'turnCompleted') return 'attention'
+    }
+  }
+  function beginSend(rows,w) {
+    check(rows.includes(w) && w.state === 'ready' && w.event, 'Event is not ready')
+    w.state = 'sending'
+    return w.event
+  }
+  function settleSend(rows,w,outcome) {
+    check(rows.includes(w) && (w.state === 'sending' || w.state === 'paused' && w.reason === 'delivery-unknown'), 'No send to reconcile')
+    check(['sent','unknown','not-sent'].includes(outcome), 'Unknown delivery outcome')
+    if (outcome === 'sent') rows.splice(rows.indexOf(w),1)
+    else if (outcome === 'unknown') { w.state='paused'; w.reason='delivery-unknown' }
+    else { w.state='ready'; delete w.reason }
+  }
+  return {discover,command,run,beginSend,settleSend}
+})
