@@ -55,7 +55,7 @@ try:
     assert head == sys.argv[2]
     for name in ['deploy/relay-deploy.py', 'deploy/config.py', 'deploy/installed_config.py',
                  'deploy/deployment_lock.py', 'deploy/ansible_transport.py', 'consumer/consumer-config.mjs',
-                 'contracts/src/execution-defaults.mjs', 'reviewer/src/executable-cr-v2.json']:
+                 'deploy/native_installation.py', 'deploy/native_maintenance.py']:
         path = release / 'reviewed-source' / name
         for entry in [path, *path.parents]:
             info = entry.lstat()

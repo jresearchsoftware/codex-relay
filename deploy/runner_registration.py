@@ -17,18 +17,14 @@ def register_runner(target, key, values, revision, token, guard):
         raise RuntimeError('runner-registration-token-invalid-input;fresh registration token required')
     if guard is None or guard.poll() is not None:
         raise RuntimeError('host-operation-guard-lost;inspect-before-retry')
-    extra = values.get('relay_execution_slot', 'primary') != 'primary'
-    general = extra or values['relay_runner_name'] in (
-        values['relay_general_runner_name'], '{{ relay_general_runner_name }}')
-    name = values['relay_runner_name'] if extra else values['relay_general_runner_name'] if general else values['relay_production_runner_name']
-    scope = values['relay_general_runner_registration_scope'] if general else 'organization'
-    group = (values['relay_general_runner_registration_group'] if general
-             else values['relay_production_runner_registration_group']) if scope == 'organization' else '-'
-    work = values['relay_runner_work_root'] if extra else values['relay_state_root'] + ('/general-runner/work' if general else '/runner/work')
+    # General members are registered by the shared pool reconciler. This
+    # owner-only interface binds the surviving Production Runner identity.
+    name = values['relay_production_runner_name']
+    group = values['relay_production_runner_registration_group']
+    work = values['relay_state_root'] + '/runner/work'
     repository = values['relay_github_repository']
-    url = 'https://github.com/' + (repository.split('/')[0] if scope == 'organization' else repository)
-    helper = values['relay_runner_registration_helper_path'] if extra else values['relay_install_root'] + ('/relay-general-runner-registration' if general
-                                           else '/relay-runner-registration')
+    url = 'https://github.com/' + repository.split('/')[0]
+    helper = values['relay_install_root'] + '/relay-runner-registration'
     binding = f'url={url} name={name} label={",".join(values["relay_runner_labels"])} group={group} work={work}'
     from ansible_transport import TargetProcess
     process = TargetProcess(target, key, [helper, '--expect-binding', binding])
