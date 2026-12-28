@@ -31,13 +31,13 @@ def installed():
         source = root / 'opt' / namespace / 'releases' / REVISION / 'reviewed-source'
         for path in [config_root, claims, source]:
             path.mkdir(parents=True, mode=0o700)
-        for directory in ['controller/src', 'consumer', 'contracts/src', 'runtime/src']:
+        for directory in ['controller/src', 'consumer', 'contracts/src', 'runtime/src', 'deploy/native-github']:
             shutil.copytree(ROOT / directory, source / directory,
                             ignore=shutil.ignore_patterns('test', 'fixtures', 'test-support'))
         (source / 'reviewer/src').mkdir(parents=True)
         for path in (ROOT / 'reviewer/src').glob('*.json'):
             shutil.copyfile(path, source / 'reviewer/src' / path.name)
-        (source / 'deploy').mkdir()
+        (source / 'deploy').mkdir(exist_ok=True)
         shutil.copyfile(ROOT / 'deploy/writer_lock_lease.py', source / 'deploy/writer_lock_lease.py')
         (source / '.relay-source.json').write_text(json.dumps({'revision': REVISION}))
         (source.parents[2] / 'current').symlink_to(source.parent)

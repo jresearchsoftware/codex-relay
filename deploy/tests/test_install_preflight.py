@@ -173,10 +173,10 @@ class OldInstallationTests(unittest.TestCase):
         self.prepared = LocalPrepared(self)
         self.prepared.create()
         source = self.at(self.prepared.source)
-        for component in ['consumer', 'controller', 'contracts', 'runtime', 'reviewer/src']:
+        for component in ['consumer', 'controller', 'contracts', 'runtime', 'reviewer/src', 'deploy/native-github']:
             shutil.copytree(ROOT / component, source / component,
                             symlinks=True, ignore=shutil.ignore_patterns('node_modules', 'target', '__pycache__'))
-        (source / 'deploy').mkdir()
+        (source / 'deploy').mkdir(exist_ok=True)
         shutil.copyfile(ROOT / 'deploy/writer_lock_lease.py', source / 'deploy/writer_lock_lease.py')
         (source / '.relay-source.json').write_text(json.dumps({'revision': TARGET}))
         protect_fixture_source(source)

@@ -43,7 +43,7 @@ class InstalledConsumerBindingTests(unittest.TestCase):
         }
         artifacts = yaml.safe_load((ANSIBLE / 'roles/relay_artifacts/tasks/main.yml').read_text())
         # The product Git object supplies the complete unchanged module tree.
-        for name in ['controller', 'runtime', 'consumer', 'contracts', 'reviewer']:
+        for name in ['controller', 'runtime', 'consumer', 'contracts', 'reviewer', 'deploy/native-github']:
             shutil.copytree(ROOT / name, self.source / name,
                             ignore=shutil.ignore_patterns('target', '__pycache__'))
         for name in ['Stage the exact reviewed owner smoke dispatch artifact',

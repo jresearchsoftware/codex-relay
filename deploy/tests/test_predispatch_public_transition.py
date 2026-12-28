@@ -70,10 +70,10 @@ def real_gate(invocation, monkeypatch):
     with tempfile.TemporaryDirectory(prefix='relay-predispatch-public-', dir='/run') as temporary:
         root = Path(temporary)
         source, historical = root / 'candidate', root / 'historical'
-        for component in ['consumer', 'controller', 'runtime', 'contracts', 'reviewer/src']:
+        for component in ['consumer', 'controller', 'runtime', 'contracts', 'reviewer/src', 'deploy/native-github']:
             shutil.copytree(ROOT / component, source / component,
                 ignore=shutil.ignore_patterns('target', 'node_modules', '__pycache__'))
-        (source / 'deploy').mkdir()
+        (source / 'deploy').mkdir(exist_ok=True)
         for name in ['installation-contract.json', 'writer_lock_lease.py']:
             shutil.copyfile(ROOT / 'deploy' / name, source / 'deploy' / name)
         (source / '.relay-source.json').write_text(json.dumps({'revision': TARGET}))

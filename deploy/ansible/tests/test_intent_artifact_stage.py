@@ -659,7 +659,7 @@ class IntentArtifactStageTests(unittest.TestCase):
         if not node:
             self.skipTest('Node required for actual candidate import closure')
         source = self.root / 'release/reviewed-source'
-        for component in ('consumer', 'controller', 'runtime', 'contracts', 'reviewer'):
+        for component in ('consumer', 'controller', 'runtime', 'deploy/native-github', 'contracts', 'reviewer'):
             shutil.copytree(ANSIBLE.parents[1] / component, source / component,
                 ignore=shutil.ignore_patterns('target', 'node_modules', '__pycache__'))
         product = ANSIBLE.parents[1]
@@ -769,7 +769,7 @@ class IntentArtifactStageTests(unittest.TestCase):
         if not cargo or not shutil.which('ansible-playbook'):
             self.skipTest('native Cargo and Ansible required for complete artifact stage')
         product = ANSIBLE.parents[1]
-        for component in ('consumer', 'controller', 'runtime', 'contracts'):
+        for component in ('consumer', 'controller', 'runtime', 'deploy/native-github', 'contracts'):
             shutil.copytree(product / component, self.repository / component, dirs_exist_ok=True,
                 ignore=shutil.ignore_patterns('target', 'node_modules', '__pycache__'))
         shutil.copyfile(product / 'reviewer/src/executable-cr-v2.json',

@@ -229,7 +229,7 @@ class GitConsumerHistoryRecoveryTests(unittest.TestCase):
         self.root = Path(self.directory.name)
         self.root.chmod(0o755)
         self.source = self.root / 'source'
-        for component in COMPONENTS:
+        for component in [*COMPONENTS, 'deploy/native-github']:
             shutil.copytree(ROOT / component, self.source / component,
                 ignore=shutil.ignore_patterns('__pycache__', 'node_modules', 'target'))
         self.protect_source(self.source, REVISION)
