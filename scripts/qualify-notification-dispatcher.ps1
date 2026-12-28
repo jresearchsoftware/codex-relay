@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory)][string]$SourceRevision,
     [Parameter(Mandatory)][string]$ExpectedHelperSha256,
     [ValidateSet('both', 'split')][string]$ProofMode = 'both',
+    [ValidateSet('both', 'project')][string]$PreviewScope = 'both',
     [string]$UserProjectionArchive,
     [string]$ExpectedUserProjectionSha256
 )
@@ -42,6 +43,7 @@ function CheckInventory([string]$Directory, [string[]]$Expected) {
 }
 
 try {
+    Check ($ProofMode -eq 'split' -or $PreviewScope -eq 'both') 'Project-only preview requires split proof'
     $Vibe = (Resolve-Path -LiteralPath $Vibe).Path
     $ExportArchive = (Resolve-Path -LiteralPath $ExportArchive).Path
     Check ((Hash $Vibe) -eq $ExpectedVibeSha256.ToLowerInvariant()) 'VibeVM asset hash mismatch'
@@ -145,12 +147,14 @@ auth = "none"
     $listed = InvokeVibe @('--offline','--json','skill','list') | ConvertFrom-Json
     Check ($listed.count -eq 1 -and $listed.skills[0].package -ceq $receipt.package) 'Wrong selected Skill provider'
     $install = @('--offline','--json','skill','install','--skill','notification-dispatcher','--agent','codex','--scope')
-    # Preview BOTH scopes. Windows's native user home is not redirected by HOME.
-    $plan = InvokeVibe ($install + @('both','--dry-run','--yes')) | ConvertFrom-Json
-    Check (@($plan.results).Count -eq 2) 'Expected both native scope previews'
+    # Explicit project-only split never asks Vibe to inspect the live USER target.
+    # The default both-scope preview still preserves native conflict refusal.
+    $plan = InvokeVibe ($install + @($PreviewScope,'--dry-run','--yes')) | ConvertFrom-Json
+    Check (@($plan.results).Count -eq $(if ($PreviewScope -eq 'both') { 2 } else { 1 })) 'Wrong native preview count'
     $projectPlan = @($plan.results | Where-Object scope -eq 'project')
     $userPlan = @($plan.results | Where-Object scope -eq 'user')
-    Check ($projectPlan.Count -eq 1 -and $userPlan.Count -eq 1) 'Wrong native scope previews'
+    Check ($projectPlan.Count -eq 1 -and $userPlan.Count -eq $(if ($PreviewScope -eq 'both') { 1 } else { 0 })) 'Wrong native scope previews'
+    $userDryRunPath = if ($PreviewScope -eq 'both') { $userPlan[0].path } else { $null }
     Check (Inside $projectPlan[0].path) 'Project target escapes disposable isolation; no projection applied'
     $applyScope = 'project'
     if ($ProofMode -eq 'both') {
@@ -191,14 +195,21 @@ auth = "none"
         vibe_version = $version; vibe_sha256 = $ExpectedVibeSha256.ToLowerInvariant()
         helper_sha256 = $ExpectedHelperSha256.ToLowerInvariant(); calls = $calls
         fixture_root = $taskRoot; selected_skill_paths = $locations
-        proof_mode = $ProofMode; native_user_dry_run_path = $userPlan[0].path
+        proof_mode = $ProofMode; native_preview_scope = $PreviewScope
+        native_user_preview_performed = ($PreviewScope -eq 'both')
+        native_windows_user_preview_performed = ($IsWindows -and $PreviewScope -eq 'both')
+        native_user_dry_run_path = $userDryRunPath
         native_user_write_performed = ($ProofMode -eq 'both')
         native_windows_user_write_performed = ($IsWindows -and $ProofMode -eq 'both')
         user_projection_archive_sha256 = $ExpectedUserProjectionSha256
         user_projection_provenance_sha256 = $userProvenanceHash
         user_projection_provenance = $userProvenance
         limitation = $(if ($ProofMode -eq 'split') {
-            'Native USER write not performed by this probe. Native preview/project proof on the reported OS plus transported verified Linux USER bytes; Windows Desktop execution/callback needs separate evidence.'
+            if ($PreviewScope -eq 'project') {
+                'Native USER preview/write not performed by this probe. Native project preview/write/repeat on the reported OS plus transported verified Linux USER bytes; Windows Desktop execution/callback needs separate evidence.'
+            } else {
+                'Native USER write not performed by this probe. Native preview/project proof on the reported OS plus transported verified Linux USER bytes; Windows Desktop execution/callback needs separate evidence.'
+            }
         } else { 'Native projection on the reported OS and PowerShell loader only; Desktop discovery and callback need separate evidence.' })
     } | ConvertTo-Json -Depth 10
 } catch {

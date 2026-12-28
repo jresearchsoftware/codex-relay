@@ -50,13 +50,34 @@ the exact export ZIP and actual verified Linux USER projection ZIP with
 `PROJECTION.json`. The PR handoff supplies their source revision, SHA-256,
 export payload digest, native content hash and qualifier script digest.
 
-Windows PM runs the existing PowerShell qualifier with `-ProofMode split` on
-those same artifacts. This previews both native scopes, installs/repeats only
-the guarded project scope, and hash-checks/loads the transported Linux USER
-bytes. It does not write the actual Windows USER Skill or exercise live
-Desktop callbacks. The private JSON report includes actual paths; public
-evidence retains only source/hash identity and the exercised boundary.
-Linux or PowerShell-on-Linux evidence does not establish native Windows proof.
+Windows PM first exercised `-ProofMode split` on candidate
+`eb0c447c4e92dab5a8058e9eea39737edf94447a`. Native VibeVM 1.0.12's both-scope
+dry-run resolved the real Windows USER directory despite isolated HOME and
+refused a locally modified Vibe-owned Skill before projection writes. This is
+an observed conflict refusal, not successful Windows split qualification. The
+owner preserves that installation and selects the explicit project-only
+preview variant below; there is no fallback that ignores a failed check.
+
+Windows PM uses `-ProofMode split -PreviewScope project` with the exact new-head
+artifacts. This performs native project preview/write/repeat with containment
+checked before projection, and hash-checks/loads the same transported Linux
+USER bytes with complete provenance and inventory. It requests no native USER
+preview or write. The report states `native_preview_scope: project`, both USER
+preview/write flags false, and `native_user_dry_run_path: null`.
+The default `-ProofMode split` still previews both scopes and retains native
+conflict refusal. `-ProofMode both` retains both previews and containment of
+both targets; a project-only preview combined with it is invalid before any
+native call. Neither split variant exercises live Desktop callbacks.
+
+The Node qualification regression invokes the real PowerShell script against
+modeled Vibe process responses and a disposable conflicting USER fixture. It
+checks no USER requests in the explicit project-only variant, native project
+preview/write/repeat, required matching Linux provenance, escaping project
+refusal, and preserved default/full behavior and guards. This is modeled
+Windows USER-resolution evidence on Linux, not native Windows proof. The actual
+Linux package/export qualification remains separate. The private JSON report
+includes paths; public evidence retains only source/hash identity and the
+exercised boundary.
 
 ## Small Improvements reconciliation
 

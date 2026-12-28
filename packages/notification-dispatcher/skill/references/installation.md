@@ -67,14 +67,29 @@ Do not install over the existing unmanaged working personal Skill. A collision
 requires preserving it and choosing a genuinely isolated OS profile for evaluation, or an
 explicitly authorized migration later. This Task leaves that installation intact.
 
-For this candidate's split qualification, native Windows previews both scopes
-and actually installs/repeats only the guarded project scope. Linux separately
-performs native USER install/repeat in its isolated test home. Its exact verified
+For split qualification, `-ProofMode split` defaults to previewing both native
+scopes and actually installs/repeats only the guarded project scope. A native
+USER preview can itself refuse existing locally modified USER files, even when
+HOME points at a disposable fixture. Preserve that refusal and installation.
+When explicitly selecting qualification independent of live USER state, use
+`-ProofMode split -PreviewScope project`: this previews/writes/repeats only the
+contained project target and never requests a native USER preview or write.
+The report records that narrower boundary and a null USER dry-run path. There
+is no automatic fallback after a failed both-scope preview. `-ProofMode both`
+still requires the default both-scope preview and containment of both targets;
+combining it with project-only preview is rejected before native calls.
+
+Both split variants require the same verified Linux USER projection archive,
+complete source/export linkage, file inventory, helper digest and selected
+loader checks. Linux separately performs native USER install/repeat in its
+isolated test home. Its exact verified
 Skill bytes and source/hash provenance are transported unchanged into a Windows
-disposable fixture for explicit Desktop loading alongside the project copy.
+disposable fixture for selected-helper loading alongside the project copy.
 This is qualification transport, not an alternative installer. Native Windows
 USER writing is not exercised or claimed; normal personal adoption retains the
-native command above and its separate owner authority.
+native command above and its separate owner authority. Project-only preview
+also supplies no native Windows USER preview evidence. Neither split variant
+establishes live Desktop discovery or callbacks.
 
 ## Coexistence and explicit selection
 

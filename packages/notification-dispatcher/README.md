@@ -94,6 +94,12 @@ exact committed candidate with the existing Shared Publisher and exercises both
 projections using disposable settings, HOME and consumers. Results and
 Windows-specific evidence belong to the exact candidate's PR; source checks do
 not establish live adoption or recipient wake.
+The PowerShell qualification regression uses the real qualifier with modeled
+Vibe responses in disposable Linux fixtures when PowerShell is available;
+otherwise it reports the unavailable capability. It checks explicit
+project-only split independence from USER drift, provenance and containment,
+and the retained both-scope conflict guards. This modeled process evidence
+does not replace native Windows qualification.
 
 Before a separately authorized first public release, reconcile the proposed
 coordinate and version with the then-current public destination, independently
