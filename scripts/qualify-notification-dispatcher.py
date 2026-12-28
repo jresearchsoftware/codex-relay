@@ -122,15 +122,15 @@ const rows=[];nd.command(rows,'sender',{action:'WATCH',hostId:'local',threadId:'
 (async()=>{if(await nd.run(rows,0)!=='deliver'||rows[0].event.turnId!=='anchor')throw Error('Wire compatibility');
 nd.beginSend(rows,rows[0]);nd.settleSend(rows,rows[0],'unknown');
 if(await nd.run(rows)!=='idle'||rows[0].state!=='paused')throw Error('Uncertain delivery');
-let clock=0,done=false;
+let clock=0,waits=0;
 const pending=(0,eval)(fs.readFileSync(process.argv[1],'utf8'))(async name=>name==='wait_threads'
- ? {timedOut:false,wake:null}
- : {thread:{id:'fixture',hostId:'local'},turns:[{id:'anchor',status:done?'completed':'inProgress',items:[]}]},
+ ? (waits++,{timedOut:false,wake:null})
+ : {thread:{id:'fixture',hostId:'local'},turns:[{id:'anchor',status:waits>=4?'completed':'inProgress',items:[]}]},
  async ms=>{clock+=ms},()=>clock);
 const watches=[];pending.command(watches,'sender',{action:'WATCH',hostId:'local',threadId:'fixture',turnId:'anchor',mode:'turn-completed'});
-for(let i=0;i<3;i++){await pending.run(watches);if(pending.next(watches)!=='observe'||watches[0].state!=='watching')throw Error('Premature suspension')}
-if(clock!==15000)throw Error('Missing deterministic backoff');
-done=true;if(await pending.run(watches)!=='deliver')throw Error('Late completion missed');
+let checkpoints=0;
+if(await pending.pump(watches,{checkpoint:()=>{checkpoints++}})!=='deliver')throw Error('Late completion missed');
+if(waits!==4||clock!==20000||checkpoints<5)throw Error('Continuous pump/backoff missing');
 pending.beginSend(watches,watches[0]);pending.settleSend(watches,watches[0],'sent');
 if(pending.next(watches)!=='idle')throw Error('One-shot delivery');
 process.stdout.write('SELECTED_HELPER_OK\\n');})().catch(e=>{console.error(e.message);process.exit(1)});"""

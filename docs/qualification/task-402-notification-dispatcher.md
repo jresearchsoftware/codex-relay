@@ -34,20 +34,42 @@ model to pause unresolved watches after repeated immediate empty returns. Such
 returns also lacked code-owned backoff. That prose/continuation boundary is
 corrected rather than claiming a nonexistent helper timeout-to-pause transition.
 
-The helper now owns `next(rows)`: `observe`, `deliver` or `idle`. Budget yields,
-normal timeouts, source attention, empty/no-change reads and intermediate finals
-never by themselves pause or expire a watch. Quick unproductive wakes back off
-for up to five seconds before yielding for inbox work; actual read/evidence
-errors and unknown sends keep their separate pause/reconciliation behavior.
-The caller drains incoming commands and follows `next` in the same dispatcher
-turn. This is volatile in-turn observation, with no store, daemon or restart.
+The first correction supplied `next(rows)` and backoff. The owner then observed
+both selected forms at `41e05a3` end dispatcher turns with active marker watches
+after two/three normal resume slices. An active exact-turn source sleeping for
+120 seconds also outlived the project dispatcher's three slices (52 seconds),
+with no callback. A separate USER exact-turn callback succeeded, but did not
+qualify the failing continuation boundary or that complete candidate.
 
-Deterministic regressions advance a virtual clock through 33 minutes of active
-timeouts/budget yields and 28 minutes of idle/no-change reads after an
-intermediate final, through eventual one-shot delivery. Another regression
-checks 400 immediate empty, timeout and stale-completion wakes per shape with
-bounded backoff and later cancellation/replacement. This is simulated elapsed
-time, not a claim of a live Windows soak.
+The correction moves routine continuation above `run` into one awaited,
+executable `pump`. Budget yields, timeouts, source attention, empty/no-change
+reads and intermediate finals remain inside that call, with bounded backoff.
+It returns only for delivery, a real error, a genuine native inbox interruption,
+or no observing/ready rows. No TTL or count-based expiry is added. The Skill
+supplies complete copyable functions.exec and functions.wait cells and forbids
+assistant finalization while a pump cell or observing watch remains. Executable
+suppression of routine slice returns is testable in code; compliance with the
+running-cell wait protocol remains a model/client boundary requiring Windows
+observation. Actual read/evidence errors and unknown sends retain their separate
+pause/reconciliation behavior. All registrations remain volatile.
+
+The Windows PM confirmed that a native incoming UNWATCH interrupts wait_threads
+with the parsed response `{"message":"Wait interrupted by new input.","timedOut":false}`
+and no wake/polls fields, followed by the actual delegation in model context.
+Only this typed control response is an inbox boundary. Ordinary timedOut true,
+wake null and even changed true polls continue internally. Idle sources also
+receive bounded native waits, preserving inbox opportunities without a guessed
+self-history command parser or cross-cell cache signaling.
+
+Deterministic regressions keep a single pump pending through three ordinary
+slices of a 120-second exact-turn source, through 33 minutes of active waits,
+and through 28 minutes of idle/no-change reads after an intermediate final, all
+through eventual one-shot delivery. Active and idle inbox interruption cases
+exercise cancellation/replacement and resumed delivery. Existing regressions
+also cover 400 immediate empty, timeout and stale-completion wakes per shape.
+These are simulated elapsed times, not claims of a live Windows soak. Temporal
+counterexamples and responsibility allocation settle this bounded choice;
+additional FPF method retrieval would not change it.
 
 ## Linux
 
@@ -187,12 +209,17 @@ Use the native Windows project projection and transported verified Linux USER
 projection as the two explicitly selected inputs for helper execution; a native
 callback through each can reuse the same bounded fixture sequence. Identify the
 USER input as transported bytes, not a native Windows user installation.
-Exercise ordinary no-event wait/budget yields for an active source and
-idle/no-change yields after an intermediate final. Verify `next: observe` and
-`state: watching`, continue the same watch and then verify its eventual callback.
-Do not pause because of wait count or elapsed time. Record actual observed
-durations; the deterministic long-duration cases do not substitute for the
-Desktop helper/native sender boundary and do not claim a live 28-minute soak.
+Use the complete pump launch cell and functions.wait protocol from the selected
+Skill. Exercise an active exact-turn source across multiple ordinary slices
+(including the prior 120-second/three-slice counterexample), and idle/no-change
+observation after an intermediate final before a later exact marker. The pump
+must remain running through routine slices; the dispatcher must not finalize
+before eventual delivery. Interrupt both active and idle observation with native
+UNWATCH, inspect the genuine inbox return, then cancel/replace and resume the
+pump. Check bounded backoff and no duplicate callback. Do not pause because of
+wait count or elapsed time. Record actual durations and running-cell lifecycle;
+the deterministic long-duration cases do not substitute for this Desktop
+helper/native sender proof or claim a live 28-minute soak.
 
 Report which selected path/version actually executed, exact source/registration
 and result correlation, send count, native receiver wake and absent ACKs.

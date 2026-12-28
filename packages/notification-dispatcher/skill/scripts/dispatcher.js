@@ -5,6 +5,8 @@
   const id = s => typeof s === 'string' && /^[a-zA-Z0-9_:.-]{1,256}$/.test(s)
   const target = w => ({hostId:w.hostId, threadId:w.threadId})
   const same = (a,b) => a.hostId === b.hostId && a.threadId === b.threadId
+  const cursorKey = w => JSON.stringify([w.hostId,w.threadId])
+  const waitCursors = new Map()
   async function discover() {
     const found = new Set(), seen = new Set()
     let cursor
@@ -88,36 +90,66 @@
     if (rows.some(w=>w.state==='ready')) return 'deliver'
     return rows.some(w=>w.state==='watching') ? 'observe' : 'idle'
   }
-  async function run(rows, budgetMs=300000) {
+  async function run(rows, budgetMs=300000, stopOnError=false) {
     check(Number.isFinite(budgetMs) && budgetMs >= 0, 'Invalid observation budget')
     const end = now()+budgetMs
     const backoff = () => sleep(Math.min(5000,Math.max(0,end-now())))
     let quickWake = false
     while (true) {
       const active = []
+      const observed = []
       let pending = false
+      let failed = false
       for (const w of rows.filter(w=>w.state==='watching')) {
         try {
           if (await inspect(w)) {
             if (!active.some(a=>same(a,w))) active.push(target(w))
           } else if (w.state==='watching') pending=true
-        } catch(e) { w.state='paused'; w.reason=String(e).slice(0,180) }
+          if (w.state==='watching' && !observed.some(a=>same(a,w))) observed.push(target(w))
+        } catch(e) { w.state='paused'; w.reason=String(e).slice(0,180); failed=true }
       }
+      if (failed && stopOnError) return 'error'
       if (next(rows)==='deliver') return 'deliver'
       if (next(rows)==='idle') return 'idle'
       if (now()>=end) return 'resume'
-      if (!active.length || quickWake) {
+      if (quickWake) {
         await backoff()
         return 'resume'
       }
       const started = now()
-      const result = await read('wait_threads',{targets:active,timeoutMs:Math.min(pending?10000:120000,Math.max(1,end-now()))})
+      const targets = (active.length ? active : observed).map(t=>({...t,
+        ...(waitCursors.has(cursorKey(t)) ? {afterCursor:waitCursors.get(cursorKey(t))} : {})}))
+      const result = await read('wait_threads',{targets,timeoutMs:Math.min(pending?10000:120000,Math.max(1,end-now()))})
+      // Confirmed native control result, not a marker or text from a source item.
+      if (result?.timedOut===false && result.message==='Wait interrupted by new input.'
+        && !Object.hasOwn(result,'wake') && !Object.hasOwn(result,'polls')) return 'inbox'
+      check(typeof result?.timedOut==='boolean' && !Object.hasOwn(result,'message'), 'Unsupported native wait result')
+      for (const poll of result.polls ?? []) {
+        const address = {hostId:poll.thread?.hostId,threadId:poll.thread?.id}
+        if (typeof poll.cursor==='string' && targets.some(t=>same(t,address)))
+          waitCursors.set(cursorKey(address),poll.cursor)
+      }
       quickWake = now()-started < 1000
       if (!result.timedOut && result.wake?.reason !== 'turnCompleted') {
         if (quickWake) await backoff()
-        return 'check-inbox'
+        return 'resume'
       }
     }
+  }
+  async function pump(rows, {checkpoint=()=>{},sliceMs=300000}={}) {
+    check(Number.isFinite(sliceMs) && sliceMs>0, 'Invalid pump slice')
+    await checkpoint(rows)
+    while (next(rows)==='observe') {
+      const started = now()
+      let reason
+      try { reason=await run(rows,sliceMs,true) }
+      finally { await checkpoint(rows) }
+      if (reason==='inbox' || reason==='error') return reason
+      // Ordinary slice completion stays inside this awaited cell, never a model handoff.
+      if (next(rows)==='observe' && now()-started<1000)
+        await sleep(Math.max(0,5000-(now()-started)))
+    }
+    return next(rows)
   }
   function beginSend(rows,w) {
     check(rows.includes(w) && w.state === 'ready' && w.event, 'Event is not ready')
@@ -131,5 +163,5 @@
     else if (outcome === 'unknown') { w.state='paused'; w.reason='delivery-unknown' }
     else { w.state='ready'; delete w.reason }
   }
-  return {discover,command,run,next,beginSend,settleSend}
+  return {discover,command,run,pump,next,beginSend,settleSend}
 })

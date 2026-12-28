@@ -55,8 +55,11 @@ The source contribution derives from three owner-supplied files. Input SHA-256:
 | `scripts/dispatcher.js` | `b06ecaaeae1de875bc68573bba4601e16178bcf1f2e04f0c4595138ab0148e86` |
 
 The source package adds explicit selected-directory loading, command shape
-validation, refusal of incomplete item pages, continuing observation/backoff and
-modeled send-state transitions.
+validation, refusal of incomplete item pages, an executable continuous
+observation pump with bounded backoff and modeled send-state transitions.
+The Skill supplies copyable launch/wait cells: normal slice returns stay inside
+the pump, while a confirmed native inbox interruption permits command handling.
+The client must keep waiting for a running cell instead of finalizing its turn.
 The helper performs only reads; the caller retains permission, native sender
 verification, inbox/cancellation reconciliation and the actual send.
 The [MIT license](LICENSE) and metadata apply to the complete package.

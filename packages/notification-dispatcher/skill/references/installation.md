@@ -100,9 +100,14 @@ Before updating, reconcile any active/unknown sends and outstanding watches with
 their original native records. Registrations remain volatile; never introduce a
 subscription file. Ordinary wait timeouts, slice-budget yields, idle/no-change
 reads and nonmatching intermediate finals never expire or pause an existing
-watch. Continue with the helper's `next(rows)` decision and bounded backoff;
-elapsed time or a count of empty returns is not an error. Actual evidence/read
-errors and uncertain sends still need their documented reconciliation.
+watch. Launch the Skill's complete continuous `pump` cell and hold its returned
+running cell with `functions.wait` until it settles. Ordinary `run` slices stay
+inside that one executable pump; do not finalize a dispatcher turn while a pump
+or observing watch remains. Idle sources receive native waits too, allowing the
+confirmed native new-input interruption to return control for registrations and
+cancellations. Empty wakes and source changes are not inbox commands. Elapsed
+time or a count of empty returns is not an error. Actual evidence/read errors
+and uncertain sends still need their documented reconciliation.
 A projection update does not restart the dispatcher or grant
 send permission. Choose the new reviewed package version, intentionally update
 the consumer's requirement and native lock with `vibe update`, inspect selected

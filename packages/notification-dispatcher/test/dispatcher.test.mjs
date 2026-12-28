@@ -198,7 +198,7 @@ test('early wait return allows dynamic registration and cancellation before obse
       thread: { id: args.threadId, hostId: 'local' } };
   });
   rows = register(nd);
-  assert.equal(await nd.run(rows), 'check-inbox');
+  assert.equal(await nd.run(rows), 'resume');
   assert.equal(await nd.run(rows), 'deliver');
   assert.equal(waits, 1); assert.equal(rows.length, 1);
   assert.equal(rows[0].sender, 'second'); assert.equal(rows[0].event.threadId, 'added');
@@ -206,14 +206,15 @@ test('early wait return allows dynamic registration and cancellation before obse
 
 test('idle sources back off once, empty/paused sets return idle and source attention preserves observation', async () => {
   const sleeps = [];
-  const nd = helper(async () => page([turn('anchor', 'working')]), async ms => sleeps.push(ms));
+  const nd = helper(async name => name === 'wait_threads' ? { timedOut: false, wake: null, polls: [] }
+    : page([turn('anchor', 'working')]), async ms => sleeps.push(ms));
   assert.equal(await nd.run(register(nd)), 'resume'); assert.deepEqual(sleeps, [5000]);
   assert.equal(await nd.run([]), 'idle');
   const attention = helper(async name => name === 'wait_threads'
     ? { timedOut: false, wake: { reason: 'needsApproval' } }
     : page([turn('anchor', '', 'inProgress')]));
   const watching = register(attention);
-  assert.equal(await attention.run(watching), 'check-inbox');
+  assert.equal(await attention.run(watching), 'resume');
   assert.equal(attention.next(watching), 'observe');
   await assert.rejects(nd.run([], NaN), /Invalid observation budget/);
 });
@@ -252,6 +253,7 @@ test('intermediate final plus idle/no-change for over 27 minutes continues throu
   let time = 0, reads = 0, yields = 0;
   const markerAt = 28 * 60 * 1000;
   const nd = helper(async name => {
+    if (name === 'wait_threads') return { timedOut: false, wake: null, polls: [] };
     assert.equal(name, 'read_thread'); reads++;
     const intermediate = turn('anchor', 'Intermediate result\nRELAY_HANDOFF_EXTRA');
     return page(time < markerAt ? [intermediate]
@@ -288,7 +290,7 @@ test('repeated immediate empty/timeout/stale wakes have code-owned backoff witho
     }, async ms => { assert.equal(ms, 5000); sleeps++; time += ms; }, () => time);
     const rows = register(nd);
     for (let i = 0; i < 400; i++) {
-      assert.ok(['resume', 'check-inbox'].includes(await nd.run(rows)));
+      assert.equal(await nd.run(rows), 'resume');
       assert.equal(nd.next(rows), 'observe');
       assert.equal(rows[0].state, 'watching');
     }
@@ -313,6 +315,113 @@ test('one-shot sending is recorded first; uncertain delivery pauses without auto
   assert.throws(() => nd.beginSend(rows, row), /not ready/);
   nd.settleSend(rows, row, 'sent'); assert.equal(rows.length, 0);
   assert.throws(() => nd.settleSend(rows, row, 'sent'), /No send/);
+});
+
+test('one continuous pump holds a 120-second exact-turn source past three normal resume slices', async () => {
+  let time = 0, waits = 0, settled = false, cursor;
+  const checkpoints = [];
+  const nd = helper(async (name, args) => {
+    if (name === 'wait_threads') {
+      assert.equal(args.targets[0].afterCursor, cursor);
+      waits++; time += args.timeoutMs; cursor = 'position-' + waits;
+      return { timedOut: true, wake: null, polls: [{ cursor, changed: true,
+        thread: { id: 'source', hostId: 'local' }, latestTurn: { id: 'anchor', status: 'inProgress' } }] };
+    }
+    return page([turn('anchor', 'finished', time < 120000 ? 'inProgress' : 'completed')]);
+  }, async ms => { time += ms; }, () => time);
+  const rows = register(nd, watch({ mode: 'turn-completed', markers: undefined }));
+  const running = nd.pump(rows, { sliceMs: 20000, checkpoint: current => {
+    checkpoints.push(time);
+    if (time === 60000) {
+      assert.equal(settled, false);
+      assert.equal(current[0].state, 'watching');
+    }
+  } }).then(reason => { settled = true; return reason; });
+  assert.equal(await running, 'deliver');
+  assert.ok(checkpoints.includes(60000));
+  assert.equal(time, 120000); assert.equal(waits, 6);
+  assert.equal(nd.beginSend(rows, rows[0]).turnId, 'anchor');
+  nd.settleSend(rows, rows[0], 'sent');
+  assert.equal(await nd.pump(rows), 'idle');
+});
+
+test('one pump continues 33 minutes of active timeouts and budget slices to delivery', async () => {
+  let time = 0, slices = 0;
+  const nd = helper(async (name, args) => {
+    if (name === 'wait_threads') { time += args.timeoutMs; return { timedOut: true, wake: null, polls: [] }; }
+    return page([turn('anchor', 'done', time < 33 * 60000 ? 'inProgress' : 'completed')]);
+  }, async ms => { time += ms; }, () => time);
+  const rows = register(nd, watch({ mode: 'turn-completed', markers: undefined }));
+  assert.equal(await nd.pump(rows, { checkpoint: () => { slices++; } }), 'deliver');
+  assert.ok(time >= 33 * 60000 && slices > 3);
+  assert.equal(rows[0].event.status, 'completed');
+  nd.beginSend(rows, rows[0]); nd.settleSend(rows, rows[0], 'sent');
+  assert.equal(rows.length, 0);
+});
+
+test('one pump holds idle/intermediate marker observation over 27 minutes with native inbox opportunities', async () => {
+  let time = 0, waits = 0, sleeps = 0;
+  const nd = helper(async (name, args) => {
+    if (name === 'wait_threads') {
+      waits++; assert.ok(args.timeoutMs <= 10000);
+      assert.deepEqual(args.targets.map(({ afterCursor, ...address }) => address), [{ hostId: 'local', threadId: 'source' }]);
+      return { timedOut: false, wake: null, polls: [] };
+    }
+    const intermediate = turn('anchor', 'Intermediate\nRELAY_HANDOFF_EXTRA');
+    return page(time < 28 * 60000 ? [intermediate]
+      : [turn('result', 'Done\nRELAY_HANDOFF'), intermediate]);
+  }, async ms => { assert.ok(ms > 0 && ms <= 5000); sleeps++; time += ms; }, () => time);
+  const rows = register(nd, watch({ markers: ['RELAY_HANDOFF'] }));
+  assert.equal(await nd.pump(rows), 'deliver');
+  assert.ok(time >= 28 * 60000 && waits > 300 && sleeps > 300);
+  const event = nd.beginSend(rows, rows[0]);
+  assert.equal(event.turnId, 'result'); assert.equal(event.registrationTurn, 'anchor');
+  assert.equal(event.marker, 'RELAY_HANDOFF');
+  nd.settleSend(rows, rows[0], 'sent');
+  assert.equal(await nd.pump(rows), 'idle');
+});
+
+test('only the confirmed native inbox response releases a pump for cancellation and replacement', async () => {
+  for (const active of [true, false]) {
+    let time = 0, waits = 0, complete = false, inbox = true;
+    const nd = helper(async name => {
+      if (name === 'wait_threads') {
+        waits++;
+        if (inbox && waits === 4) return { message: 'Wait interrupted by new input.', timedOut: false };
+        return { timedOut: false, wake: null, polls: [] };
+      }
+      return page([turn('anchor', complete ? 'READY' : 'Intermediate',
+        active && !complete ? 'inProgress' : 'completed')]);
+    }, async ms => { time += ms; }, () => time);
+    const rows = register(nd, watch({ mode: 'turn-completed', markers: undefined }));
+    if (!active) {
+      rows.splice(0); nd.command(rows, 'sender', watch());
+    }
+    assert.equal(await nd.pump(rows), 'inbox');
+    assert.equal(waits, 4); assert.equal(rows[0].state, 'watching');
+    nd.command(rows, 'sender', { action: 'UNWATCH', ...source });
+    nd.command(rows, 'second', watch({ mode: 'turn-completed', markers: undefined }));
+    inbox = false; complete = true;
+    assert.equal(await nd.pump(rows), 'deliver');
+    assert.equal(rows.length, 1); assert.equal(rows[0].sender, 'second');
+    nd.beginSend(rows, rows[0]); nd.settleSend(rows, rows[0], 'sent');
+    assert.equal(await nd.pump(rows), 'idle');
+  }
+});
+
+test('real evidence errors release the pump and unknown delivery is never resumed', async () => {
+  const nd = helper(async () => { throw Error('Read unavailable'); });
+  const rows = register(nd);
+  assert.equal(await nd.pump(rows), 'error');
+  assert.equal(rows[0].state, 'paused');
+  assert.match(rows[0].reason, /Read unavailable/);
+  assert.equal(await nd.pump(rows), 'idle');
+  const delivery = helper(async () => page([turn('anchor', 'READY')]));
+  const ready = register(delivery);
+  assert.equal(await delivery.pump(ready), 'deliver');
+  delivery.beginSend(ready, ready[0]); delivery.settleSend(ready, ready[0], 'unknown');
+  assert.equal(await delivery.pump(ready), 'idle');
+  assert.equal(ready[0].reason, 'delivery-unknown');
 });
 
 test('positive non-delivery reconciliation alone permits retry, and cancellation wins', async () => {
