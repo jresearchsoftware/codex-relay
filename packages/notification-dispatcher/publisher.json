@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "repository": "jresearchsoftware/codex-relay",
+  "repository_id": 1374717037,
+  "branch": "main",
+  "ci_workflow": ".github/workflows/relay-exact-head-validation.yml",
+  "packages": [
+    {
+      "coordinate": "org.jresearch.ai/notification-dispatcher",
+      "root": "packages/notification-dispatcher",
+      "adapter": "tree-v1",
+      "files": [
+        "LICENSE",
+        "LICENSES.json",
+        "README.md",
+        "skill/LICENSE",
+        "skill/SKILL.md",
+        "skill/agents/openai.yaml",
+        "skill/references/installation.md",
+        "skill/scripts/dispatcher.js",
+        "vibe.toml"
+      ],
+      "destination": "https://github.com/jrs-vibevm/org.jresearch.ai.notification-dispatcher.git",
+      "disclosure": "public-source",
+      "redistribution": {
+        "status": "approved",
+        "license": "MIT",
+        "approval": "https://github.com/jresearchsoftware/codex-relay/issues/402"
+      }
+    }
+  ]
+}

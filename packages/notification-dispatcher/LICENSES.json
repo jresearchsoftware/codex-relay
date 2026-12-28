@@ -1,0 +1,15 @@
+{
+  "package": "org.jresearch.ai/notification-dispatcher",
+  "version": "1.0.0",
+  "license": "MIT",
+  "components": [
+    {
+      "name": "Notification Dispatcher",
+      "copyright": "2026 Codex Relay contributors",
+      "license": "MIT",
+      "source": "https://github.com/jresearchsoftware/codex-relay/tree/main/packages/notification-dispatcher",
+      "origin": "Owner-supplied personal Skill imported under Task #402; repository MIT contribution terms apply."
+    }
+  ],
+  "included_dependencies": []
+}

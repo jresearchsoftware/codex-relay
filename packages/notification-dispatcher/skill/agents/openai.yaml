@@ -1,0 +1,3 @@
+interface:
+  display_name: "Notification Dispatcher"
+  short_description: "Watch a Codex turn or exact final-answer line"
