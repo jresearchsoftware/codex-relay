@@ -186,7 +186,11 @@ Relay installation or consumer state. Its candidate checks do not run the
 consumer deployment. The Ubuntu compatibility runner uses its distribution's Bubblewrap package
 and packaged AppArmor profile for the native App Server filesystem sandbox.
 The `Codex CLI compatibility` job in the same exact-head
-workflow runs the credential-free probe of the exact official Codex release and
+workflow runs the complete ordinary-UID `npm run test:deployment`, including
+the real Bubblewrap C/awk/OpenSSL isolation case, on its prepared hosted runner.
+This complements Standard App Server environments whose restricted filesystem
+cannot execute that nested isolation probe; a partial local run is not equivalent.
+The job also runs the credential-free probe of the exact official Codex release and
 targeted workflow, launcher and diagnostic tests under an ordinary UID. The probe
 mounts synthetic site policy and temporary storage in a private mount namespace.
 Codex starts as the ordinary runner user and creates its native sandbox there. It uses

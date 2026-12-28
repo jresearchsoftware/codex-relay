@@ -84,20 +84,22 @@ For a fresh, unassigned Codex Relay root, use the actual project environment.
 
 A Windows App connected to Debian uses the Debian default. WSL or SSH shell
 commands leave the role and assignment intact. Task Coordinator waits for one
-explicit Task. Project Manager stays the owner's single contact for delegated
-work and launches through the supported route, without directly dispatching
-a Task Developer or Reviewer. Use exact admitted titles. Role choice grants
-no execution, access, approval, publication or deployment authority.
+explicit work assignment; a routine inquiry needs no Issue. Project Manager
+stays the owner's single contact for delegated work and launches through the
+supported route, without directly dispatching a Task Developer or Reviewer.
+Preserve supplied exact titles. Role choice grants no execution, access,
+approval, publication or deployment authority.
 
 Use [Using FPF Library](docs/using-fpf-library.md) when framing or materially
 revising a Task, advising the owner on a substantive choice, making a significant
 design decision, or independently reviewing a material solution. Assess applicability
 and challenge the framing, alternatives and allocation of responsibility.
 
-These instructions govern **owner-admitted Relay/Codex development**. The
+These instructions govern **owner-authorized Relay/Codex development**. The
 [product user manual](packages/codex-relay/skill/references/workflow.md#owner-acceptance-and-execution-routes)
 also defines owner acceptance and ordinary authorized standalone/manual work;
-native admission and publication rules apply to the Relay route. Ordinary
+Controller admission/publication rules remain scoped to that retained route;
+new Relay work follows the local Native contract. Ordinary
 human contributors use [CONTRIBUTING.md](CONTRIBUTING.md); they do not need
 Task/Step admission, an installed Relay consumer or Codex UI tools to propose
 a change.
@@ -105,10 +107,15 @@ a change.
 ## Select the execution workflow
 
 Apply the [route and authority binding](docs/codex/native-workflow.md#route-and-authority)
-first. Controller remains the default. The independently accepted local Native
-pilot requires explicit owner selection or verified Native re-entry and is
-outside the Shared Task Handoff lifecycle under TH-001. Preserve all applicable
-common topics and existing Controller and standalone bindings.
+first. Native is the default and sole execution route for new Relay work. The accepted
+local Native contract is outside the Shared Task Handoff lifecycle under TH-001;
+Relay's [own generated ChatGPT Instructions integration](chatgpt/README.md) is
+retired under the explicit #407 owner amendment. Other consumers retain their
+applicable conditional TH-029 obligations.
+Preserve applicable common topics and existing Controller and standalone/manual
+assignments under their original frozen authority and recovery bindings. Retained
+runtime services do not offer a fresh Controller route. Discussion, authoring and
+preparation do not themselves authorize execution.
 
 ## Shared governance and Relay routing
 
@@ -170,126 +177,22 @@ when necessary.
 
 ## Task identity and startup rename
 
-Follow the canonical [manual result PR Step-label procedure](packages/codex-relay/skill/references/workflow.md#manual-result-pr-step-labels)
-for manual Codex responsibility, Issue/admission consistency checks and the
-shared Writer projection for validated manual results. Task #177 is included in
-Task #199; the old manual-executor labeling workaround is superseded.
+For new Native work, use the [Native authority and intake](docs/codex/native-workflow.md#route-and-authority):
+current Issue requirements for tracked work, attributable owner choices, ordinary
+PR/review evidence and concise reports. Short inquiries need no Issue; substantive
+research, operational results and multiple PRs use their actual deliverables.
+There are no mandatory Native service fields, formal Decisions, Step allocation,
+admission, machine Outcomes or executable CRs. PM maintains agreed Issue prose
+and closes verified completed Issues. Preserve private routing outside public
+records. The following retained route applies only to original Controller work and
+old manual handoffs.
 
-`Task N` is canonical GitHub Issue `#N`, not a separately allocated number.
-A Task/Issue defines the authorized goal, boundaries, and completion/closure
-intent. Shared TH-026 defines equivalent names for both closure modes. Qualified
-Relay tooling requires the existing spellings. Canonical Task producers
-must include exactly one explicit
-`Issue closure policy: keep-open` or `Issue closure policy: close-authorized`
-field in the live Issue body, using `close-authorized` only with owner authority.
-CR producers preserve that Issue decision when updating canonical authority;
-a CR does not independently authorize closure. Missing, malformed or conflicting
-closure metadata prevents automatic closure with a visible warning; it is not
-evidence of an owner-selected indefinite hold.
-Author concrete completion/closure conditions beside that single field through
-[Relay closure authoring](contracts/README.md#closure-policy-authoring), binding
-TH-002/003/026 to trusted v4 Decisions. Use `close-authorized` for whole-Task
-completion on the designated final merge or through the authorized no-PR
-completion path. Before a guarded merge, owner continuation verifies completion
-and native closing linkage. Use `keep-open` with a stated condition for
-trusted continuation and a non-closing reference on any PR. Once that
-preauthorized condition and all other obligations are verified,
-trusted owner continuation closes without a policy-change Decision or another
-discretionary permission prompt. Preserve explicit holds and old admitted terms. A native CR cannot change Task-wide closure authority. Retained v3 keeps
-its original charter/Request rules; exact result acceptance and protected owner
-continuation remain mandatory.
-After an explicit `Authority model: github-native-v1` migration, the Issue is
-the stable charter. In the current schema-v4 source contract, trusted Decisions
-amend durable semantics and Writer creates the sole immutable
-Step/profile/route/scope admission snapshot at execution. A new complete public
-Request is unnecessary; ordinary comments remain selected evidence. Already
-admitted schema-v3/legacy operations preserve their selected authority, Steps,
-bodies and replay/recovery behavior through their frozen original runtime. Use the
-[GitHub-native contract](contracts/README.md#github-native-task-authority) and
-paired qualified Reviewer/controller. Source changes alone do not upgrade or
-qualify an installation. Labels and bounded titles are projections,
-not a second Step authority. The former owner metadata CLI and legacy Node
-parsers are retired from the current product.
-On a paired, qualified schema-v4 installation, fresh Task work or remediation
-must use the current v4 authority path. An unmarked Task stops with an actionable
-protocol mismatch; use current authority or an explicitly owner-authorized
-migration before admission. Historical Requests provide no current execution
-fields. A current decisive remediation CR must use schema v4, and fresh old-schema
-authority publication is refused.
-Safe completion, Outcome publication and recovery of an exact already-admitted
-old attempt use its frozen original source and bindings. This is a
-fresh-execution boundary, not a blanket support cutoff for older installations.
-Fresh durable Decision/CR publication also uses current v4 authority;
-exact reserved old publication recovery and old admitted-result acceptance remain
-supported without creating a new old-schema governance chain.
-Current authority may retain an exact trusted schema-v3 Decision as provenance
-when later active v4 Decisions replace every effective field; existing evidence
-needs no additional Decision or formal supersession. Still-effective unhandled
-v3 semantics stop fresh admission with `CURRENT_PROTOCOL_REQUIRED`. Exact
-admitted v4 results preserve their selected Decision references and body hashes.
-Historical v3 Requests remain opaque and supply no current execution fields.
-Shared TH-006–009 owns Step and thread semantics. Writer's execution-time
-allocation below implements it; historical embedded Step descriptions supply
-no future admission authority.
-
-Use these complete titles, with a concise purpose:
-
-- Implementation: `Task N — Step S — <purpose>`.
-- Remediation: `Task N — Step S — CR-N-NNN — <CR purpose>`.
-
-Preserve an exact title supplied by live task/CR authority, including an
-explicit phase qualifier. Step is a positive, explicitly resolved value.
-For a new schema-v4 execution, an explicit owner instruction to start an agreed
-local Task authorizes the orchestration assistant to apply `codex-ready-app-server`
-or `codex-ready-manual` for the agreed route on
-the canonical target through its supported
-owner-authenticated GitHub connection. Send the agreed command without a second
-owner action or a start-certifying Decision. A fresh launch has no admission,
-Step or handoff for that execution yet. Writer verifies the native event against
-the configured owner identity, consumes it once and allocates Step in protected
-admission state. Charter creation, Decisions, CR publication and labels do not
-allocate Step. At a genuinely new routed admission, Writer reads the canonical Issue's single
-valid `step-N` position under its existing serialization lock and compares it
-with successful durable admissions. The next Step is N+1; without a label it is
-last admitted Step+1, or 1 when neither exists. An owner-maintained position
-above Writer history permits standalone iterations. A position below successful
-history, malformed/conflicting labels, overflow or a concurrent position change
-fails with an actionable diagnostic. Rejected launches allocate no Step;
-same-attempt replay/recovery retains its Step. The label supplies numbering,
-never execution or admission authority. Writer projects the position only after
-durable admission and verifies the native result.
-Titles and `step-S` labels project admitted state.
-Exact already-admitted schema-v3/legacy attempts keep the Step and metadata
-checks of their frozen original source. Same-attempt replay or publication
-repair changes no Step; approval does not increment it. New work uses current
-v4 admission, without a successor Request or owner new-phase CLI. Read the
-protected snapshot for current admitted identity; do not infer it from prose,
-commits or the largest historical Step.
-Follow the original ready event, run and applicable Writer publication to
-verified automatic execution start, the complete manual handoff or a concrete
-terminal diagnostic. Label presence and wrapper success alone establish none
-of these. Reconcile missing or conflicting metadata for an already-admitted
-attempt, or uncertainty about a previous launch, against the original evidence
-before further dispatch. Never repeat the ready command to resolve uncertainty.
-Step labels alone do not launch work or grant authority. The
-[Issue template](.github/ISSUE_TEMPLATE/codex-task.md) supplies
-the authoring baseline; its creation is not admission or dispatch.
-
-For an owner-launched manual session, rename the current Codex task at startup
-to the exact title from the admitted snapshot/handoff. An exact old attempt
-keeps the title supplied by its original admitted handoff. A backlog Decision or ready label alone
-does not supply a future Step/title.
-Use the native task-title tool once with only `title` (omit `threadId`); search
-deferred tools if it is not initially visible. Recording the title only in a
-prompt, PR or Outcome is insufficient. When the current native tool surface can
-read back the persisted title, compare it with the exact requested title. A
-successful rename call alone does not prove persisted state. Report the call
-result and any read-back mismatch, truncation or unavailable verification
-truthfully. An unavailable/failed rename or unverified exact title is
-non-blocking; do not repeat the rename to chase a match. Preserve the supplied
-Task/Step identity; never infer a new Step from history. Automatic runtime
-execution already passes its resolved title to Codex and does not require a
-worker to discover or invoke the UI rename tool.
+Retained Controller work must read the complete
+[Task identity and startup rename procedure](docs/codex/controller-identity.md)
+before authoring/using its identity, metadata, dispatch or manual handoff.
+That procedure preserves the original authority, closure, Step/title, launch
+readback and one-shot rename obligations. The root anchor remains navigation;
+this relocation changes neither admission nor existing assignment terms.
 
 ## Canonical checkout and safe Git handoff
 
@@ -373,17 +276,17 @@ development policy, not a downstream consumer requirement.
 Use the canonical [progress-bounded execution policy](docs/execution-policy.md)
 for correction, stop, prior-state and work-preservation decisions.
 
-For Relay work, default ordinary repository-only implementation or remediation
-to automatic execution when its required unprivileged checks are available to
-the governed worker. The owner may also authorize the ordinary standalone/manual
+For retained Controller work, its original contract selects automatic or
+admitted manual execution when available. New Relay work follows Native with
+Standard as the ordinary target. Existing expressly authorized standalone/manual assignments retain their
 route in the Task workflow guide. Manual work is especially useful for required
 capabilities unavailable to the worker, protected operations outside disposable
 TEST authority, or human judgment or choice. This includes protected root
 qualification and live host/environment mutation outside that sandbox.
 When implementation and protected/manual qualification are both required to
-accept one Task objective, default to one owner-launched manual Codex Step
-covering implementation, tests, fixes and disposable or explicitly authorized
-qualification before one independent exact-head review. Preserve distinct owner,
+accept one Task objective, keep implementation, tests, fixes and authorized qualification within one
+coherent assignment before independent acceptance. Native target selection
+follows the PM delegation; retained Controller work keeps its original Step. Preserve distinct owner,
 source-acceptance, installation, credential and original-attempt native
 authorization boundaries. Route selection never expands Task/CR authority or
 overrides the progress-bounded execution stops above. An
@@ -438,20 +341,24 @@ reviewed version selection, candidate separation and rollback.
 
 ## Material User/Operator Contract Change Gate
 
-Apply the complete shared Contract/Decision Maintenance protocol. Relay records
-explicit material owner authorization in the live legacy Issue/CR, or the stable
-v4 charter and trusted Decision resolved into admission; retained v3 keeps its
-complete Request. Unauthorized material behavior is `OWNER_DECISION_REQUIRED`
-and blocks native approval. Review changed supported Relay commands,
-manual/automatic routes, actors, statuses, Outcomes and recovery through
-CD-003/004 and the native authority binding.
+Apply the complete shared Contract/Decision Maintenance protocol. For Native,
+preserve explicit material owner choices and rationale in the current Issue and
+attributable ordinary discussion; PM cannot change the agreed goal, reserved
+product choices or protected boundaries. Retained Controller work records
+authorization in the original Issue/CR, or stable v4 charter and trusted
+Decision resolved into admission; retained v3 keeps its complete Request.
+Unauthorized material behavior is `OWNER_DECISION_REQUIRED` and blocks native
+approval. Review changed supported Relay commands, manual/automatic routes,
+actors, statuses, Outcomes and recovery through CD-003/004 and the native
+authority binding.
 
 ## Independent review and finding provenance
 
-Before review, read the canonical [review and finding-provenance
+For retained Controller review, read the canonical [review and finding-provenance
 contract](reviewer/README.md#independent-review-and-finding-provenance).
-Independent native acceptance stays bound to the complete exact head and live
-Task/CR authority; implementation helpers and deterministic checks supply evidence.
+Native review follows its [local review contract](docs/codex/native-workflow.md#review-and-integrate).
+Independent acceptance stays bound to the complete current result and agreed
+requirements; source PR approval uses the exact full head; implementation helpers and deterministic checks supply evidence.
 The material user/operator contract-change gate above remains binding.
 
 ## Minimum sufficient ceremony
@@ -465,7 +372,9 @@ requirement origin, durable decisions and documentation maintenance. Concrete
 [Relay control bindings](docs/execution-policy.md#proportional-controls-and-operator-usability)
 retain required candidate checks and protected operations.
 
-Wait for required native CI, but leave reconstructible CI/status results in
+Developer owns validation and CI; substantive Native review may overlap CI,
+but required checks, validation gaps and material warnings must resolve before
+final approval. Leave reconstructible CI/status results in
 their native records instead of posting another PASS comment or Outcome update.
 Use GH-011 and IR-007/008 to trace requirements, assess completed optional-check
 failures and handle unsolicited App suites under the existing review.
@@ -480,7 +389,7 @@ entrypoint, identifier, shell or execution context. Deterministic PASS does not
 replace independent judgment. Keep inner corrections within the admitted goal
 and the progress-bounded stops above.
 
-CD-005–007 owns promotion and same-change documentation. Relay executable
+CD-005–007 owns promotion and same-change documentation. Retained Controller executable
 Task authority uses its trusted Decision/legacy compatibility mechanisms;
 component policy belongs in the existing owning contract.
 

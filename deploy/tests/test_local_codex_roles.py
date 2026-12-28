@@ -81,5 +81,6 @@ def test_unassigned_task_coordinator_waits_before_workflow_actions():
     entry, _ = guidance.split("After accepted boot", 1)
     assert "(../../AGENTS.md#conversation-role-at-startup)" in entry
     entry = " ".join(entry.split())
-    assert "Without one explicit Task assignment, wait" in entry
+    assert "Without one explicit work assignment, wait" in entry
+    assert "A routine inquiry can be assigned without an Issue" in entry
     assert "including Task selection, launch and re-entry." in entry

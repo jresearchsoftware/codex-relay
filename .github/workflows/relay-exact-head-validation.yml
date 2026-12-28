@@ -156,7 +156,7 @@ jobs:
             deploy.ansible.tests.test_codex_runtime_contract \
             deploy.ansible.tests.test_production_codex_launcher_binding \
             deploy.ansible.tests.test_production_diagnostic
-          node --import ./consumer/test-support/consumer-env.mjs --test deploy/ansible/tests/codex-launcher-*.test.mjs deploy/ansible/tests/diagnostics-*.test.mjs deploy/ansible/tests/diagnostic-snapshot.test.mjs
+          npm run test:deployment
 
   installed-runtime:
     name: Installed runtime proof

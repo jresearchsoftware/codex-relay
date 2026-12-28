@@ -1,5 +1,12 @@
 # Architecture
 
+New Relay work uses the [local Native workflow](codex/native-workflow.md) by
+default: current Issue prose, direct App assignments, ordinary Writer publication,
+independent review and PM guarded integration/completion. It supports inquiries,
+no-PR research/operational results and multiple PRs. Runtime retirement and
+consumer migration are later increments; the Controller implementation below
+continues to serve retained assignments and installed consumers unchanged.
+
 Relay connects GitHub task authority to a contained Codex worker and back to
 an exact PR head. One configured Writer installation serves an explicit
 repository allowlist through the same App/installation and shared settings.
@@ -17,7 +24,7 @@ current github-native-v1/schema-v4 model. Capacity one uses the same pool.
 Fresh SERIAL installation, migration and scheduling paths are retired.
 
 This document describes the Controller source design. The Relay-local
-[Native source-PR workflow](codex/native-workflow.md) runs directly in Codex App
+[Native workflow](codex/native-workflow.md) runs directly in Codex App
 and uses ordinary GitHub evidence with explicitly selected App identities.
 It does not enter the Controller flow below. Native Privileged TEST thread
 preparation binds the approved server/project/thread/workspace and reads effective

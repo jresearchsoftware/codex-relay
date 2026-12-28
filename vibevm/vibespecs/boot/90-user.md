@@ -31,7 +31,8 @@ version/rollback semantics are in docs/codex/SUBAGENTS.md and docs/vibevm.md.
 Resolve the [execution workflow](../../../docs/codex/native-workflow.md#route-and-authority)
 through root AGENTS before workflow-specific reading. Use the existing
 Relay product Skill for Controller and the [local Native Skill](../../../.agents/skills/codex-relay-native/SKILL.md)
-for explicitly selected Native source-PR work in this repository. Resolve
+for new Native work in this repository; existing Controller assignments retain
+their original contracts. Resolve
 conversation role through the
 [root startup rule](../../../AGENTS.md#conversation-role-at-startup)
 independently of execution workflow and permission profile. The
@@ -89,15 +90,17 @@ requirements from its own handoff.
 
 ## Validate and hand off
 
-For newly admitted schema-v4 manual work, submit structured results through the
-bounded owner-connected `submit_manual_outcome` MCP capability to protected
-Writer. Writer publishes one canonical Outcome; a public owner result-copy
-comment is unnecessary. Retained schema-v3 attempts keep their supported
-publication/recovery path. No-PR qualification uses independent Task Approval;
-source PRs require independent native exact-head review. Keep material findings,
-warnings, evidence gaps and limitations visibly readable before one folded
-canonical machine block. Preserve full handoff prompt bytes and historical body
-hashes; rendering changes grant no execution or publication authority.
+For retained Controller assignments, the following Outcome and capability
+procedures preserve their original route. For newly admitted schema-v4 manual
+work, submit structured results through the bounded owner-connected
+`submit_manual_outcome` MCP capability to protected Writer. Writer publishes one
+canonical Outcome; a public owner result-copy comment is unnecessary. Retained
+schema-v3 attempts keep their supported publication/recovery path. No-PR
+qualification uses independent Task Approval; source PRs require independent
+native exact-head review. Keep material findings, warnings, evidence gaps and
+limitations visibly readable before one folded canonical machine block. Preserve
+full handoff prompt bytes and historical body hashes; rendering changes grant no
+execution or publication authority.
 
 If a required connected App/Reviewer/Writer tool is missing or exposes an
 outdated input schema, stop the affected native operation and identify the
@@ -105,7 +108,8 @@ capability and qualified installation needed. An authorized standalone/manual
 route follows the Task workflow guide; it cannot fabricate native admission or
 replace an admitted attempt's publication/recovery. Never substitute legacy/v3
 publication or routing for new v4 work. The caller checks its available tools; the server cannot observe a stale
-client cache or an inaccessible connected App. See the
+client cache or an inaccessible connected App. New Native work uses ordinary
+Writer/Reviewer GitHub access, not these Controller admission/MCP capabilities. See the
 [capability contract](../../../reviewer/README.md#current-protocol-capabilities).
 
 Use Linux for the runtime and filesystem boundary tests. Run affected suites
@@ -130,6 +134,9 @@ not qualify consumer sudo wrappers, process isolation, credentials, ingress or
 a production service.
 Native checks and independent review remain separate evidence.
 
+For Native, publish and read back the ordinary exact-result PR handoff under
+the local Native procedure; no machine Outcome is required. The following
+canonical Outcome rule applies only on its retained Controller route.
 Describe the problem and final behavior in the PR. Report the exact final head,
 material validation evidence and limitations in one top-level Codex Outcome on
 the canonical authority. Link required native checks instead of restating their
@@ -145,8 +152,10 @@ A successful orchestration status does not resolve a warning. If a required
 primary warning or annotation surface cannot be inspected, state the evidence
 gap and do not claim that no warnings were observed.
 
-Future task files include `## Recommended model budget` with recommended model,
-effort, rationale and escalation/de-escalation conditions. The task author
+Choose an adequate execution profile from the project defaults and explicit
+authority. Native Tasks need no mandatory profile or budget form. Retained
+Controller task files include `## Recommended model budget` with recommended
+model, effort, rationale and escalation/de-escalation conditions. The task author
 resolves the model explicitly or delegates it to the admitted consumer
 configuration, using the ordinary project profile above unless overridden.
 Omitted effort/Subagents fields inherit the defaults in [root AGENTS](../../../AGENTS.md); an explicit

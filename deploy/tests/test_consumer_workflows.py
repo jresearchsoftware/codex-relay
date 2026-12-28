@@ -123,8 +123,7 @@ class ConsumerWorkflowTests(unittest.TestCase):
                       'deploy.ansible.tests.test_production_codex_launcher_binding',
                       'deploy.ansible.tests.test_production_diagnostic'):
             self.assertIn(suite, contracts['run'])
-        for suite in ('codex-launcher-*.test.mjs', 'diagnostics-*.test.mjs', 'diagnostic-snapshot.test.mjs'):
-            self.assertIn('deploy/ansible/tests/' + suite, contracts['run'])
+        self.assertIn('npm run test:deployment', contracts['run'])
         release = next(step for step in steps if 'qualify_codex_cli.sh' in step.get('run', ''))
         self.assertEqual(release['run'], 'bash deploy/ansible/tests/qualify_codex_cli.sh')
         self.assertLess(steps.index(release), steps.index(contracts))

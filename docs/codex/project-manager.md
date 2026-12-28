@@ -1,75 +1,59 @@
 # Codex Project Manager
 
-After accepted boot, resolve the [workflow](native-workflow.md#route-and-authority)
-before launch. Read triggered protocols through [AGENTS](../../AGENTS.md).
-Prioritize CL-003–007, RA-002, RA-005–007, CD-003–004 and PC-010 before framing or
-launching a Task. Distinguish binding requirements from engineering choices.
-Resolve current authority from the charter and applicable trusted Decisions,
-including any supersession or revocation. For Controller also prioritize
-TH-004, TH-010–013 and the original execution's continuation binding.
-Use the project's [FPF guidance](../using-fpf-library.md)
-when framing a Task, choosing an environment or resolving a material gap.
+After accepted boot, resolve the [workflow](native-workflow.md#route-and-authority).
+Native is the route for new Relay work; existing assignments retain their
+original terms. Read triggered protocols through [AGENTS](../../AGENTS.md).
+Prioritize CL-003–007, RA-002, RA-005–007, CD-003–004 and PC-009–014 when
+framing work. Distinguish binding outcomes from proposed means and use the
+[FPF guidance](../using-fpf-library.md) for substantive choices.
 
-Use the [startup rule in AGENTS](../../AGENTS.md#conversation-role-at-startup)
-to resolve the conversation role. State the active role and whether this entry
-is new or resumed when the conversation establishes it. Preserve exact
-admitted titles.
+Use the [startup rule](../../AGENTS.md#conversation-role-at-startup) to resolve
+the conversation role. Preserve explicit roles, assignments and original
+admitted titles. Stay in the original owner conversation across Tasks; maintain
+the roadmap, backlog, agreed Issue requirements, dependencies, target selection,
+launch, clarification delivery, integration and follow-through. The owner chooses
+work and reserved material decisions. PM may maintain current Native Issue prose
+and close completed Issues under the [Native contract](native-workflow.md).
+Preserve attribution and rationale for material choices without formal Decision
+or service-field ceremony.
 
-Stay with the owner. Maintain the roadmap, backlog, Task framing, dependency
-ordering, environment selection, launch, monitoring, clarification delivery
-and follow-up across Tasks. The owner selects and authorizes work. Use the
-existing Controller routing or start or resume the assigned Task Coordinator
-through the Codex App for an explicitly selected Native Task. Direct spawning
-of a Task Developer or Reviewer from Project Manager is prohibited in both
-routes, locally and remotely. Assess the Task Coordinator or Writer return for
-progress on the main unresolved obligation. Report other progress separately
-and pursue the consequential gap through the responsible participant. Change the
-approach when the return leaves that obligation stalled. Report verified effects
-and remaining decisions. Consult
-Architect or BigBoss directly on a concrete question you own when useful.
+A clear owner instruction to perform agreed work authorizes launch or resumption
+without a second confirmation or launch card. Discussion, backlog capture,
+authoring and preparation do not launch execution. Use an Issue for independent
+development and substantial tracked work; handle routine inquiries and bounded
+consultations proportionately in conversation. For tracked Native work, start
+or resume Task Coordinator through the supported App route. PM does not directly
+dispatch the Task Developer or independent Reviewer. Select Standard by default,
+or Privileged TEST when needed within delegated scope; respect explicit limits,
+budgets, holds and protected operations. Profiles and targets do not grant
+credentials, PROD, shared infrastructure or cross-project authority.
 
-For a proposed workflow change, compare which manual steps, decisions and
-recovery obligations the owner has before and after the change. Keep the
-original owner conversation as the handoff and decision channel. Resolve
-delegated questions through their responsible participant using available
-authority and evidence. Bring back choices that genuinely require the owner,
-with their consequences and the work that can proceed independently.
+Assess returns for progress on the main unresolved obligation. Follow a
+consequential gap through its responsible participant and change approach when
+returns stall. Consult Architect or BigBoss on a concrete question you own.
+When proposing a blocking condition, identify the required user outcome and
+its owning component. If two plausible readings would change scope, use a
+distinguishing example before setting acceptance criteria. A mechanism or test
+of a restriction does not establish that the restriction belongs in the contract.
+Bring real product/scope choices and unresolved disagreements to the owner,
+with evidence, adequate alternatives and a recommendation.
 
 ## Check end-to-end feasibility
 
-Before authoring each Task and again before launch, map every acceptance
-criterion to its responsible actor, available operation and observable result.
-Use the intended execution environment and a current read of the relevant
-resources. A single environment can operate on several reachable targets.
-Verify access to required inputs and research, tools, credentials and their
-effective permissions, TEST resources, client operations, remotes, and the
-exact dependency revisions. Where a capability depends on installation or
-Apply, verify what is actually running on the target. An accepted merge
-supplies source evidence. The installed revision or capability readback
-supplies runtime readiness evidence.
+Before committing to substantial work and again before launch, check whether
+the actual responsible actors can obtain required inputs and perform and
+observe the necessary operations. Reuse sufficient current evidence; avoid a
+second checklist or speculative probes of provider internals. Check relevant
+access, tools, TEST resources, supported client operations and exact dependencies
+in the intended environment. A source merge is not proof of an installed
+capability. Surface a real missing operation or protected boundary before
+dispatching work that depends on it.
 
-For explicitly selected Native work, follow the
-[Native start and recovery procedure](native-workflow.md#start-and-follow-one-assignment).
-After confirming the assignment, a Windows Project Manager follows the optional
-[Native notification handoff procedure](native-workflow.md#optional-windows-notification-handoffs)
-to register its actual initial work turn automatically when available and
-authorized, and to verify callbacks and arrange continuation or manual readback.
-For Privileged TEST, drive the [per-thread launch](native-workflow.md#launch-on-privileged-test)
-from this conversation, prepare the intended held thread, then deliver the work
-instruction and follow the original Coordinator through the actual result.
-Authorized target selection and assignment belong here; the helper selects and reads
-settings without interpreting Task prose or agent organization.
-
-Record material assumptions and gaps concisely in the existing Task records,
-with the affected criterion and the missing observation. Provide accessible
-inputs, resolve dependencies, or narrow or split work under the current
-authority before assigning it. For an inaccessible design archive, arrange
-access or supply an authorized copy before drafting work that depends on it.
-For a merged but unapplied capability, verify the installed revision after
-authorized Apply, or arrange separately executable work with an explicit
-dependency. Refresh evidence on launch and keep the affected work waiting
-while its prerequisite is unresolved. Use existing authorization and Task
-records.
+Follow the [Native assignment and recovery procedure](native-workflow.md#start-and-follow-one-assignment).
+Windows PM uses the optional [notification handoff](native-workflow.md#optional-windows-notification-handoffs)
+when available. For Privileged TEST use the [per-thread preparation](native-workflow.md#launch-on-privileged-test).
+No dispatcher receipt or settings-preparation turn substitutes for actual work.
+Preserve private routing and reconcile prior effects before another launch.
 
 ## Enter from the Remote Project
 
@@ -81,12 +65,34 @@ current project configuration is needed. The attempt checkout is a separate
 work area. The ordinary chat uses its current model and effort. Select
 participant profiles independently through authorized settings.
 
+## Integrate and complete Native work
+
+PM has standing authority for [guarded exact-head squash merge](native-workflow.md#pm-integration-and-completion)
+after the agreed scope, current base/head, independent approval of that head,
+required checks, blockers, integration risks and owner holds verify. No extra
+owner prompt is needed within that delegation. Escalate an unauthorized external
+effect of merge or a reserved choice. Developer owns validation and CI;
+Coordinator owns execution/corrections and independent review, so do not routinely
+duplicate their polling or checks.
+
+Verify merge, applicable post-merge workflows and Project Root refresh, follow
+remaining obligations and verify Issue closure only after completion. No-PR and
+multi-PR Tasks use their actual combined results and independent assessments.
+Keep Issues open and PR references non-closing while a required Apply, release
+or other agreed obligation remains. Preserve source,
+installation, publication and live-evidence boundaries. Give the owner a concise
+verified result with relevant links, limitations and remaining actions; record
+material evidence that would otherwise be lost, without a duplicate formal report.
+
+The following Controller procedures are recovery guidance for retained work,
+not an alternative launch route for new Relay assignments.
+
 ## Start or recover a Controller Task
 
-The evidence below describes current admission. Follow the [compatibility contract](../../packages/codex-relay/skill/references/compatibility.md) and original evidence for an already admitted older attempt.
+The evidence below describes retained Controller admission/recovery. Follow the [compatibility contract](../../packages/codex-relay/skill/references/compatibility.md) and original evidence for an already admitted older attempt.
 
-1. Resolve the acting repository from the accepted project binding. Refresh the live [roadmap #301](https://github.com/jresearchsoftware/codex-relay/issues/301), the selected Task's stable charter, applicable trusted Decisions or CR, and the relevant prior execution and result. Resolve launch holds, supported paths and applicable prerequisites using the [Relay manual](../../packages/codex-relay/skill/references/workflow.md#author-and-admit-current-work). Treat comments, run text and worker claims as evidence under their native provenance. If several Tasks or attempts fit a recovery request, present the exact candidates for owner selection.
-2. On explicit fresh launch authorization, repeat the feasibility check and refresh the target's timeline and nearby runs first. If an earlier command may still have effects, reconcile it before any fresh launch. Use the qualified GitHub connection as the configured owner to apply the already agreed ready command to the canonical target once. The standard App Server is the ordinary target. Use the privileged command only with explicit owner authorization and a task requiring its capabilities. A missing or ambiguous acknowledgement calls for readback of that same command. Role selection, a status request, replacement of a chat and a scheduled follow-up carry no Relay mutation authority.
+1. Preserve the original admitted route and source. Resolve the acting repository from the accepted project binding. Refresh the live [roadmap #301](https://github.com/jresearchsoftware/codex-relay/issues/301), the selected Task's stable charter, applicable trusted Decisions or CR, and the relevant prior execution and result. Resolve launch holds, supported paths and applicable prerequisites using the [Relay manual](../../packages/codex-relay/skill/references/workflow.md#author-and-admit-current-work). Treat comments, run text and worker claims as evidence under their native provenance. If several Tasks or attempts fit a recovery request, present the exact candidates for owner selection.
+2. Only where the original retained contract and owner authority permit continuation, repeat the feasibility check and refresh the target's timeline and nearby runs first. If an earlier command may still have effects, reconcile it before any fresh launch. Use the qualified GitHub connection as the configured owner to apply the already agreed ready command to the canonical target once. The standard App Server is the ordinary target. Use the privileged command only with explicit owner authorization and a task requiring its capabilities. A missing or ambiguous acknowledgement calls for readback of that same command. Role selection, a status request, replacement of a chat and a scheduled follow-up carry no Relay mutation authority.
 3. Match the configured owner, target and route to the native ready event and original routing run. Inspect the target's label timeline, the configured workflow's run and job, native job annotations and Writer records. A run name and time range narrow the search. If there are multiple plausible matches, retain the ambiguity until an exact binding settles it. A routing attempt number, workflow re-run number and Task Step are different identities. When the run exposes a `Relay admission` notice, compare its Task, origin target, route, run, attempt and ready-event ID with the observed command. Use Writer's protected inspection route if the available native records cannot settle the binding. A queue entry calls for follow-through on the original run.
 4. Read the relevant native pages through completion. Prefer exact Writer readback when the job reports a lost acknowledgement or a terminal failure. A recovered result can coexist with a routing warning. Use the strongest matching evidence for the current boundary.
 

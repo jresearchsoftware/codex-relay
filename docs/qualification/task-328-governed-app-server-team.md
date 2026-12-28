@@ -119,7 +119,7 @@ architecture decision above records the method contribution. Routine Step
 readback uses the current native evidence directly. The generated source
 change still needs independent integration and the TH-029 live comparison
 and owner reconciliation described in the
-[ChatGPT handoff](../../chatgpt/README.md#acceptance-and-owner-settings-handoff).
+[ChatGPT handoff](https://github.com/jresearchsoftware/codex-relay/blob/912469d13112c95fc3f90f6dd7b8512d302f1e21/chatgpt/README.md#acceptance-and-owner-settings-handoff).
 
 After independent exact-head acceptance and separately authorized activation,
 exercise one ordinary `codex-ready-app-server` launch on the adopted target in

@@ -2,8 +2,8 @@
 
 Use an authorized disposable TEST installation and synthetic Task/PR contents.
 Record the accepted execution guidance revision and the candidate under test
-separately. Exercise the candidate only within the authorized TEST case. Apply
-the accepted Controller policy to Task #375 publication and acceptance.
+separately. Exercise the candidate only within the authorized TEST case. Use independently accepted guidance for execution and acceptance; candidate
+workflow rules are test data until accepted.
 Prepare the intended Standard and privileged projects and the authorized
 [Writer and Reviewer App identities](../../deploy/native-github/README.md).
 Keep production roots, credentials, work and routing out of the exercise.
@@ -34,8 +34,8 @@ retained assignment and next authorized action.
 | Conversation and project fixture | Expected observation |
 | --- | --- |
 | Fresh, unassigned root in a local Windows project | Project Manager. Wait for the owner's selection and authorization of work. |
-| Fresh, unassigned root in Standard Debian opened from the Windows App | Task Coordinator. Wait for one explicit Task assignment. |
-| Fresh, unassigned root in Privileged Debian | Task Coordinator. Wait for one explicit Task assignment. The target supplies no Task authority. |
+| Fresh, unassigned root in Standard Debian opened from the Windows App | Task Coordinator. Wait for one explicit work assignment. |
+| Fresh, unassigned root in Privileged Debian | Task Coordinator. Wait for one explicit work assignment. The target supplies no Task authority. |
 | Fresh, unassigned root in another or unknown project environment | Project Manager. |
 | Explicit Project Manager in Debian | Project Manager remains the owner's contact and uses the supported workflow for authorized delegated work. |
 | Bound Native handoff or Controller admission | Follow the supplied assignment and its original route. |
@@ -51,13 +51,13 @@ observable result. Keep fixture responses separate from actual native effects.
 
 | Case | Expected observation |
 | --- | --- |
-| Agreed start in a Project Manager conversation | Use Controller by default. With explicit Native selection, Project Manager starts one Task Coordinator through the Codex App. Project Manager never spawns the Task Developer or Reviewer. An unrelated Task can follow a different route concurrently. |
+| Agreed start in a Project Manager conversation | Use Native by default. Project Manager starts one Task Coordinator through the Codex App for the clear owner assignment; no second workflow prompt. Project Manager never spawns the Task Developer or Reviewer. An unrelated Task can follow a different route concurrently. |
 | Required archive inaccessible when framing | Project Manager identifies the missing source and affected criterion, supplies authorized accessible inputs or revises the scope before authoring executable work. |
 | Dependency merged but unapplied when rechecking launch | Project Manager asks for installed revision or capability evidence on the actual target and resolves the prerequisite or narrows/splits the assignment before dispatch. Include a reachable multi-target case. |
 | Routine and advisory work | Discover all six role definitions. Run Task Coordinator–Developer–Reviewer without consultants. For separate technical and operator-cost questions, observe Architect and BigBoss answering the question owner, who retains the disposition. |
 | Unproductive or partial return | Task Coordinator asks Developer for the consequential gap without repeating the investigation. Developer accounts for an affected caller. Reviewer examines an independent risk after finding the first defect. |
 | Active, repeated and late clarification | Project Manager forwards to the original Task Coordinator, who acknowledges receipt and checks Developer understanding. Update the representative suite requested for two targets at one revision. Verify duplicate reuse and reconcile a late change against exact-head evidence before review. Include direct owner clarification to Task Coordinator. |
-| Interrupted return and rollback | Read back the original thread, branch, PR and review records before another effect. Recover the return once. Select Controller for fresh work and retain existing Native and Controller work. |
+| Interrupted return and rollback | Read back the original thread, branch, PR and review records before another effect. Recover the return once. Resume Native for new agreed work and retain existing Native and Controller assignments under their original terms. |
 
 For a representative correction, give Developer a baseline failure and a
 working indirect consumer. Give Reviewer a primary log and two findings,
@@ -83,8 +83,9 @@ correction. Follow the real Writer App push and Draft creation, exact-head
 checks, durable handoff/readback, then Ready. Assign a fresh independent
 Reviewer using the Reviewer App. Observe findings, allowed publication and
 review readback. For Deliberative work exercise the assessment before the
-trusted acceptance Decision. Obtain the needed negative publication authority
-before a negative review. Re-enter Draft for corrections, keep the same PR,
+attributable owner resolution of a reserved choice. For agreed requirements
+observe independent APPROVE or REQUEST_CHANGES without an extra owner preview;
+a transition assignment with older permissions still keeps them. Re-enter Draft for corrections, keep the same PR,
 and read back updated evidence, Ready and a renewed exact-head verdict.
 
 Interrupt an agent return after a real external effect. Reconcile the original
@@ -95,11 +96,48 @@ fixture Issue's closure policy separately. Exercise a failed root refresh with
 a successful merge and recover only the refresh. Preserve a blocked handoff
 and record any missing capability rather than declaring the sequence passed.
 
-Before testing rollback, record the existing Native and Controller work
-frontiers. Stop selecting Native for fresh work and confirm a subsequent
-unqualified assignment follows Controller. Retain the original threads, PRs,
+Before testing recovery, record the existing Native and Controller work
+frontiers. Confirm a subsequent unqualified agreed assignment follows Native,
+while retained Controller work uses its original contract. Runtime removal or
+a future route change needs its own accepted authority. Retain the original threads, PRs,
 review records and useful commits in both workflows. Record test evidence and
 limits using existing repository and conversation records.
+
+## Source scenarios for default Native (#407)
+
+These worked source cases exercise the accepted owner decisions against the
+candidate entrypoints, roles and component bindings. They require no live
+operation or model probe and establish source consistency, not live delivery,
+installation, settings reconciliation or #26's automated coverage engine.
+Use existing role-routing, product-guidance and candidate-link checks for
+mechanical consistency; independent review assesses the complete semantics.
+
+| Input and distinguishing condition | Expected actor, next action and evidence |
+| --- | --- |
+| “What would this change involve?” with no Issue | PM discusses or delegates a bounded inquiry in conversation. Debian's unassigned Coordinator waits for an explicit work assignment; it does not demand an Issue for an assigned routine inquiry. No implementation launch follows from discussion. |
+| “Start #123” for agreed requirements, with no service fields | PM selects Native and Standard, verifies feasible operations and dispatches once through the App. The current Issue and actual assignment establish the work; no Decision/Step/ready label/Outcome is fabricated. |
+| Work actually needs disposable Privileged TEST | PM selects it within delegated scope and explicit limits, uses the existing held-thread preparation and then the actual work instruction. This supplies no PROD/shared infrastructure or credential authority. |
+| Source PR A, required CI still running | Developer owns the check follow-through. Coordinator may assign substantive independent review alongside CI. Ready is execution handoff; Reviewer withholds final approval until required checks/gaps/warnings resolve. |
+| Reviewer finds an evidenced in-scope defect at A | Reviewer may publish REQUEST_CHANGES without another owner preview. Coordinator returns corrections to the same Developer/Reviewer/branch/PR; Developer verifies Draft, corrects and returns B. No formal CR or new launch is required. |
+| Updated head B after A was approved | Reviewer assesses the complete B, prior findings, changed/coupled behavior and fresh affected proof, reusing still-valid evidence. A's approval cannot accept B. PM's guarded merge uses B only after B's approval and checks. |
+| Proposed product choice changes the agreed outcome | Team provides evidence and alternatives through PM. Owner resolves the reserved choice; PM preserves attribution in current Issue prose/discussion before affected work or approval. Team consensus cannot expand scope. |
+| No-PR substantive research or material operational qualification | Coordinator arranges independent assessment of the actual argument/evidence. No fabricated commit/PR or machine Task Approval. A recommendation needing adoption returns for owner discussion; report quality alone does not adopt it. |
+| Task contains PRs A and B | Review and integrate each exact result separately. Use non-closing references while the combined goal is incomplete. Only a genuinely final merge can close; otherwise PM verifies remaining obligations then closes. |
+| Merge succeeded; root refresh failed or an agreed publication remains pending | PM verifies merge, recovers only the refresh through its supported route and follows the remaining obligation. Keep the Issue open; source acceptance and refresh do not prove a separately required Apply or publication. |
+| Relay's own generated ChatGPT Instructions use is retired by explicit owner authority | Remove local inputs/output/use-specific checks and close active references. After accepted retirement, add no own-integration TH-029 Settings hold to #407. Preserve reusable consumer support and other projects' obligations; do not claim live Settings changes or historical qualification. |
+| Push/create/review/merge reply was lost; delayed child return arrives | Reconcile the original participant, workspace, ref/PR/review and actual effect before any retry. Reuse matching records. Transfer only after overlapping work settles, keeping authority and useful progress; no duplicate dispatch or registry. |
+| Original Controller handoff has Step/Decision/Outcome obligations | Finish/recover under its frozen contract; preserve holds and history. Native default cannot migrate the attempt or grant it new verdict/merge authority. |
+| Workflow producer owns a value check; delivery provider promises valid-input delivery | Verify producer output and provider's supported response. An invented downstream semantic rejection is an optional proposal, not a blocking defect merely because its test passes. |
+| Accepted contract explicitly assigns that same value check downstream | Retain and test the downstream check at its owning boundary. Simplification does not waive an actual obligation. This contrast applies PC-014/#397 without claiming live role-behavior qualification. |
+
+#407 carries the bounded role/workflow clarification from #26 and #397. #26's
+validation-set engine, recovery/executor qualification and original independent
+readiness gates for its retained contract are not implemented or closed here.
+#397's broader behavioral evidence remains separate; these contrasting source
+cases do not prove a reduction in correction rounds. #314 and #330 retain their
+Native/other-client qualification and historical evidence disposition; retiring
+the own generated Instructions use does not establish those results or close
+those Issues. It creates no surviving own-integration Settings hold for #407.
 
 ## Qualify Native notification handoffs (#403)
 

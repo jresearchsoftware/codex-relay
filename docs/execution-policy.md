@@ -1,5 +1,16 @@
 # Progress-bounded execution
 
+For new Relay work, the [local Native contract](codex/native-workflow.md) owns
+execution, correction, pause/recovery and completion outside the Shared Task
+Handoff lifecycle. Preserve useful work, explicit limits and holds, independent
+exact-result acceptance, credential isolation and protected effects. Native
+uses ordinary reporting; it does not manufacture Step, admission, Outcome or
+executable CR records. Developer owns validation/CI, Coordinator directs in-scope
+corrections and PM handles reserved choices and authorized integration. The
+admitted runtime/status/collection procedures below retain their original scope
+for Controller and installed consumers. TEST authority, proportional controls
+and supported execution-warning acquisition remain applicable on both routes.
+
 The complete common execution-cycle, correction, preservation and stop semantics
 are owned by the adopted pinned
 [Shared Governance 12.5.2 Task Handoff protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/task-handoff.md),
@@ -159,7 +170,6 @@ The policy is supplied to the governed worker and manual handoff from the
 shared [execution-policy module](../runtime/src/execution-policy.mjs). The
 [routing contract](../controller/README.md) defines continuation mechanics.
 
-
 ## TEST Environment Authority
 
 A manual or automatic Codex execution that owns disposable TEST has full
@@ -222,8 +232,9 @@ files offline; maintenance uses the pinned lock and materialized content.
 
 ### Relay bindings
 
-The owning project's current scope and canonical owner authorization mean the
-live Issue/CR and, for migrated Tasks, its trusted Decisions and protected
+For Native, current scope and owner authorization use agreed Issue prose and
+attributable choices under the local Native binding. For retained Controller
+work, these mean the live Issue/CR and, for migrated Tasks, its trusted Decisions and protected
 admission. Retained schema-v3 attempts keep their selected complete Request.
 Shared guidance grants no Step, execution, publication, acceptance,
 recovery, deployment, merge or closure permission. Keep worker, Writer and
@@ -236,8 +247,9 @@ owns material contract-change and durable-decision semantics. Relay's
 retains `OWNER_DECISION_REQUIRED` until canonical owner amendment; consumer
 adoption does not alter native authority or authorize a runtime change.
 
-Use Relay's existing Task/PR, native checks, independent exact-head review and
-one Writer Outcome for evidence and disposition. Required full candidate
+Use existing Task/PR records, native checks and independent exact-result
+review for evidence and disposition. One Writer Outcome belongs only to its
+retained Controller route. Required full candidate
 checks and warning acquisition below remain product requirements. Shared IR
 owns finding provenance and exact-result evidence; shared PC owns assessment
 of the simplest authorized operator path.
@@ -285,7 +297,8 @@ human action. Continue useful authorized diagnosis before declaring a technical
 blocker. A local unresolved observability gap is a same-goal defect when it can
 be repaired safely. No diagnosis requirement overrides a protected boundary.
 
-A technical BLOCKED handoff with no source delta includes a compact
+For retained Controller work, a technical BLOCKED handoff with no source delta
+includes a compact
 `Technical Blocker Resolution Contract` with evidence-backed, nonempty fields:
 
 - `root_cause_status`: established cause or exact remaining uncertainty.

@@ -1,3 +1,6 @@
+<!-- The service contract below remains unchanged for installed consumers and
+retained Controller work. New Relay development uses the local Native workflow. -->
+
 # Reviewer MCP service
 
 This is a deliberately minimal custom Streamable HTTP transport, using pinned `axum 0.7.9` rather than an MCP crate because the required wire protocol is small and version-sensitive. It implements the narrow request/response subset of the [MCP Streamable HTTP transport](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports): JSON-RPC POST, JSON/SSE `Accept` negotiation, origin rejection, and no SSE GET session. It exposes `check_pr_review_target`, `submit_pr_review`, `read_pr_review_evidence` and `publish_task_authority`, plus the separately enabled `submit_manual_outcome` Writer handoff capability.
@@ -197,8 +200,13 @@ For required checks, deliberately enabled optional checks and unsolicited App
 suites, apply the [Relay result and acceptance binding](../docs/relay-guidance-ownership.md#result-and-acceptance-bindings).
 
 The [Relay-local Native workflow](../docs/codex/native-workflow.md#review-and-integrate)
-uses a fresh independent role and verified GitHub review via the explicitly
-selected Reviewer App. Its Writer-authored PR acceptance binding is separate
+is the route for new Relay work. It initially assigns a fresh independent role
+and uses verified GitHub review via the explicitly selected Reviewer App. For
+agreed requirements that independent role may publish APPROVE or REQUEST_CHANGES
+without another owner preview. Coordinator manages in-scope corrections and
+reuses the role by default; approval binds the complete current head. Native
+no-PR results receive ordinary independent assessment. Service-specific typed
+CR, Task Approval, formal Decision and receipt rules do not apply to that route. Its Writer-authored PR acceptance binding is separate
 from the Reviewer service's owner-created standalone and admitted PR bindings.
 The service capabilities below continue to apply on their existing routes.
 

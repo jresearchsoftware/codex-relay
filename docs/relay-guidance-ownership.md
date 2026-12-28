@@ -18,6 +18,14 @@ The historical
 [2.1.0 assessment](vibevm-semantic-coverage.md) remain evidence, not active policy.
 The bounded [migration assessment](relay-skill-compatibility.md#project-migration-from-500-through-700) records semantic dispositions; it is not a second rule owner.
 
+Resolve [local route and authority](codex/native-workflow.md#route-and-authority)
+first. New Relay work is Native. The authority, result, product and closure
+sections below describe retained Controller work and installed product behavior
+unless they explicitly identify a common rule or the local Native binding.
+Existing assignments keep their original accepted contract and evidence.
+The term `github-native-v1` names Controller's typed authority model; it does
+not select the direct Native workflow.
+
 ## Native authority and compatibility
 
 Task Handoff owns portable charter chronology, execution-cycle Step, minimal
@@ -47,9 +55,10 @@ to live canonical authority. Exact thread-title/readback is a client binding.
 
 ## Result and acceptance bindings
 
-Relay ChatGPT's shared Outcome handoff section applies under this project's
-adopted Task Handoff workflow. Review available material while required CI
-runs and refresh required checks before dependent acceptance or integration.
+Retained Controller result handoff follows this project's adopted Task Handoff
+workflow; Relay's retired own ChatGPT projection supplies no current route.
+Review available material while required CI runs and refresh required checks
+before dependent acceptance or integration.
 Use the native Writer and Reviewer bindings below for result identity, replay,
 warnings, protected continuation and actual effects.
 
@@ -157,12 +166,15 @@ operational claims and acceptance to evidence without inventing live-service
 requirements or retrospective review. Native warning, status, review and recovery
 mechanisms remain Relay-owned.
 
-TH-029 applies to this repository's intentionally generated
-[ChatGPT Instructions](../chatgpt/README.md) whenever complete effective text
-changes. Source generation/review does not prove live settings. After accepted
-integration, owner-controlled complete-text reconciliation and supported readback
-or attributable confirmation remain required; unchanged text adds no new action
-and prior verification gaps survive. No live Settings write is granted here.
+The owner [retires Relay's own generated ChatGPT Instructions integration](https://github.com/jresearchsoftware/codex-relay/issues/407#issuecomment-8154821178)
+in increment A; the [local retirement record](../chatgpt/README.md) identifies
+its boundary. After accepted retirement, TH-029 no longer applies to that own
+integration or adds a live Settings condition to #407. This is explicit owner
+authority changing local applicability, not generation proof or a candidate
+waiver. No Settings application or former client qualification is claimed.
+Shared TH-029 remains unchanged for consumers that still intentionally use
+generated Instructions, and older Task histories keep their own evidence and
+PM tracker disposition.
 
 Shared Contract/Decision Maintenance owns material-contract authorization,
 durable accepted decisions and same-change human guidance. Relay binds this to
@@ -173,15 +185,54 @@ component, environment and runtime entrypoints.
 
 ## Relay-local Native workflow binding
 
-The [Native source-PR procedure](codex/native-workflow.md) owns the local
-pilot route, ordinary publication, independent verdict and owner continuation
-evidence. Root AGENTS resolves TH-001 applicability before workflow-specific
-instructions. Controller and its existing standalone binding retain their
-original provenance and capability checks. The local Native Skill and role
-definitions ship as committed Project Root guidance and are outside the
-versioned portable Relay Skill export. Project Root refresh picks up the
-accepted revision. No Shared, Landscape or portable Relay package selection
-changes for this local pilot.
+The [Native procedure](codex/native-workflow.md) is the default and sole route
+for new Relay work under the [four 28 December owner decisions in #301](https://github.com/jresearchsoftware/codex-relay/issues/301)
+and [increment A #407](https://github.com/jresearchsoftware/codex-relay/issues/407).
+It owns intake, current Issue prose, attributable decisions, ordinary results,
+independent review, corrections, guarded PM integration and completion, including
+no-PR and multi-PR work. Existing Controller and standalone/manual assignments
+keep their original permissions, source and recovery. No runtime, broker,
+deployment or consumer adoption changes follow from this local guidance.
+
+Under TH-001, the entire Shared Task Handoff lifecycle is outside this new
+Native binding, including stable-charter/formal-Decision chronology (TH-002–005),
+Step/title/admission handoff (TH-006–012), canonical machine Outcome/Task Approval
+mechanisms and lifecycle/closure-field rules. Native's own ordinary records and
+handoff rules replace those local process obligations; do not reconstruct them
+as a role checklist. The applicable common preservation, warning, evidence,
+independence and protected-action guarantees remain required through the other
+complete adopted topics and the Native contract. The explicit #407 owner
+amendment retires Relay's own generated Instructions use and its conditional
+TH-029 applicability after acceptance. It leaves continuing consumers' adopted
+settings obligations and historical evidence intact.
+
+Independent Review remains adopted completely, including exact-result primary
+evidence, finding provenance, complete affected behavior, independent judgment
+and changed-head reassessment. References to Task Handoff lifecycle machinery
+apply only where that lifecycle is adopted. Native uses independent GitHub
+Reviewer approval for each source PR and an attributable independent assessment
+for substantive no-PR results. IR-013's preview content is conditional on a local
+preview requirement; new Native agreed-requirement APPROVE and REQUEST_CHANGES
+have standing authority without another owner preview. Reserved choices still
+require substantive non-approving assessment and attributable owner resolution.
+CI may overlap assessment; required evidence resolves before final approval.
+
+Contract/Decision Maintenance, Requirement Authority and Proportional Controls
+remain complete applicable owners of material-change authorization, provenance,
+control cost and responsibility placement. Their references to the project's
+existing decision mechanism mean attributable owner choices in current Issue
+prose/discussion for Native, not mandatory typed Decisions. PM clarifies agreed
+requirements without changing the owner goal, reserved choices or protected
+boundaries. Scope beyond delegation returns to the owner. No candidate can
+supply its own authority or retrospectively expand an existing assignment.
+
+Context Loading, Self-Adoption, Package Versioning, GitHub Repository Governance,
+Small Improvements and Human Command Interaction retain their complete adopted
+conditional scopes. This change edits local source guidance, not the versioned
+portable Relay Skill, upstream protocols or materialized dependencies. Root
+AGENTS and accepted source/candidate separation retain their owners. Local role
+and Skill files ship with Project Root refresh; other consumers separately adopt
+roles under #367. No package selection or frozen published payload changes here.
 
 ## Small Improvements binding
 
@@ -208,14 +259,16 @@ ordinary receiving records and result for Issue IDs, bounded corrections and
 provenance. Standing delegation needs no per-candidate permission, Task,
 Step, PR, owner amendment or advance notice.
 
-For native execution, discover while preparing the effective receiving scope.
+For retained Controller execution, discover while preparing the effective receiving scope.
 Use its charter and any applicable trusted Decision or CR when defining that
 scope for the ordinary launch. Writer verifies the native owner launch and snapshots its actual
 effective authority. It neither scans the backlog nor treats a label, source
 Issue or ordinary comment as scope or admission authority. If discovery comes
 after admission, respect the exact snapshot and any express exclusions. Use
 the existing authorized path for a genuine material scope change, or defer.
-A PR-specific CR cannot grant Task-wide authority. Standalone work exercises
+A PR-specific CR cannot grant Task-wide authority. New Native work exercises the standing delegation within its owner-authorized
+assignment and records inclusions and concrete deferrals in ordinary Task/PR
+records; it needs no Writer admission snapshot. Standalone work exercises
 the same delegation within its otherwise authorized scope and records
 inclusions in the receiving PR or Task record. Preserve protected operations,
 actor separation and already-approved PRs.
@@ -255,9 +308,13 @@ existing paths. A separate consumer-wide adoption remains the consumer's choice.
 
 ## Closure names and Relay authoring
 
+New Native work uses ordinary completion prose and PM verification under its
+local contract, without a required closure field. The compatibility rules below
+apply to product/Controller records and preserve existing assignment terms.
+
 Shared TH-026 pairs `close-on-final-result` with `close-authorized` and
 `close-on-condition` with `keep-open`. Each pair means the same thing in
-Shared Governance. Fresh Relay authoring uses exactly one existing spelling in
+Shared Governance. Retained Controller/product authoring uses exactly one existing spelling in
 the charter or applicable Task-scoped trusted Decision. The current JavaScript
 and Rust readers and authority schemas require `close-authorized` or
 `keep-open`. See [closure authoring](../contracts/README.md#closure-policy-authoring)

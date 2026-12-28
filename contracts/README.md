@@ -1,5 +1,14 @@
 # Task and Change Request authority
 
+New Relay development follows the [local Native contract](../docs/codex/native-workflow.md).
+Its Issue is current ordinary prose; PM maintains agreed requirements and
+attributable owner choices. It requires no service fields, formal Decisions,
+Step, admission, machine Outcome or executable CR. Its no-PR and multi-PR
+results, review/corrections and PM completion use that local binding. The
+schema/closure/Step procedures below continue to own installed product behavior
+and retained Controller assignments under their original authority; this source
+change does not migrate those consumers or alter runtime validation.
+
 Start with the [Task workflow guide](../docs/task-workflow.md) for the human
 path and [typed examples](../examples/task-authority.md) for current v4 and
 retained v3 records.
@@ -531,6 +540,13 @@ result. Existing Outcomes retain their statuses, admission, warnings,
 limitations and recovery semantics.
 
 ### Authorized continuation after independent acceptance
+
+For local Native work, PM has the standing guarded merge and completion
+authority in the [Native procedure](../docs/codex/native-workflow.md#pm-integration-and-completion).
+Use the exact-head connector operation and readback below, with Native ordinary
+authority/review evidence; Controller admission, Outcome/receipt, typed Decision
+and closure-field preconditions below apply only to their original route.
+Native no-PR results use independent assessment, not machine Task Approval.
 
 The ordinary owner orchestration uses the supported GitHub connector directly.
 It interprets existing canonical authority and acts within that authority; there
