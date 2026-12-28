@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DEVELOPER_TOKEN_PERMISSIONS, repositoryCredential, revokeDeveloperCredential,
-  signAppJwt } from '../../controller/src/github-app-auth.mjs';
+  signAppJwt } from './github-app-auth.mjs';
 import { failure, identities, readMessage, repositoryPattern, sendMessage, tokenPattern } from './protocol.mjs';
 
 export const reviewerPermissions = Object.freeze({

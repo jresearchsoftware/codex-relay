@@ -27,7 +27,7 @@ REAL_POPEN = subprocess.Popen
 
 def copy_projection_source(destination):
     shutil.copytree(ROOT / 'deploy/workflows', destination / 'deploy/workflows')
-    for name in ['deploy/config.py', 'deploy/workflow_projection.py',
+    for name in ['deploy/config.py', 'deploy/managed_pool.py', 'deploy/workflow_projection.py',
                  'consumer/consumer-config.mjs', 'contracts/src/execution-defaults.mjs',
                  'reviewer/src/executable-cr-v2.json']:
         path = destination / name

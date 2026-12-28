@@ -289,7 +289,7 @@ def test_real_managed_git_preflight_uses_actual_node_and_legacy_guard_without_ow
     with tempfile.TemporaryDirectory(prefix='relay-managed-preflight-', dir='/run') as temporary:
         root = Path(temporary)
         source = root / 'opt' / namespace / 'releases' / revision / 'reviewed-source'
-        for component in ['consumer', 'controller', 'contracts', 'runtime', 'reviewer']:
+        for component in ['consumer', 'controller', 'contracts', 'runtime', 'reviewer', 'deploy/native-github']:
             shutil.copytree(ROOT / component, source / component,
                 ignore=shutil.ignore_patterns('__pycache__', 'node_modules', 'target'))
         for path in [root, *root.rglob('*')]:

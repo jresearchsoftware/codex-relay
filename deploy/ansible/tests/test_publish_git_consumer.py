@@ -288,7 +288,7 @@ class PublishConsumerTests(unittest.TestCase):
             root = Path(temporary)
             root.chmod(0o755)
             source, config, claims = root / 'source', root / 'config', root / 'claims'
-            for component in ['consumer', 'controller', 'contracts', 'runtime', 'reviewer']:
+            for component in ['consumer', 'controller', 'contracts', 'runtime', 'reviewer', 'deploy/native-github']:
                 shutil.copytree(ROOT / component, source / component,
                     ignore=shutil.ignore_patterns('__pycache__', 'node_modules', 'target'))
             for path in [source, *source.rglob('*')]:
@@ -364,7 +364,7 @@ class PublishConsumerTests(unittest.TestCase):
             lease = None
             if field in ('cliModelId', 'repositories'):
                 lease = root / 'writer-lease.json'
-                (source / 'deploy').mkdir()
+                (source / 'deploy').mkdir(exist_ok=True)
                 helper = source / 'deploy/writer_lock_lease.py'
                 shutil.copyfile(ROOT / 'deploy/writer_lock_lease.py', helper)
                 holder = stack.enter_context(subprocess.Popen([sys.executable, '-I', str(helper), '--hold',

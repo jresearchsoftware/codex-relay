@@ -27,7 +27,8 @@ def route():
         trusted.mkdir()
         paths = ['consumer/consumer.mjs', 'consumer/consumer-config.mjs', 'controller/src',
                  'runtime/src', 'runtime/config', 'contracts/src', 'reviewer/src/executable-cr-v2.json',
-                 'deploy/writer_lock_lease.py', 'deploy/ansible/group_vars/all.yml',
+                 'deploy/writer_lock_lease.py', 'deploy/native-github/github-app-auth.mjs',
+                 'deploy/ansible/group_vars/all.yml',
                  'deploy/ansible/roles/relay_controller/templates/relay-writer-controller.j2']
         for name in paths:
             source, destination = ROOT / name, trusted / name

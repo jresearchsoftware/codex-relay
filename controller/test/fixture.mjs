@@ -19,7 +19,8 @@ let nextInstalledFixtureEventOffset = 0;
 
 export async function stageCollectionLibrary(destination, collectorGroup) {
   await mkdir(destination, { mode: 0o700 });
-  const inputs = ['controller/src', 'runtime/src', 'contracts', 'consumer', 'reviewer/src/executable-cr-v2.json'];
+  const inputs = ['controller/src', 'runtime/src', 'contracts', 'consumer',
+    'deploy/native-github/github-app-auth.mjs', 'reviewer/src/executable-cr-v2.json'];
   for (const path of inputs) {
     const target = join(destination, path);
     await mkdir(dirname(target), { recursive: true });

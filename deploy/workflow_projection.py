@@ -15,6 +15,7 @@ import stat
 import tempfile
 
 from config import require, unique_object, execution_slot_label, general_pool_label, deployment_repository, derive_managed_pool_slots
+from managed_pool import PROJECT_ROOT_REFRESH_WORKFLOW, project_root_refresh_repositories
 
 
 MANIFEST = '.github/relay-workflows.json'
@@ -147,35 +148,16 @@ def render(config, revision, source_root, repository=None, *, deployment=False, 
     # Any active pool member transports recovery; Writer selects the
     # immutable original execution slot from its retained claim.
     values['RECOVERY_RUNNER_GUARD'] = values['GENERAL_RUNNER_GUARD']
-    values['PROJECT_ROOT_REFRESH_EVENT'] = ''
-    values['PROJECT_ROOT_REFRESH_JOB'] = ''
-    project_target = consumer.get('repositoryAppServerTargets', {}).get(repository, {})
-    if not deployment and consumer['baseBranch'] == 'main' and project_target.get('privileged'):
-        primary = next(slot for slot in slots if slot['id'] == 'primary')
-        refresh_runs_on = json.dumps({'group': general['group'], 'labels': [
-            *general_labels, execution_slot_label(config, primary)]})
-        values['PROJECT_ROOT_REFRESH_EVENT'] = '  push:\n    branches: [main]\n'
-        values['PROJECT_ROOT_REFRESH_JOB'] = (
-            '\n  refresh_project_roots:\n'
-            "    if: github.event_name == 'push' && github.repository == '" + repository
-            + "' && github.ref == 'refs/heads/main'\n"
-            '    runs-on: ' + refresh_runs_on + '\n'
-            '    timeout-minutes: 10\n'
-            '    permissions:\n'
-            '      contents: read\n'
-            '    steps:\n'
-            '      - name: Fast-forward registered Project Roots to current main\n'
-            '        shell: bash --noprofile --norc -euo pipefail {0}\n'
-            '        env:\n'
-            '          GITHUB_TOKEN: ${{ github.token }}\n'
-            '        run: |\n'
-            '          ' + values['GENERAL_RUNNER_GUARD'] + '\n'
-            '          test "$RELAY_EXECUTION_SLOT" = primary\n'
-            '          refresh_token=${GITHUB_TOKEN:?}\n'
-            '          unset GITHUB_TOKEN\n'
-            '          printf "%s\\n" "$refresh_token" | /usr/bin/sudo -n /usr/local/sbin/' + environment['namespace']
-            + '-owner-lifecycle refresh-project-roots:' + repository)
     templates = {consumer['routingWorkflow']: 'routing', consumer['recoveryWorkflow']: 'recovery'}
+    if not deployment and repository in project_root_refresh_repositories(consumer):
+        require(PROJECT_ROOT_REFRESH_WORKFLOW not in [*templates, consumer['validationWorkflow'], PRODUCTION],
+                'workflow-refresh-path-conflict')
+        primary = next(slot for slot in slots if slot['id'] == 'primary')
+        values['PROJECT_ROOT_REFRESH_RUNS_ON_YAML'] = json.dumps({'group': general['group'], 'labels': [
+            *general_labels, execution_slot_label(config, primary)]})
+        values['PROJECT_ROOT_REFRESH_GROUP_YAML'] = json.dumps(
+            environment['namespace'] + '-project-root-refresh-' + repository.replace('/', '-'))
+        templates[PROJECT_ROOT_REFRESH_WORKFLOW] = 'project-root-refresh'
     pool_reservation = deployment and environment['localApply'].get('poolReservation') == 'same-run-v1'
     holders = []
     if deployment:
@@ -413,7 +395,7 @@ def _existing(root):
                  re.fullmatch(r'relay-workflows-v[1-9][0-9]*', manifest[identity])), 'workflow-manifest-version')
     _source_repository_identity(manifest['sourceRepository'])
     files = manifest['files']
-    require(isinstance(files, dict) and 2 <= len(files) <= 3, 'workflow-manifest-files')
+    require(isinstance(files, dict) and 2 <= len(files) <= 4, 'workflow-manifest-files')
     observed = {MANIFEST: raw}
     for path, expected in files.items():
         require(WORKFLOW.fullmatch(path) and isinstance(expected, str)
@@ -424,6 +406,15 @@ def _existing(root):
         require(sha256(content) == expected, 'workflow-drift:' + path)
         observed[path] = content
     return manifest, observed
+
+
+def _path_transition(previous, rendered, config, repository=None):
+    """Allow the additive fixed refresh extraction, never arbitrary path moves."""
+    old, new = set(previous['files']), set(rendered)
+    selected = deployment_repository(config, repository)
+    require(old == new or (new - old == {PROJECT_ROOT_REFRESH_WORKFLOW} and not old - new
+            and selected in project_root_refresh_repositories(config['consumer'])),
+            'workflow-path-migration-required')
 
 
 def verify(config, revision, source_root, consumer_root, repository=None):
@@ -464,11 +455,10 @@ def project_result(config, revision, source_root, consumer_root, repository=None
     previous, observed = _existing(root)
     compatibility = _compatibility(previous, expected)
     if previous:
-        require(set(previous['files']) == set(rendered), 'workflow-path-migration-required')
-    else:
-        for path in rendered:
-            destination = _path(root, path)
-            require(not destination.exists() and not destination.is_symlink(), 'workflow-unmanaged:' + path)
+        _path_transition(previous, rendered, config, repository)
+    for path in set(rendered) - set(observed):
+        destination = _path(root, path)
+        require(not destination.exists() and not destination.is_symlink(), 'workflow-unmanaged:' + path)
 
     changes = {**rendered, MANIFEST: _json(expected)}
     changed = any(observed.get(path) != content for path, content in changes.items())
@@ -534,7 +524,7 @@ def prepare(config, revision, source_root, consumer_root, output_root, repositor
         return {'state': 'ready', 'revision': revision}
     if previous:
         _binding(previous, expected)
-        require(set(previous['files']) == set(rendered), 'workflow-path-migration-required')
+        _path_transition(previous, rendered, config, repository)
     for root in [Path(source_root).resolve(), consumer_root.resolve()]:
         require(not output_root.resolve().is_relative_to(root), 'projection-output-outside-checkouts')
     for parent in [*reversed(output_root.parents), output_root]:

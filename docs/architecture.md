@@ -43,6 +43,87 @@ credential leases and independent review remain separate boundaries.
 Managed broker identities remain namespaced during adoption and legacy-runtime
 rollback; explicit retained ownership is distinct from lexical path overlap.
 The single public registry uses a `.d` path outside the namespace alphabet.
+Its executable authentication implementation belongs to
+`deploy/native-github/github-app-auth.mjs`; retained Controller consumers use a
+compatibility re-export. Historical separate-broker file identities keep their
+original Controller path for verified adoption and rollback.
+
+### Native infrastructure transition
+
+Increment C in [#411](https://github.com/jresearchsoftware/codex-relay/issues/411)
+separates Broker authentication and automatic Project Root refresh under the
+[owner choices in #301](https://github.com/jresearchsoftware/codex-relay/issues/301).
+Controller and the Rust Reviewer service remain installed until D/E; F owns
+broader Apply redesign. Source independence does not attest installed state.
+
+| Surviving function | Runtime and remaining maintenance dependencies |
+| --- | --- |
+| Standard App Server | Its [service](../deploy/ansible/roles/relay_codex_runtime/templates/relay-app-server.service.j2) directly runs pinned Codex and depends on accounts, not Controller/Rust services. Apply health/idle checks still use `controller/src/app-server-connection.mjs` through [upgrade tasks](../deploy/ansible/tasks/upgrade-app-server.yml) and [Native idle checks](../deploy/ansible/tasks/upgrade-native-idle.yml). |
+| Privileged App Server | The owner daemon keeps its own lifecycle. Relay's [proxy](../deploy/ansible/roles/relay_codex_runtime/templates/relay-owner-app-server-proxy.service.j2) forwards to its existing socket; a managed Standard idle observation does not establish Privileged idle. |
+| Codex CLI | The pinned package serves App Server and standalone owner smoke. The [smoke dispatch artifact](../deploy/ansible/roles/relay_artifacts/tasks/main.yml) still comes from `controller/src/codex-dispatch-entrypoint.mjs`. Move or retire that function before deleting its source. |
+| Native Broker | Node, the installed Native closure, two existing App identities, allowed repositories and protected key references. Reviewer App identity is separate from the Rust Reviewer daemon. Retained deployment roles still provision shared credential references. |
+| Project Root refresh | The [protected owner helper](../deploy/ansible/roles/relay_runner/templates/relay-owner-lifecycle.j2), installed consumer configuration, Git and the workflow's ephemeral repository read token. [Refresh](../deploy/project_root_refresh.py) invokes no Controller/Rust service and reports Standard then Privileged in one job. |
+| Apply | The [site traversal](../deploy/ansible/site.yml) still installs Controller and Rust artifacts. [Lifecycle](../deploy/relay-deploy.py) consults admission, drains retained Writer/Reviewer activity and preserves the separately gated [Production Runner](../deploy/ansible/roles/relay_runner/templates/relay-runner.service.j2). |
+| General Runners | The [pool service](../deploy/ansible/roles/relay_runner/templates/relay-managed-pool.service.j2) has no Reviewer unit dependency. [Pool maintenance](../deploy/managed_pool.py) still binds admission and Rust readiness. D/E must dispose of or move those maintenance functions. |
+
+Capacity one already uses the managed-pool model. One refresh job handles both
+roots sequentially, with per-root locks; every repository's refresh uses primary.
+Direct Native App Server assignments do not occupy one Actions runner each.
+After retained routing/recovery jobs retire, one General runner is a plausible
+minimum for refresh and owner lifecycle transport, subject to owner acceptance
+of serialized maintenance, refresh queueing and no spare transport. Future load
+and availability requirements remain unmeasured. C keeps the existing pool.
+
+A future reduction must reconcile desired capacity, protected pool state,
+registrations and the reviewed lifecycle projection together: same-run Apply
+reserves the other configured members while primary runs lifecycle. The
+[generator](../deploy/workflow_projection.py) omits reservations when capacity is
+one. Refresh cannot run while its sole transport is occupied or offline.
+[Native runner self-update](runner-self-updates.md) is independent of
+Controller/Rust, but ordinary Apply does not migrate `disableUpdate`. Verify
+persisted settings and actual server negotiation/job acceptance. Stopped-only
+migration of the sole runner needs authorized out-of-band administration or
+another available transport; a maintenance job cannot mutate its own runner.
+
+The last known historical baseline is Deployment
+[Apply Run 61.1](https://github.com/jresearchsoftware/codex-relay-deployment/actions/runs/51865491968),
+25 December 2026: it reports OPEN with requested/installed product
+`e75fe9a1bee20cdac82d573949ad0d89afbb4c42`, configuration
+`2f604cfa2415ccd7f539ce1356fa129deee18b54`, one lifecycle job and five successful
+peer reservation jobs. That frozen configuration declares six General runners,
+same-run reservations, five Standard/Privileged pairs, managed Standard and owner
+proxy, and no `environment.nativeGithub` selection. The four historical e75
+separate-broker file hashes match the recognized legacy closure. These are
+source/run facts, not a current host inventory or proof of actual legacy bytes.
+
+Migration needs a separately authorized Deployment handoff. Reconcile actual
+installed/configuration revisions, active Native and legacy assignments,
+credentialed commands and pending retirement first. Controller drain does not
+account for direct Native users. [Managed Standard idle inspection](../deploy/app_server_adoption.py)
+checks loaded threads, pending input and goals but remains a point-in-time
+observation: hold new Native work during maintenance and account separately for
+the external Privileged daemon. Adopt the separate broker through full Apply
+with owner-selected enablement/default/adoption/users, identical App/repository/key
+references and every legacy member. Retain pending state, exact old files and
+rollback identity; verify Standard registry exposure, effective groups/accounts,
+both App identities and the loaded revision before releasing work.
+
+A separate intermediate C Apply is not inherently required. The historical
+Git [owner bootstrap](../deploy/owner_lifecycle.py) acquires the frozen selected
+product and executes its installer; [pool preflight](../deploy/managed_pool_transport.py)
+transports that selected source's recognizer. A later combined accepted target
+containing C can be the first upgrade if its actual old-to-new bridge is
+qualified; C does not prove a future D/E result. C-first Apply is useful when C
+is needed earlier or a concrete bridge/rollback finding justifies it.
+
+One usable sequence is target Apply/adoption while old routing/recovery ACLs
+remain valid, then the exact dedicated-refresh runner-group/event permissions,
+then one complete reviewed projection update, then both-root readback and failed-job
+recovery. Updating ACLs earlier can make maintenance that actually executes old
+recognizer bytes fail `GROUP_UNTRUSTED_WORKFLOW_REF`. The refresh helper ABI is
+unchanged and itself does not inspect workflow refs. See
+[refresh transition and recovery](../deploy/app-server.md#project-root-refresh).
+Source acceptance changes no external ACL, installation or consumer workflow.
 
 Source support does not establish
 that an existing paired runtime was upgraded or qualified. Already-admitted native

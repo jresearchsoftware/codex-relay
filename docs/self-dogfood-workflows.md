@@ -14,6 +14,16 @@ private Apply and installed readback. Ordinary public routing and Writer
 publication recovery retain their existing bytes and privileges. Never enable
 two privileged owner lifecycle entrypoints.
 
+Increment C's canonical source extracts Project Root refresh into a dedicated
+managed workflow. The active `.github/workflows/` projection remains on its
+accepted installed version until separately authorized adoption. Existing
+routing can therefore perform this PR's post-merge refresh. Adoption publishes
+the complete routing/refresh update together after preparing its exact General
+Runner workflow ref and push event permission; see
+[transition and recovery](../deploy/app-server.md#project-root-refresh). Other
+consumers' configured paired-main refresh refs follow the same eligibility
+contract without changing their ACLs automatically.
+
 The schema-2 projection binds the workflow contract and deterministic file
 digests instead of a product SHA. It is derived from an accepted exact product
 source through the public workflow projection interface and remains subject to

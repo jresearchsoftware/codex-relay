@@ -114,10 +114,10 @@ class ConsumerPreflightCliTests(unittest.TestCase):
         self.stage = self.root / 'stage'
         self.stage.mkdir(mode=0o700)
         self.source = self.stage / 'source'
-        for component in ['consumer', 'controller', 'runtime', 'contracts', 'reviewer/src']:
+        for component in ['consumer', 'controller', 'runtime', 'contracts', 'reviewer/src', 'deploy/native-github']:
             shutil.copytree(ROOT / component, self.source / component,
                             symlinks=True, ignore=shutil.ignore_patterns('node_modules', 'target', '__pycache__'))
-        (self.source / 'deploy').mkdir()
+        (self.source / 'deploy').mkdir(exist_ok=True)
         shutil.copyfile(ROOT / 'deploy/writer_lock_lease.py', self.source / 'deploy/writer_lock_lease.py')
         (self.source / '.relay-source.json').write_text(json.dumps({'revision': TARGET}))
         protect_fixture_source(self.source)

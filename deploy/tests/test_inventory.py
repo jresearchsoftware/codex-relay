@@ -499,6 +499,25 @@ def test_installed_source_lifecycle_is_reported_on_general_for_its_anchor(target
     assert lifecycle not in json.dumps(row['production'])
 
 
+def test_admin_handoff_reports_only_fixed_refresh_refs_for_paired_main_targets(target):
+    fixture = json.loads((ROOT / 'deploy/tests/fixtures/project-root-refresh-before.json').read_text())
+    target.config = fixture['config']
+    deployment_config.validate(target.config, ROOT)
+    repository = target.config['consumer']['repository']
+    def refs():
+        row = inventory._runner_policy(target.config, repository)
+        assert row['status'] == 'unavailable' and row['aclTarget'] == 'undetermined'
+        return row['general']['configuredProjectRootRefreshWorkflowRefs']
+    expected = repository + '/.github/workflows/codex-relay-project-root-refresh.yml@refs/heads/main'
+    assert refs() == [expected]
+    assert expected in managed_pool.pool_contract(target.config)['workflowRefs']
+    target.config['consumer']['baseBranch'] = 'release/stable'
+    assert refs() == []
+    target.config['consumer']['baseBranch'] = 'main'
+    del target.config['consumer']['repositoryAppServerTargets'][repository]['privileged']
+    assert refs() == []
+
+
 def test_tls_source_group_readable_private_key_retains_supported_contract(target):
     target.config['environment']['tls'] = {'source': {
         'certificateFile': '/srv/owner/fullchain.pem', 'privateKeyFile': '/srv/owner/private-key.pem'}}

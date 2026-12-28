@@ -287,7 +287,7 @@ def test_outer_install_allows_authenticated_open_gate_profile_drift_repair(invoc
         release = paths['install'] / 'releases' / OLD
         source = release / 'reviewed-source'
         source.mkdir(parents=True)
-        for component in ['consumer', 'controller', 'contracts', 'runtime', 'reviewer']:
+        for component in ['consumer', 'controller', 'contracts', 'runtime', 'reviewer', 'deploy/native-github']:
             shutil.copytree(ROOT / component, source / component,
                             ignore=shutil.ignore_patterns('__pycache__', 'node_modules', 'target'))
         for path in source.rglob('*'):

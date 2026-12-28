@@ -85,6 +85,24 @@ def test_missing_push_on_a_different_workflow_does_not_block_refresh():
     assert policy.read_back(REPOSITORY, WORKFLOW, get)['eventPolicy'] == 'QUALIFIED'
 
 
+def test_dedicated_refresh_proposal_and_read_back_need_only_push_and_preserve_legacy_default():
+    workflow = '.github/workflows/codex-relay-project-root-refresh.yml'
+    dedicated = policy.proposal(REPOSITORY, workflow, refresh_only=True)
+    assert dedicated['rules'][0]['parameters']['allowed_events'] == ['push']
+    get, _, _ = reader(dedicated)
+    result = policy.read_back(REPOSITORY, workflow, get, refresh_only=True)
+    assert result['eventPolicy'] == 'QUALIFIED'
+    assert result['representativePushTrigger'] == 'REQUIRED_AFTER_INDEPENDENT_ACCEPTANCE'
+    assert 'representativeOwnerLabelTrigger' not in result
+    output = subprocess.run([sys.executable, str(ROOT / 'deploy/actions_policy.py'),
+        '--repository', REPOSITORY, '--workflow', workflow, '--proposal', '--project-root-refresh-only'],
+        capture_output=True, text=True, check=True)
+    assert json.loads(output.stdout) == dedicated
+    get, _, _ = reader(policy.proposal(REPOSITORY, workflow, with_project_root_refresh=False))
+    assert policy.read_back(REPOSITORY, workflow, get, refresh_only=True)['blockingPolicies'][0]['missingEvents'] == ['push']
+    assert policy.required_events(True) == (*ORIGINAL_EVENTS, 'push')
+
+
 def test_read_back_includes_inherited_rules_and_never_overrides_their_denial():
     inherited = policy.proposal(REPOSITORY, WORKFLOW)
     inherited['test_source'] = 'orgs/example-owner'

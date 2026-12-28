@@ -121,12 +121,12 @@ def fixture(root, published, fault):
     install = Path(values['relay_install_root'])
     release = install / 'releases' / REVISION
     source = release / 'reviewed-source'
-    for component in ['consumer', 'controller', 'contracts', 'runtime', 'reviewer']:
+    for component in ['consumer', 'controller', 'contracts', 'runtime', 'reviewer', 'deploy/native-github']:
         shutil.copytree(ROOT / component, source / component,
             ignore=shutil.ignore_patterns('__pycache__', 'node_modules', 'target'))
     # Historical releases contain deploy/ but lack the new native verifier.
     # Execute the actual capability discovery and its genuine ordinary fallback.
-    (source / 'deploy').mkdir()
+    (source / 'deploy').mkdir(exist_ok=True)
     for path in [install, *install.rglob('*')]:
         path.chmod(0o755 if path.is_dir() else 0o644)
     identity = {'revision': REVISION, 'tree': TREE,

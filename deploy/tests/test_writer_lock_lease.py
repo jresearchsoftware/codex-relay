@@ -261,7 +261,7 @@ class WriterLockLeaseTests(unittest.TestCase):
                 before = fixture.history_snapshot()
                 receipt = fixture.root / 'writer-lease.json'
                 if reuse:
-                    (fixture.source / 'deploy').mkdir()
+                    (fixture.source / 'deploy').mkdir(exist_ok=True)
                     shutil.copyfile(MODULE, fixture.source / 'deploy/writer_lock_lease.py')
                     self.holder(lock=fixture.lock, receipt=receipt, target=history.REVISION,
                                 digest=fixture.initial['consumerDigest'])
@@ -297,7 +297,7 @@ class WriterLockLeaseTests(unittest.TestCase):
             'test_real_same_uuid_recovery_after_rename_preserves_backup_and_original_history')
         fixture.setUp(); self.addCleanup(fixture.doCleanups)
         fixture.seed()
-        (fixture.source / 'deploy').mkdir()
+        (fixture.source / 'deploy').mkdir(exist_ok=True)
         shutil.copyfile(MODULE, fixture.source / 'deploy/writer_lock_lease.py')
         receipt = fixture.root / 'writer-lease.json'
         self.holder(lock=fixture.lock, receipt=receipt, target=history.REVISION,

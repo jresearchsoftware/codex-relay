@@ -431,14 +431,21 @@ An omitted option leaves external sockets and an already provisioned proxy alone
 
 ### Project Root refresh
 
-The reviewed routing workflow projection for a repository with a configured
-standard and privileged pair on shared `main` refreshes its roots when `main` advances,
-including merges by any actor.
+The dedicated managed `.github/workflows/codex-relay-project-root-refresh.yml`
+projection for a repository with a configured Standard and Privileged pair on
+shared `main` refreshes its roots when `main` advances, including merges by any
+actor. Its canonical source is
+[`project-root-refresh.yml.in`](workflows/project-root-refresh.yml.in). Routing
+has no refresh trigger or job. The existing primary runner serializes refresh
+across repositories, and one job reports both roots. No Controller execution or
+Rust Reviewer service participates in that operation.
 
 Before enabling or upgrading to this
 projection, verify that all applicable active [Actions event restrictions](README.md#actions-event-policy-for-public-repositories)
-allow `push` on the exact routing workflow alongside the three routing
-events. If a push run has `startup_failure` and no jobs, inspect its run
+allow `push` on the exact dedicated refresh workflow. Routing retains its
+three routing events. Also authorize the fixed refresh ref in the existing
+restricted General Runner group for this paired repository; neither projection
+nor Apply changes those external permissions. If a push run has `startup_failure` and no jobs, inspect its run
 annotations for an event-policy denial. After the owner corrects any denial,
 verify that the next authorized push to `main` starts `refresh_project_roots`
 and that both reported revisions match the expected current `main` tip.
@@ -462,6 +469,23 @@ revision or diagnostic separately for each root. After resolving a failed
 root, rerun the failed refresh job to use a fresh workflow token. Up-to-date roots report their
 existing revisions and see no checkout transition. An active Task worktree
 stays at its own revision.
+
+The existing public projection interface emits the complete workflow set and
+manifest. Publish the removal of routing's `push`/refresh job and addition of the
+dedicated workflow together in one reviewed Git change. The transition keeps
+`relay-workflows-v4` and the protected helper ABI. Old projections remain usable
+with the new runtime; the new job calls the same helper available in older
+installations. External runner-group and event policy must permit the new
+workflow before relying on it. Installing a runtime does not publish workflows.
+
+A queued or rerun job from the old routing projection may still execute after
+the switch. It fetches current `main`; an already current root reports
+`unchanged`. The primary transport and per-root locks retain their existing
+serialization, without a new event ledger or exactly-once claim. An active-root
+failure stays visible and can be rerun after the conflict is resolved. Splitting
+one generated update into separate publications can duplicate or omit the
+trigger; reconcile the complete reviewed set before relying on automatic refresh.
+Rerun the failed job with a fresh workflow token rather than replaying a merge.
 
 After refresh, use a fresh chat to qualify the effective team roles on each
 instance. Role discovery also depends on the selected server's native project
