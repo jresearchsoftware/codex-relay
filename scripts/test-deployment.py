@@ -23,12 +23,26 @@ def probe_ansible_multiprocessing():
 
 
 class CaseReport:
-    def __init__(self, path):
+    def __init__(self, path=None, disposable=False):
         self.path = path
         self.cases = {}
+        self.collection_issues = []
+        self.disposable = disposable
+        self.require_complete = False
+
+    def pytest_configure(self, config):
+        paths = [Path(arg.split('::')[0]).resolve() for arg in config.args]
+        self.require_complete = (self.disposable and not config.getoption('collectonly')
+                                 and all(any((ROOT / suite).is_relative_to(path) for path in paths)
+                                         for suite in SUITES))
 
     def pytest_itemcollected(self, item):
         self.cases[item.nodeid] = {'selected': False, 'phases': {}}
+
+    def pytest_collectreport(self, report):
+        if report.skipped or report.failed:
+            self.collection_issues.append({'nodeid': report.nodeid, 'outcome': report.outcome,
+                                           'reason': str(report.longrepr)})
 
     def pytest_collection_finish(self, session):
         for item in session.items:
@@ -45,8 +59,23 @@ class CaseReport:
         self.cases[report.nodeid]['phases'][report.when] = phase
 
     def pytest_sessionfinish(self, session, exitstatus):
-        self.path.write_text(json.dumps({'exit_status': int(exitstatus), 'cases': self.cases},
-                                        ensure_ascii=False, sort_keys=True) + '\n', encoding='utf-8')
+        if self.require_complete:
+            incomplete = [nodeid for nodeid, case in self.cases.items()
+                          if not case['selected'] or set(case['phases']) != {'setup', 'call', 'teardown'}
+                          or any(phase['outcome'] != 'passed' or 'xfail' in phase
+                                 for phase in case['phases'].values())]
+            if incomplete or self.collection_issues or not self.cases:
+                session.exitstatus = session.exitstatus or 1
+                reporter = session.config.pluginmanager.get_plugin('terminalreporter')
+                reporter.write_sep('!', f'PRIVILEGED_TEST_INCOMPLETE: {len(incomplete)} incomplete '
+                                   f'of {len(self.cases)} collected cases; '
+                                   f'{len(self.collection_issues)} collection issues')
+        if self.path:
+            self.path.write_text(json.dumps({'exit_status': int(session.exitstatus), 'cases': self.cases,
+                                            'collection_issues': self.collection_issues,
+                                            'identity': {'uid': os.geteuid(), 'gid': os.getegid(),
+                                                         'groups': os.getgroups()}},
+                                            ensure_ascii=False, sort_keys=True) + '\n', encoding='utf-8')
 
 
 class DeploymentPreflight:
@@ -162,9 +191,7 @@ def main():
 
         import pytest
 
-        plugins = [DeploymentPreflight(args.disposable)]
-        if args.case_report:
-            plugins.append(CaseReport(args.case_report))
+        plugins = [DeploymentPreflight(args.disposable), CaseReport(args.case_report, args.disposable)]
         return pytest.main(
             ['-q', '-rs', '-o', 'xfail_strict=true', '-o', f'cache_dir={root / "pytest-cache"}',
              '-o', f'testpaths={" ".join(SUITES)}', *pytest_args],

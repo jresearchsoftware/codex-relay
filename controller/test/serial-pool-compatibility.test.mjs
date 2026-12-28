@@ -231,7 +231,7 @@ test('receipt link declarations use the exact bounded deployment alias contract'
 });
 
 test('declared aliases require the protected root owner even when target bytes match',
-  { skip: !linux || process.getuid?.() !== 0 }, async t => {
+  { skip: (!linux || process.getuid?.() !== 0) ? 'requires native Linux root to change and verify protected symlink ownership' : false }, async t => {
     const root = await mkdtemp(join(tmpdir(), 'relay-link-owner-')); t.after(() => rm(root, { recursive: true, force: true }));
     const sourceRoot = join(root, 'source'); const originalSourceRoot = '/opt/relay-compat/releases/' + 'a'.repeat(40) + '/reviewed-source';
     await mkdir(join(sourceRoot, 'legacy'), { recursive: true, mode: 0o755 });

@@ -95,7 +95,22 @@ git diff --check
 ```
 
 The deployment entrypoint executes both pytest trees by default and reports
-skip reasons. Before a whole-tree run it checks the actual POSIX semaphore
+skip reasons. In authorized Privileged TEST, one normal full invocation of each
+suite must execute its complete inventory with zero skips. Test fixtures arrange
+real unprivileged children and primary groups automatically for identity and
+permission assertions; keep using the normal commands without choosing UIDs or
+combining complementary runs. The full `--disposable` pytest run fails on skipped
+collection, deselection, missing execution phases, skipped/xfail cases or any
+failed phase, including when `--case-report` is omitted. Both npm commands retain
+Node TAP and fail root qualification on skipped, todo, cancelled, failed or empty
+inventories. Missing required capabilities must be fixed in disposable TEST.
+Standard execution stays unprivileged; unavailable privileged capabilities may
+skip with their actual reasons and do not prove privileged coverage.
+Permission fixtures preserve the ordinary caller's actual GID, including zero.
+Selecting a compatible primary group belongs to the group-sensitive launcher
+fixture; an ordinary caller lacking that transition gets a reasoned skip.
+
+Before a whole-tree run the deployment entrypoint checks the actual POSIX semaphore
 operation Ansible needs in `/dev/shm` and the offline systemd prerequisites. It
 also checks that installed recovery fixtures can reach `ansible-playbook` on
 their fixed `/usr/local/bin:/usr/bin:/bin` path. Disposable TEST requires
@@ -124,8 +139,8 @@ python3 scripts/test-deployment.py -- \
 Treat every failure, setup error, unexpected pass or unqualified skip as
 unresolved, including failures also seen on an earlier revision. Preserve
 the test command's exit status when capturing logs. Record excluded coverage
-by suite and capability, then run each applicable group on its capable
-executor. See [disposable TEST qualification](deploy/README.md#qualification)
+by suite and capability for Standard checks. A full Privileged qualification
+requires all cases to pass in that single invocation. See [disposable TEST qualification](deploy/README.md#qualification)
 for root-owned filesystem, mount, Docker/systemd and installed-runtime work.
 
 When a Task requires identical unit coverage on both App Server routes, run

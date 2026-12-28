@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
-import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, open, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { submit, manualClientFailureSummary } from '../src/manual-outcome-client.mjs';
+import { unprivilegedCase } from './unprivileged-test.mjs';
 
 // Native Unix-socket client qualification. This does not install or impersonate
 // a root Writer service, publish GitHub content, or read any credential file.
@@ -173,19 +174,5 @@ test('first OS socket failure reaches protected stderr without consumer bootstra
   assert.ok(!result.stderr.includes('private-submitted-claim'));
 });
 
-test('manual root helper refuses a nonroot caller before Writer access', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async t => {
-  const helper = fileURLToPath(new URL('../src/manual-outcome-helper.mjs', import.meta.url));
-  const root = await mkdtemp(join(tmpdir(), 'relay-manual-config-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const config = join(root, 'consumer.json');
-  // Source fixtures can be group writable in governed checkouts. The helper
-  // must load a valid private fixture before this test reaches its UID gate.
-  await writeFile(config, await readFile(new URL('../../consumer/fixtures/example.json', import.meta.url)), { mode: 0o600 });
-  for (const arguments_ of [[], ['arbitrary-operation']]) {
-    const result = spawnSync(process.execPath, [helper, ...arguments_], { input: '{}', encoding: 'utf8',
-      env: { PATH: '/usr/bin:/bin', RELAY_CONSUMER_CONFIG: config }, timeout: 5000 });
-    assert.equal(result.status, 1);
-    assert.equal(result.stderr, '');
-    assert.deepEqual(JSON.parse(result.stdout), { error_code: 'FIXED_ROOT_BROKER_REQUIRED' });
-  }
-});
+test('manual root helper refuses a nonroot caller before Writer access', native,
+  t => unprivilegedCase(t, 'nonrootManualCaller'));
