@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 import tomllib
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = Path("packages/notification-dispatcher")
@@ -115,7 +116,7 @@ process.stdout.write('SELECTED_HELPER_OK\\n');})().catch(e=>{console.error(e.mes
     require(result.stdout == "SELECTED_HELPER_OK\n", "Selected helper probe failed")
 
 
-def native(vibe, publisher, revision, export_to=None):
+def native(vibe, publisher, revision, export_to=None, archive_to=None):
     pin = json.loads((ROOT / "toolchain/vibevm-development.json").read_text())
     require(hashlib.sha256(vibe.read_bytes()).hexdigest() == pin["linux_x86_64_musl_binary"]["sha256"], "Development VibeVM pin mismatch")
     with tempfile.TemporaryDirectory(prefix="relay-notification-") as temporary:
@@ -143,6 +144,17 @@ def native(vibe, publisher, revision, export_to=None):
         if export_to:
             require(not export_to.exists(), "Retained export destination must be absent")
             shutil.copytree(destination, export_to)
+        archive_hash = None
+        if archive_to:
+            require(not archive_to.exists(), "Archive destination must be absent")
+            with zipfile.ZipFile(archive_to, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                for name, data in sorted(files.items()):
+                    entry = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+                    entry.create_system = 3
+                    entry.external_attr = 0o100644 << 16
+                    entry.compress_type = zipfile.ZIP_DEFLATED
+                    archive.writestr(entry, data)
+            archive_hash = hashlib.sha256(archive_to.read_bytes()).hexdigest()
         expected = {name.removeprefix("skill/"): data for name, data in files.items() if name.startswith("skill/")}
         manifest = ('[project]\nname="notification-fixture"\nversion="0.0.0"\n'
                     '[requires.packages]\n"' + COORDINATE + '"="=1.0.0"\n'
@@ -202,6 +214,7 @@ def native(vibe, publisher, revision, export_to=None):
         require(not (development / "vibe.lock").exists() and not (development / "AGENTS.md").exists(), "Opt-in introduced policy resolution")
         return {"native": "PASS", "source_revision": revision, "publisher_revision": PUBLISHER,
                 "export_payload_sha256": receipt["payload_sha256"], "native_content_hash": selected["content_hash"],
+                "archive_sha256": archive_hash,
                 "project_destination": ".agents/skills/notification-dispatcher",
                 "user_destination": "~/.agents/skills/notification-dispatcher", "calls": calls,
                 "limitations": ["Synthetic future patch only; no release or live adoption.",
@@ -214,13 +227,14 @@ def main():
     parser.add_argument("--publisher", type=Path)
     parser.add_argument("--revision", default="HEAD")
     parser.add_argument("--export-to", type=Path)
+    parser.add_argument("--archive-to", type=Path)
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     facts = structural()
     require(bool(args.vibe) == bool(args.publisher), "Native qualification needs both --vibe and --publisher")
     if args.vibe:
         revision = git(ROOT, "rev-parse", args.revision + "^{commit}").decode().strip()
-        facts.update(native(args.vibe.resolve(), args.publisher.resolve(), revision, args.export_to))
+        facts.update(native(args.vibe.resolve(), args.publisher.resolve(), revision, args.export_to, args.archive_to))
     output = json.dumps(facts, indent=2, sort_keys=True) + "\n"
     if args.report: args.report.write_text(output)
     print(output, end="")

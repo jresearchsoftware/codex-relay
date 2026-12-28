@@ -8,4 +8,6 @@ node_modules/
 .codex-sandbox/
 # Optional VibeVM maintenance state; committed configuration stays readable offline.
 /.vibe/
+/packages/notification-dispatcher/.vibe/
+/packages/notification-dispatcher/.agents/
 /vibevm/vibespecs/boot/.vibe-boot-artifacts.lock
