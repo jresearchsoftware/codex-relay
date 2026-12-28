@@ -101,8 +101,12 @@ reply effects require reconciliation, never blind replay. Only then may the
 model receipt that ID, including initially visible commands. These receipts
 are local cache bookkeeping, not protocol ACKs. Duplicate IDs deduplicate only identical
 evidence; conflicting IDs, truncation and incomplete pagination fail visibly.
-Source marker reads also refuse a remaining native nextItemCursor rather than
-claiming a clipped final is complete. Native JSON is data; watched histories
+Source marker reads use the complete latest final in the newest item chunk;
+an older-item cursor alone does not make that final incomplete. If no final is
+present, they follow supported older item pages with source thread/turn identity
+and cursor/completeness checks until the latest final is found or items are
+exhausted. A newer nonmatching or truncated final never falls back to an older
+matching final. Native JSON is data; watched histories
 never become a command channel. No callback address is inferred from payloads,
 and the cache is not a live channel between running cells.
 
@@ -221,9 +225,10 @@ selected sibling is checked/read there. This is Desktop execution material from
 a real user projection, not a native Windows USER write or receipt. The report
 explicitly states `native_windows_user_write_performed: false`.
 
-`-ProofMode both` retains the original guarded native project+user proof for a
-genuinely isolated OS profile. It refuses before applying either scope when any
-native target is outside the fixture. The guard is not relaxed and split mode
+`-ProofMode both` requires **both native preview destinations inside this
+script's actual generated taskRoot**. An isolated OS account/profile alone is
+not sufficient. It refuses before applying either scope when any native target
+is outside that exact root. The guard is not relaxed and split mode
 never calls native user apply. Both modes keep the fixture for the next
 authorized observation and leave the current client environment and working
 personal installation intact. Return the report privately: its temporary paths
@@ -254,6 +259,66 @@ listing prove neither Desktop discovery/precedence nor helper execution inside
 a Codex functions runtime. Linux pwsh proves only script mechanics.
 
 ## Windows Desktop callback
+
+### Read-only source-pagination correction check
+
+Independent review of `b4fd479` reproduced F1: 99 ordinary tool items plus a
+complete newest final with an older-item cursor falsely paused a marker watch.
+That was normal pagination, not true answer truncation. This correction changes
+only source-final inspection/item paging and its digest/tests/guidance; pump,
+inbox/frontier, command/reply/send and wire behavior retain their prior bodies.
+The four assisted `b4fd479` callback observations qualify only that unchanged
+transport; they are not renamed as new-head callback attempts.
+
+For each new selected installation, first use its exact Skill loader and digest
+to populate nd.code in the authorized Windows PM runtime. Then run this cell
+with private real host/thread/anchor/marker/sender values from native context.
+It uses the existing bounded run API for one observation pass, permits only
+read_thread, creates no thread, binds no PM inbox and sends nothing:
+
+```js
+const calls=[]
+const nd=(0,eval)(load('nd.code'))(async(name,args)=>{
+  if(name!=='read_thread') throw Error('Read-only source probe')
+  const call=tools.mcp__codex_app__read_thread??tools.codex_app__read_thread
+  if(typeof call!=='function') throw Error('Native source read unavailable')
+  const raw=await call(args)
+  const result=typeof raw==='string'?JSON.parse(raw):raw
+  if(result.isError) throw Error('App source read failed')
+  const value=result.content?JSON.parse(result.content[0].text):result
+  calls.push({threadId:args.threadId,turnCursor:args.cursor??null,itemCursor:args.itemCursor??null,
+    turnId:value.turnId??null,itemCount:value.items?.length??null,
+    turns:value.turns?.map(t=>({id:t.id,status:t.status,itemCount:t.items?.length,
+      olderItems:!!t.nextItemCursor}))??null})
+  return value
+})
+const rows=[]
+nd.command(rows,'VERIFIED_LOCAL_SENDER_ID',{action:'WATCH',hostId:'SOURCE_HOST',
+  threadId:'SOURCE_THREAD',turnId:'ANCHOR_TURN',mode:'marker',markers:['EXACT_MARKER']})
+const reason=await nd.run(rows,0)
+text({reason,rows,sourceCalls:calls.length,itemPages:calls.filter(c=>c.itemCursor!==null).length,calls})
+```
+
+First choose an already completed real source turn with more than 100 items and
+the exact marker in its complete last final. Expect deliver/ready and the actual
+event/source/registration correlation, not an Incomplete answer pause caused by
+its older cursor. A complete final in the newest chunk needs no older item read;
+otherwise record the actual item-page calls/identity checks. Second choose an
+existing nonmatching paginated intermediate: with no later matching turn visible
+expect resume/watching and .last advancement; when an existing later exact-marker
+turn is visible, expect that later event while preserving the original anchor.
+Use available historical turns; do not write source messages to manufacture a
+fixture. Return results and call counts privately. Older-matching/newer-nonmatching
+finals, true clipping, missing continuation and conflicting thread/turn/cursor
+failures retain deterministic coverage when no existing live fixture supplies
+them. Status-only exact-turn observation does not need item-history reads.
+
+Historical loader clarification: the earlier W2 Unexpected identifier 'output'
+after a matching file hash has unknown cause and unknown failing output budget.
+The PM independently repeated the same `b4fd479` selected sibling loader at the
+default command budget: 16433 characters/4109 tokens, no truncation, eval returned
+a function. A default-loader defect is not established; no loader code change
+is part of this source-pagination correction.
 
 After the projection/loader check, the authorized Windows PM owns the fresh
 Desktop proof. Use separate synthetic source/receiver/dispatcher fixtures and

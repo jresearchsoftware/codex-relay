@@ -50,6 +50,31 @@
     rows.push(w)
     return w
   }
+  async function sourceAnswer(w,t) {
+    let page=t
+    const seen=new Set()
+    while (true) {
+      check(Array.isArray(page.items), 'Missing source items')
+      const cursor=page.nextItemCursor
+      check(!cursor || typeof cursor==='string' && !seen.has(cursor), 'Repeated or invalid source item cursor')
+      check(!page.itemPage?.hasMore || cursor, 'Incomplete source item page')
+      // Native pages are newest chunks, chronological within each chunk.
+      // A final here is newer than every final behind the older-item cursor.
+      const answer=page.items.filter(i=>i.type==='agentMessage' && i.phase==='final_answer').at(-1)
+      if (answer) {
+        check(!answer.truncated && typeof answer.text==='string' && answer.text.length<20000, 'Incomplete answer')
+        return answer
+      }
+      if (!cursor) {
+        check(page.items.length<100 || page.itemPage?.hasMore===false
+          || Object.hasOwn(page,'nextItemCursor') && cursor===null, 'Check clipped turn')
+        return undefined
+      }
+      seen.add(cursor)
+      page=await read('read_thread',{...target(w),includeTurns:true,turnLimit:1,itemCursor:cursor,itemLimit:100,maxOutputCharsPerItem:20000})
+      check(page.threadId===w.threadId && page.turnId===t.id, 'Wrong source item continuation')
+    }
+  }
   async function inspect(w) {
     const anchor = w.last || w.turnId
     let cursor, history = []
@@ -74,9 +99,7 @@
       let marker
       if (w.mode === 'marker') {
         check(t.status === 'completed', 'Source stopped: '+t.status)
-        const answer = t.items.filter(i=>i.type==='agentMessage' && i.phase==='final_answer').at(-1)
-        check(!t.nextItemCursor && !t.itemPage?.hasMore && !answer?.truncated && (!answer || typeof answer.text === 'string' && answer.text.length < 20000), 'Incomplete answer')
-        if (!answer && (t.items.length >= 100 || t.itemPage?.hasMore)) throw Error('Check clipped turn')
+        const answer = await sourceAnswer(w,t)
         marker = answer?.text.split(/\r?\n/).find(line=>w.markers.includes(line))
         if (marker === undefined) { w.last = t.id; continue }
       }

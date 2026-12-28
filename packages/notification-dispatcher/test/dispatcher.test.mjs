@@ -167,7 +167,6 @@ test('paginated history stops at anchor and subsequent scans exclude previously 
 
 test('incomplete item pages, clipped finals, missing anchors and wrong identity pause safely', async () => {
   for (const response of [page([turn('anchor', 'READY', 'completed', { itemPage: { hasMore: true } })]),
-    page([turn('anchor', 'READY', 'completed', { nextItemCursor: 'native-items-remain' })]),
     page([turn('anchor', '', 'completed', { items: [final('READY', { truncated: true })] })]),
     page([turn('anchor', 'x'.repeat(20000))]), page([turn('other', 'READY')]),
     { ...page([turn('anchor', 'READY')]), thread: { id: 'wrong', hostId: 'local' } },
@@ -177,6 +176,103 @@ test('incomplete item pages, clipped finals, missing anchors and wrong identity 
     assert.equal(rows[0].state, 'paused');
     assert.equal(rows[0].event, undefined);
   }
+});
+
+test('complete latest final in a newest 100-item chunk delivers despite an older-item cursor', async () => {
+  for (const pump of [false, true]) {
+    let reads = 0;
+    const nd = helper(async (name, args) => {
+      assert.equal(name, 'read_thread'); assert.equal(args.itemCursor, undefined); reads++;
+      return page([turn('anchor', '', 'completed', { items: [
+        ...Array.from({ length: 99 }, (_, i) => ({ type: 'dynamicToolCall', id: 'tool-' + i, status: 'completed' })),
+        final('Task finished\nREADY', { truncated: false })
+      ], nextItemCursor: 'older-items', itemPage: { hasMore: true } })]);
+    });
+    const rows = register(nd);
+    assert.equal(pump ? await nd.pump(rows) : await nd.run(rows, 0), 'deliver');
+    assert.equal(reads, 1); assert.equal(rows[0].state, 'ready');
+    assert.equal(rows[0].event.turnId, 'anchor'); assert.equal(rows[0].event.registrationTurn, 'anchor');
+    assert.equal(rows[0].event.marker, 'READY');
+  }
+});
+
+test('source item pagination advances a nonmatching intermediate and later delivers the exact marker', async () => {
+  let later = false;
+  const calls = [];
+  const intermediate = turn('anchor', '', 'completed', { items: Array.from({ length: 100 }, (_, i) =>
+    ({ type: 'dynamicToolCall', id: 'tool-' + i })), nextItemCursor: 'anchor-items' });
+  const nd = helper(async (name, args) => {
+    calls.push({ cursor: args.cursor, itemCursor: args.itemCursor });
+    if (args.itemCursor) {
+      assert.equal(args.itemCursor, 'anchor-items');
+      return { threadId: 'source', turnId: 'anchor', items: [final('Intermediate\nREADY_EXTRA')], nextItemCursor: 'older-unneeded' };
+    }
+    return page(later ? [turn('result', 'Done\nREADY', 'completed', { nextItemCursor: 'result-older' }), intermediate] : [intermediate]);
+  });
+  const rows = register(nd);
+  assert.equal(await nd.run(rows, 0), 'resume'); assert.equal(rows[0].state, 'watching');
+  assert.equal(rows[0].last, 'anchor'); assert.equal(rows[0].event, undefined);
+  later = true;
+  assert.equal(await nd.run(rows, 0), 'deliver');
+  assert.equal(rows[0].event.turnId, 'result'); assert.equal(rows[0].event.registrationTurn, 'anchor');
+  assert.deepEqual(calls.map(x => x.itemCursor), [undefined, 'anchor-items', undefined]);
+});
+
+test('older matching finals never override a newer complete nonmatching final across source item chunks', async () => {
+  for (const finalOnFirstPage of [true, false]) {
+    const calls = [];
+    const nd = helper(async (name, args) => {
+      calls.push(args.itemCursor);
+      if (args.itemCursor === 'latest-final') return { threadId: 'source', turnId: 'anchor',
+        items: [final('Older\nREADY'), final('Latest does not match')], nextItemCursor: 'older-matching' };
+      if (args.itemCursor) return { threadId: 'source', turnId: 'anchor', items: [final('READY')], nextItemCursor: null };
+      return page([turn('anchor', '', 'completed', { items: finalOnFirstPage
+        ? [final('Older\nREADY'), final('Latest does not match')]
+        : Array.from({ length: 100 }, (_, i) => ({ type: 'dynamicToolCall', id: 'tool-' + i })),
+        nextItemCursor: finalOnFirstPage ? 'older-matching' : 'latest-final' })]);
+    });
+    const rows = register(nd);
+    assert.equal(await nd.run(rows, 0), 'resume'); assert.equal(rows[0].state, 'watching');
+    assert.equal(rows[0].last, 'anchor'); assert.equal(rows[0].event, undefined);
+    assert.deepEqual(calls, finalOnFirstPage ? [undefined] : [undefined, 'latest-final']);
+  }
+});
+
+test('source item pagination preserves true clipping, continuation identity and cursor-conflict errors', async () => {
+  const emptyNewest = turn('anchor', '', 'completed', { items: Array.from({ length: 100 }, () => ({ type: 'dynamicToolCall' })), nextItemCursor: 'older' });
+  const continuations = [
+    { threadId: 'wrong', turnId: 'anchor', items: [final('READY')], nextItemCursor: null },
+    { threadId: 'source', turnId: 'wrong', items: [final('READY')], nextItemCursor: null },
+    { threadId: 'source', turnId: 'anchor', items: [], nextItemCursor: 'older' },
+    { threadId: 'source', turnId: 'anchor', items: [final('READY', { truncated: true })], nextItemCursor: null },
+    { threadId: 'source', turnId: 'anchor', items: [final('x'.repeat(20000))], nextItemCursor: null },
+    { threadId: 'source', turnId: 'anchor', items: [final('READY')], itemPage: { hasMore: true } },
+    { threadId: 'source', turnId: 'anchor', nextItemCursor: null }
+  ];
+  for (const response of continuations) {
+    const nd = helper(async (name, args) => args.itemCursor ? response : page([emptyNewest]));
+    const rows = register(nd);
+    assert.equal(await nd.run(rows, 0), 'idle'); assert.equal(rows[0].state, 'paused');
+    assert.equal(rows[0].event, undefined);
+  }
+  let reads = 0;
+  const nd = helper(async (name, args) => {
+    reads++; assert.equal(args.itemCursor, undefined);
+    return page([turn('anchor', '', 'completed', { items: [final('READY'), final('Later\nREADY', { truncated: true })], nextItemCursor: 'older' })]);
+  });
+  const rows = register(nd);
+  assert.equal(await nd.run(rows, 0), 'idle'); assert.equal(reads, 1); assert.equal(rows[0].state, 'paused');
+});
+
+test('status-only exact-turn observation does not require source item history or complete final text', async () => {
+  let reads = 0;
+  const nd = helper(async (name, args) => {
+    assert.equal(args.itemCursor, undefined); reads++;
+    return page([{ id: 'anchor', status: 'completed', nextItemCursor: 'unneeded', itemPage: { hasMore: true } }]);
+  });
+  const rows = register(nd, watch({ mode: 'turn-completed', markers: undefined }));
+  assert.equal(await nd.run(rows, 0), 'deliver'); assert.equal(reads, 1);
+  assert.equal(rows[0].event.status, 'completed');
 });
 
 test('one failed source does not suppress simultaneous ready routes for multiple senders', async () => {
