@@ -176,14 +176,30 @@ def test_failed_progress_callback_does_not_stop_private_pipe_drain():
     assert isinstance(stopped.value.__cause__, OSError)
 
 
-def test_exited_parent_with_inherited_pipe_is_refused_and_its_group_cleaned(tmp_path):
+def test_exited_parent_with_inherited_pipe_is_refused_and_its_group_cleaned(tmp_path, monkeypatch):
+    # Keep real pipes, threads, signals and descendant cleanup. Only the test's
+    # observation grace is shorter; a live inherited pipe must still be refused.
+    class TestReader(threading.Thread):
+        def join(self, timeout=None):
+            return super().join(timeout=.1 if timeout == 5 else timeout)
+    monkeypatch.setattr(children, 'threading', SimpleNamespace(Thread=TestReader, Event=threading.Event))
     pid = tmp_path / 'descendant-pid'
-    child = ('import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(60)')
-    parent = ('import subprocess,pathlib,sys;child=subprocess.Popen([sys.executable,"-c",sys.argv[2]]);'
+    ready = tmp_path / 'descendant-ready'
+    child = ('import pathlib,signal,sys,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);'
+             'pathlib.Path(sys.argv[1]).touch();time.sleep(60)')
+    parent = ('import subprocess,pathlib,sys,time;child=subprocess.Popen([sys.executable,"-c",sys.argv[2],sys.argv[3]]);'
+        '\nwhile not pathlib.Path(sys.argv[3]).exists():time.sleep(.01)\n'
         'pathlib.Path(sys.argv[1]).write_text(str(child.pid))')
+    signals = []
+    killpg = os.killpg
+    def signal_group(group, signum):
+        signals.append(signum)
+        return killpg(group, signum)
+    monkeypatch.setattr(children.os, 'killpg', signal_group)
     with pytest.raises(RuntimeError, match='^lifecycle-child-channel-unproven$'):
-        children.run([sys.executable, '-c', parent, str(pid), child],
-            phase='owner-apply', dependency='public-deployment-primitive')
+        children.run([sys.executable, '-c', parent, str(pid), child, str(ready)],
+            phase='owner-apply', dependency='public-deployment-primitive', timeout=5)
+    assert ready.exists() and signals == [signal.SIGTERM, signal.SIGKILL]
     status = Path('/proc/' + pid.read_text() + '/stat')
     assert not status.exists() or status.read_text().split()[2] == 'Z'
 
@@ -288,6 +304,11 @@ sys.path.insert(0,sys.argv[1])
 spec=importlib.util.spec_from_file_location('native_cli',Path(sys.argv[1])/'relay-deploy.py')
 cli=importlib.util.module_from_spec(spec);spec.loader.exec_module(cli)
 cli.arguments=lambda:None
+# Test-only backend grace. The backend remains actually stopped and its child
+# ignores SIGTERM, so the real cleanup must escalate and reap both processes.
+wait=cli.subprocess.Popen.wait
+def test_wait(self,timeout=None):return wait(self,timeout=.1 if timeout==10 else timeout)
+cli.subprocess.Popen.wait=test_wait
 log=open(sys.argv[5],'w+')
 cli.run=lambda _:cli.run_backend([sys.executable,sys.argv[2],sys.argv[3],sys.argv[4]],None,None,log)
 sys.exit(cli.main())
@@ -331,3 +352,20 @@ sys.exit(owner.main(['fixture']))
                 os.killpg(observed['pgid'], signal.SIGKILL)
             except ProcessLookupError:
                 pass
+
+
+def test_process_cleanup_production_defaults_remain_separate_from_test_graces():
+    import ast
+    import inspect
+    assert inspect.signature(children.run).parameters['cleanup_timeout'].default == 5
+    source = ast.parse(inspect.getsource(children.run))
+    joins = [node for node in ast.walk(source) if isinstance(node, ast.Call)
+             and isinstance(node.func, ast.Attribute) and node.func.attr == 'join']
+    assert sum(any(keyword.arg == 'timeout' and isinstance(keyword.value, ast.Constant)
+                   and keyword.value.value == 5 for keyword in node.keywords) for node in joins) == 3
+    native = ast.parse((Path(owner.__file__).parent / 'relay-deploy.py').read_text())
+    backend = next(node for node in native.body if isinstance(node, ast.FunctionDef) and node.name == 'run_backend')
+    waits = [keyword.value.value for node in ast.walk(backend) if isinstance(node, ast.Call)
+             and isinstance(node.func, ast.Attribute) and node.func.attr == 'wait'
+             for keyword in node.keywords if keyword.arg == 'timeout' and isinstance(keyword.value, ast.Constant)]
+    assert waits == [1, 10, 10]
