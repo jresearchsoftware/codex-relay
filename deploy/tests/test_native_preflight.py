@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import shutil
@@ -100,6 +101,31 @@ def test_failed_official_package_preparation_leaves_active_bytes_untouched(prepa
     preserved(active)
 
 
+def test_fresh_missing_downloader_remains_the_normal_automatic_base_package_plan(prepared,monkeypatch):
+    _,_,_,value,defaults,command,_,active=prepared
+    command.unlink()
+    monkeypatch.setattr(preflight.shutil,'which',lambda *_a,**_k:None)
+    monkeypatch.setattr(preflight,'download',lambda *_a,**_k:pytest.fail('official installer cannot run before its fresh base packages'))
+    assert preflight.packages(value,'a'*40,REPO,defaults,fresh=True)=={
+        'preparedCli':None,'runnerArchive':None,'deferredCli':'normal-fresh-base-package-setup'}
+    with pytest.raises(ValueError,match='OFFICIAL_INSTALLER_DOWNLOADER_UNAVAILABLE'):
+        preflight.packages(value,'a'*40,REPO,defaults)
+    preserved(active)
+
+
+def test_artifact_http_uses_owning_ansible_agent_without_a_target_curl_dependency(prepared,monkeypatch):
+    root,*_=prepared
+    raw=b'checksum-bound-public-package-fixture'
+    def response(request,**kwargs):
+        assert request.get_header('User-agent')=='ansible-httpget'
+        return io.BytesIO(raw)
+    monkeypatch.setattr(preflight.urllib.request,'urlopen',response)
+    monkeypatch.setattr(preflight.subprocess,'run',lambda *_a,**_k:pytest.fail('target curl is not required'))
+    path=root/'acquired-package'
+    preflight.download('https://example.invalid/package',path,digest=hashlib.sha256(raw).hexdigest())
+    assert path.read_bytes()==raw and path.stat().st_mode&0o777==0o600
+
+
 @pytest.mark.parametrize('fault',['symlink','hardlink','public','empty'])
 def test_credential_preflight_reads_no_values_and_rejects_unsafe_inputs(prepared,fault):
     root,*_=prepared
@@ -121,8 +147,23 @@ def test_prepared_cli_promotion_reuses_verified_bytes_without_network(prepared,m
     (staged/'package-bin/codex').symlink_to(staged/'package-home/packages/standalone/releases/0.180.0-fixture/bin/codex')
     target=root/'new-install'
     monkeypatch.setattr(preflight,'download',lambda *_a,**_k:pytest.fail('promotion must be offline'))
-    preflight.promote_cli(staged,target,REPO)
+    preflight.promote_cli(staged,target,REPO,'0.180.0')
     actual=target/'codex-runtime/bin/codex'
     assert actual.is_symlink() and actual.read_bytes()==command.read_bytes()
-    preflight.promote_cli(staged,target,REPO)
+    preflight.promote_cli(staged,target,REPO,'0.180.0')
     preserved(active)
+    # Execute the actual fixed-system-Python entry with yaml unavailable. Pins
+    # come from the controller and no target YAML parser is part of this ABI.
+    program='''import builtins,runpy,sys
+original=builtins.__import__
+def without_yaml(name,*args,**kwargs):
+    if name=="yaml":raise ModuleNotFoundError("target has no PyYAML")
+    return original(name,*args,**kwargs)
+builtins.__import__=without_yaml
+runpy.run_path(sys.argv[1],run_name="__main__")
+'''
+    result=preflight.subprocess.run(['/usr/bin/python3','-I','-c',program,str(REPO/'deploy/native_preflight.py')],
+        input=json.dumps({'action':'promote-cli','prepared':str(staged),'install':str(target),'version':'0.180.0'}),
+        text=True,capture_output=True,timeout=30)
+    assert result.returncode==0,result.stdout+result.stderr
+    assert json.loads(result.stdout)=={'status':'NATIVE_PREPARED_CLI_PROMOTED'}

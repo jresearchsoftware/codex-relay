@@ -70,7 +70,7 @@ def release_guard(guard):
 def run_backend(argv, cwd, env, log, guard=None, extra_guard=None):
     log.flush()
     offset = os.fstat(log.fileno()).st_size
-    if '--check' not in argv:
+    if '--check' not in argv and '--syntax-check' not in argv:
         observe_target_mutation()
     env = os.environ.copy() if env is None else dict(env)
     env['ANSIBLE_CALLBACK_PLUGINS'] = str(BACKEND / 'callback_plugins')

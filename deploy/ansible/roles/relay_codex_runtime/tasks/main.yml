@@ -233,7 +233,7 @@
     - '{{ relay_release_path }}/reviewed-source/deploy/native_preflight.py'
     stdin: >-
       {{ {'action': 'promote-cli', 'prepared': relay_prepared_codex_package,
-          'install': relay_install_root} | to_json }}
+          'install': relay_install_root, 'version': relay_codex_cli_version} | to_json }}
   changed_when: true
   when:
   - not ansible_check_mode | bool

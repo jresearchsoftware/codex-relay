@@ -15,6 +15,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import urllib.request
 
 sys.dont_write_bytecode = True
 if __name__ == '__main__':
@@ -47,15 +48,17 @@ def download(url, destination, *, digest=None):
                     'PREFLIGHT_CACHED_PACKAGE_DIGEST_CHANGED')
         return
     descriptor, temporary = tempfile.mkstemp(prefix='.acquire-', dir=destination.parent)
-    os.close(descriptor)
     try:
-        # Match the supported official installer transport. Generic urllib's
-        # redirect/User-Agent combination is refused by the official endpoint.
-        # Ignore root curl configuration and keep child diagnostics private.
-        acquired = subprocess.run(['/usr/bin/curl', '--disable', '--fail', '--location', '--silent',
-            '--show-error', '--connect-timeout', '20', '--max-time', '600', '--output', temporary, url],
-            env={'PATH': '/usr/bin:/bin', 'HOME': '/nonexistent'}, capture_output=True, timeout=630)
-        require(acquired.returncode == 0, 'PREFLIGHT_PACKAGE_ACQUISITION_FAILED')
+        # Match the owning Ansible get_url agent. The official endpoint refuses
+        # generic urllib's default agent. This needs no not-yet-installed curl.
+        request = urllib.request.Request(url, headers={'User-Agent': 'ansible-httpget'})
+        try:
+            with os.fdopen(descriptor, 'wb') as stream, urllib.request.urlopen(request, timeout=600) as response:
+                shutil.copyfileobj(response, stream)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except OSError:
+            require(False, 'PREFLIGHT_PACKAGE_ACQUISITION_FAILED')
         with open(temporary, 'rb') as stream:
             stream.flush()
             os.fsync(stream.fileno())
@@ -103,7 +106,7 @@ def package_guard(source, home, binary, version, *, normalize=False):
     return runpy.run_path(str(module))['qualify'](str(home), str(binary), version, normalize=normalize)
 
 
-def packages(config, revision, source, defaults):
+def packages(config, revision, source, defaults, *, fresh=False):
     from config import compile_inputs
     values = compile_inputs(config)
     install = Path(values['relay_install_root'])
@@ -113,6 +116,7 @@ def packages(config, revision, source, defaults):
     version = defaults['relay_codex_cli_version']
     current_binary = install / 'codex-runtime/bin/codex'
     prepared = None
+    deferred = False
     reusable = False
     if os.path.lexists(current_binary):
         # A known existing immutable package is reusable without network. Do not
@@ -127,6 +131,13 @@ def packages(config, revision, source, defaults):
                 ('codex-cli ' + installed_version).encode(), 'PREFLIGHT_CODEX_VERSION_UNPROVEN')
         reusable = installed_version == version
     if not reusable:
+        available = shutil.which('curl', path='/usr/bin:/bin') or shutil.which('wget', path='/usr/bin:/bin')
+        require(available or fresh, 'PREFLIGHT_OFFICIAL_INSTALLER_DOWNLOADER_UNAVAILABLE')
+        if not available:
+            # Normal fresh Apply installs curl through relay_base before the
+            # official installer. No old runtime is being quiesced on this path.
+            deferred = True
+    if not reusable and not deferred:
         prepared = directory(cache / 'codex')
         installer = prepared / 'install.sh'
         download(defaults['relay_codex_installer_url'], installer)
@@ -162,17 +173,25 @@ def packages(config, revision, source, defaults):
             capture_output=True, timeout=90)
         require(result.returncode == 0, 'PREFLIGHT_RUNNER_ARCHIVE_UNPROVEN')
     return {'preparedCli': str(prepared) if prepared else None,
-            'runnerArchive': str(runner_archive) if runner_archive else None}
+            'runnerArchive': str(runner_archive) if runner_archive else None,
+            **({'deferredCli': 'normal-fresh-base-package-setup'} if deferred else {})}
 
 
-def inspect(config, revision, source, *, acquire=True):
+def inspect(config, revision, source, defaults, *, acquire=True, token_supplied=False, fresh=False):
     from config import compile_inputs
     from native_maintenance import installed, idle
     from native_github_lifecycle import Installation
     from native_transition import original_context, legacy_call, manual_publication_processes_stopped, preserve_stop_boundary
     import native_operation
     import pwd
-    import yaml
+    require(isinstance(defaults, dict) and set(defaults) == {'relay_codex_cli_version',
+        'relay_codex_installer_url', 'relay_runner_package_version', 'relay_runner_package_sha256'}
+        and all(isinstance(value, str) for value in defaults.values())
+        and re.fullmatch(r'[0-9]+[.][0-9]+[.][0-9]+', defaults['relay_codex_cli_version'])
+        and re.fullmatch(r'[0-9]+[.][0-9]+[.][0-9]+', defaults['relay_runner_package_version'])
+        and re.fullmatch('[a-f0-9]{64}', defaults['relay_runner_package_sha256'])
+        and defaults['relay_codex_installer_url'] == 'https://chatgpt.com/codex/install.sh'
+        and type(token_supplied) is bool and type(fresh) is bool, 'PREFLIGHT_PIN_BINDING_INVALID')
     values = compile_inputs(config)
     require(os.geteuid() == 0 and re.fullmatch('[a-f0-9]{40}', revision), 'PREFLIGHT_ROOT_AND_EXACT_TARGET_REQUIRED')
     install = Path(values['relay_install_root'])
@@ -185,6 +204,8 @@ def inspect(config, revision, source, *, acquire=True):
     require(selected['revision'] == revision and selected['manifest'].get('runtime') == 'native',
             'PREFLIGHT_SELECTED_SOURCE_UNPROVEN')
     original = original_context(install, record)
+    require(not fresh or original is None and (record is None or record['previousRevision'] == 'none'),
+            'PREFLIGHT_FRESH_BINDING_CHANGED')
     if original:
         idle(original)
         if original['manifest'].get('runtime') != 'native' and (original['source'] / 'controller/src/admission-cli.mjs').exists():
@@ -205,24 +226,22 @@ def inspect(config, revision, source, *, acquire=True):
     supplied = values.get('relay_codex_credential_source_file')
     if supplied:
         credential(supplied)
-    elif config['environment']['codexTokenRequired']:
+    elif config['environment']['codexTokenRequired'] and not token_supplied:
         try:owner = pwd.getpwnam(config['consumer']['runtimeUser']).pw_uid
         except KeyError:require(False, 'PREFLIGHT_CODEX_TOKEN_NOT_PROVISIONED')
         credential(values['relay_codex_access_token_file'], owner=owner, modes={0o600})
     # The Broker owns adoption/default/lease/ownership rules. Use its read-only
     # check, retaining its protected paths and exact legacy source predicates.
     Installation(broker_payload(config, revision, source)).reconcile(check=True)
-    defaults = yaml.safe_load((source / 'deploy/ansible/group_vars/all.yml').read_text())
-    prepared = packages(config, revision, source, defaults) if acquire else {}
+    prepared = packages(config, revision, source, defaults, fresh=fresh) if acquire else {}
     return {'status': 'NATIVE_PREFLIGHT_VERIFIED', 'revision': revision, **prepared,
         'remainingChecks': ['activation', 'installed-runtime-and-broker', 'paired-app-servers', 'runner-readiness']}
 
 
-def promote_cli(prepared, install, source):
+def promote_cli(prepared, install, source, version):
     """Consume the already verified package; never reacquire it after quiesce."""
-    import yaml
-    defaults = yaml.safe_load((source / 'deploy/ansible/group_vars/all.yml').read_text())
-    version = defaults['relay_codex_cli_version']
+    require(isinstance(version, str) and re.fullmatch(r'[0-9]+[.][0-9]+[.][0-9]+', version),
+            'PREFLIGHT_CLI_VERSION_INVALID')
     prepared, install = Path(prepared), Path(install)
     qualified = package_guard(source, prepared / 'package-home', prepared / 'package-bin/codex', version)
     source_home = prepared / 'package-home'
@@ -255,11 +274,12 @@ def main():
     source = Path(__file__).resolve().parents[1]
     payload = json.load(sys.stdin)
     if payload.get('action') == 'promote-cli':
-        promote_cli(payload['prepared'], payload['install'], source)
+        promote_cli(payload['prepared'], payload['install'], source, payload.get('version'))
         print(json.dumps({'status': 'NATIVE_PREPARED_CLI_PROMOTED'}))
     else:
-        print(json.dumps(inspect(payload['config'], payload['revision'], source,
-                                 acquire=payload.get('acquire', True)), sort_keys=True))
+        print(json.dumps(inspect(payload['config'], payload['revision'], source, payload.get('defaults'),
+            acquire=payload.get('acquire', True), token_supplied=payload.get('tokenSupplied', False),
+            fresh=payload.get('fresh', False)), sort_keys=True))
 
 
 if __name__ == '__main__':

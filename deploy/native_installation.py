@@ -398,7 +398,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
             log_path = Path(name)
             observe_failure_state(log=public_log_reference(log_path))
             with os.fdopen(descriptor, 'w') as log:
-                def backend(selected, *, check=False):
+                def backend(selected, *, check=False, syntax=False):
                     require(guard.poll() is None and pool_guard.poll() is None, 'DEPLOYMENT_GUARD_LOST')
                     values['relay_native_phase'] = selected
                     host = {**connection_vars(target, key), **values}
@@ -415,7 +415,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                            'ANSIBLE_NOCOLOR': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
                     argv = ['ansible-playbook', '-i', str(inventory_path), str(root / 'deploy/ansible/site.yml')]
                     if check:
-                        argv.append('--check')
+                        argv.append('--syntax-check' if syntax else '--check')
                     result = run_backend(argv, root / 'deploy/ansible', env, log, guard, pool_guard)
                     require(result == 0, 'BACKEND_FAILED_INSPECT_PRIVATE_LOG')
                 observe_failure_state(phase='stage')
@@ -426,11 +426,18 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                     observe_failure_state(phase='upgrade-preflight')
                     print('RELAY_NATIVE_PROGRESS=upgrade-preflight;target=' + revision, flush=True)
                     prepared = target_command(['/usr/bin/python3', '-I', source + '/deploy/native_preflight.py'],
-                        {'action': 'inspect', 'config': config, 'revision': revision}, timeout=900)
+                        {'action': 'inspect', 'config': config, 'revision': revision,
+                         'fresh': observed['revision'] is None,
+                         'tokenSupplied': bool(os.environ.get('CODEX_ACCESS_TOKEN')),
+                         'defaults': {key: defaults[key] for key in ['relay_codex_cli_version',
+                             'relay_codex_installer_url', 'relay_runner_package_version',
+                             'relay_runner_package_sha256']}}, timeout=1800)
                     require(prepared.get('status') == 'NATIVE_PREFLIGHT_VERIFIED' and prepared.get('revision') == revision,
                             'UPGRADE_PREFLIGHT_UNPROVEN_OLD_INSTALLATION_RETAINED')
                     values['relay_prepared_codex_package'] = prepared.get('preparedCli') or ''
-                    backend('apply', check=True)
+                    if prepared.get('deferredCli'):
+                        print('RELAY_NATIVE_PREFLIGHT_PENDING=cli-package;requires=normal-fresh-base-package-setup', flush=True)
+                    backend('apply', check=True, syntax=observed['revision'] is None)
                 reader = ({'source': str(root), 'helperRevision': revision, 'recoveryOperation': recover}
                     if repairing else {'source': str(helper_root), 'helperRevision': helper_identity['revision'],
                            'recoveryOperation': recover} if reservation_preparation else {'source': source})
@@ -486,7 +493,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                         {'status': 'NATIVE_RUNTIME_VERIFIED', 'revision': revision}, 'FINAL_PROOF_UNPROVEN')
                 if repairing:
                     from native_repair import verify_apps
-                    observe_failure_state(phase='apps-verification')
+                    observe_failure_state(phase='services-and-apps-verification')
                     verify_apps(repair_binding)
                 if reservation_preparation:
                     preparation_unchanged()

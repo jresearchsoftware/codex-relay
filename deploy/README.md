@@ -210,7 +210,7 @@ an early refusal does not establish that the earlier installation is healthy.
 | --- | --- |
 | Input and inventory | Validate the selected source/configuration, trusted transport, current release, protected paths, unit ownership and any original pending UUID/pair. A competing or unknown operation holds. |
 | Package and release preparation | Verify signed Debian package acquisition; stage the sealed Git tree and private desired snapshot. Qualify an existing CLI package or acquire and verify the pinned official package into protected cache. Acquire/check a missing runner bootstrap archive at the namespace-specific path the role consumes. Active runtime/configuration is untouched. |
-| Preflight | Check credential metadata without disclosing values, Broker ownership/adoption through its read-only check, original Native/legacy inactivity and unresolved work, pool ownership, workflow/group access and original recovery evidence. Run the normal Apply roles in Ansible check-mode. Missing fresh-install resources remain explicit creation plans. |
+| Preflight | Check credential metadata without disclosing values, Broker ownership/adoption through its read-only check, original Native/legacy inactivity and unresolved work, pool ownership, workflow/group access and original recovery evidence. Existing installations also run the normal Apply roles in Ansible check-mode. Fresh installations use syntax validation plus the explicit owner preflights, without pretending that planned users/directories/helpers already exist. |
 | Prepare and drain | Recheck dynamic original work, service activity and operation binding under the locks. Persist exact inputs and original service intent, then quiesce/drain the frozen legacy interface and physical pool. This is the first active-installation boundary. |
 | Apply and selection | Consume prepared artifacts, converge active runtime/helpers/configuration/units and select `current`. A partial failure retains the protected operation and inputs. A pointer alone is no completion proof. |
 | Activation and completion | Verify the actual installed pair, CLI, Broker, configured App Servers and preserved service intent; restore and verify the pool. Activation, external access after restart and runner reconnection are runtime facts, not promises made by the earlier preview. |
@@ -228,6 +228,15 @@ Signed APT acquisition also covers the normal Ansible apt module's implicit
 owning preflight, so it remains read-only on a fresh Debian host lacking the
 binding; actual Apply retains normal automatic apt setup. No extra manual
 `python3-apt` installation step is required by this preview.
+Package pins are interpreted by the controller's existing YAML dependency and
+passed as public JSON values; the target's fixed system Python needs no PyYAML.
+Artifact acquisition uses the owning Ansible-compatible HTTP agent, not a new
+target curl prerequisite. The official installer supports curl or wget. When
+both are absent on a genuine fresh host, CLI materialization explicitly remains
+pending normal base-package setup; normal Apply installs curl before its existing
+official CLI installation. No preverified CLI payload is claimed in that case.
+An existing installation's unavailable required acquisition tool is an actionable
+early prerequisite refusal, with its old runtime retained.
 
 ### Explicit administrative Repair
 
@@ -278,6 +287,12 @@ clients perform read-only access for their configured repositories, including
 Broker token issuance, permission checks and successful retirement. A deliberately
 disabled Broker makes no functional App-access claim. Final exact installed/raw
 configuration, App Server and runner proof precedes terminal success.
+Previously-active Production also needs its actual service identity/process,
+matching existing registration and online configured runner readback using the
+existing organization-runner read authority. An intentionally inactive or
+unregistered Production Runner stays inactive; Repair acquires no registration
+authority. Archive-only readback verifies the same retained Standard, proxy,
+Production and pool service intent even after the canonical pending file is gone.
 
 `RELAY_REPAIR_PENDING` identifies the new correction UUID, failed UUID and exact
 pair. After interruption, inspect it and repeat the same authorized command with

@@ -33,7 +33,7 @@ def command(argv, *, input=None, timeout=60, codes=(0,)):
 def service(unit):
     require(re.fullmatch(r'[A-Za-z0-9_.@-]+[.](?:service|socket|timer)', unit or ''), 'UNIT_INVALID')
     result = command(['/usr/bin/systemctl', 'show', unit,
-        '--property=LoadState,ActiveState,SubState,MainPID,UnitFileState,FragmentPath,ControlGroup,ControlPID'], codes=(0, 4))
+        '--property=LoadState,ActiveState,SubState,MainPID,UnitFileState,FragmentPath,ControlGroup,ControlPID,User,Group'], codes=(0, 4))
     return dict(row.split('=', 1) for row in result.stdout.decode().splitlines() if '=' in row)
 
 
@@ -344,6 +344,62 @@ def verify(context):
                 observed = service(unit)
                 require(observed.get('ActiveState') == 'active', 'PRESERVED_SERVICE_UNPROVEN')
     return {'status': 'NATIVE_RUNTIME_VERIFIED', 'revision': context['revision']}
+
+
+def verify_preserved_services(context, retained, *, remote_runners=None):
+    """Repair and its archive readback retain the same original service intent.
+
+    This read never creates a pending record, starts an inactive runner or asks
+    for new registration authority. General members retain their pool verifier.
+    """
+    from native_operation import validate
+    from config import compile_inputs
+    from managed_pool import Host
+    validate(retained)
+    require(retained['schemaVersion'] == '3' and retained['target_head'] == context['revision'],
+            'REPAIR_SERVICE_INTENT_BINDING_UNPROVEN')
+    namespace = context['install'].name
+    values = compile_inputs(context['config'])
+    production = context['manifest'].get('nativeServices', {}).get('productionRunner')
+    require(production in ['relay-runner.service', namespace + '-runner.service']
+            and production in retained['previousActive'], 'PRODUCTION_SERVICE_INTENT_UNPROVEN')
+    relevant = {production, namespace + '-app-server.service', namespace + '-app-server-control.socket',
+                namespace + '-owner-app-server-proxy.socket'}
+    for unit, intent in retained['previousActive'].items():
+        if unit not in relevant:
+            continue
+        observed = service(unit)
+        if intent['active']:
+            require(observed.get('ActiveState') == 'active' and (not unit.endswith('.service')
+                or re.fullmatch('[1-9][0-9]*', observed.get('MainPID', '')) is not None),
+                'REPAIR_PRESERVED_ACTIVE_SERVICE_UNPROVEN')
+        else:
+            require(observed.get('LoadState') == 'not-found' or observed.get('ActiveState') in ['inactive', 'failed']
+                and observed.get('MainPID', '0') == observed.get('ControlPID', '0') == '0',
+                'REPAIR_PRESERVED_INACTIVE_SERVICE_CHANGED')
+        require((observed.get('UnitFileState') in ['enabled', 'enabled-runtime']) is intent['enabled'],
+                'REPAIR_PRESERVED_ENABLEMENT_CHANGED')
+    if not retained['previousActive'][production]['active']:
+        return {'production': 'preserved-inactive', 'serviceIntent': 'verified'}
+    observed = service(production)
+    user = values['relay_production_runner_user']
+    require(observed.get('User') == observed.get('Group') == user
+            and observed.get('ControlGroup') == '/system.slice/' + production,
+            'PRODUCTION_PROCESS_IDENTITY_UNPROVEN')
+    contract = {'runnerUser': user, 'organization': values['relay_github_repository'].split('/')[0],
+                'group': values['relay_production_runner_registration_group']}
+    member = {'root': str(context['install'] / 'runner'), 'name': values['relay_production_runner_name'],
+              'state': values['relay_state_root'] + '/runner', 'service': production}
+    registration = Host(contract).registration(member)
+    require(type(registration) is int and registration > 0 and isinstance(remote_runners, list),
+            'PRODUCTION_REGISTRATION_OR_REMOTE_READINESS_UNPROVEN')
+    matches = [row for row in remote_runners if row.get('id') == registration or row.get('name') == member['name']]
+    require(len(matches) == 1 and matches[0].get('id') == registration
+        and matches[0].get('name') == member['name'] and matches[0].get('status') == 'online'
+        and isinstance(matches[0].get('labels'), list)
+        and set(values['relay_runner_labels']) <= {row.get('name') for row in matches[0]['labels'] if isinstance(row, dict)},
+        'PRODUCTION_RUNNER_READINESS_UNPROVEN')
+    return {'production': 'verified-active', 'serviceIntent': 'verified'}
 
 
 def main(arguments=None):

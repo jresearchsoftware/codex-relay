@@ -198,7 +198,9 @@
   ansible.builtin.command:
     argv:
     - /usr/bin/python3
-    - '{{ relay_install_root }}/relay-runner-archive-check.py'
+    - -I
+    - -c
+    - '{{ lookup("file", role_path + "/files/relay-runner-archive-check.py") }}'
     - '{{ relay_runner_package_archive }}'
     - '{{ relay_runner_package_version }}'
   register: relay_runner_archive_check

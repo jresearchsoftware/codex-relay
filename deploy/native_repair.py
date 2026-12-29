@@ -254,13 +254,23 @@ def verify_apps(binding):
     """Functional access before restoring pool eligibility, Broker-owned."""
     from native_preflight import broker_payload
     from native_github_lifecycle import Installation
+    from native_maintenance import installed, verify_preserved_services
+    current = installed(binding.install / 'current/reviewed-source')
+    production = current['manifest'].get('nativeServices', {}).get('productionRunner')
+    remote = None
+    if binding.value['previousActive'].get(production, {}).get('active'):
+        import managed_pool as pool
+        from pool_authorization import installation_authorization
+        authorization = installation_authorization(binding.config)
+        remote = pool.GitHub(authorization['installationToken'], authorization['organization']).runners()
+    verify_preserved_services(current, binding.value, remote_runners=remote)
     return Installation(broker_payload(binding.config, binding.identity['revision'],
         binding.install / 'current/reviewed-source')).verify_access()
 
 
 def verify_result(binding, *, pending=False, apps_verified=False):
     """Only exact installed/runtime/pool readback can produce terminal success."""
-    from native_maintenance import installed, verify
+    from native_maintenance import installed, verify, verify_preserved_services
     current = installed(binding.install / 'current/reviewed-source')
     operation.require(current['revision'] == binding.identity['revision']
         and current['configRaw'].encode() == binding.raw
@@ -279,6 +289,7 @@ def verify_result(binding, *, pending=False, apps_verified=False):
     github = pool.GitHub(auth['installationToken'], contract['organization'])
     github.qualify(contract)
     remote = github.runners()
+    verify_preserved_services(current, binding.value, remote_runners=remote)
     records = state.get('members', {})
     for member in contract['members'][:contract['desiredCapacity']]:
         saved = binding.value['previousActive'].get(member['service'])
