@@ -366,7 +366,7 @@ def diagnose(request):
 
 def main(arguments=None, token_stream=None):
     args = sys.argv[1:] if arguments is None else arguments
-    os.umask(0o077)
+    previous_umask = os.umask(0o077)
     observation = start_failure_observation('owner')
     previous = signal.getsignal(signal.SIGTERM)
     def terminate(signum, frame):
@@ -390,6 +390,7 @@ def main(arguments=None, token_stream=None):
     finally:
         signal.signal(signal.SIGTERM, previous)
         stop_failure_observation(observation)
+        os.umask(previous_umask)
 
 
 if __name__ == '__main__':

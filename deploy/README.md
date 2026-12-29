@@ -188,8 +188,10 @@ checks. `scripts/test-deployment.py` runs every surviving deployment test under
 an ordinary UID. On an owned disposable Linux TEST, run it with `--disposable
 --case-report /private/cases.json`; the complete invocation requires all
 collected cases to run and pass. It requires executable private `/run` scratch,
-namespace support, signed APT fixture tools and a disposable Docker daemon.
-Reviewer ELF/Cargo inputs are no longer prerequisites.
+namespace support and signed APT fixture tools. Docker is needed by the
+separate container-based installed qualifiers, which require an explicitly
+owned disposable container. Docker and Reviewer ELF/Cargo inputs are not
+prerequisites of the surviving pytest inventory.
 
 The exact candidate must additionally exercise fresh install, direct historical
 upgrade plus separate Broker, repeated Apply and interrupted original-operation

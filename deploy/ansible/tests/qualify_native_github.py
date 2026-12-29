@@ -519,14 +519,14 @@ def main():
                 if time.monotonic() >= deadline:
                     raise
                 time.sleep(.5)
-        def group_probe():
+        def group_probe(expected=None):
             # Compare actual host NSS bytes with the actual managed process view.
             # GitHub access separately proves Unix group admission after adoption.
             return ['/usr/bin/node', '--input-type=module', '-e',
                 "import fs from 'node:fs'; import crypto from 'node:crypto'; "
                 "if(crypto.createHash('sha256').update(fs.readFileSync('/etc/group')).digest('hex')!==process.argv[1])"
                 "throw Error('group snapshot changed');console.log('NSS_GROUP_VIEW_PASS')",
-                hashlib.sha256(Path('/etc/group').read_bytes()).hexdigest()]
+                expected or hashlib.sha256(Path('/etc/group').read_bytes()).hexdigest()]
         baseline = native(p, group_probe())
         assert baseline['exitCode'] == 0, baseline
         (ROOT / 'standard-before.tap').write_text(baseline['stdout'])
@@ -584,7 +584,7 @@ def main():
         play(neighbor)
         assert pid(unit) == current_pid and copied_group.stat().st_ino == copied_before.st_ino
         assert copied_group.stat().st_nlink > 0
-        concurrent = native(p, group_probe())
+        concurrent = native(p, group_probe(hashlib.sha256(copied_group.read_bytes()).hexdigest()))
         (ROOT / 'standard-neighbor.tap').write_text(concurrent['stdout'] + concurrent['stderr'])
         assert concurrent['exitCode'] == 0, concurrent
         accounts_unit = unit.replace('.service', '-accounts.service')

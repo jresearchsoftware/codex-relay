@@ -310,7 +310,7 @@ def deployment_failure(error, evidence=None):
     from native_operation import NativeOperationError
     code = error.code if isinstance(error, NativeOperationError) else type(error).__name__
     if isinstance(error, InvalidConfig):
-        match = re.fullmatch(r'INVALID_DEPLOYMENT_CONFIG:((?:workflow|deployment|projection|consumer|resolved|explicit|clean)-[a-z-]{1,90})', str(error))
+        match = re.match(r'^INVALID_DEPLOYMENT_CONFIG:((?:workflow|deployment|projection|consumer|resolved|explicit|clean)-[a-z-]{1,90})(?=[:;]|$)', str(error))
         if match:
             code = match[1]
             if code in ['workflow-file-unavailable', 'workflow-regular-file']:
