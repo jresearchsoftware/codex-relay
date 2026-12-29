@@ -65,6 +65,7 @@ jobs:
       - name: Verify surviving Native deployment and source boundaries
         run: |
           python3 -m pip install pytest==8.3.5 PyYAML==6.0.2 Jinja2==3.1.6 ansible-core==2.17.14
+          sudo ln -sf "$(command -v ansible-playbook)" /usr/local/bin/ansible-playbook
           python3 scripts/test-deployment.py
           python3 scripts/tests/test_check_candidate.py
 
@@ -147,7 +148,7 @@ jobs:
             node:22.20.0-bookworm@sha256:915acd9e9b885ead0c620e27e37c81b74c226e0e1c8177f37a60217b6eabb0d7 \
             bash -euc '
               apt-get update -qq
-              apt-get install -y --no-install-recommends python3-venv python3-yaml python3-jinja2 sudo
+              apt-get install -y --no-install-recommends python3-venv python3-yaml python3-jinja2 sudo systemd
               python3 -m venv --system-site-packages /usr/local/lib/relay-proof
               /usr/local/lib/relay-proof/bin/pip install ansible-core==2.17.14
               # The proof masks /opt and exercises installed commands with /usr/bin:/bin.
