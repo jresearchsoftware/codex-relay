@@ -34,7 +34,7 @@ applicable PR remediation starts when the configured owner applies a ready
 command to the canonical GitHub target. Use `codex-ready-app-server` for the
 standard App Server, `codex-ready-app-server-privileged` for the explicitly
 authorized privileged target, or `codex-ready-manual` for the copyable handoff. The
-[admission workflow](../packages/codex-relay/skill/references/workflow.md#author-and-admit-current-work)
+[admission workflow](../vibevm/vibepacks/org.jresearch.ai/codex-relay/v12.1.0/skill/references/workflow.md#author-and-admit-current-work)
 describes direct owner and explicitly authorized orchestration client submission.
 Owner `workflow_dispatch` on the configured base branch remains an optional
 fallback with `task`, optional `step`, `route` (`manual`, `app-server` or

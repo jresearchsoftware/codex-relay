@@ -17,44 +17,19 @@ owners: what may run, which commit was reviewed, what work survived a failure,
 and whether publication actually happened. GitHub is the durable authority;
 Relay supplies execution and publication mechanics.
 
-For practical human examples and an independently installable native Codex
-Skill, start with the [product user manual](packages/codex-relay/skill/SKILL.md).
-Its [standalone and VibeVM delivery forms](packages/codex-relay/skill/references/installation.md)
-share one source; ordinary use reads committed files offline.
+For the portable Native workflow and six model-neutral Codex roles, use the
+[single versioned Skill](packages/codex-relay/skill/SKILL.md), delivered through
+[VibeVM only](packages/codex-relay/skill/references/installation.md) for new
+versions. Consumers retain their AGENTS, checks, profiles, language, additional
+roles and integration authority. Ordinary use reads accepted ready files offline.
 
-It is for a **single human owner of a GitHub repository** who wants explicitly
-launched Codex implementation, an external ChatGPT review conversation, and an
-owner-governed merge decision. The owner chooses scope and launches work; the Codex
-worker implements it; the Writer GitHub App publishes validated commits.
-The external reviewer reads the diff and authors findings. The Rust **Reviewer
-publication service** validates and publishes the supplied verdict or Change
-Request; it does not perform substantive review or start a review model.
-
-Here, independent review means a separate review session, identity and
-credentials from the implementation worker/Writer, bound to an exact commit.
-It does not mean a different vendor or an automatically provided human review.
-Current Reviewer ingress authenticates the **OpenAI connector mTLS identity**;
-arbitrary MCP clients are not supported.
-
-```mermaid
-flowchart LR
-    A[Owner charter and trusted Request or PR Change Request] --> B[Trusted routing and Writer admission]
-    B --> C[Isolated Codex worker]
-    C --> D[Writer validates and publishes commits]
-    D --> R[External ChatGPT review and caller]
-    R --> E[Rust Reviewer validates and publishes verdict]
-    D --> V[Consumer exact-head validation]
-    E --> F[Authorized owner continuation]
-    V --> F
-    E --> G[Change Request]
-    G --> A
-```
-
-A worker can diagnose, correct and validate repeatedly within one admitted
-goal while each next action is justified by evidence. Unknown execution state,
-ambiguous external mutation, missing authority or repetition without new
-evidence stops the run. This is [progress-bounded execution](docs/execution-policy.md);
-it does not enable automatic blind retries or nested workers.
+New Native work uses bounded Developer assignments, validation, independent
+exact-head review and attributable Coordinator handoff. Optional Architect and
+BigBoss advice supplies reasoning, not authority. ChatGPT Projects is retired as
+a supported Relay control interface; no product bootstrap or Settings update is
+required. Existing Controller/manual assignments retain their frozen contracts,
+services and recovery; runtime removal, Broker/refresh/deployment separation are
+separate work. The original implementation and historical evidence remain below.
 
 ## Status and scope
 
@@ -73,7 +48,8 @@ default-branch path. See the [public dogfood trust contract](docs/integration-re
 Relay is not a replacement for Codex or CI, a hosted service, a deployment
 framework, a model selector, a retry scheduler, or multi-owner/fork automation.
 
-To install a consumer, supply a supported Linux target, trusted GitHub
+For retained Controller/manual installation compatibility, the original runtime
+requires a supported Linux target, trusted GitHub
 routing/validation workflows, separate Writer and Reviewer Apps with their
 owner-provisioned private keys, DNS and a supported ingress topology, plus
 ChatGPT custom-connector access. Relay installs its users, fixed sudo wrappers,

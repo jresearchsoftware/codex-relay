@@ -72,7 +72,7 @@ current v4 Writer allocates a new Step at execution admission from canonical
 Issue position and successful prior admissions. Labels and bounded titles
 project that admitted identity. Decisions, CR publication and metadata-only
 changes allocate no Step. See the [current Step contract](#github-native-task-authority)
-and [manual result PR procedure](../packages/codex-relay/skill/references/workflow.md#manual-result-pr-step-labels).
+and [manual result PR procedure](../vibevm/vibepacks/org.jresearch.ai/codex-relay/v12.1.0/skill/references/workflow.md#manual-result-pr-step-labels).
 
 Historical legacy and schema-v3 attempts retain their original Issue/Request/CR,
 Step, branch, head and native publication bindings. Their original qualified

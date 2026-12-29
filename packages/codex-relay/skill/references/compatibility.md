@@ -1,110 +1,60 @@
-# Installed protocol and retained-attempt compatibility
+# Compatibility and migration
 
-Read this when old records or an installation mismatch affect the requested
-operation. Guidance version, runtime version, shared-policy adoption and client
-discovery are distinct facts. An upgrade of one does not establish the others.
+13.0.0 is a **major** change from frozen 12.1.0: new delivery is VibeVM-only,
+the portable workflow is Native, six thin roles accompany one Skill, standalone
+new-release delivery and ChatGPT Projects product bootstrap are retired. Prior
+immutable releases, historical evidence and other consumers' files/settings are
+preserved. Runtime/Broker, refresh workflow and deployment retirement/separation
+have their own lifecycle; this package changes none of them.
 
-| Situation | Correct authority and permitted path |
-| --- | --- |
-| New work on a qualified paired v4 installation | Stable marked charter + active trusted v4 Decisions/applicable v4 CR; protected Writer admission. No new public Task Request. |
-| Opt in to App Server | Qualify the installation and projected routing for `codex-ready-app-server` and install the target for the exact repository. New compatible direct and team admissions use `native-report-v1`. Reconcile an existing attempt on its admitted backend, target and result contract. |
-| Fresh unmarked/legacy Task or new v3 Request/CR chain on that installation | `CURRENT_PROTOCOL_REQUIRED`; stop before admission reservation, command consumption, Step projection, worker launch or fabricated blocked Outcome. Use current v4 authority or explicitly owner-authorized migration. |
-| Marked Task containing old Request/CR history | Current source does not select an old Request or inherit its execution fields. Author current v4 direction through the owning authority; historical records remain evidence. A new old-schema chain is unsupported. |
-| Exact old attempt already admitted | The bounded installed bridge selects its frozen original source/consumer and original native bindings. Preserve body hashes, Step, transport and replay rules. Current Node code does not rebuild the retired execution model. Safe original completion/publication and reserved native review recovery remain supported. |
-| Older qualified installation | Its accepted installed contract remains authoritative. Do not claim a source-only/partial upgrade activates v4 or rewrite old history. A connected capability gap stops the affected native operation; it grants no replacement result transport for an admitted attempt. |
+Upgrade order: reconcile original active assignments and publication obligations;
+preserve the accepted consumer state; review local authority and desired Native
+adoption; resolve the new package/Shared roots through VibeVM; project Skill;
+plan/apply role migration; verify a fresh supported session. Source acceptance
+is not package publication, install, live runtime qualification or fleet rollout.
+Consumers control adoption and merge/closure/privilege choices.
 
-Never combine legacy mutable-Issue authority with marked stable-charter authority.
-The marker is exactly one standalone `Authority model: github-native-v1` line;
-unknown/malformed/multiple markers fail closed. Typed comments, labels or a
-Skill do not migrate a Task. Migration requires owner authority and a qualified
-paired Reviewer/controller plus compatible workflow projection. Do not migrate
-a charter while its old admitted execution remains in flight.
+## Original work and frozen guidance
 
-Explicitly owner-authorized standalone/manual work follows the
-[manual's route policy](workflow.md#owner-acceptance-and-execution-routes).
-It neither fabricates native admission nor replaces an existing attempt's
-publication/recovery. Source-PR acceptance of an exact retained manual Request
-does not publish a new v3 record or authorize a fresh old-style execution.
+Retained Controller and manual assignments finish/recover through their original
+frozen authority, source and supported installation. Do not infer a new route
+from this Skill replacing a file. Relay's immutable 12.1.0 package retains its
+original manual, schemas and recovery evidence. Keep that accepted source
+available before removing any older local copy. Do not copy its mandatory
+Steps/Outcomes into new Native work or fabricate old admission for Native.
 
-## Bounded historical evidence and recovery
+## Exact #366 temporary two-role kit
 
-After assembly, the bundled `product/github-authority-v1.json` is historical
-reference for an exact original operation, not a current authoring or launch
-interface. Its original selected Request/CR and native references stay frozen.
-Do not generate a replacement v3 Request, run a removed metadata CLI or use an
-old standalone launcher to continue current work.
+The accepted kit is `deploy/examples/consumer-roles` at Relay source
+`0e89c784cc31930c3117ea37d7bb6965c5dd5252` (PR #368), also retained by the accepted
+increment-B baseline. Run roles install first as a plan with `--migrate-366`,
+review its differences, then add `--apply`. Only exact accepted kit bytes for
+coordinator/developer are eligible. A name match or similar prose is insufficient.
+Missing four new roles are installed normally; modified existing roles conflict
+and remain untouched. Additional roles and local configuration remain intact.
 
-Historical supersession and Step rules belong to the original operation's
-qualified source. The current runtime has one v4 admission/Step sequence and
-does not retain the old Request selector, normalizer or owner phase engine.
-An unresolved original effect needs its exact supported recovery; missing or
-uncertain ownership is not permission to relaunch, delete state or invent an
-Outcome.
+`--migrate-relay` is for this producer's exact six accepted Relay-local role files
+at `aab3981e762ee5188041f4cc836076df5c1ed5cb`. It is not a consumer migration
+fallback. Both migrations recognize checksums shipped in the same Skill, create
+the ordinary role ownership receipt, and are no-ops on repeat installation.
 
-Some already-admitted v4 snapshots select an older Decision body. Preserve its
-native identity, exact hash and admitted meaning through bounded read-only
-source verification. For new v4 work, older amendment fields wholly replaced
-by later trusted v4 Decisions do not create another owner ceremony. An actually
-effective unsupported old field requires an actionable authority correction;
-never silently discard accepted scope. This grants no v3 Request/CR selection
-or new old-schema publication.
+## Existing standalone or native copies
 
-Native source references carry kind/ID/parent/full-body hash. Trust requires the
-configured publisher login, immutable positive native ID and Bot type, with
-the matching repository and parent. CR review state and exact commit binding
-also matter. Writer identity remains separate. Prose or a copied fence never
-establishes identity. Preserve original bytes, source currentness and Step
-through recovery; do not fabricate old admission snapshots.
+No new standalone artifact or standalone build/verification route is supported.
+The immutable 12.1.0 standalone copy keeps its original conservative removal
+helper for migration only. Use its reviewed plan/removal against its own ownership
+receipt before native projection, preserving local additions/edits. Restore
+modified owned files from accepted source only after saving/reconciling the edit.
+Unknown/unreceipted content must be investigated by its owner, never deleted by
+new install. VibeVM refuses ownership collisions; do not bypass that diagnosis.
 
-Retained v3 admitted-result acceptance binds the exact selected Request, Step, trusted
-Writer Outcome and identical immutable result. Closure remains the charter's
-effective policy; a Decision alone cannot override it. Retained continuation
-may carry `{hold, task_complete, next}` under its exact original contract;
-v4 instead uses verified canonical completion and `{hold, next}`. Approval
-never allocates Step or manufactures a new Request.
+For an existing VibeVM Skill, retain its old portable receipt/seed while changing
+selected version, use VibeVM's supported Skill projection, and preserve unknown
+files. If its old provider is no longer selected, restore the previous coherent
+lock/slot/projection before migrating; do not invent ownership. Consumer AGENTS,
+local adapters and additional role names remain consumer-owned.
 
-The historical owner `relay-manual-result` authorization-comment transport
-belongs only to an original frozen-source operation whose retained contract
-requires it; it is not an operation of the current broker.
-It is not a new-v4 prerequisite or workaround for missing
-`submit_manual_outcome`. Exact reserved old Decision/CR publication recovery
-is permitted; publishing a new old-schema governance chain is not.
-
-## Closure compatibility boundary
-
-Current guidance implements one closure-policy field: a genuinely completing
-`close-authorized` PR uses verified native closing linkage before protected
-merge; `keep-open` stays neutral until its adjacent preauthorized condition is
-verified, then closes through trusted owner continuation without policy conversion
-or another discretionary permission choice. A source update or Skill installation
-does not qualify an installed combination for these effects.
-
-Only actually qualified legacy runtime/Reviewer/consumer combinations retain
-their original neutral-reference, `closesTask: false`, separately authorized
-post-merge closure path. The Relay-only transition remains permitted pending
-the first compatible release implementing and qualifying current closure, then
-for 60 calendar days after its **verified publication**. No publication date or
-deadline is asserted here; record the exact release/source/event and derived
-deadline in existing release/Task chronology when verified. Shared publication
-starts no clock. Removal requires a separately accepted future Shared release
-no earlier than the window's end; expiry does not itself remove the fallback.
-This is no blanket compatibility promise for unknown combinations or other
-protocols. Preserve exact old admitted authority, explicit holds and immutable
-terminal history; reconcile actual authority changes through the trusted owner
-Decision path without rewriting old records or replaying terminal Steps.
-
-## Preserve installation and local ownership
-
-Select an explicit supported artifact version. Inspect the deterministic diff
-and provenance before applying an update. Existing user AGENTS.md, Skills,
-overlays and unrelated packages remain owner-controlled. Collision or managed
-drift needs reviewable reconciliation; do not silently replace user content,
-activate other shared topics, resolve moving latest during execution or edit
-immutable dependency copies. Missing/drifted accepted files are an evidence and
-routing gap; restore reviewed content through the supported version path.
-
-Removal/rollback follows the delivery instructions and owned-file boundaries,
-preserving local material and any active older admission. Neither delivery form
-installs a live service, alters GitHub settings or synchronizes ChatGPT Project
-Instructions. Source tests do not prove consumer ingress, credentials, socket
-permissions, process isolation, service activation or production readiness.
+ChatGPT Projects is no longer a supported Relay control interface. Do not generate
+or require Project Settings text for new Native use. Shared tooling and other
+projects' effective Instructions obligations remain their owners' responsibility;
+this retirement writes no live Settings and does not erase historical evidence.

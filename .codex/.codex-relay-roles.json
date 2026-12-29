@@ -1,0 +1,13 @@
+{
+  "files": {
+    ".codex/agents/architect.toml": "bba19135c46b8b313ebfc6a5699aebbde8679b8f9cd15ed6f679d36cb30bb067",
+    ".codex/agents/bigboss.toml": "9d9a6607ccb8c4297068d5bc310ed40c3e6afc04f812d14357212e2e5fc3a148",
+    ".codex/agents/coordinator.toml": "93674d023db47dc10f5b6a1903f61c5679037103c62173aac80f0c1e4b073c52",
+    ".codex/agents/developer.toml": "e96f89ce6096cd8360eabafd340da0e0c4822958d83f21fc23c48609a7a25da9",
+    ".codex/agents/project_manager.toml": "8dec1309b75fcf3670387c22e285594adc6213edbf782adf4ba13537ed8d6954",
+    ".codex/agents/reviewer.toml": "7bf0b1bc9b42ddb0f7b181cf8e0f32c2c91f3e4be0d748298de45e5ae8f60b81"
+  },
+  "package": "org.jresearch.ai/codex-relay",
+  "schema": 1,
+  "version": "13.0.0"
+}

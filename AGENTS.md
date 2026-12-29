@@ -96,7 +96,7 @@ design decision, or independently reviewing a material solution. Assess applicab
 and challenge the framing, alternatives and allocation of responsibility.
 
 These instructions govern **owner-authorized Relay/Codex development**. The
-[product user manual](packages/codex-relay/skill/references/workflow.md#owner-acceptance-and-execution-routes)
+[product user manual](vibevm/vibepacks/org.jresearch.ai/codex-relay/v12.1.0/skill/references/workflow.md#owner-acceptance-and-execution-routes)
 also defines owner acceptance and ordinary authorized standalone/manual work;
 Controller admission/publication rules remain scoped to that retained route;
 new Relay work follows the local Native contract. Ordinary
@@ -174,6 +174,14 @@ owner/ChatGPT discussion and review previews may use the owner's preferred
 language; do not copy that language into GitHub publication. Literal evidence,
 logs, identifiers and quoted external text may retain their original language
 when necessary.
+
+## Relay-local Native overlay
+
+The single versioned Codex Relay Skill supplies portable Native workflow and role
+semantics. For this repository, also read [the local Native binding](docs/codex/native-workflow.md)
+and the assigned guide through [role cards](docs/codex/role-cards.md). These local
+additions retain Relay authority, FPF, validation, trusted publication, profiles
+and protected operations; consumers do not inherit them by installing the Skill.
 
 ## Task identity and startup rename
 

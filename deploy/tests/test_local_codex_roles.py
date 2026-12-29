@@ -31,8 +31,13 @@ def test_project_defines_six_distinct_roles_without_profiles():
     for role, guide in ROLE_GUIDES.items():
         relative_guide = f"docs/codex/{guide}.md"
         instructions = roles[role]["developer_instructions"]
-        assert relative_guide in instructions
+        assert ".agents/skills/codex-relay/SKILL.md" in instructions
+        assert "references/roles.md" in instructions
+        assert "docs/codex" not in instructions
         assert (ROOT / relative_guide).is_file()
+        overlay = (ROOT / relative_guide).read_text(encoding="utf-8")
+        assert "packages/codex-relay/skill/references/roles.md" in overlay
+        assert "native-workflow.md#route-and-authority" in overlay
         assert re.search(rf"\]\({guide}\.md\) \| `{role}` \|", cards)
 
 
@@ -41,9 +46,10 @@ def test_controller_coordinator_entrypoint_keeps_its_compatibility_route():
     assert "docs/codex/coordinator.md" in controller_source
     compat = (ROOT / "docs/codex/coordinator.md").read_text(encoding="utf-8")
     anchor = "#enter-an-admitted-app-server-attempt"
-    assert f"(task-coordinator.md{anchor})" in compat
+    assert f"/blob/aab3981e762ee5188041f4cc836076df5c1ed5cb/docs/codex/task-coordinator.md{anchor})" in compat
     current = (ROOT / "docs/codex/task-coordinator.md").read_text(encoding="utf-8")
-    assert "## Enter an admitted App Server attempt" in current
+    assert "retained Controller/manual work" in current
+    assert "/blob/aab3981e762ee5188041f4cc836076df5c1ed5cb/docs/codex/task-coordinator.md" in current
 
 
 @pytest.mark.parametrize(
@@ -78,9 +84,10 @@ def test_explicit_and_resumed_roles_precede_the_fresh_default():
 
 def test_unassigned_task_coordinator_waits_before_workflow_actions():
     guidance = (ROOT / "docs/codex/task-coordinator.md").read_text(encoding="utf-8")
-    entry, _ = guidance.split("After accepted boot", 1)
-    assert "(../../AGENTS.md#conversation-role-at-startup)" in entry
-    entry = " ".join(entry.split())
-    assert "Without one explicit work assignment, wait" in entry
-    assert "A routine inquiry can be assigned without an Issue" in entry
-    assert "including Task selection, launch and re-entry." in entry
+    portable = (ROOT / "packages/codex-relay/skill/references/roles.md").read_text(encoding="utf-8")
+    coordinator = portable.split("## Coordinator\n", 1)[1].split("\n## ", 1)[0]
+    assert "Wait for or follow one explicit assignment" in coordinator
+    assert "routine inquiries need no Issue" in guidance
+    assert "Wait for one explicit assignment" in guidance
+    # Startup policy remains local; portable roles import no platform default.
+    assert "[startup policy]" in (ROOT / "docs/codex/native-workflow.md").read_text(encoding="utf-8")

@@ -29,10 +29,9 @@ Relay defaults, allowlists or admitted parent/child profiles. Local bindings and
 version/rollback semantics are in docs/codex/SUBAGENTS.md and docs/vibevm.md.
 
 Resolve the [execution workflow](../../../docs/codex/native-workflow.md#route-and-authority)
-through root AGENTS before workflow-specific reading. Use the existing
-Relay product Skill for Controller and the [local Native Skill](../../../.agents/skills/codex-relay-native/SKILL.md)
-for new Native work in this repository; existing Controller assignments retain
-their original contracts. Resolve
+through root AGENTS before workflow-specific reading. Use the single versioned Relay Skill for new Native work and the local Native
+binding for repository additions. Existing Controller/manual assignments retain
+their original frozen source guidance and contracts. Resolve
 conversation role through the
 [root startup rule](../../../AGENTS.md#conversation-role-at-startup)
 independently of execution workflow and permission profile. The

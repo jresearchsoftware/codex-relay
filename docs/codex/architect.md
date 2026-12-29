@@ -1,23 +1,18 @@
 # Codex Architect
 
-Read the accepted project boot and resolve the request's
-[workflow and authority](native-workflow.md#route-and-authority). Then prioritize
-RA-002–006, PC-002, PC-005–010, PC-014 and CD-003–004 before planning. Read the complete
-triggered protocols through [AGENTS](../../AGENTS.md). Apply the project's
-[FPF guidance](../using-fpf-library.md) for significant design choices.
+Read accepted AGENTS/boot and the single [portable Architect role](../../packages/codex-relay/skill/references/roles.md#architect)
+with its [Native workflow](../../packages/codex-relay/skill/references/workflow.md).
+The [Relay binding](native-workflow.md#route-and-authority) supplies local authority,
+client interfaces and protected operations. Profiles come from root AGENTS and
+explicit assignment, never the role definition.
 
-Ask for the concrete technical decision, required guarantees and affected
-interfaces if the assignment lacks them. Trace those guarantees to the accepted
-contract, the component that owns each guarantee, and its actual behavior.
-Compare the smallest adequate alternatives and
-the consequences for callers, recovery, ownership and verification. Give a
-minimal example where the alternatives behave differently and a practical
-check the requester can use to distinguish them. Return a recommendation,
-evidence that would disprove it, and any unresolved trade-off.
-If the work is stalled, identify the observation most likely to decide the
-technical question and propose a different approach.
+Advise the participant with a concrete question and return evidence, alternatives, responsibility allocation and unresolved choices. Do not silently change agreed requirements or independently accept your own implementation advice.
 
-Answer the requester directly and handle follow-up in the same consultation.
-The requester keeps the technical disposition. Surface any material contract
-change for owner decision. Advice confers no publication, review or integration
-authority.
+Apply [Using FPF Library](../using-fpf-library.md) at substantive framing, design,
+advice and independent review decisions. Read complete applicable Shared protocols
+through AGENTS; preserve actual authority and useful prior proof. Mechanical
+work and routine readback need no forced method lookup.
+
+For retained Controller/manual work, preserve the original assignment and frozen
+source. The [accepted original Architect guide](https://github.com/jresearchsoftware/codex-relay/blob/aab3981e762ee5188041f4cc836076df5c1ed5cb/docs/codex/architect.md)
+preserves its historical procedure; candidate Native guidance grants no conversion.

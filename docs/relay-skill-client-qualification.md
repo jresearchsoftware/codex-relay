@@ -1,11 +1,16 @@
-# Relay Skill client qualification
+# Historical Relay Skill client qualification
 
-The native discovery probe is an opt-in, credential-free maintenance check:
+The evidence below describes frozen older Skill releases and Codex 0.162.1.
+It remains historical evidence; it does not qualify version 13 roles or a new
+consumer runtime. Current delivery uses the [VibeVM-only lifecycle](relay-guidance.md).
+The retained read-only Skill discovery probe can inspect a resolved/projected
+VibeVM Skill with its specifically pinned historical client; it starts no worker
+and supplies no six-role discovery or delegation proof:
 
 ```sh
 python3 scripts/qualify-relay-skill-client.py \
   --codex /absolute/path/to/codex \
-  --skill guidance/artifacts/standalone/codex-relay
+  --skill .agents/skills/codex-relay
 ```
 
 Use a native executable, including `codex.exe` on Windows, rather than an npm

@@ -80,7 +80,7 @@ resolves and stores the current snapshot, allocates Step and projects
 labels/title only once the attempt is admitted. Check the original attempt for
 verified worker start, the complete admitted manual handoff or an actual
 terminal diagnostic. If the command's effect is uncertain, reconcile that
-attempt before another command. See the [admission workflow](../packages/codex-relay/skill/references/workflow.md#author-and-admit-current-work).
+attempt before another command. See the [admission workflow](../vibevm/vibepacks/org.jresearch.ai/codex-relay/v12.1.0/skill/references/workflow.md#author-and-admit-current-work).
 
 ### Finite Apply and closure choices
 

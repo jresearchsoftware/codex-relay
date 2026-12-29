@@ -243,7 +243,7 @@ def qualify(binary, skill):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--codex", required=True, type=Path, help="native Codex 0.162.1 executable")
-    parser.add_argument("--skill", required=True, type=Path, help="standalone codex-relay artifact directory")
+    parser.add_argument("--skill", required=True, type=Path, help="VibeVM-resolved/projected codex-relay Skill directory")
     args = parser.parse_args()
     try:
         result = qualify(args.codex.resolve(strict=True), args.skill.resolve(strict=True))

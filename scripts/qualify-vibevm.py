@@ -20,10 +20,9 @@ AGENTS = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
 SOURCES = ("00-core.md", "90-user.md")
 COORDINATE = "org.jresearch.ai/development-governance"
 VERSION = "12.5.2"
-STANDALONE_SHARED_VERSION = "12.1.0"
 SLOT = Path("vibevm/vibedeps/org.jresearch.ai.development-governance") / VERSION
 SELF_COORDINATE = "org.jresearch.ai/codex-relay"
-SELF_VERSION = "12.1.0"
+SELF_VERSION = "13.0.0"
 SELF_SOURCE = Path("vibevm/vibepacks") / SELF_COORDINATE / ("v" + SELF_VERSION)
 PREVIOUS_SELF_SOURCE = Path("vibevm/vibepacks/org.jresearch.ai/codex-relay/v5.0.0")
 PREVIOUS_SELF_HASH = "sha256:e86a715fceac2364f154085c13a835541a9ba15f8bee8c35d34677abd212b55d"
@@ -33,6 +32,8 @@ SELF_SLOT = Path("vibevm/vibedeps/org.jresearch.ai.codex-relay") / SELF_VERSION
 SELF_BOOT = "vibevm/vibespecs/boot/codex-relay.md"
 PROJECTION = Path(".agents/skills/codex-relay")
 SKILL_RECEIPT = Path(".agents/skills/.codex-relay.vibe-skill-receipt.toml")
+ROLE_NAMES = ("project_manager", "coordinator", "developer", "reviewer", "architect", "bigboss")
+ROLE_RECEIPT = Path(".codex/.codex-relay-roles.json")
 PACKAGE_BOOT = "vibevm/vibespecs/boot/development-governance.md"
 PROTOCOLS = tuple("vibevm/vibespecs/protocols/" + name + ".md" for name in
                   ("package-versioning", "proportional-controls", "requirement-authority",
@@ -61,11 +62,6 @@ PAYLOAD_HASH = "e69876dab2748fd884262ffff519f624c66a12f3ebc3fff889e666b1f36e5e2f
 RECEIPT_HASH = "49ccbcbe65f9ee3f66f7a7c8dfa9423559b39bbf7043df63beeafb2408e37a53"
 TREE_HASH = "sha256:7a12844e5fe394ab4f0b747922fc4849ef95f0674e6b20b81c716a131f27819a"
 # The Relay package's published surface has its own immutable selection.
-STANDALONE_DISTRIBUTION_REVISION = "8dfe533015339e560ba923bb58961595b9e544f3"
-STANDALONE_SOURCE_REVISION = "e4b5b738ae0918014dd06b5616fe37a5dcb93290"
-STANDALONE_PAYLOAD_HASH = "0029a6c5ade93aa8243354ad19d3191fcd444870043e021f00fd329acf27b9c4"
-STANDALONE_RECEIPT_HASH = "86d63eb311906dde6593e81c65a32274be3e31463e8b84268ba20759c43117f7"
-STANDALONE_TREE_HASH = "sha256:165f6d8d6dab0e8f018f6f1df52051337579cd827fa8699054723587fd189f89"
 # Admitted baseline 9c01c5d; native block also reproduced by the pinned generator.
 CORE_HASH = "7ee75b41d178fd639d3bc97521cf950a96915ba0bfae29269b564e9ea515df3a"
 NATIVE_BLOCK_HASH = "9a1e8a2a5be0abe5ada5b2602dc3bdf5654fdf8633a2633612e2def9c9adabd9"
@@ -335,16 +331,11 @@ HISTORICAL_SLOT = Path("vibevm/vibedeps/org.jresearch.ai.development-governance/
 PREVIOUS_SHARED_SLOT = Path("vibevm/vibedeps/org.jresearch.ai.development-governance/7.0.1")
 
 
-def check_package(directory, *, standalone=False, historical=False):
+def check_package(directory, *, historical=False):
     # Build/release evidence is a separate frozen delivery, never a policy fallback.
     version, source_revision, payload_hash_expected, receipt_hash, tree_hash_expected = (
         VERSION, SOURCE_REVISION, PAYLOAD_HASH, RECEIPT_HASH, TREE_HASH)
-    if standalone:
-        version, source_revision, payload_hash_expected, receipt_hash, tree_hash_expected = (
-            STANDALONE_SHARED_VERSION, STANDALONE_SOURCE_REVISION, STANDALONE_PAYLOAD_HASH,
-            STANDALONE_RECEIPT_HASH, STANDALONE_TREE_HASH)
     if historical:
-        require(not standalone, "Historical project evidence is not standalone delivery")
         version, source_revision, payload_hash_expected, receipt_hash, tree_hash_expected = (
             "7.0.0", "bee96f1715142fde598318e7db402168dcfabf5f",
             "3eff2ae300602e812b99539b18fe3d8232c92191ec1e5515c156a6754be51257",
@@ -491,35 +482,53 @@ def check_first_party_registry(root, expected):
     app_server_only_files = files_in(root / app_server_only)
     require(tree_hash(app_server_only_files) == "sha256:dbb917f10a9430b5479be861cad6bd22488047b00507ec1eed8611636297a6d7",
             "Frozen accepted Relay 12.0.0 registry changed")
+    frozen_native = Path("vibevm/vibepacks/org.jresearch.ai/codex-relay/v12.1.0")
+    frozen_native_files = files_in(root / frozen_native)
+    require(tree_hash(frozen_native_files) == "sha256:99f3ad191256aef43f2ed00e54608bf12523419b6226aadb5b57e711ca960f7e",
+            "Frozen accepted Relay 12.1.0 registry changed")
     previous_self_files = files_in(root / PREVIOUS_SELF_SOURCE)
     require(tree_hash(previous_self_files) == PREVIOUS_SELF_HASH,
             "Frozen accepted Relay 5.0.0 registry changed")
     require(files_in(root / "vibevm/vibepacks") == {
         (package.relative_to("vibevm/vibepacks") / name).as_posix(): data
-        for package, files in ((HISTORICAL_SELF_SOURCE, historical), (previous, previous_files), (released, released_files), (prior, prior_files), (manual, manual_files), (frozen, frozen_files), (installation, installation_files), (remediation, remediation_files), (PREVIOUS_SELF_SOURCE, previous_self_files), (manual_wait, manual_wait_files), (autonomy, autonomy_files), (closure, closure_files), (progress, progress_files), (prior_release, prior_release_files), (last_release, last_release_files), (accepted, accepted_files), (accepted_patch, accepted_patch_files), (app_server, app_server_files), (authority_guidance, authority_guidance_files), (remote_project, remote_project_files), (native_report, native_report_files), (settled_result, settled_result_files), (app_server_only, app_server_only_files), (SELF_SOURCE, expected))
+        for package, files in ((HISTORICAL_SELF_SOURCE, historical), (previous, previous_files), (released, released_files), (prior, prior_files), (manual, manual_files), (frozen, frozen_files), (installation, installation_files), (remediation, remediation_files), (PREVIOUS_SELF_SOURCE, previous_self_files), (manual_wait, manual_wait_files), (autonomy, autonomy_files), (closure, closure_files), (progress, progress_files), (prior_release, prior_release_files), (last_release, last_release_files), (accepted, accepted_files), (accepted_patch, accepted_patch_files), (app_server, app_server_files), (authority_guidance, authority_guidance_files), (remote_project, remote_project_files), (native_report, native_report_files), (settled_result, settled_result_files), (app_server_only, app_server_only_files), (frozen_native, frozen_native_files), (SELF_SOURCE, expected))
         for name, data in files.items()},
         "Unexpected first-party registry package or file")
 
 
-def check_standalone_snapshot(root):
-    metadata = json.loads(read_file(root, "guidance/source.json"))
-    require(metadata["shared_version"] == STANDALONE_SHARED_VERSION
-            and metadata["shared_source_revision"] == STANDALONE_SOURCE_REVISION
-            and metadata["shared_distribution_revision"] == STANDALONE_DISTRIBUTION_REVISION
-            and metadata["shared_distribution_tree_hash"] == STANDALONE_TREE_HASH,
-            "Standalone selection differs from the accepted immutable Shared snapshot")
-    snapshot = SLOT.with_name(STANDALONE_SHARED_VERSION)
-    files = check_package(root / "guidance/artifacts/vpm" / snapshot, standalone=True)
-    files.pop(MARKER)
-    standalone = files_in(root / "guidance/artifacts/standalone/codex-relay/references/shared")
-    require(files == standalone, "Standalone payload differs from the accepted immutable Shared snapshot")
+def public_export(root):
+    """Use the Publisher-owned inventory; source-time closure is not public payload."""
+    binding = json.loads(read_file(root, "vibe-publisher.json"))
+    packages = [p for p in binding.get("packages", []) if p.get("coordinate") == SELF_COORDINATE]
+    require(len(packages) == 1 and packages[0].get("root") == "guidance/artifacts/vpm",
+            "Missing or ambiguous first-party public export")
+    package = root / "guidance/artifacts/vpm"
+    names = packages[0]["files"]
+    require(len(names) == len(set(names)) and all(isinstance(n, str) and not Path(n).is_absolute()
+            and ".." not in Path(n).parts for n in names), "Unsafe or duplicate public export path")
+    exported = {name: read_file(package, name) for name in names}
+    all_files = files_in(package)
+    closure = check_package(package / SLOT)
+    require(set(all_files) == set(exported) | {"vibe.lock"} | {
+        (SLOT / name).as_posix() for name in closure}, "Unexpected source-time package content")
+    required = {"LICENSE", "LICENSES.json", "README.md", "vibe.toml", SELF_BOOT} | {
+        name for name in all_files if name.startswith("skill/")}
+    require(set(exported) == required, "Public export must contain the complete thin Skill package")
+    lock = tomllib.loads(read_file(package, "vibe.lock").decode())
+    selected = lock.get("package", [])
+    require(len(selected) == 1 and selected[0].get("name") == "development-governance"
+            and selected[0].get("group") == "org.jresearch.ai" and selected[0].get("version") == VERSION
+            and selected[0].get("content_hash") == TREE_HASH
+            and selected[0].get("resolved_commit") == DISTRIBUTION_REVISION,
+            "Frozen source-time dependency closure differs from native selected identity")
+    return exported
 
 
 def check_first_party(root):
     metadata = json.loads(read_file(root, "guidance/source.json"))
     require(metadata["name"] == "codex-relay" and metadata["version"] == SELF_VERSION,
             "First-party source must retain owner-selected " + SELF_VERSION + " identity")
-    expected = files_in(root / "guidance/artifacts/vpm")
+    expected = public_export(root)
     require(expected and files_in(root / SELF_SOURCE) == expected,
             "First-party registry differs from generated package export")
     check_first_party_registry(root, expected)
@@ -536,12 +545,8 @@ def check_first_party(root):
                  for name, data in sorted(expected.items())]}, "First-party slot metadata differs")
     skill = {name.removeprefix("skill/"): data for name, data in expected.items()
              if name.startswith("skill/")}
-    standalone = files_in(root / "guidance/artifacts/standalone/codex-relay")
     require(not any(name.startswith("references/shared/") for name in skill),
             "Native Skill must route to consumer-selected protocols, not bundle them")
-    require(all(data == standalone[name] for name, data in skill.items()
-                if name not in {"PROVENANCE.json", "references/shared-protocols.md"}),
-            "Delivery forms differ in Relay product contract bytes")
     require("consumer-vibe-lock" == json.loads(skill["PROVENANCE.json"])["protocol_source"],
             "Native provenance must identify consumer lock routing")
     require(files_in(root / PROJECTION) == skill, "Codex project Skill differs from native package")
@@ -550,46 +555,32 @@ def check_first_party(root):
         "schema": 1, "skill": "codex-relay",
         "file": [{"path": name, "sha256": hashlib.sha256(data).hexdigest()}
                  for name, data in sorted(skill.items())]}, "Native Codex Skill receipt differs")
+    roles = {f".codex/agents/{role}.toml": skill[f"roles/{role}.toml"] for role in ROLE_NAMES}
+    require(all(read_file(root, name) == data for name, data in roles.items()),
+            "Native Codex roles differ from the same selected package")
+    require(json.loads(read_file(root, ROLE_RECEIPT)) == {
+        "schema": 1, "package": SELF_COORDINATE, "version": SELF_VERSION,
+        "files": {name: hashlib.sha256(data).hexdigest() for name, data in roles.items()}},
+        "Native six-role ownership receipt differs")
+    require(not (root / ".agents/skills/codex-relay-native/SKILL.md").exists(),
+            "Retired duplicate Native Skill remains discoverable")
     return expected, source_hash
 
 
 def check_product_interaction_bindings(root):
-    """Check both supported delivery routes and local applicability boundaries."""
-    policy = SLOT / "vibevm/vibespecs/protocols"
+    """Adopted common principles remain routed through the consumer's selected slot."""
     _, authored = managed(read_file(root, "AGENTS.md"))
-    boot = read_file(root, SLOT / PACKAGE_BOOT).decode()
+    route = read_file(root, "guidance/artifacts/vpm/skill/references/shared-protocols.md").decode()
     for topic in ("github-repository-governance", "human-command-interaction"):
-        protocol = topic + ".md"
-        require((policy / protocol).as_posix().encode() in authored
-                and "../protocols/" + protocol in boot,
-                "Missing explicit project adoption or complete package boot route for " + topic)
-        for form in ("standalone/codex-relay", "vpm/skill"):
-            skill = Path("guidance/artifacts") / form
-            require(f"`{protocol}`" in read_file(root, skill / "SKILL.md").decode()
-                    and protocol in read_file(root, skill / "references/shared-protocols.md").decode(),
-                    "Missing explicit product adoption or complete delivery route for " + topic)
-    workflow = " ".join(read_file(root, "packages/codex-relay/skill/references/workflow.md").decode().split())
-    require(all(phrase in workflow for phrase in (
-        "onboarding or bootstrapping a repository on GitHub or deciding relevant settings",
-        "explicit Yes or No per relevant optional setting", "Reuse an unchanged authorized choice",
-        "Ordinary Task execution and Skill updates alone do not trigger settings choices",
-        "one self-contained next action", "one coherent result to return",
-        "preserve native process failure", "propagate the relevant failure status",
-        "human judgment, a choice, new permission or a safety reassessment")),
-        "Product guidance lost a GH-014 or HC-001–003 applicability or authority boundary")
+        require((SLOT / "vibevm/vibespecs/protocols" / (topic + ".md")).as_posix().encode() in authored
+                and topic + ".md" in route, "Missing adopted shared topic route: " + topic)
 
 
 def check_manual_handoff_contract(root):
-    """Bind manual-client completion to original Writer evidence."""
-    workflow = " ".join(read_file(root, "packages/codex-relay/skill/references/workflow.md").decode().split()).lower()
-    required = ("return the complete, unmodified writer prompt",
-                "the concrete terminal diagnostic",
-                "report only the observed label, event, run and writer state",
-                "do not report success without writer publication evidence",
-                "an inferred step or pending run is not a terminal handoff",
-                "through the original ready event and run")
-    require(all(phrase in workflow for phrase in required),
-            "Manual handoff wait must return the original Writer prompt or terminal diagnostic and preserve unresolved client-boundary status")
+    """Retained Controller work reads its immutable original contract."""
+    legacy = root / "vibevm/vibepacks/org.jresearch.ai/codex-relay/v12.1.0/skill/references/workflow.md"
+    require("return the complete, unmodified writer prompt" in legacy.read_text().lower(),
+            "Frozen legacy manual handoff evidence is missing")
 
 
 def check_project(root):
@@ -612,7 +603,6 @@ def check_project(root):
     check_product_interaction_bindings(root)
     check_manual_handoff_contract(root)
     first_party, source_hash = check_first_party(root)
-    check_standalone_snapshot(root)
     lock = tomllib.loads(read_file(root, "vibe.lock").decode())
     packages = lock.get("package", [])
     require(len(packages) == 4, "Expected exactly Shared, Relay and both Landscape native packages")
@@ -701,7 +691,7 @@ def check_project(root):
             "payload_files": len(PAYLOAD), "tree_hash": TREE_HASH, "payload_sha256": PAYLOAD_HASH,
             "source_revision": SOURCE_REVISION, "distribution_revision": DISTRIBUTION_REVISION,
             "first_party_version": SELF_VERSION, "first_party_tree_hash": source_hash,
-            "project_skill": "PASS", "standalone_snapshot": STANDALONE_SHARED_VERSION,
+            "project_skill": "PASS", "delivery": "VibeVM only",
             "landscape": {selection["coordinate"]: {
                 "version": selection["version"], "distribution_revision": selection["revision"],
                 "tree_hash": selection["tree_hash"], "payload_files": len(selection["payload"]),
@@ -724,7 +714,8 @@ def copy_project(source, destination):
     """Copy only ordinary ready files, without credentials or lifecycle state."""
     files = {name: read_file(source, name) for name in (
         "vibe.toml", "vibe.lock", "guidance/source.json", *AGENTS, SKILL_RECEIPT,
-        LOCAL_SUBAGENTS, LOCAL_GOVERNANCE, "packages/codex-relay/skill/references/workflow.md")}
+        LOCAL_SUBAGENTS, LOCAL_GOVERNANCE, "packages/codex-relay/skill/references/workflow.md",
+        ROLE_RECEIPT, "vibe-publisher.json", *(f".codex/agents/{role}.toml" for role in ROLE_NAMES))}
     for relative in ("guidance/artifacts", "vibevm/vibedeps", "vibevm/vibepacks",
                      "vibevm/vibespecs/boot", PROJECTION):
         files.update({str(Path(relative) / name): data

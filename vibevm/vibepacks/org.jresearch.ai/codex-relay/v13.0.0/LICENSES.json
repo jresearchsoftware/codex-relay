@@ -1,0 +1,23 @@
+{
+  "components": [
+    {
+      "contract_revision": "aab3981e762ee5188041f4cc836076df5c1ed5cb",
+      "copyright": "Copyright (c) 2026 Codex Relay contributors",
+      "license_file": "LICENSE",
+      "paths": [
+        "LICENSE",
+        "README.md",
+        "vibe.toml",
+        "skill/**",
+        "vibevm/vibespecs/boot/codex-relay.md"
+      ],
+      "source": "https://github.com/jresearchsoftware/codex-relay"
+    }
+  ],
+  "external_references": "Links to GitHub, OpenAI, VibeVM and optional FPF are references. No external binary, FPF corpus or third-party library is included.",
+  "license": "MIT",
+  "package": "org.jresearch.ai/codex-relay",
+  "redistribution_authority": "https://github.com/jresearchsoftware/codex-relay/issues/169#issuecomment-6314092881",
+  "schema": 1,
+  "version": "13.0.0"
+}

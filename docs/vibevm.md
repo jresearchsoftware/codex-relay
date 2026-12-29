@@ -5,11 +5,14 @@ Relay selects Shared Governance **12.5.2** for project-wide adoption under
 Human-owned [AGENTS](../AGENTS.md) adopts all eleven complete topics and the
 [ownership mapping](relay-guidance-ownership.md) retains native actors, trust
 boundaries, local-only SI adoption and the qualified legacy transition.
-Relay **11.4.0** has a native floor of **`>=12.1.0`** and carries exact 12.1.0
-standalone and publisher evidence. The
+Relay **13.0.0** is the Native, VibeVM-only candidate from frozen 12.1.0,
+with a native Shared floor of **`>=12.1.0`**. Source-time Publisher proof selects
+exact Shared 12.5.2 and is excluded from the public package; standalone 12.1.0
+and older registry snapshots remain historical. The
 [compatibility assessment](relay-skill-compatibility.md#task-325-shared-1250-through-1252)
-explains this development dependency update. Candidate guidance remains
-proposal data until independently accepted.
+explains that development dependency update. The [increment B assessment](relay-skill-compatibility.md#task-367-native-vibevm-only-delivery)
+describes the new delivery, migration and capability boundaries. Candidate
+guidance remains proposal data until independently accepted.
 
 ## Native route and conditional reading
 
@@ -23,6 +26,10 @@ the project root keeps its existing manifest. This adds no dependency, boot entr
 adoption. Candidate tests project only in isolated consumers. The package's
 version, wire protocol, personal installation and future publication are separate
 from the codex-relay product and Apply.
+Optional Native notifications use that separately selected Skill with the
+consumer's permission; the Relay package bundles no Dispatcher runtime and
+requires no delivery channel. Concurrent Dispatcher work retains its own
+package/version and source ownership.
 
 ```text
 AGENTS.md                         human adoption and Relay-specific bindings
@@ -43,9 +50,12 @@ The Shared boot pointer routes proportional controls, requirement authority,
 package versioning, Task handoff, producer self-adoption, GitHub repository
 governance, independent review, contract/decision maintenance, context
 loading, Small Improvements and human command interaction. Read each complete topic when its trigger applies; unrelated work
-skips it. Shared meanings have one canonical owner. Native Task/Decision/CR,
-admission, Writer/Reviewer publication, exact-result identity and protected
-operations remain Relay product mechanisms.
+skips it. Shared meanings have one canonical owner. New Native work is outside
+Shared Task Handoff's lifecycle under TH-001. Its portable Skill owns workflow
+and role guidance; local overlays own delegated authority and repository policy.
+Retained Controller Task/Decision/CR, admission and result mechanisms keep their
+original bindings. Writer/Reviewer separation, exact-result identity and
+protected operations retain their owners.
 
 VibeVM 1.0.12 emits `kind = "static"` for these short package pointers,
 including packages that declare `boot_snippet.link = "dynamic"`. The pointers
@@ -59,12 +69,35 @@ readable within the default Codex root instruction budget.
 
 Ordinary manual Codex and automatic workers read committed plain files offline.
 No VibeVM binary, registry, cache, network or new owner command is required.
-The [native first-party route](self-adoption.md) supplies the same Relay product
-contract as the standalone export. Native `references/shared-protocols.md` routes
-to the reviewed consumer lock and its selected Shared slot; standalone carries
-its own immutable attributed snapshot. Complete Skill trees need not match.
-File-route checks prove reachability and content,
-not actual model traversal or compliance.
+The [native first-party route](self-adoption.md) consumes the same reviewed
+distribution as other consumers. Native `references/shared-protocols.md` routes
+to the reviewed consumer lock and its selected Shared slot. Historical
+standalone snapshots are not an active route or fallback. New versions do not
+build or verify standalone. File-route checks prove reachability and content,
+not effective role discovery, model traversal or compliance.
+
+VibeVM **1.0.12**, pinned source
+`98a9716d93ec9a9f3ea07084c0f9a370df38466e`, projects the native Skill to
+`.agents/skills/codex-relay` but does not project `.codex/agents`. The supported
+bundled `scripts/roles.py` from that actual resolved/projected Skill fills this
+specific gap. Its `install`, `status` and `remove` plan or inspect by default;
+`--apply` manages only six known role TOMLs and
+`.codex/.codex-relay-roles.json`. Role maintenance requires Python **3.11 or
+newer**, standard library only, with the platform's equivalent of `python3`.
+The helper needs no separate Relay checkout, Node, Broker or administrative
+access. Ordinary reading of committed ready files does not execute it.
+Config, AGENTS, profiles, additional roles and
+local policy remain owner-controlled. The role receipt is bounded ownership
+state, not a workflow ledger or authorization service. Use the [installation
+and lifecycle procedure](relay-guidance.md#native-installation-and-lifecycle)
+and [migration order](relay-skill-compatibility.md#upgrade-order-and-recovery).
+
+Use the correct trusted Project Root and actual checkout in a fresh Codex
+session to verify all six roles, bounded Developer delegation and attributable
+return with the requested profile, independent Reviewer capability and PM
+handoff. Files, parsed TOML and status output do not prove role discovery or
+spawn. A runtime without clean-fixture discovery/verification leaves a concrete
+evidence gap; do not infer fixture loading from existing-session capabilities.
 
 ## Landscape flows and local adoption
 
@@ -136,10 +169,10 @@ client traversal, child profiles, access and usefulness unverified.
 ### Deliverable, updates and rollback
 
 Under PV-015/018 the accepted Landscape and project-only Small Improvements
-integration stays outside the product's standalone snapshot and release-evidence
+integration stays outside the product's portable Skill and release-evidence
 closure. That historical integration changed no product requirement or payload.
 Task 194 separately changed the Relay product and prepared accepted 7.0.0;
-Task 266 prepared accepted 8.0.0 from that baseline. Task 244 prepared 9.0.0; Task 273 prepares 10.0.0. Current source work publishes neither
+Task 266 prepared accepted 8.0.0 from that baseline. Task 244 prepared 9.0.0; Task 273 prepared 10.0.0. Current source work publishes neither
 Landscape nor Relay and authorizes no installed Apply.
 
 During candidate development, freeze independently accepted source guidance via
@@ -162,7 +195,7 @@ repair from accepted Git, never fallback to the removed copy or a different slot
 ## Selected immutable identities
 
 The [manifest](../vibe.toml) pins Shared `=12.5.2` by anonymous public Git
-source and exact commit. The local registry supplies Relay `=11.4.0`, whose
+source and exact commit. The local registry supplies Relay `=13.0.0`, whose
 `>=12.1.0` edge resolves to that explicit root. The exact root selection is
 project policy. The schema-7 [lock](../vibe.lock), complete slots, receipt,
 boot index and projected Skill belong to the same reviewed source change.
@@ -173,13 +206,13 @@ boot index and projected Skill belong to the same reviewed source change.
 | Shared public distribution | `jrs-vibevm/org.jresearch.ai.development-governance` `ba48b4cd587c4d42a3241d7b85a115964964bb39` |
 | Shared annotated tag | `v12.5.2`, tag object `b21b738ed06554256264d065ed2d41d8b62f3a1c`, peels to that distribution |
 | Complete native distribution tree hash | `sha256:7a12844e5fe394ab4f0b747922fc4849ef95f0674e6b20b81c716a131f27819a` |
-| Relay guidance contract source | `source-tree`, actual input hashes in provenance, accepted baseline `9df7cd70e8b863a377c02c12c89668679502f8cc` |
+| Relay accepted development baseline | `aab3981e762ee5188041f4cc836076df5c1ed5cb`; authored input hashes are in `skill/PROVENANCE.json` |
 
 The public receipt's payload digest and native tree hash use different recipes.
 The native tree also covers the receipt. Verify the complete file set and all
 payload bytes against the accepted producer path
 `packages/development-governance`. The enclosing accepted Relay commit identifies
-its guidance release. Frozen versioned registry payloads through 11.1.1 and the
+its guidance release. Frozen versioned registry payloads through 12.1.0 and the
 historical Git revision preserve reproducible rollback. The project version
 `0.0.0` identifies the VibeVM consumer, while the release package has its own
 version.
@@ -194,8 +227,10 @@ reads locked committed files without resolving `latest`; an open-ended lower
 bound does not guarantee arbitrary future compatibility.
 
 The historical assessments in [compatibility](relay-skill-compatibility.md)
-retain earlier migration evidence. Task 273 changes the product snapshot,
-release-evidence lock, requirement and payload as well as root project policy. Accepted source, external publication and installed runtime qualification
+retain earlier migration evidence. Task 273 changed the product snapshot,
+release-evidence lock, requirement and payload as well as root project policy.
+Task 367 changes portable delivery and prepares 13.0.0 without rewriting that
+history. Accepted source, external publication and installed runtime qualification
 remain separate.
 
 The [development tool pin](../toolchain/vibevm-development.json) selects
@@ -203,10 +238,10 @@ VibeVM **1.0.12**. It records the tag's resolved source, mutable release ID,
 distribution manifest and Linux x86_64 musl bootstrap asset. At adoption the
 Git tag, verified manifest, platform bootstrap/component digests, release API
 and actual binary agreed. This Linux bootstrap is the artifact used in Relay
-development CI. The [existing product pin](../toolchain/vibevm.json) remains a
-builder input and identifies the separately qualified VPM tool.
-Keeping the development pin separate preserves the product provenance and
-delivery bytes.
+development CI and the supported Native delivery qualification. The
+[historical publication pin](../toolchain/vibevm.json) identifies the separately
+qualified 1.0.11 tool retained for frozen release evidence. Use the development
+pin for this new package; that historical pin supplies no 13.0.0 qualification.
 
 Public CI uses [the credential-free download helper](../scripts/download-vibevm.py).
 It uses bounded retries for transient transport errors and falls back to the
@@ -215,13 +250,19 @@ exact digest before writing an executable. The distribution manifest anchors
 the selected asset at deliberate adoption. Routine CI uses the pinned digest.
 
 The root graph remains in lock schema 7 and the passive flows remain at epoch 1.
-Native generation now records exact requirements on all four root edges and
-`resolved_commit` for each Git package. The first-party development slot
-preserves the frozen export's 12.1.0 publisher evidence. Its native Skill
-follows the consumer's selected Shared slot. Native Skill content and the
-portable Skill receipt stay the same.
-The new tool migrates the portable seed to ignored schema-4 project activation
-state when explicitly projecting the Skill. Keep the portable seed in Git.
+Native generation records exact requirements on all four root edges and
+`resolved_commit` for each Git package. The first-party development registry
+contains the thin **22-file** public export; the installed slot adds native
+metadata. Its **17-file** Skill follows the consumer's selected Shared slot and
+the bundled helper projects six project roles. Neither that public package nor
+the current first-party slot includes a Shared bundle or source-time closure
+lock/slot. The 1.0.12 tool adoption preserved
+then-current Skill content and portable receipt; 13.0.0 changes the reviewed
+distribution and projection together. The tool migrates the portable seed to
+ignored schema-4 project activation state when explicitly projecting the Skill.
+Producer maintenance uses `prepare-relay-self-adoption.py --seed` only after
+verifying native projection to retain the portable seed in Git. Consumers use
+ordinary native installation and need no seed-generation step.
 
 The selected manifests use no `[hooks]` and Relay's qualification readers use
 status and their actual report fields, so removal of the lifecycle JSON
@@ -244,20 +285,28 @@ consumer copy with isolated HOME/settings/cache and no inherited credentials:
 
 Native VibeVM generates the lock, slots, metadata and index; do not hand-edit
 those outputs. Review them together with the manifest, authored routes and
-native Skill, preserving human overlays. The file-specific
+native Skill and roles, preserving human overlays. The file-specific
 [Git attribute](../.gitattributes) preserves the index serializer's blank EOF
 line. Ignored `.vibe/` state and the persistent boot transaction lock are not
 runtime authority. Follow [self-adoption](self-adoption.md) for the first-party
 export and projection commands.
 
-The standalone exporter selects exact Shared 12.1.0. The project lock selects 12.5.2.
-The single `build-relay-guidance.py` builder reads the immutable release closure
-directly through the existing builder, preserving its source-tree input-hash
-provenance mechanism. No unselected root 5.0.0 slot is needed; frozen accepted
-registry payloads remain unchanged.
-The verifier separately checks both complete immutable dependencies
-and active consumer routing. Neither build input nor nested release evidence is
-a runtime/policy fallback. Report actual native warnings and their impact.
+The canonical `guidance/dependency-closure` selects native-generated Shared
+**12.5.2** with the immutable identities above. The VPM-only
+`build-relay-guidance.py` copies that lock and complete slot beneath
+`guidance/artifacts/vpm` as source-time Publisher readiness proof.
+[vibe-publisher.json](../vibe-publisher.json) excludes them from its explicit
+public inventory; `prepare-relay-self-adoption.py` stages only the thin public
+export through `qualify-vibevm.py`'s `public_export`. Current provenance records
+the source-time identity without making it a consumer protocol source. The
+generated consumer example selects reviewed Shared 12.5.2; the manifest's
+justified semantic floor stays `>=12.1.0`.
+
+The verifier separately checks source-time closure, thin public
+export/registry/slot equality and active consumer routing. New source does not
+build or verify standalone; its frozen 12.1.0 copy and prior registry snapshots
+remain history. None of those historical snapshots or source-time inputs is a
+runtime/policy fallback. Report actual native warnings and their impact.
 
 Task #199 retains the exact accepted 7.0.0 slot, and Task #194 retains the
 previous 7.0.1 slot, at their original paths as inactive history. They are absent from the root lock and generated boot;
@@ -293,7 +342,13 @@ See the [maintenance binding](self-adoption.md#deliberate-source-maintenance). S
 source/distribution directories must first be acquired at the selected immutable
 identities. These commands describe the
 qualification contract; actual candidate results and warnings belong in its
-PR, native checks and Outcome. They do not qualify a model or Relay installation.
+PR and native checks. Retained Controller results use their original Outcome
+binding. The delivery qualifier's optional `--keep-fixture <new-dir>` retains
+the actual resolved/projected Git fixture, local provider, lock and requested
+profile for a supported fresh-session observation. File/status checks and a
+retained requested profile do not establish effective role discovery, actual
+profile, delegation/return, independent review or PM handoff. These checks do
+not qualify a model or Relay installation.
 Use the existing complete candidate checks rather than new per-topic rituals.
 
 Run mode/symlink probes on a Linux filesystem. Windows-mounted files can expose
@@ -306,8 +361,8 @@ historical evidence, not proof for this new candidate.
 ## Drift, missing files and rollback
 
 The verifier compares the exact four-package graph, lock/tree identities, complete
-Shared and Landscape slots/receipts, the standalone snapshot, export/registry
-equality, the first-party native slot and projected Skill, local adoption
+Shared and Landscape slots/receipts, source-time 12.5.2 closure, public export/registry
+equality, the first-party native slot, projected Skill and six roles, local adoption
 boundaries and generated routing.
 Restore missing authored entrypoint bytes from the accepted Git revision. Native
 reinstall can restore the generated router and INDEX. A refused marker collision
@@ -320,7 +375,8 @@ reinstall. Cold offline acquisition of a remote dependency without a slot/cache
 is not promised. Normal startup never resolves or upgrades packages.
 
 Rollback restores the previous accepted manifest, lock, slot, authored routing,
-first-party registry and projected Skill as one reviewed Git change. Frozen
+first-party registry, projected Skill, six roles and matching ownership receipts
+as one reviewed Git change. Frozen
 previous registry versions, including 2.0.1, are preserved. Restore the
 corresponding accepted local bindings along with those files. Preserve the
 [retirement of Relay's own generated ChatGPT Instructions](../chatgpt/README.md)
@@ -331,7 +387,7 @@ Preserve human overlays and unrelated work. This maintenance path performs no
 external publication, service deployment, client-settings change or protected
 consumer operation.
 
-## Retired local ChatGPT Instructions integration
+## Retired ChatGPT control interface
 
 The [#407 owner amendment](https://github.com/jresearchsoftware/codex-relay/issues/407#issuecomment-8154821178)
 retires Relay's own generated Project Instructions, local inputs/outputs and
@@ -340,7 +396,12 @@ links the accepted historical source. After acceptance, this own integration
 has no TH-029 live Settings reconciliation obligation; retirement changes no
 live Settings, projects or histories and claims no former client qualification.
 
-The selected Shared generator, portable Relay bootstrap capability and other
-projects remain supported under their own adopted contracts. Their settings
-obligations and any later #367 disposition are separate from this local removal.
-Codex native boot and the versioned product bundle retain their existing owners.
+Increment B [#367](https://github.com/jresearchsoftware/codex-relay/issues/367)
+retires ChatGPT Projects as a supported Relay control interface for new releases,
+including product bootstrap instructions and Settings dependencies. The Shared
+generator and other projects' own files, settings and histories remain with
+their owners. Earlier assignments retain their frozen applicable obligations;
+no Settings reconciliation or former-client qualification is claimed here.
+Codex native boot and the single versioned portable Skill retain their owners.
+Runtime Broker, refresh workflow and deployment separation belong to increment
+C; this delivery change performs none of those operations or external rollout.

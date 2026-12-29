@@ -9,12 +9,12 @@ assignment. The native `coordinator` type remains the Task Coordinator identifie
 
 ## Enter an admitted App Server attempt
 
-See [Task Coordinator](task-coordinator.md#enter-an-admitted-app-server-attempt)
+See [Task Coordinator](https://github.com/jresearchsoftware/codex-relay/blob/aab3981e762ee5188041f4cc836076df5c1ed5cb/docs/codex/task-coordinator.md#enter-an-admitted-app-server-attempt)
 for the current instructions. Already-admitted attempts use their original
 assignment and runtime.
 
 ## Refresh an existing Coordinator chat
 
 For the owner-facing instruction refresh procedure see
-[Project Manager](project-manager.md#refresh-an-existing-project-manager-chat).
+[Project Manager](project-manager.md).
 Preserve the original role and admission when resuming an existing execution.
