@@ -211,6 +211,9 @@ def materialized_check(tmp_path, monkeypatch):
         p = {'namespace': namespace, 'revision': 'a' * 40, 'source': str(ROOT), 'enabled': enabled,
              'default': default, 'users': ['caller'], 'apps': {}}
         instance = Installation(p, root=tmp_path)
+        for path in instance.public_directories():
+            path.mkdir(parents=True, exist_ok=True, mode=0o755)
+            path.chmod(0o755)
         for path, (content, mode) in instance.desired_files().items():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)
@@ -389,3 +392,156 @@ def test_site_stages_source_before_native_accounts_and_selects_current_after_ful
     engine = (ROOT / 'deploy/native_installation.py').read_text()
     assert engine.index("backend('stage')") < engine.index("print(preflight_pool") < engine.index("'action': 'prepare'")
     assert engine.index("'action': 'prepare'") < engine.index("backend('apply')") < engine.index("'action': 'activate'") < engine.index("'action': 'complete'")
+
+
+@pytest.mark.parametrize('directory_index',range(4))
+def test_read_only_check_plans_public_mode_repair_without_chmod(materialized_check,directory_index):
+    import stat
+    instance,_=materialized_check()
+    directory=instance.public_directories()[directory_index]
+    directory.chmod(0o700)
+    before=directory.stat()
+    assert instance.reconcile(check=True)['changed'] is True
+    assert stat.S_IMODE(directory.stat().st_mode)==0o700
+    assert directory.stat().st_ino==before.st_ino
+
+
+@pytest.mark.parametrize('fault',['symlink','writable','foreign-owner','arbitrary-path'])
+def test_public_directory_normalization_retains_protected_path_guards(tmp_path,monkeypatch,fault):
+    import os
+    if os.geteuid()!=0:pytest.skip('real root directory ownership guard')
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix='relay-native-public-guard-',dir='/run') as name:
+        root=Path(name);(root/'etc').mkdir()
+        instance=Installation({'namespace':'fixture','revision':'a'*40,'source':str(ROOT)},root=root)
+        directory=instance.registry
+        if fault=='arbitrary-path':
+            directory=root/'etc/foreign';directory.mkdir(mode=0o700)
+        elif fault=='symlink':
+            original=root/'etc/original';original.mkdir(mode=0o700);directory.symlink_to(original)
+        else:
+            directory.mkdir(mode=0o700)
+            if fault=='writable':directory.chmod(0o770)
+            else:os.chown(directory,65534,65534)
+        before=directory.lstat()
+        with pytest.raises(ValueError):instance.normalize_public_directory(directory)
+        after=directory.lstat()
+        assert (after.st_ino,after.st_uid,after.st_gid,after.st_mode)==(before.st_ino,before.st_uid,before.st_gid,before.st_mode)
+
+
+@pytest.mark.parametrize('scenario',['standalone','legacy-adoption','existing-0700'])
+def test_restrictive_umask_public_metadata_reaches_actual_client_as_ordinary_uid(scenario):
+    """Real private-root DAC/dispatcher/client; service effects are modeled.
+
+    Read-only system binaries/libraries are mounted in a private namespace. The
+    legacy artifact uses synthetic content seals, not historical-release proof.
+    No host accounts/groups, sockets, services, credentials or APIs are changed.
+    """
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+    import textwrap
+    if os.geteuid()!=0 or not shutil.which('unshare') or not shutil.which('node'):
+        pytest.skip('root private mount namespace and Node required')
+    if subprocess.run(['unshare','--mount','--propagation','private','true'],capture_output=True).returncode:
+        pytest.skip('private mount namespaces unavailable')
+    with tempfile.TemporaryDirectory(prefix='relay-native-public-client-',dir='/run') as name:
+        fs=Path(name)/'fs';fs.mkdir(mode=0o755)
+        namespace='public-client-fixture';revision='a'*40
+        runtime=fs/'opt'/namespace/'releases'/revision/'reviewed-source'
+        for path in ['usr/bin','usr/lib','usr/share','lib','lib64','usr/local/bin','etc/systemd/system',
+                     'var/lib','run','test']:(fs/path).mkdir(parents=True,exist_ok=True)
+        for relative in lifecycle.FILES+['deploy/native-github/relay-native-github',
+                'deploy/native-github/codex-relay-native-github.socket','deploy/native-github/codex-relay-native-github.service']:
+            target=runtime/relative;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(ROOT/relative,target);target.chmod(0o644)
+        shutil.copyfile(ROOT/'deploy/native_github_lifecycle.py',fs/'test/native_github_lifecycle.py')
+        import hashlib
+        group='relay-ngh-'+hashlib.sha256(namespace.encode()).hexdigest()[:12]
+        (fs/'etc/passwd').write_text('root:x:0:0:root:/root:/bin/false\nnobody:x:65534:65534:nobody:/nonexistent:/bin/false\n')
+        (fs/'etc/group').write_text('root:x:0:\nnogroup:x:65534:\n'+group+':x:733:nobody\ncodex-relay-native-github:x:734:nobody\n')
+        (fs/'etc/nsswitch.conf').write_text('passwd: files\ngroup: files\n')
+        script=textwrap.dedent('''
+            import hashlib,json,os,shutil,stat,subprocess,sys
+            from pathlib import Path
+            from types import SimpleNamespace
+            sys.dont_write_bytecode=True
+            sys.path.insert(0,'/test')
+            import native_github_lifecycle as lifecycle
+            ns='public-client-fixture';runtime=Path('/opt')/ns/'releases'/('a'*40)/'reviewed-source'
+            scenario=sys.argv[1]
+            source=runtime/'deploy/native-github'
+            lifecycle.systemctl=lambda *args:SimpleNamespace(stdout=b'active\\n' if 'ActiveState' in args else b'0\\n')
+            lifecycle.Installation.verify_process=lambda self,path,revision:None
+            if scenario=='legacy-adoption':
+                legacy=Path('/opt/codex-relay-native-github')
+                expected={}
+                for name in lifecycle.LEGACY_FILES:
+                    target=legacy/name;target.parent.mkdir(parents=True,exist_ok=True)
+                    original=runtime/('deploy/native-github/github-app-auth.mjs' if name.startswith('controller/') else name)
+                    shutil.copyfile(original,target);target.chmod(0o644)
+                    expected[name]=hashlib.sha256(target.read_bytes()).hexdigest()
+                lifecycle.LEGACY_FILES=expected
+                Path('/usr/local/bin/relay-native-github').write_bytes(lifecycle.LEGACY_LAUNCHER)
+                Path('/usr/local/bin/relay-native-github').chmod(0o755)
+                config=Path('/etc/codex-relay-native-github.json');config.write_text('{}');config.chmod(0o600)
+                Path('/var/lib/codex-relay-native-github').mkdir(mode=0o700)
+                for suffix in ['socket','service']:
+                    shutil.copyfile(source/('codex-relay-native-github.'+suffix),Path('/etc/systemd/system')/('codex-relay-native-github.'+suffix))
+            payload={'namespace':ns,'revision':'a'*40,'source':str(runtime),'enabled':True,
+                     'default':True,'users':['nobody'],'apps':{},'adoptLegacy':scenario=='legacy-adoption'}
+            previous=os.umask(0o077)
+            try:
+                instance=lifecycle.Installation(payload)
+                assert instance.reconcile()['changed']
+                assert all(stat.S_IMODE(path.stat().st_mode)==0o755 for path in instance.public_directories())
+                assert not instance.reconcile()['changed']
+                # Preserve a neighboring selection, a public directory's private
+                # child and all secret settings/revocation files during repair.
+                neighbor=instance.registry/'instances/neighbor.json'
+                neighbor.write_text(json.dumps({'schemaVersion':1,'instance':'neighbor','ownsLegacy':False}));neighbor.chmod(0o644)
+                default=instance.registry/'default';default.write_text('neighbor\\n');default.chmod(0o644)
+                child=instance.public_directories()[-1]/'private-child';child.write_text('private-child');child.chmod(0o600)
+                secret=instance.state/'retained-state';secret.write_text('private-state');secret.chmod(0o600)
+                private_paths=[neighbor,default,child,secret,instance.config,instance.state,instance.config.parent]
+                before={str(p):(p.stat().st_ino,p.stat().st_mode,p.stat().st_uid,p.stat().st_gid,
+                        p.read_bytes() if p.is_file() else None) for p in private_paths}
+                inodes={str(p):p.stat().st_ino for p in instance.public_directories()}
+                if scenario=='existing-0700':
+                    for p in instance.public_directories():p.chmod(0o700)
+                else:
+                    instance.registry.chmod(0o700);instance.public_directories()[-1].parent.chmod(0o700)
+                repair={**payload,'default':False}
+                repeated=lifecycle.Installation(repair)
+                assert repeated.reconcile(check=True)['changed']
+                assert repeated.reconcile()['changed']
+                assert not repeated.reconcile()['changed']
+                assert all(stat.S_IMODE(p.stat().st_mode)==0o755 and p.stat().st_ino==inodes[str(p)] for p in repeated.public_directories())
+                assert {str(p):(p.stat().st_ino,p.stat().st_mode,p.stat().st_uid,p.stat().st_gid,
+                        p.read_bytes() if p.is_file() else None) for p in private_paths}==before
+                assert stat.S_IMODE(instance.config.stat().st_mode)==0o600
+                assert stat.S_IMODE(instance.state.stat().st_mode)==0o700
+                assert os.umask(0o077)==0o077
+                def ordinary():
+                    os.setgroups([733]);os.setgid(65534);os.setuid(65534)
+                command=['/usr/bin/python3','-I','/usr/local/bin/relay-native-github','--instance',ns,'invalid-identity']
+                result=subprocess.run(command,capture_output=True,text=True,preexec_fn=ordinary,
+                    env={'HOME':'/nonexistent','PATH':'/usr/bin:/bin'})
+                assert result.returncode==1 and result.stderr=='NATIVE_GITHUB_IDENTITY_REQUIRED\\n',result.stderr
+                denied=subprocess.run(['/usr/bin/python3','-I','-c',
+                    'from pathlib import Path;Path('+repr(str(instance.config))+').read_bytes()'],
+                    capture_output=True,text=True,preexec_fn=ordinary)
+                assert denied.returncode!=0 and 'PermissionError' in denied.stderr
+                print(json.dumps({'scenario':scenario,'ordinaryUid':65534,'client':'NATIVE_GITHUB_IDENTITY_REQUIRED','umask':'077'}))
+            finally:os.umask(previous)
+        ''')
+        (fs/'test/run.py').write_text(script)
+        for path in [fs,*fs.rglob('*')]:
+            if path.is_dir():path.chmod(0o755)
+            elif not path.is_symlink():path.chmod(0o644)
+        command=['unshare','--mount','--propagation','private','/bin/bash','-ec',
+            'for item in /usr/bin /usr/lib /usr/share /lib /lib64; do mount --bind "$item" "$1$item"; mount -o remount,bind,ro "$1$item"; done\nexec /usr/sbin/chroot "$1" /usr/bin/python3 -I /test/run.py "$2"',
+            'native-public-fixture',str(fs),scenario]
+        result=subprocess.run(command,capture_output=True,text=True,timeout=45)
+        assert result.returncode==0,result.stdout+result.stderr
+        assert json.loads(result.stdout)['ordinaryUid']==65534

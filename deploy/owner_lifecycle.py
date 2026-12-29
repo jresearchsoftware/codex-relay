@@ -63,7 +63,10 @@ def public_primitive(argv, **options):
     # prove absence of effects to the outer process, including on interruption.
     observe_failure_state(effect='possible')
     return run_child(argv, phase='owner-apply', dependency='public-deployment-primitive',
-                     forward=child_progress, **options)
+                     # Native backend cleanup owns two bounded ten-second
+                     # TERM/KILL waits in a separate session. Keep its owner
+                     # alive through that escalation and ordinary unwinding.
+                     cleanup_timeout=30, forward=child_progress, **options)
 
 def git(root, *arguments, environment=None):
     argv = ['/usr/bin/git', '-c', 'core.hooksPath=/dev/null',

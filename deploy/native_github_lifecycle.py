@@ -252,6 +252,38 @@ WantedBy=sockets.target
             files[self.config] = (encoded(self.p['apps']), 0o600)
         return files
 
+    def public_directories(self):
+        client = self.path('/opt/' + self.ns + '/native-github')
+        return [self.registry, self.registry / 'instances', client, client / 'client-state']
+
+    def public_metadata_changed(self):
+        changed = False
+        for directory in self.public_directories():
+            safe_parents(directory / 'placeholder')
+            if directory.exists() or directory.is_symlink():
+                changed |= stat.S_IMODE(protected(directory, directory=True).st_mode) != 0o755
+            else:
+                changed = True
+        return changed
+
+    def normalize_public_directory(self, directory):
+        # These four paths contain only public selection/client metadata. Never
+        # normalize arbitrary ancestors or secret configuration/revocation state.
+        require(directory in self.public_directories(), 'PUBLIC_METADATA_PATH_INVALID')
+        safe_parents(directory / 'placeholder')
+        directory.mkdir(mode=0o755, exist_ok=True)
+        before = protected(directory, directory=True)
+        if stat.S_IMODE(before.st_mode) != 0o755:
+            descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                opened = os.fstat(descriptor)
+                require((opened.st_dev, opened.st_ino, opened.st_uid, opened.st_gid, opened.st_mode) ==
+                        (before.st_dev, before.st_ino, before.st_uid, before.st_gid, before.st_mode))
+                os.fchmod(descriptor, 0o755)
+                require((directory.lstat().st_dev, directory.lstat().st_ino) == (opened.st_dev, opened.st_ino))
+            finally:
+                os.close(descriptor)
+
     def reconcile(self, check=False):
         if check and not self.source.is_dir():
             return {'changed': True, 'instance': self.ns, 'planned': True,
@@ -278,7 +310,8 @@ WantedBy=sockets.target
         files_changed = any(not path.exists() or
             path.read_bytes() != content or stat.S_IMODE(path.stat().st_mode) != mode
             for path, (content, mode) in desired.items())
-        changed = adopting or self.default_changed() or not self.launcher.exists() or files_changed
+        public_changed = self.public_metadata_changed()
+        changed = adopting or self.default_changed() or not self.launcher.exists() or files_changed or public_changed
         if check:
             # A preview can plan unmaterialized/changed files. When they match,
             # use the same live verifier as Apply, without repairing drift.
@@ -304,6 +337,8 @@ WantedBy=sockets.target
             if not self.descriptor.exists():
                 # Persist the owner before effects; a failed adoption can only
                 # be resumed by this namespace, even before dispatcher install.
+                for directory in self.public_directories()[:2]:
+                    self.normalize_public_directory(directory)
                 write(self.descriptor, encoded(self.binding()))
             self.legacy_owner(require_owned=True)
             backup = self.path('/etc/' + self.ns + '/native-github/legacy')
@@ -332,11 +367,11 @@ WantedBy=sockets.target
         if set(group.gr_mem) != set(desired_members):
             subprocess.run(['/usr/bin/gpasswd', '-M', ','.join(desired_members), self.group], check=True, capture_output=True)
             changed = True
-        for directory in [self.runtime, self.registry / 'instances',
-                          self.path('/opt/' + self.ns + '/native-github/client-state')]:
-            safe_parents(directory / 'placeholder')
-            directory.mkdir(parents=True, exist_ok=True, mode=0o755)
-            protected(directory, directory=True)
+        safe_parents(self.runtime / 'placeholder')
+        self.runtime.mkdir(parents=True, exist_ok=True, mode=0o755)
+        protected(self.runtime, directory=True)
+        for directory in self.public_directories():
+            self.normalize_public_directory(directory)
         safe_parents(self.state / 'placeholder')
         self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
         protected(self.state, directory=True)
@@ -452,6 +487,7 @@ WantedBy=sockets.target
     def verify(self):
         if self.legacy:
             self.legacy_owner(require_owned=True)
+        require(not self.public_metadata_changed(), 'PUBLIC_METADATA_UNPROVEN')
         for path, (content, mode) in self.desired_files().items():
             require(stat.S_IMODE(protected(path).st_mode) == mode and path.read_bytes() == content,
                     'INSTALLED_REVISION_UNPROVEN')

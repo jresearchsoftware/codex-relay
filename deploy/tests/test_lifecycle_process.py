@@ -266,3 +266,68 @@ def test_source_tree_semantic_reader_does_not_apply_diagnostic_capture_limit(mon
         return subprocess.CompletedProcess(argv, 0, expected, '')
     monkeypatch.setattr(owner.subprocess, 'run', read)
     assert owner.git('/synthetic-source', 'ls-tree', '-r', 'a' * 40) == expected.strip()
+
+
+def test_owner_sigterm_allows_native_cli_to_reap_a_stopped_separate_backend(tmp_path):
+    """Use the real nested signal handlers and backend cleanup deadlines."""
+    import json
+    ready = tmp_path / 'backend.json'
+    descendant_ready = tmp_path / 'descendant-ready'
+    backend = tmp_path / 'backend.py'
+    backend.write_text('''import json,os,pathlib,signal,subprocess,sys,time
+ready=pathlib.Path(sys.argv[1]);descendant_ready=pathlib.Path(sys.argv[2])
+program='import pathlib,signal,sys,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);pathlib.Path(sys.argv[1]).touch();time.sleep(120)'
+child=subprocess.Popen([sys.executable,'-c',program,str(descendant_ready)])
+while not descendant_ready.exists():time.sleep(.01)
+ready.write_text(json.dumps({'pid':os.getpid(),'ppid':os.getppid(),'pgid':os.getpgrp(),'descendant':child.pid}))
+os.kill(os.getpid(),signal.SIGSTOP)
+''')
+    native_cli = '''import importlib.util,sys
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+spec=importlib.util.spec_from_file_location('native_cli',Path(sys.argv[1])/'relay-deploy.py')
+cli=importlib.util.module_from_spec(spec);spec.loader.exec_module(cli)
+cli.arguments=lambda:None
+log=open(sys.argv[5],'w+')
+cli.run=lambda _:cli.run_backend([sys.executable,sys.argv[2],sys.argv[3],sys.argv[4]],None,None,log)
+sys.exit(cli.main())
+'''
+    program = '''import sys
+sys.path.insert(0,sys.argv[1]);import owner_lifecycle as owner
+owner.run=lambda _:owner.public_primitive([sys.executable,'-c',sys.argv[2],*sys.argv[1:2],*sys.argv[3:]])
+sys.exit(owner.main(['fixture']))
+'''
+    process = subprocess.Popen([sys.executable, '-c', program, str(Path(owner.__file__).parent), native_cli,
+        str(backend), str(ready), str(descendant_ready), str(tmp_path / 'private-backend.log')],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    observed = None
+    try:
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if ready.exists():
+                observed = json.loads(ready.read_text())
+                state = Path('/proc', str(observed['pid']), 'stat').read_text().rsplit(')', 1)[1].split()[0]
+                if state == 'T':
+                    break
+            time.sleep(.01)
+        else:
+            pytest.fail('actual separate backend did not enter the injected stopped state')
+        assert observed['pgid'] == observed['pid'] and observed['ppid'] != process.pid
+        assert os.getpgid(observed['descendant']) == observed['pgid']
+        # Never resume the backend: Native cleanup must escalate and reap it.
+        os.kill(process.pid, signal.SIGTERM)
+        stdout, stderr = process.communicate(timeout=35)
+        assert process.returncode == 1 and 'RELAY_OWNER_LIFECYCLE_BLOCKED=' in stderr
+        assert 'cleanup-unproven' not in stdout + stderr
+        assert not Path('/proc', str(observed['pid'])).exists()
+        status = Path('/proc', str(observed['descendant']), 'stat')
+        assert not status.exists() or status.read_text().rsplit(')', 1)[1].split()[0] == 'Z'
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
+        if observed is not None:
+            try:
+                os.killpg(observed['pgid'], signal.SIGKILL)
+            except ProcessLookupError:
+                pass
