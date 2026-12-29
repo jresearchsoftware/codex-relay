@@ -190,6 +190,11 @@ def preserve_stop_boundary(context):
         operation.protected(path)
         raw = path.read_text()
         operation.require(legacy_unit_owned(context, unit, raw), 'LEGACY_UNIT_OWNER_UNPROVEN')
+        # A template is an on-disk definition, not an addressable systemd
+        # instance. Live instantiated publishers are inspected independently
+        # and held; never pass @.service to show/stop as if it were a process.
+        if unit.endswith('@.service'):
+            continue
         dependencies = maintenance.command(['/usr/bin/systemctl', 'show', unit,
             '--property=ConsistsOf,RequiredBy,BoundBy,RequisiteOf,PropagatesStopTo'], codes=(0, 4)).stdout.decode()
         reached = {name for row in dependencies.splitlines() if '=' in row for name in row.split('=', 1)[1].split()}
@@ -228,6 +233,7 @@ def prepare(payload):
             operation.require(observed.get('phase') == 'open' or retained is not None
                               and observed.get('operationId') == retained['operationId'],
                               'LEGACY_OPERATION_UNSETTLED')
+            manual_publication_processes_stopped(original)
             preserve_stop_boundary(original)
     previous = original['revision'] if original else 'none'
     states = {}
@@ -271,7 +277,8 @@ def prepare(payload):
                 and observed_reviewer.get('MainPID','0')=='0' and observed_reviewer.get('ControlPID','0')=='0',
                 'LEGACY_REVIEWER_ACTIVITY_UNPROVEN')
         manual_publication_processes_stopped(original)
-        existing = [unit for unit in old_units(original) if (Path('/etc/systemd/system') / unit).exists()]
+        existing = [unit for unit in old_units(original) if not unit.endswith('@.service')
+                    and (Path('/etc/systemd/system') / unit).exists()]
         if existing:
             maintenance.command(['/usr/bin/systemctl', 'stop', *existing])
         archive_legacy_settings(original)
@@ -389,6 +396,11 @@ def complete(payload):
         for unit in old_units(original):
             path = Path('/etc/systemd/system') / unit
             if not path.exists():
+                continue
+            if unit.endswith('@.service'):
+                manual_publication_processes_stopped(original)
+                operation.protected(path)
+                path.unlink()
                 continue
             state = maintenance.service(unit)
             operation.require(state.get('ActiveState') in ['inactive', 'failed']

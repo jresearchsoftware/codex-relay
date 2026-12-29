@@ -85,3 +85,20 @@ def test_a_live_original_manual_publication_is_held_without_killing_it(monkeypat
     with pytest.raises(ValueError,match='LEGACY_PUBLICATION_PROCESS_UNSETTLED'):
         transition.manual_publication_processes_stopped(context)
     assert len(calls)==1 and 'list-units' in calls[0]
+
+
+def test_systemd_template_definition_is_owned_without_invalid_process_query(monkeypatch, original):
+    from types import SimpleNamespace
+    context, _ = original
+    context['config']['environment']['instance'] = {}
+    context['manifest'] = {}
+    template = 'fixture-relay-manual-outcome@.service'
+    class UnitPath:
+        def __init__(self, path): self.path = str(path)
+        def __truediv__(self, name): return UnitPath(self.path + '/' + name)
+        def exists(self): return self.path.endswith('/' + template)
+        def read_text(self): return '[Service]\nExecStart=/opt/fixture/relay-manual-outcome-writer\n'
+    monkeypatch.setattr(transition, 'Path', UnitPath)
+    monkeypatch.setattr(transition.operation, 'protected', lambda _: None)
+    monkeypatch.setattr(transition.maintenance, 'command', lambda *_a, **_k: pytest.fail('template is not a process'))
+    transition.preserve_stop_boundary(context)

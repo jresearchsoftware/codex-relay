@@ -182,6 +182,12 @@ def native_targets(context):
         for target in [pair, pair.get('privileged')] if isinstance(pair, dict) else []:
             if not isinstance(target, dict) or not target.get('socketPath'):
                 continue
+            if standard and not target.get('codexHome') and target['socketPath'] == (
+                    '/run/' + namespace + '-app-server/control.sock'):
+                # This known proxy belongs to the managed endpoint above.
+                # Its home is installation-defined even when omitted by the
+                # caller; a newly prepared inactive service stays inactive.
+                continue
             candidate = {'nativeSocket': target['socketPath'], 'node': '/usr/bin/node'}
             if target.get('codexHome'):
                 candidate['codexHome'] = target['codexHome']

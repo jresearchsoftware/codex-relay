@@ -135,3 +135,14 @@ def test_external_verification_uses_actual_home_or_preserves_declared_binding(mo
     else:
         assert observed[0]['discoverHome'] is True
         assert 'codexHome' not in observed[0] and 'uid' not in observed[0]
+
+
+def test_managed_standard_proxy_without_explicit_home_keeps_owning_service_binding():
+    value = {'config': {'environment': {'namespace': 'fixture', 'appServer': True},
+        'consumer': {'repositoryAppServerTargets': {'example/project': {
+            'socketPath': '/run/fixture-app-server/control.sock', 'workspaceRoot': '/srv/worktrees'}}}}}
+    targets = maintenance.native_targets(value)
+    assert len(targets) == 1 and targets[0]['unit'] == 'fixture-app-server.service'
+    assert targets[0]['codexHome'] == '/var/lib/fixture/app-server/codex-home'
+    value['config']['consumer']['repositoryAppServerTargets']['example/project']['codexHome'] = '/wrong/home'
+    assert len(maintenance.native_targets(value)) == 2
