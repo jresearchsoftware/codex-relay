@@ -166,3 +166,11 @@ def test_legacy_obligations_uses_frozen_original_reader_during_partial_cutover(m
     monkeypatch.setattr(maintenance, 'command', lambda *_a, **_k: pytest.fail('must not use the changed global consumer/helper'))
     assert maintenance.legacy_obligations(context)['revision'] == 'a' * 40
     assert calls == [('status',)]
+
+
+def test_original_operation_read_context_never_waives_runtime_verification(monkeypatch):
+    monkeypatch.setattr(maintenance.os, 'geteuid', lambda: 0)
+    monkeypatch.setattr(maintenance, 'installed', lambda *_a, **_k: pytest.fail('must refuse before reading partial context'))
+    for action in ['verify', 'legacy-obligations']:
+        with pytest.raises(ValueError, match='RECOVERY_READ_ONLY'):
+            maintenance.main([action, '--recovery-operation', '12345678-1234-4234-8234-123456789abc'])

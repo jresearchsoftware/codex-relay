@@ -282,7 +282,24 @@ def coupled_installer(request, monkeypatch):
     monkeypatch.setattr(engine,'qualify_identity',lambda *args:None)
     bind=recovery.bind
     monkeypatch.setattr(recovery,'bind',lambda args,source:bind(args,source,filesystem_root=root))
-    monkeypatch.setattr(transport,'preflight_pool',lambda *args,**kwargs:'MANAGED_POOL_PREFLIGHT=PASS')
+    actual_read=native_operation.read
+    def selected_operation(path,**kwargs):
+        canonical=real_path('/var/lib')/(namespace+'-production-operation.json')
+        return actual_read(record if real_path(path)==canonical else path,**kwargs)
+    monkeypatch.setattr(native_operation,'read',selected_operation)
+    actual_preflight=transport.preflight_pool
+    def preflight(*args,**kwargs):
+        if not context['root_repair']:
+            return 'MANAGED_POOL_PREFLIGHT=PASS'  # external ordinary transport
+        assert kwargs['maintenance_reader']=={'source':str(helper),'helperRevision':helper_sha,
+            'recoveryOperation':original_record['value']['operationId']}
+        # Exercise the actual explicit-local preflight and its protected helper,
+        # operation and pool-state binding. GitHub and App Server activity remain
+        # the same declared external models as the rest of this composition.
+        result=actual_preflight(*args,**kwargs)
+        events.append(('root-preflight',))
+        return result
+    monkeypatch.setattr(transport,'preflight_pool',preflight)
     def unchanged():
         assert host.local==original_ids
         if original_record['value'] is None:
@@ -539,6 +556,7 @@ def test_actual_root_repair_keeps_original_record_then_only_fresh_workflow_compl
     assert case.host.local==case.ids and len(case.host.services)==6
     assert ('complete',) not in case.events
     assert case.events.index(('pool','drain',True))<case.events.index(('apt',))<case.events.index(('backend','stage'))
+    assert case.events.index(('backend','stage'))<case.events.index(('root-preflight',))<case.events.index(('prepare',))
     assert case.events.index(('backend','apply'))<case.events.index(('activate',))<case.events.index(('runtime-verify',))<case.events.index(('pool','recover-reservation',True))
     case.events.clear();case.execute()
     assert not case.record.exists() and 'maintenance' not in case.store.read()

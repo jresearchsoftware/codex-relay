@@ -596,6 +596,10 @@ def test_original_transition_refs_come_only_from_verified_selected_reader(monkey
     assert eligibility.transition_workflows(contract, {'source': '/selected/source'}) == refs
     assert calls == [['/usr/bin/python3', '-I', str(verified / 'deploy/native_maintenance.py'),
         'transition-policy', '--installed-source', '/opt/' + contract['namespace'] + '/current/reviewed-source']]
+    operation = '12345678-1234-4234-8234-123456789abc'
+    assert eligibility.transition_workflows(contract, {'source': '/selected/helper',
+        'helperRevision': HEAD, 'recoveryOperation': operation}) == refs
+    assert calls[-1][-2:] == ['--recovery-operation', operation]
     response.returncode = 1
     with pytest.raises(PoolError, match='ELIGIBILITY_TRANSITION_POLICY_UNPROVEN'):
         eligibility.transition_workflows(contract)

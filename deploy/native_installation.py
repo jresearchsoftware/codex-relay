@@ -380,7 +380,8 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 print('RELAY_NATIVE_PROGRESS=stage;target=' + revision, flush=True)
                 backend('stage')
                 source = '/opt/' + namespace + '/releases/' + revision + '/reviewed-source'
-                reader = {'source': source}
+                reader = ({'source': str(helper_root), 'helperRevision': helper_identity['revision'],
+                           'recoveryOperation': recover} if reservation_preparation else {'source': source})
                 print(preflight_pool(target, key, config, guard, extra_guard=pool_guard,
                                      maintenance_reader=reader), flush=True)
                 prepare_source = str(helper_root) if reservation_preparation else source

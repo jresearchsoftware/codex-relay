@@ -272,8 +272,11 @@ def transition_workflows(contract, maintenance_reader=None):
     from managed_pool import maintenance_reader_source, protected
     physical = maintenance_reader_source(contract, maintenance_reader) / 'deploy/native_maintenance.py'
     protected(physical)
-    result = subprocess.run(['/usr/bin/python3', '-I', str(physical), 'transition-policy',
-        '--installed-source', str(current / 'reviewed-source')],
+    argv = ['/usr/bin/python3', '-I', str(physical), 'transition-policy',
+            '--installed-source', str(current / 'reviewed-source')]
+    if isinstance(maintenance_reader, dict) and 'recoveryOperation' in maintenance_reader:
+        argv += ['--recovery-operation', maintenance_reader['recoveryOperation']]
+    result = subprocess.run(argv,
         env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'}, capture_output=True, timeout=330, check=False)
     require(result.returncode == 0 and len(result.stdout) <= MAX_SNAPSHOT,
             'ELIGIBILITY_TRANSITION_POLICY_UNPROVEN')

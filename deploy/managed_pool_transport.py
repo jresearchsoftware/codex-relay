@@ -195,6 +195,31 @@ def preflight_pool(target, key, config, guard=None, *, local=False, extra_guard=
     """Read-only root preflight, including before an installed pool helper."""
     require(local or guard is not None and guard.poll() is None, 'HOST_GUARD_LOST')
     require(extra_guard is None or extra_guard.poll() is None, 'POOL_GUARD_LOST')
+    if isinstance(maintenance_reader, dict) and 'recoveryOperation' in maintenance_reader:
+        # Explicit root recovery already runs locally under both deployment
+        # locks. Use its reviewed implementation and bound original operation;
+        # the ordinary five-module remote transport has no recovery authority
+        # or dependencies and must retain its strict installed reader.
+        require(os.geteuid() == 0 and (target or {}).get('connection') == 'local'
+                and guard is not None and extra_guard is not None,
+                'RECOVERY_PREFLIGHT_LOCAL_GUARDS_REQUIRED')
+        import managed_pool as pool
+        from pool_authorization import installation_authorization
+        contract = pool.pool_contract(config)
+        pool.maintenance_reader_source(contract, maintenance_reader)
+        state = pool.State(Path('/var/lib/codex-relay-pools') / contract['name'])
+        intent = (state.read() or {}).get('maintenance')
+        require(isinstance(intent, dict)
+                and intent.get('operation') == maintenance_reader['recoveryOperation']
+                and isinstance(intent.get('nativeReservation'), dict),
+                'RECOVERY_PREFLIGHT_FENCED_INTENT_REQUIRED')
+        pool.maintenance_native_preflight(contract, state, pool.Host(contract, maintenance_reader))
+        auth = installation_authorization(config)
+        require(all(auth.get(field) == contract[field] for field in ['organization', 'appId', 'installationId']),
+                'TOKEN_BINDING_INVALID')
+        pool.GitHub(auth['installationToken'], contract['organization']).qualify(
+            contract, maintenance_reader=maintenance_reader)
+        return 'MANAGED_POOL_PREFLIGHT=PASS'
     pending, _ = _owner_payload(config, 'preflight', check_native_idle=check_native_idle,
                                 maintenance_reader=maintenance_reader)
     output = _owner_transport(target, key, pending, guard, local=local, extra_guard=extra_guard,

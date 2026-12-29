@@ -354,7 +354,8 @@ def main(arguments=None):
     parser.add_argument('--recovery-operation')
     args = parser.parse_args(arguments)
     require(os.geteuid() == 0, 'ROOT_REQUIRED')
-    require(args.recovery_operation is None or args.action == 'idle', 'RECOVERY_IDLE_ONLY')
+    require(args.recovery_operation is None or args.action in ['idle', 'transition-policy'],
+            'RECOVERY_READ_ONLY')
     context = installed(args.installed_source or Path(__file__).resolve().parents[1],
                         recovery_operation=args.recovery_operation)
     actions = {'verify': verify, 'idle': idle, 'transition-policy': transition_policy,
