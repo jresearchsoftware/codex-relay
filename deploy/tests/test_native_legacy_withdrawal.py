@@ -19,7 +19,11 @@ def original(tmp_path):
     assert metadata['revision']==BASELINE
     assert metadata['files']['relay-manual-outcome.socket.j2']=={'sourcePath':TEMPLATE,'sha256':hashlib.sha256(raw).hexdigest()}
     source=tmp_path/'original-source';path=source/TEMPLATE;path.parent.mkdir(parents=True);path.write_bytes(raw)
-    context={'install':Path('/opt/fixture'),'source':source,'config':{'environment':{'reviewerUser':'fixture-reviewer'}}}
+    context={'install':Path('/opt/fixture'),'source':source,'config':{'environment':{'reviewerUser':'fixture-reviewer'},'consumer':{'paths':{'claimRoot':'/var/lib/fixture/writer-claims'}}}}
+    service_name='relay-manual-outcome@.service.j2'
+    service=(fixture/service_name).read_bytes()
+    assert metadata['files'][service_name]['sha256']==hashlib.sha256(service).hexdigest()
+    (source/'deploy/ansible/roles/relay_controller/templates'/service_name).write_bytes(service)
     rendered=raw.decode().replace('{{ relay_namespace }}','fixture').replace('{{ relay_reviewer_group }}','fixture-reviewer')
     return context,rendered
 
@@ -93,12 +97,24 @@ def test_systemd_template_definition_is_owned_without_invalid_process_query(monk
     context['config']['environment']['instance'] = {}
     context['manifest'] = {}
     template = 'fixture-relay-manual-outcome@.service'
+    raw = (context['source']/'deploy/ansible/roles/relay_controller/templates/relay-manual-outcome@.service.j2').read_text().replace('{{ relay_install_root }}','/opt/fixture').replace('{{ relay_writer_claim_root }}','/var/lib/fixture/writer-claims')
+    monkeypatch.setattr(transition, 'legacy_unit_owned', lambda c,u,text: u==template and text==raw)
     class UnitPath:
         def __init__(self, path): self.path = str(path)
         def __truediv__(self, name): return UnitPath(self.path + '/' + name)
         def exists(self): return self.path.endswith('/' + template)
-        def read_text(self): return '[Service]\nExecStart=/opt/fixture/relay-manual-outcome-writer\n'
+        def read_text(self): return raw
     monkeypatch.setattr(transition, 'Path', UnitPath)
     monkeypatch.setattr(transition.operation, 'protected', lambda _: None)
     monkeypatch.setattr(transition.maintenance, 'command', lambda *_a, **_k: pytest.fail('template is not a process'))
     transition.preserve_stop_boundary(context)
+
+
+@pytest.mark.parametrize('fault',[None,'foreign-exec','foreign-claim','comment-only'])
+def test_only_exact_original_manual_template_can_be_withdrawn(original,fault):
+    context,_=original
+    raw=(context['source']/'deploy/ansible/roles/relay_controller/templates/relay-manual-outcome@.service.j2').read_text().replace('{{ relay_install_root }}','/opt/fixture').replace('{{ relay_writer_claim_root }}','/var/lib/fixture/writer-claims')
+    if fault=='foreign-exec':raw=raw.replace('ExecStart=/opt/fixture/relay-manual-outcome-writer','ExecStart=/opt/foreign/worker')
+    elif fault=='foreign-claim':raw=raw.replace('ReadWritePaths=/var/lib/fixture/writer-claims','ReadWritePaths=/var/lib/foreign')
+    elif fault=='comment-only':raw='# /opt/fixture\n[Service]\nExecStart=/opt/foreign/worker\n'
+    assert transition.legacy_unit_owned(context,'fixture-relay-manual-outcome@.service',raw) is (fault is None)

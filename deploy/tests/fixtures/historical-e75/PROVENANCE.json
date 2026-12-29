@@ -4,6 +4,10 @@
     "relay-manual-outcome.socket.j2": {
       "sourcePath": "deploy/ansible/roles/relay_controller/templates/relay-manual-outcome.socket.j2",
       "sha256": "a45d62860d625971236bb1aa55d63585a2484de22503d68ed8c8e86e9708a125"
+    },
+    "relay-manual-outcome@.service.j2": {
+      "sourcePath": "deploy/ansible/roles/relay_controller/templates/relay-manual-outcome@.service.j2",
+      "sha256": "5bc1917d9c585fc78ee0ac683d46e5a967afea4e6f31c382be583fa5d62b4388"
     }
   }
 }

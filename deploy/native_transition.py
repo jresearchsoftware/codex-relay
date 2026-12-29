@@ -203,6 +203,11 @@ def preserve_stop_boundary(context):
 
 def legacy_unit_owned(context, unit, raw):
     namespace = context['install'].name
+    if unit == namespace + '-relay-manual-outcome@.service':
+        template = context['source'] / 'deploy/ansible/roles/relay_controller/templates/relay-manual-outcome@.service.j2'
+        expected = template.read_text().replace('{{ relay_install_root }}', str(context['install'])).replace(
+            '{{ relay_writer_claim_root }}', context['config']['consumer']['paths']['claimRoot'])
+        return '{{' not in expected and '{%' not in expected and raw == expected
     if unit == namespace + '-relay-manual-outcome.socket':
         # This genuine historical listener has no /opt marker. Match its exact
         # immutable source template and the original credential-owner group;
