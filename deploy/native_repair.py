@@ -205,11 +205,11 @@ def observe_pool_provision(binding, contract, state, host, github):
     plan = pool.installation_plan(contract, template, service_probe=host.service)
     operation.require(plan.get('status') == 'PASS', 'REPAIR_POOL_PROVISION_OWNERSHIP_UNPROVEN')
     remote = github.runners()
+    pool.require_absent_remote_members(contract, remote)
     for member in contract['members'][:contract['desiredCapacity']]:
         previous = binding.original['previousActive'].get(member['service'])
         operation.require(previous is not None and not previous['active']
-            and not host.registration_metadata_present(member) and host.removal_stopped(member)
-            and not any(row.get('name') == member['name'] for row in remote),
+            and not host.registration_metadata_present(member) and host.removal_stopped(member),
             'REPAIR_POOL_PROVISION_ABSENCE_UNPROVEN')
     binding.pool_provision = pool_provision(binding.config)
 

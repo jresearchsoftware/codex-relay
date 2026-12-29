@@ -173,6 +173,16 @@ def setup(capacity=2):
     return contract, state, github, host
 
 
+def test_foreign_remote_beyond_capacity_refuses_before_creating_primary_or_state():
+    contract,state,github,host=setup(capacity=1)
+    foreign={'id':999,'name':contract['members'][1]['name'],'busy':False,'status':'online','labels':[]}
+    github.values[999]=copy.deepcopy(foreign)
+    with pytest.raises(pool.PoolError,match='UNOWNED_REGISTRATION'):
+        pool.reconcile(contract,state,github,host)
+    assert state.value is None and state.writes==[] and host.mutations==[] and host.services==set()
+    assert github.tokens==github.label_mutations==[] and github.values=={999:foreign}
+
+
 def test_public_capacity_is_one_scalar_and_internal_recovery_routes_stay_stable():
     first, second = inputs(2), inputs(15, 'another-relay', 'example-org/another-project')
     config.validate(first, ROOT)

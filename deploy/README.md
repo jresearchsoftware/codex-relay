@@ -320,6 +320,10 @@ Recover refuses a pending Repair. Reusing the original failed UUID with a
 different correction also refuses; do not edit the manifest, journal or snapshot.
 A further correction needs explicit authority naming the actually failed pending
 correction, preserving the full failed chain and original service/pool intent.
+This retained linkage does not promise arbitrary changed-target continuation
+after first pool creation. That path requires the exact current converged pair;
+changed targets or resource drift hold for owner inspection and qualification
+through the owning resource boundary. Do not edit the journal to bypass it.
 
 Completion durably archives the linked record at
 `/var/lib/<namespace>-production-operation.json.repair-<correction-uuid>.json`

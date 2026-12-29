@@ -1014,11 +1014,18 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
     return report
 
 
+def require_absent_remote_members(contract, remote):
+    """The provider will inspect every configured slot, even beyond capacity."""
+    names = {member['name'] for member in contract['members']}
+    require(not any(row.get('name') in names for row in remote), 'UNOWNED_REGISTRATION')
+
+
 def reconcile(contract, state_store, github, host):
     """Idempotent bounded pass. Busy members remain drained for a later Apply."""
     require(type(contract['desiredCapacity']) is int and 1 <= contract['desiredCapacity'] <= CAPACITY,
             'CAPACITY_INVALID')
     state = state_store.read()
+    creating = state is None
     if state is None:
         state = {'version': 1, 'binding': binding(contract), 'ownerRepository': contract['repository'],
                  'desiredCapacity': contract['desiredCapacity'], 'consumers': {}, 'members': {}}
@@ -1032,6 +1039,11 @@ def reconcile(contract, state_store, github, host):
         return {'capacity': contract['desiredCapacity'], 'ready': [],
                 'draining': list(state['maintenance']['members']), 'retired': []}
     group_id = github.qualify(contract, maintenance_reader=getattr(host, 'maintenance_reader', None))
+    if creating:
+        # This is the same precondition enforced per member below. Establish
+        # the complete safely knowable boundary before the first state or
+        # registration write; per-member observations still revalidate it.
+        require_absent_remote_members(contract, github.runners())
     consumer_binding = {'namespace': contract['namespace'], 'maintenance': contract['maintenance']}
     if state['consumers']:
         migrated = maintenance_consumers(contract, state, require_current=False)

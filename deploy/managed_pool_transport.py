@@ -102,6 +102,9 @@ try:
         sys.exit(0)
     pool.require(payload['action'] == 'preflight', 'ACTION_UNSUPPORTED')
     github.qualify(contract, maintenance_reader=payload.get('maintenanceReader'))
+    from pathlib import Path
+    if pool.State(Path('/var/lib/codex-relay-pools') / contract['name']).read() is None:
+        pool.require_absent_remote_members(contract, github.runners())
     print('MANAGED_POOL_PREFLIGHT=PASS')
 except Exception as error:
     report_failure(error, 'managed-pool-owner-transport')

@@ -58,11 +58,14 @@ def test_positive_absence_records_exact_contract_before_first_creation(first_poo
         'desiredCapacity':contract['desiredCapacity'],'ownerRepository':contract['repository']}
 
 
-@pytest.mark.parametrize('fault',['local','remote','process','ownership','original-active'])
+@pytest.mark.parametrize('fault',['local','remote','remote-beyond-capacity','process','ownership','original-active'])
 def test_missing_pool_file_alone_never_authorizes_first_creation(first_pool,fault):
     binding,contract,state,host,github,selection=first_pool
     selection['fault']=fault
     if fault=='remote':selection['remote']=[{'name':contract['members'][0]['name']}]
+    if fault=='remote-beyond-capacity':
+        assert len(contract['members'])>contract['desiredCapacity']
+        selection['remote']=[{'name':contract['members'][contract['desiredCapacity']]['name']}]
     if fault=='original-active':binding.original['previousActive'][contract['members'][0]['service']]['active']=True
     with pytest.raises((ValueError,pool.PoolError)):
         repair.observe_pool_provision(binding,contract,state,host,github)
