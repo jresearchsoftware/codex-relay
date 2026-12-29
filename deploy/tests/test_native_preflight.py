@@ -139,7 +139,8 @@ def test_credential_preflight_reads_no_values_and_rejects_unsafe_inputs(prepared
     assert 'private-value' not in str(error.value)
 
 
-def test_prepared_cli_promotion_reuses_verified_bytes_without_network(prepared,monkeypatch):
+@pytest.mark.parametrize('owner_umask',[0o022,0o077])
+def test_prepared_cli_promotion_reuses_verified_bytes_without_network(prepared,monkeypatch,owner_umask):
     root,install,_,_,_,command,_,active=prepared
     staged=root/'prepared'
     shutil.copytree(install/'codex-runtime/package-home',staged/'package-home')
@@ -147,10 +148,14 @@ def test_prepared_cli_promotion_reuses_verified_bytes_without_network(prepared,m
     (staged/'package-bin/codex').symlink_to(staged/'package-home/packages/standalone/releases/0.180.0-fixture/bin/codex')
     target=root/'new-install'
     monkeypatch.setattr(preflight,'download',lambda *_a,**_k:pytest.fail('promotion must be offline'))
-    preflight.promote_cli(staged,target,REPO,'0.180.0')
-    actual=target/'codex-runtime/bin/codex'
-    assert actual.is_symlink() and actual.read_bytes()==command.read_bytes()
-    preflight.promote_cli(staged,target,REPO,'0.180.0')
+    previous=os.umask(owner_umask)
+    try:
+        preflight.promote_cli(staged,target,REPO,'0.180.0')
+        actual=target/'codex-runtime/bin/codex'
+        assert actual.is_symlink() and actual.read_bytes()==command.read_bytes()
+        preflight.package_guard(REPO,target/'codex-runtime/package-home',actual,'0.180.0')
+        preflight.promote_cli(staged,target,REPO,'0.180.0')
+    finally:os.umask(previous)
     preserved(active)
     # Execute the actual fixed-system-Python entry with yaml unavailable. Pins
     # come from the controller and no target YAML parser is part of this ABI.

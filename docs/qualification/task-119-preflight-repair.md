@@ -110,11 +110,15 @@ phases. Case reports and ordinary exact-head CI records are retained; final
 commands, counts, hashes and material limitations belong to the PR handoff.
 
 Focused correction checks included 79 root cases for operation/Repair/first-pool
-and reservation continuity, and 21 actual package/preflight cases. The package
+and reservation continuity, and 23 actual package/preflight cases. The package
 cases execute the owning Ansible package-access task after preflight promotion:
 an already normalized public payload is checked, while normal private official
 installer staging still receives its required normalization. This closes an
 actual installed refusal; changing fixture permissions was not used as a repair.
+Promotion also exercises owner umasks 022 and 077. The owning whole-package
+guard normalizes the completely copied private namespace before publishing it;
+changing only the home mode would leave new intermediate directories private
+under umask 077.
 
 Installed qualification executes the actual public installer, selected Ansible
 roles, protected filesystem writes, Unix identities, real systemd, official

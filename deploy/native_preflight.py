@@ -266,8 +266,11 @@ def promote_cli(prepared, install, source, version):
         temporary = command.with_name('.codex-prepared-' + str(os.getpid()))
         temporary.symlink_to(home / relative)
         os.replace(temporary, command)
-    home.chmod(0o755)
-    package_guard(source, home, install / 'codex-runtime/bin/codex', version)
+    # A protected owner route may inherit umask 077. Keep publication private
+    # until the existing whole-package owner normalizes every created ancestor;
+    # chmod of the home alone would leave packages/standalone unreadable.
+    home.chmod(0o700)
+    package_guard(source, home, install / 'codex-runtime/bin/codex', version, normalize=True)
 
 
 def main():

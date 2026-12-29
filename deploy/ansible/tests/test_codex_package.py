@@ -118,7 +118,8 @@ def test_root_probes_reject_mutated_payload(package):
         guard.qualify(home, command, '0.160.0')
 
 
-def test_actual_package_access_role_checks_already_normalized_preflight_promotion(package):
+@pytest.mark.parametrize('owner_umask',[0o022,0o077])
+def test_actual_package_access_role_checks_already_normalized_preflight_promotion(package,owner_umask):
     if not shutil.which('ansible-playbook'):
         pytest.skip('requires Ansible for source task execution')
     root,home,_,command,binary,_=package
@@ -132,7 +133,9 @@ def test_actual_package_access_role_checks_already_normalized_preflight_promotio
     (staged/'package-bin').mkdir()
     (staged/'package-bin/codex').symlink_to(staged/'package-home'/binary.relative_to(home))
     target=root/'promoted-install'
-    promote_cli(staged,target,ROOT.parent.parent,'0.160.0')
+    previous=os.umask(owner_umask)
+    try:promote_cli(staged,target,ROOT.parent.parent,'0.160.0')
+    finally:os.umask(previous)
     actual=target/'codex-runtime'
     assert stat.S_IMODE((actual/'package-home').stat().st_mode)==0o755
     play=root/'promoted-package.yml'
