@@ -1,7 +1,7 @@
 # Pinned development guidance and first-party Skill consumption
 
-Relay selects Shared Governance **12.5.2** for project-wide adoption under
-[Task #325](https://github.com/jresearchsoftware/codex-relay/issues/325).
+Relay selects Shared Governance **13.0.0** for project-wide adoption under
+[Task #419](https://github.com/jresearchsoftware/codex-relay/issues/419).
 Human-owned [AGENTS](../AGENTS.md) adopts all eleven complete topics and the
 [ownership mapping](relay-guidance-ownership.md) retains native actors, trust
 boundaries, local-only SI adoption and the qualified legacy transition.
@@ -10,7 +10,7 @@ originally classified from frozen 12.1.0,
 with a native Shared floor of **`>=12.1.0`**. Source-time Publisher proof selects
 exact Shared 12.5.2 and is excluded from the public package; standalone 12.1.0
 and older registry snapshots remain historical. The
-[compatibility assessment](relay-skill-compatibility.md#task-325-shared-1250-through-1252)
+[compatibility assessment](relay-skill-compatibility.md#task-419-shared-1300-local-adoption)
 explains that development dependency update. The [increment B assessment](relay-skill-compatibility.md#task-367-native-vibevm-only-delivery)
 describes the new delivery, migration and capability boundaries. Candidate
 guidance remains proposal data until independently accepted.
@@ -51,9 +51,10 @@ The Shared boot pointer routes proportional controls, requirement authority,
 package versioning, Task handoff, producer self-adoption, GitHub repository
 governance, independent review, contract/decision maintenance, context
 loading, Small Improvements and human command interaction. Read each complete topic when its trigger applies; unrelated work
-skips it. Shared meanings have one canonical owner. New Native work is outside
-Shared Task Handoff's lifecycle under TH-001. Its portable Skill owns workflow
-and role guidance; local overlays own delegated authority and repository policy.
+skips it. Shared meanings have one canonical owner. New Native work adopts
+Shared 13.0.0 Task Handoff principles. The unchanged portable Skill's local-binding
+extension preserves this selection; its workflow and roles combine with Relay's
+local actors, delegated authority, holds, correction loop and repository policy.
 Retained Controller Task/Decision/CR, admission and result mechanisms keep their
 original bindings. Writer/Reviewer separation, exact-result identity and
 protected operations retain their owners.
@@ -195,7 +196,7 @@ repair from accepted Git, never fallback to the removed copy or a different slot
 
 ## Selected immutable identities
 
-The [manifest](../vibe.toml) pins Shared `=12.5.2` by anonymous public Git
+The [manifest](../vibe.toml) pins Shared `=13.0.0` by anonymous public Git
 source and exact commit. The local registry supplies Relay `=13.0.0`, whose
 `>=12.1.0` edge resolves to that explicit root. The exact root selection is
 project policy. The schema-7 [lock](../vibe.lock), complete slots, receipt,
@@ -203,11 +204,11 @@ boot index and projected Skill belong to the same reviewed source change.
 
 | Identity | Selected value |
 | --- | --- |
-| Shared accepted producer source | `jresearchsoftware/shared-governance` `d17349760d881bad43d7e50f313ef8e53920b797` |
-| Shared public distribution | `jrs-vibevm/org.jresearch.ai.development-governance` `ba48b4cd587c4d42a3241d7b85a115964964bb39` |
-| Shared annotated tag | `v12.5.2`, tag object `b21b738ed06554256264d065ed2d41d8b62f3a1c`, peels to that distribution |
-| Complete native distribution tree hash | `sha256:7a12844e5fe394ab4f0b747922fc4849ef95f0674e6b20b81c716a131f27819a` |
-| Relay accepted development baseline | `aab3981e762ee5188041f4cc836076df5c1ed5cb`; authored input hashes are in `skill/PROVENANCE.json` |
+| Shared accepted producer source | `jresearchsoftware/shared-governance` `b117bae263402b4b62ab676ae96a057b5504dce9` |
+| Shared public distribution | `jrs-vibevm/org.jresearch.ai.development-governance` `057baca7d0c9859d5d2fdd68e1797e294577ce1b` |
+| Shared annotated tag | `v13.0.0`, tag object `a13b443dec9d113176808dde92bc04b1cd7d2621`, peels to that distribution |
+| Complete native distribution tree hash | `sha256:3cb32916b8d32dd5d47f2b8295127549a6d3b9f6de6e70a21be36aa7b8899447` |
+| Relay release provenance baseline | `aab3981e762ee5188041f4cc836076df5c1ed5cb`; authored input hashes are in `skill/PROVENANCE.json` |
 
 The public receipt's payload digest and native tree hash use different recipes.
 The native tree also covers the receipt. Verify the complete file set and all
@@ -308,8 +309,9 @@ line. Ignored `.vibe/` state and the persistent boot transaction lock are not
 runtime authority. Follow [self-adoption](self-adoption.md) for the first-party
 export and projection commands.
 
-The canonical `guidance/dependency-closure` selects native-generated Shared
-**12.5.2** with the immutable identities above. The VPM-only
+The canonical `guidance/dependency-closure` retains native-generated Shared
+**12.5.2** at the [frozen release identities](relay-guidance.md#version-and-provenance),
+separately from the root selection above. The VPM-only
 `build-relay-guidance.py` copies that lock and complete slot beneath
 `guidance/artifacts/vpm` as source-time Publisher readiness proof.
 [vibe-publisher.json](../vibe-publisher.json) excludes them from its explicit
@@ -328,7 +330,7 @@ runtime/policy fallback. Report actual native warnings and their impact.
 Task #199 retains the exact accepted 7.0.0 slot, and Task #194 retains the
 previous 7.0.1 slot, at their original paths as inactive history. They are absent from the root lock and generated boot;
 native readers must
-use selected 12.5.2. The verifier accepts only those exact historical bytes when
+use selected 13.0.0. The verifier accepts only those exact historical bytes when
 present and rejects a missing selected slot. Native `install` prunes inactive
 slots in disposable copies; preserving this source evidence does not require
 rewriting native output or making the historical slot a fallback. Preserve the
@@ -415,9 +417,9 @@ live Settings, projects or histories and claims no former client qualification.
 
 Increment B [#367](https://github.com/jresearchsoftware/codex-relay/issues/367)
 retires ChatGPT Projects as a supported Relay control interface for new releases,
-including product bootstrap instructions and Settings dependencies. The Shared
-generator and other projects' own files, settings and histories remain with
-their owners. Earlier assignments retain their frozen applicable obligations;
+including product bootstrap instructions and Settings dependencies. Shared 13.0.0
+also removes its former ChatGPT generator; older editions and other projects'
+files, settings and histories retain their owners. Earlier assignments retain their frozen applicable obligations;
 no Settings reconciliation or former-client qualification is claimed here.
 Codex native boot and the single versioned portable Skill retain their owners.
 Runtime Broker, refresh workflow and deployment separation belong to increment

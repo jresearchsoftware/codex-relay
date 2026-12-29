@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -45,9 +46,10 @@ def qualify(vibe, keep=None):
         spec.loader.exec_module(qualification)
         package = qualification.public_export(ROOT)
         materialize(package, registry / 'org.jresearch.ai/codex-relay/v13.0.0')
-        shared = files(ROOT / 'vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2')
+        shared_version = qualification.VERSION
+        shared = files(ROOT / qualification.SLOT)
         shared.pop('.vibe-slot.toml')
-        materialize(shared, registry / 'org.jresearch.ai/development-governance/v12.5.2')
+        materialize(shared, registry / ('org.jresearch.ai/development-governance/v' + shared_version))
         env = {k: v for k, v in os.environ.items() if k in ('PATH', 'LANG', 'LC_ALL', 'SYSTEMROOT', 'WINDIR')}
         for name, folder in (('HOME','home'), ('VIBE_SETTINGS','settings'), ('XDG_CONFIG_HOME','config'), ('XDG_CACHE_HOME','cache')):
             path = scratch / folder
@@ -79,7 +81,7 @@ version = "0.0.0"
 spec_format = "mixed"
 [requires.packages]
 "flow:org.jresearch.ai/codex-relay" = {{ version = "={version}", link = "dynamic" }}
-"org.jresearch.ai/development-governance" = "=12.5.2"
+"org.jresearch.ai/development-governance" = "={shared_version}"
 [[registry]]
 name = "fixture"
 url = {json.dumps(registry.as_uri())}
@@ -93,6 +95,11 @@ auth = "none"
         (project / '.codex/config.toml').write_text('model = "consumer-profile"\n')
         select('13.0.0')
         native('clean-install', 'install', '--no-default-registry', '--assume-yes')
+        selected_shared, = [p for p in tomllib.loads((project / 'vibe.lock').read_text())['package']
+                            if p['name'] == 'development-governance']
+        require(selected_shared['version'] == shared_version
+                and selected_shared['content_hash'] == qualification.TREE_HASH,
+                'Delivery fixture did not resolve the reviewed active Shared selection')
         native('skill-plan', 'skill', 'install', '--skill', 'codex-relay', '--agent', 'codex', '--scope', 'project', '--dry-run')
         native('skill-install', 'skill', 'install', '--skill', 'codex-relay', '--agent', 'codex', '--scope', 'project', '--yes')
         before = files(project)
@@ -180,6 +187,7 @@ auth = "none"
             run('retained-git-commit', ['git', '-c', 'user.name=Native fixture',
                 '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'Retain the resolved Native fixture'])
         return {'delivery': 'PASS', 'runtime': tool_version, 'package': 'org.jresearch.ai/codex-relay@13.0.0',
+                'shared_version': selected_shared['version'], 'shared_tree_hash': selected_shared['content_hash'],
                 'fixture': 'clean non-Relay project; no Relay development docs', 'cases': reports,
                 'role_discovery': 'UNAVAILABLE: supported fresh fixture session launch/discovery interface absent',
                 'requested_profile': 'gpt-6.1-sol/xhigh', 'actual_child_profile': 'UNAVAILABLE',

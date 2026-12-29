@@ -74,8 +74,8 @@ classification and release authority.
 <a id="SI-005"></a>
 **SI-005 — Discover at a suitable source-changing opportunity.**
 
-When preparing an authorized code/source-changing Task, its first source-changing
-Step if earlier work was analytical, a relevant Change Request (CR), or newly
+When preparing an authorized code/source-changing Task, its first implementation
+after analysis, a relevant correction, or newly
 commencing another source-changing PR opportunity, inspect open Issues with the
 exact `small-improvement` label in that repository. Use the first genuinely
 suitable opportunity for pending candidates; do not wait for a thematic match.
@@ -86,7 +86,7 @@ is required. No suitable candidate is a valid result; it does not block unrelate
 work or require batching.
 
 Analysis-only work need not scan under this topic. Do not rescan on every internal
-commit, correction or subsequent Step solely as ceremony, or repeat a lookup for
+commit or correction solely as ceremony, or repeat a lookup for
 the same already-assessed opportunity without a material change. Refresh on
 materially changed receiving scope or new relevant information. There is no
 cross-repository scan, periodic audit, queue-empty gate or authority to launch a
@@ -97,7 +97,7 @@ applies until explicitly reconciled.
 **SI-006 — Exercise delegation within existing authority.**
 
 Eligible inclusion under the adopted protocol is already delegated. It requires
-no separate candidate permission, Task, Step, PR, owner amendment or advance
+no separate candidate permission, Task, PR, owner amendment or advance
 notification. Identify the included Issue IDs and bounded corrections in the
 ordinary receiving records and result; do not invent an approval stage or a
 ceremony-only record before implementation.
@@ -109,7 +109,7 @@ rewrite historical charters, terminal executions or acceptance records. Do not
 reinterpret an admitted profile or bypass native trust boundaries to make a
 candidate fit. A candidate outside this standing delegation needs the ordinary
 owner authority and supported admission path; material scope or policy changes
-still use the existing Task Decision mechanism. A PR-specific CR cannot grant Task-wide scope
+still use the existing Task Decision mechanism. A PR-specific correction cannot grant Task-wide scope
 authority it does not own. Discovery does not start another execution or transfer
 authority to another repository or project.
 
@@ -122,7 +122,7 @@ existing authority and fresh-result review rules, not this deferral shortcut.
 
 Link each included candidate to the receiving Task, where one exists, and PR;
 retain the source Issue's provenance and authorship. State the source Issue IDs
-and included corrections in the PR and, where used, the Outcome. Identify any
+and included corrections in the PR and the durable result. Identify any
 excluded remainder. Implement together, run normal tests for the changed behavior
 and coupled paths, and use one independent PR review of the combined exact
 result. No separate execution cycle, PR, approval or ceremony-only commit is

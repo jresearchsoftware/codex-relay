@@ -1,5 +1,43 @@
 # Development Governance changelog
 
+## 13.0.0
+
+- Adopt a Native Task Handoff contract with ordinary authority, assignments,
+  attributable results, exact-result independent review, recovery and verified
+  completion. Legacy execution records keep their frozen contract.
+- End ChatGPT Projects support in new versions and remove its maintenance tools.
+- Preserve original addresses with mappings in the [Task Handoff protocol](vibevm/vibespecs/protocols/task-handoff.md#earlier-rule-addresses).
+- Remove structured closure fields and aliases from new work. Existing projects
+  retain their accepted package and separately own adoption.
+
+## 12.5.5
+
+PATCH. [Task Handoff](vibevm/vibespecs/protocols/task-handoff.md#TH-001)
+separates the common execution and review obligations from dispatch, GitHub
+publication, readiness and closure procedures. Existing rule IDs, adoption
+scope, manual and admitted recovery, both closure vocabularies and operator
+duties remain unchanged. No migration or additional action is required.
+
+## 12.5.4
+
+PATCH. [TH-013 and TH-018](vibevm/vibespecs/protocols/task-handoff.md#TH-013)
+clarify Developer best-effort handoff, including partial results and unmet
+targets, and reserve execution BLOCKED for concrete impediments to known
+necessary actions. [TH-028](vibevm/vibespecs/protocols/task-handoff.md#TH-028)
+applies the existing verified Ready handoff to the actual reviewable result.
+Independent assessment still applies the binding requirements and required
+checks. The correction uses the existing handoff and adds no status or operator
+step. Consumers own adoption and any gaps in their native status mappings.
+
+## 12.5.3
+
+PATCH. The native Task Handoff route points executors to
+[TH-018](vibevm/vibespecs/protocols/task-handoff.md#TH-018) when choosing a
+terminal execution status. Result reporting applies the existing TH-013
+distinction between a completed negative, inconclusive or no-change result
+and a concrete obstruction to required current work. Existing status,
+evidence, review and continuation obligations apply without a new operator step.
+
 ## 12.5.2
 
 PATCH. The common ChatGPT Instructions distinguish the frozen governing
@@ -181,7 +219,7 @@ procedure application are clarified in Requirement Authority. These refinements
 can change mandatory orchestrator behavior, so the whole-package classification
 is MAJOR. They add no status, approval, checklist, automation or consumer runtime
 change. Existing protected boundaries, terminal history and Task 91 continuation
-semantics remain. See the [bounded examples](vibevm/vibespecs/guides/onboarding-examples.md#11-bounded-results-orchestration-and-real-boundaries).
+semantics remain. See the [bounded examples](https://github.com/jresearchsoftware/shared-governance/blob/538725500e9561aeb867a87bc77f89aeef88ca7f/packages/development-governance/vibevm/vibespecs/guides/onboarding-examples.md#11-bounded-results-orchestration-and-real-boundaries).
 
 ## 7.0.1
 
@@ -204,7 +242,7 @@ still require their authorized Decisions. Short navigation-first handoffs,
 terminal execution/recovery identities, independent acceptance and separate
 consumer adoption remain intact. No forms, gates, repeated approvals, automatic
 resume or orchestration infrastructure are added. The
-[continuation examples](vibevm/vibespecs/guides/onboarding-examples.md#10-continuation-preserves-the-task-objective)
+[continuation examples](https://github.com/jresearchsoftware/shared-governance/blob/538725500e9561aeb867a87bc77f89aeef88ca7f/packages/development-governance/vibevm/vibespecs/guides/onboarding-examples.md#10-continuation-preserves-the-task-objective)
 illustrate the distinction without depending on a particular client runtime.
 All other protocols, rule addresses, routing, client tools, public inventory
 and license are preserved; frozen prior versions remain unchanged.
@@ -240,7 +278,7 @@ Task closes it. Missing metadata fails safe without inventing an owner-selected
 hold. Frozen releases and old Issue/Step history are not rewritten or replayed.
 Consumers separately reconcile their bindings and qualify runtime changes;
 publishing this package does not implement them or grant a universal grace period.
-The [bounded examples](vibevm/vibespecs/guides/onboarding-examples.md#9-single-field-task-closure)
+The [bounded examples](https://github.com/jresearchsoftware/shared-governance/blob/538725500e9561aeb867a87bc77f89aeef88ca7f/packages/development-governance/vibevm/vibespecs/guides/onboarding-examples.md#9-single-field-task-closure)
 exercise these cases without relying on a producer's product-specific rules.
 
 TH-026 and RA-006 retain their addresses and semantic ownership; TH-026's earlier

@@ -13,7 +13,7 @@ the project's pinned slot:
 
 > We adopt `small-improvements.md`, including standing authorization to include
 > all bounded eligible same-repository candidates at the first suitable authorized
-> source-changing Task, first source-changing Step after analysis, relevant CR or
+> source-changing Task, first implementation after analysis, relevant correction or
 > new source-changing PR opportunity. Read the complete protocol through our locked
 > package route. No per-candidate permission or advance notification is required.
 > Local Task admission, protected boundaries and tracker closure ownership remain.
@@ -63,7 +63,7 @@ The UI correction need not share the exporter's topic or be necessary to its mai
 objective. Include every reasonably implementable, safe, independently actionable
 candidate that meets the protocol's bounds. Assess combined risk and reviewability;
 record concrete reasons and the next route for deferred work. No per-candidate
-permission, amendment, separate Task/Step/PR or notification before implementation
+permission, amendment, separate Task or PR or notification before implementation
 is required. Keep an already approved PR undisturbed solely for minor additions;
 use a future suitable opportunity. Urgent or genuinely required corrections use
 their ordinary authority and fresh-result review path.
@@ -74,7 +74,7 @@ repeat scans per internal commit or for an already assessed opportunity without
 material change or new information. Link #12/#18 and Task #40/its PR in both
 directions; use neutral related-to links where automatic closing would bypass
 local ownership. State the source Issue IDs and delivered corrections in the PR
-and Outcome where used. Combined tests and one independent review of the combined
+and its durable result record. Combined tests and one independent review of the combined
 exact head cover the complete change. Keep #12 open until the accepted integrated
 result exists. If only the header example lands
 but its required fixture remains unfinished, record that partial result and keep
@@ -102,7 +102,7 @@ Each interested consumer's owner separately authorizes its upgrade/adoption:
    model compliance or runtime application. Use the consumer's exact-head review.
 
 For **Docs Evolution Review**, retain its broader `planning-required` rule:
-consider all open marked Issues before the next executable Task/Step, including
+consider all open marked Issues before the next authorized source change, including
 analytical work; preserve include/schedule, reasoned deferral, closure/supersession,
 its label-removal conditions and no second ledger. Its existing no-automatic-
 injection rule remains authoritative until the consumer's reviewed adoption

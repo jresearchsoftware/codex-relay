@@ -13,8 +13,8 @@ It grants no execution, approval, merge, release, adoption or closure permission
 <a id="IR-002"></a>
 **IR-002 — Lifecycle and stronger local boundaries.**
 
-Where adopted, [task-handoff](task-handoff.md) owns result identity, Task/Step,
-Decisions, Outcome routing and Direct/Deliberative acceptance. This protocol
+Where adopted, [task-handoff](task-handoff.md) owns result identity, assignment continuity,
+owner choices, attributable result delivery and Direct/Deliberative acceptance. This protocol
 substantiates the assessment; it creates no parallel acceptance authority.
 Preserve stronger project-owned reviewer identity, checks and protected boundaries.
 
@@ -30,16 +30,16 @@ Do not invent a PR or SHA for a non-repository artifact. Refresh current canonic
 requirements, authorized Decisions and applicable change requests. Independently
 reconcile the result with the full goals, constraints and acceptance criteria,
 including material omissions; the candidate's manifest or summary cannot decide
-which requirements or source areas exist. Assess the actual bounded Step artifact
+which requirements or source areas exist. Assess the actual bounded result
 and its applicable criteria on their merits; separately identify the full Task
-goal and any outstanding Task completion conditions. A bounded Step does not
+goal and any outstanding Task completion conditions. A bounded assignment does not
 replace or waive that goal.
 
 <a id="IR-004"></a>
 **IR-004 — Primary evidence and operational surface.**
 
 Inspect primary artifacts and relevant changed behavior. PR metadata, changed-file
-names, an implementer's Outcome, an earlier PASS or green check summary are
+names, an implementer's result summary, an earlier PASS or green check summary are
 navigation and claims, not proof that the substantive result was reviewed.
 Read the complete substantive diff and affected source, generated output,
 interfaces or analogous primary evidence needed to assess the result. For an
@@ -99,7 +99,7 @@ authority and identity rules. For GitHub evidence, see
 <a id="IR-008"></a>
 **IR-008 — Primary warning surfaces.**
 
-Inspect applicable supported primary warning surfaces, including the Outcome
+Inspect applicable supported primary warning surfaces, including the result record
 and execution/job/check/runtime annotations when those belong to the binding.
 A log search for `warning` does not replace them. For every known material
 warning retain source, impact, scope, disposition, next action and evidence gaps.
@@ -186,7 +186,7 @@ or reviewed baseline and classify their provenance:
 
 For each blocking finding, explicitly identify the accepted Task requirement,
 existing supported contract or already binding protected invariant that is
-violated, its authoritative source, the precise Step-result or whole-Task
+violated, its authoritative source, the precise bounded result or whole-Task
 acceptance boundary affected, and concrete evidence of the violation.
 Severity or a security label supplies no missing obligation. Keep the finding's
 origin separate from its authority: a newly discovered failure may violate an
@@ -199,7 +199,7 @@ Where the owner's workflow expects a prepublication report, before publishing a
 Change Request or negative assessment, give each actionable finding a concise
 preview containing severity, origin, exact result/comparison and evidence,
 qualified impact, required remediation/invariant and closure evidence. Give a
-Step/commit origin when supported; distinguish confirmed behavior, analytical
+assignment/commit origin when supported; distinguish confirmed behavior, analytical
 risk and missing tests. An explicit `undetermined` origin plus the missing
 comparison evidence is complete provenance; do not guess or investigate without
 bound. Missing classification is an incomplete report. Retain these fields and
@@ -252,7 +252,7 @@ A workaround is not itself a fix; retain the residual disposition under
 [TH-018](task-handoff.md#TH-018) where adopted.
 A gap solely in whole-Task closure evidence is not automatically a defect in a
 correct bounded diagnostic result, or grounds to invent REQUEST_CHANGES against
-it. A missing mandatory Step deliverable or proof required for its positive
+it. A missing mandatory deliverable or proof required for its positive
 assertion remains an actionable gap at that result boundary.
 
 A credible material new risk outside existing obligations warrants explicit
@@ -277,7 +277,7 @@ and acceptance evidence from suggested implementation choices; an equivalent
 authorized solution is acceptable. New architecture or scope requires its owner.
 
 A review recommendation or Change Request cannot authorize itself. Do not carry
-an optional new guarantee into a correction Step as an accepted requirement
+an optional new guarantee into a correction assignment as an accepted requirement
 without the owning project's explicit canonical scope decision. A later genuine
 owner ratification binds subsequent work; it does not retroactively prove that
 the earlier implementation violated that newly selected requirement. Follow

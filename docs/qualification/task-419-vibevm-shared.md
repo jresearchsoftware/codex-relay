@@ -9,6 +9,8 @@ App-managed Standard checkout and the trusted Native Writer client.
 
 ## First logical commit: VibeVM 1.0.15 with Shared 12.5.2
 
+This isolated result is commit `bfc79ec38625be872ce386d0f7a39c010ad4fec5`.
+
 The development pin matches [Shared's reviewed pin](https://github.com/jresearchsoftware/shared-governance/blob/b117bae263402b4b62ab676ae96a057b5504dce9/toolchain/vibevm.json).
 The public tag resolves to source `399df2babfabc586bfb1070aa972a7d6d78b81a6`;
 release `471678890` reports `immutable: false`, so immutable provenance relies
@@ -101,3 +103,107 @@ Package impact is **NONE**. No release, live Apply, dispatcher reload, personal
 installation, shared TEST/PROD, ACL, merge, closure or other-consumer change is
 performed. Standard remains unprivileged. Python validation dependencies are
 task-local; no host packages or permissions change.
+
+## Second logical commit: active Shared 13.0.0
+
+The root manifest deliberately selects distribution
+`057baca7d0c9859d5d2fdd68e1797e294577ce1b` from accepted producer
+`b117bae263402b4b62ab676ae96a057b5504dce9`. The annotated `v13.0.0` tag object
+`a13b443dec9d113176808dde92bc04b1cd7d2621` peels to that distribution. All
+21 receipt payload hashes and exact source/distribution bytes agree.
+
+| Identity | Verified value |
+| --- | --- |
+| Receipt payload SHA-256 | `8f02eeb3c2da645898242fe2fe47a9c51528933daaebc8cc7fa9bc6c030f98e0` |
+| `DISTRIBUTION.json` SHA-256 | `948f3e817725f64835c1a1934d019f47b06ed7cc4a4775698da37acb70e94e7e` |
+| Native lock/slot tree | `sha256:3cb32916b8d32dd5d47f2b8295127549a6d3b9f6de6e70a21be36aa7b8899447` |
+
+Scoped update retains the old locked source/constraints; source reselection
+therefore refused the old `=12.5.2` constraint against the new source. A supported
+fresh native solve from the exact reviewed manifest, with the old lock preserved,
+generated the new lock/23-file slot/boot route and pruned the old active root
+slot. No dependency file was hand-edited. Relay and both Landscape package
+identities and all local overlays remained unchanged. The source-time 12.5.2
+closure under `guidance` remains immutable and is checked separately.
+
+All eleven topics were compared in the [compatibility assessment](../relay-skill-compatibility.md#task-419-shared-1300-local-adoption).
+CL, GH and SA protocols are byte-identical. No prior rule address is removed;
+TH-001–029 remain, with consolidation aliases. The active root now uses Native
+handoff principles and client-wide RA-007 routing. Older generated ChatGPT tools,
+structured closure fields and lifecycle machinery have no new-work authority.
+Original assignments and unresolved operations retain frozen source and recovery.
+
+The 22-file public Relay export was compared against published distribution
+`3d64267e2f61033111cbd57f24575fb2b971952b`: inventory, every byte and every Git
+mode match (`100644` throughout). The public receipt also matches all payload
+hashes. The entire `packages/codex-relay`, `guidance`, first-party registry,
+projected Skill/six roles/receipts and historical publication pin have no change
+against accepted Relay. VibeVM's projection-only shebang mode is separate.
+
+An isolated Git rehearsal restored the complete staged candidate to accepted
+baseline `ea2e041f6b25cffd7d6ac17ec56da446d85493b1` and back, checking exact
+Git trees (tracked bytes and modes), authored inputs, lock, slots, boot, Skill,
+roles and receipts together. The accepted rollback tree is
+`ea343819db9ef1683a9f04968ffb38ae9e4ddcc3`. Offline structural reading passes
+for both states without a network or materializer. The combined native probe
+also passes repeat generation, offline reinstall and collision/drift recovery.
+The source directory and every original worktree remain untouched by the
+rehearsal. Final-head read/rollback evidence is recorded in the PR handoff.
+
+## Representative Native scenario qualification
+
+An Architect compatibility helper independently walked these source scenarios
+under accepted `ea2e041`, treating Shared 13.0.0 as candidate data. The Developer
+reconciled its results with the actual local binding. These are semantic traces,
+not observed App/GitHub transitions or independent final-head acceptance;
+`A` and `B` denote symbolic heads.
+
+| Scenario | Exercised disposition and owning rules |
+| --- | --- |
+| New bounded source assignment | Plain Issue plus attributable owner instruction establishes scope; Developer/Writer scans/publishes the actual Draft result, verifies repository/base/branch/author/head/report and the same Ready head. Review may overlap pending CI, while approval waits for required proof and warning disposition. Ready/CI supplies no integration authority. TH-001/002/010/018/028/021/026; IR-003–008. |
+| Correction from A to B | A real pin-mismatch defect stays with original participants/branch/PR. Verify Draft before edits, correct and qualify affected behavior/full candidate, publish B and reassess the complete changed result and prior findings. A's approval stays historical; native review must name full B and be read back. A proposed permanent ledger is optional until owner ratification. TH-010/021/028; IR-012–016/020; RA-002/005/006. |
+| Integration followed by failed refresh | Only authorized PM may perform guarded integration after refreshed head/check/hold review. A successful merge followed by failed Project Root refresh needs recovery of that follow-through, with no replayed merge or premature closure. Keep non-closing traceability until all actual conditions verify. This assignment forbids merge/closure; the actual next owner is PM. TH-008/018/026; RA-006; IR-014. |
+| Prior uncertain operation or active child | Retain original source, authority, holds, participants and supported recovery; read back the original publication/activity before retry. No duplicate redispatch, relabeling or migration follows from installing the candidate. Missing access/uncertain effect stops dependent mutation while safe independent work continues. An ordinary test failure remains a correction. TH-001/008/010/018; RA-003/005/006; IR-014/018. |
+
+For a Deliberative or reserved-choice subcase, return substantive non-approving
+assessment first, preserve the owner's disposition and reassess before APPROVE;
+a discussion hold is not a fabricated defect (TH-022; IR-019; RA-005/006).
+No contradiction with the unchanged Skill's consumer-binding extension was found.
+
+## Combined Standard evidence and limits
+
+The combined implementation passed the 35-case native probe, 31-case delivery
+qualifier resolving actual Shared 13.0.0, 39 structural counterexamples, 9 guidance
+tests, 96 Node cases, 27 deployment Node cases and all three Native consumers.
+Node runs had no skips. All tooling reports verify the actual executable against
+the reviewed development pin. Dispatcher native and PowerShell qualifications
+retain the first-stage accepted package behavior; final exact-head reports and
+archive identities belong to the PR handoff.
+
+The initial complete Standard pytest run selected 1516 cases: 1050 passed,
+465 had explicit capability skips and one Git-tree verification failed because
+the newly generated slot/deletions were not staged yet. Staging those intended
+outputs resolved the targeted source-tree case. The final complete run and
+exact-head CI results are recorded in the PR; the initial staging failure is
+not a remaining implementation defect. Skips retain native root/cross-UID,
+protected filesystem/mount/Docker/NSS and explicit upstream-download limits.
+They supply no privileged installed proof. No permission or host repair was
+used. Process-only `OPENSSL_CONF=/dev/null` provides the synthetic TLS fixtures'
+configuration; task-local Python dependencies leave system installations alone.
+
+Fresh-fixture Codex discovery/model behavior and Windows 1.0.15 Desktop delivery
+were not observed. Linux PowerShell and deterministic fixtures cover the changed
+tool-compatibility checks; the published Skill's Windows 1.0.12 instructions and
+prior #367/#414 evidence remain unchanged. No new Windows runtime gate is
+inferred from this Linux development-pin update. Complementary isolated Windows
+project-only qualification can use the exact exported candidate and verified
+transported Linux USER archive, with an explicit candidate `-DevelopmentPin`.
+It must leave personal tools and the working dispatcher untouched.
+
+At the concurrent published #418 head `d1135270cd095fede325513cb06399f34c545bd8`,
+read-only three-input merge simulation against this tool change found a textual
+conflict in `packages/notification-dispatcher/test/qualification.test.mjs`.
+Both qualifiers also overlap semantically despite automatic textual merging.
+PM must reconcile the final actual heads at integration, preserving Dispatcher
+corrections and pin-driven compatibility evidence; no foreign candidate is
+merged into this branch.

@@ -2,7 +2,7 @@
 
 Relay authors and consumes its product Skill. Portable producer/candidate
 semantics belong to the complete adopted pinned
-[Self Adoption protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/self-adoption.md).
+[Self Adoption protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/self-adoption.md).
 This document supplies the native materialization, accepted-source binding and
 recovery mechanics. [AGENTS](../AGENTS.md) and the
 [ownership mapping](relay-guidance-ownership.md) bind the other adopted topics.
@@ -11,7 +11,7 @@ The first-party `org.jresearch.ai/codex-relay` **13.0.0** accepted distribution 
 single native export. Registry, slot, lock, boot index, projected native Skill
 and six thin Codex roles travel together. The same reviewed distribution serves
 Relay and ordinary consumers; local development additions remain separately
-owned. Root [AGENTS](../AGENTS.md) adopts Shared **12.5.2**, independently
+owned. Root [AGENTS](../AGENTS.md) adopts Shared **13.0.0**, independently
 pinned at the exact Git identity in [the identity contract](vibevm.md#selected-immutable-identities).
 The native product's `>=12.1.0` floor covers GH-014 and HC-001–003. Current
 source-time Publisher evidence selects exact Shared 12.5.2 and is excluded from
@@ -46,6 +46,12 @@ six roles. The unchanged public export retains immutable 13.0.0; see the
 [byte comparison and package impact](relay-guidance.md#task-414-continuation-against-published-1300).
 Local integration and qualification perform no remote PR merge, release, shared
 installation withdrawal or external consumer migration.
+
+Task #419 freezes execution and review guidance at accepted
+`ea2e041f6b25cffd7d6ac17ec56da446d85493b1`. Its root Shared 13.0.0 candidate
+does not govern its own implementation or acceptance. The published Relay
+13.0.0 package, six roles, original provenance and source-time Shared 12.5.2
+closure remain unchanged; only the project's deliberate consumer adoption moves.
 
 The following bindings preserve earlier source and attempt evidence; their
 historical delivery descriptions do not reactivate retired new-release paths.
@@ -236,6 +242,16 @@ same, and the local URL and generation timestamp can change. Keep the old lock
 and ready outputs in accepted Git for rollback. The qualification probe confirms
 the warning before the fresh solve and its absence afterward.
 
+For an intentional exact root Git selection change, preserve the previous
+manifest/lock/ready state before solving. Scoped `update` retains locked source
+and constraints; changing a manifest `rev` alone is not proof of a new selection.
+Use the supported fresh native solve from the reviewed exact root requirements
+with the old lock set aside in isolated maintenance storage. Compare the new
+lock, slot and routes together: only the authorized selection and native
+metadata may move; unrelated pins, public packages and frozen source-time
+release proof remain unchanged. Never repair the lock or dependency files by
+hand. [#419 evidence](qualification/task-419-vibevm-shared.md) records that path.
+
 ## Qualification, failure and rollback
 
 The structural verifier binds the exact project requirements, semantic Shared
@@ -243,7 +259,7 @@ lower bound, source-time 12.5.2 closure, public inventory/registry/slot equality
 native metadata, boot order, managed blocks, project Skill/seed and role
 projection. The first-party 13.0.0 package contains no Shared bundle or source-time
 lock/slot; the active native route reads the root consumer's selected Shared
-12.5.2 dependency. Historical standalone and prior registry snapshots are not
+13.0.0 dependency. Historical standalone and prior registry snapshots are not
 fallbacks. A native install/check exit code alone cannot establish those
 invariants. Use the existing checks:
 

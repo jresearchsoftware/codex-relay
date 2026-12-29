@@ -8,7 +8,7 @@ human-owned guidance. It governs an assistant asking a human to perform shell
 or administrative work and return a result, including ordinary diagnostics and
 setup outside governed Tasks. Installation, package updates and references do
 not adopt it. It does not serialize autonomous agent tool calls or create a
-Task, Step, checklist, approval gate, persistent interaction state or operator
+Task, execution assignment, checklist, approval gate, persistent interaction state or operator
 tool. Existing local authority and stronger safety boundaries remain binding.
 
 <a id="HC-002"></a>

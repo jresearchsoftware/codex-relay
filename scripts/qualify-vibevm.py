@@ -20,7 +20,7 @@ BOOT = Path("vibevm/vibespecs/boot")
 AGENTS = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
 SOURCES = ("00-core.md", "90-user.md")
 COORDINATE = "org.jresearch.ai/development-governance"
-VERSION = "12.5.2"
+VERSION = "13.0.0"
 SLOT = Path("vibevm/vibedeps/org.jresearch.ai.development-governance") / VERSION
 SELF_COORDINATE = "org.jresearch.ai/codex-relay"
 SELF_VERSION = "13.0.0"
@@ -49,20 +49,30 @@ HISTORICAL_PAYLOAD = {"LICENSE", "README.md", "CHANGELOG.md", "vibe.toml", PACKA
            "tools/chatgpt/README.md", "tools/chatgpt/base.md", "tools/chatgpt/project.py",
            *PROTOCOLS, *GUIDES, "vibevm/vibespecs/protocols/small-improvements.md",
            "vibevm/vibespecs/guides/small-improvements.md"}
-PAYLOAD = HISTORICAL_PAYLOAD | {"vibevm/vibespecs/protocols/human-command-interaction.md",
-                                "vibevm/vibespecs/guides/human-command-interaction.md"}
+RELEASE_PAYLOAD = HISTORICAL_PAYLOAD | {"vibevm/vibespecs/protocols/human-command-interaction.md",
+                                        "vibevm/vibespecs/guides/human-command-interaction.md"}
+PAYLOAD = RELEASE_PAYLOAD - {"tools/chatgpt/README.md", "tools/chatgpt/base.md", "tools/chatgpt/project.py"}
 # Accepted producer exports omit only their generated local client routes.
 SOURCE_ONLY = {"AGENTS.md", "CLAUDE.md", "GEMINI.md", "vibevm/vibespecs/boot/INDEX.md",
                "vibevm/vibespecs/boot/.vibe-boot-artifacts.lock"}
 RECEIPT = "DISTRIBUTION.json"
 MARKER = ".vibe-slot.toml"
 DISTRIBUTION_REPOSITORY = "https://github.com/jrs-vibevm/org.jresearch.ai.development-governance.git"
-DISTRIBUTION_REVISION = "ba48b4cd587c4d42a3241d7b85a115964964bb39"
+DISTRIBUTION_REVISION = "057baca7d0c9859d5d2fdd68e1797e294577ce1b"
 SOURCE_REPOSITORY = "https://github.com/jresearchsoftware/shared-governance"
-SOURCE_REVISION = "d17349760d881bad43d7e50f313ef8e53920b797"
-PAYLOAD_HASH = "e69876dab2748fd884262ffff519f624c66a12f3ebc3fff889e666b1f36e5e2f"
-RECEIPT_HASH = "49ccbcbe65f9ee3f66f7a7c8dfa9423559b39bbf7043df63beeafb2408e37a53"
-TREE_HASH = "sha256:7a12844e5fe394ab4f0b747922fc4849ef95f0674e6b20b81c716a131f27819a"
+SOURCE_REVISION = "b117bae263402b4b62ab676ae96a057b5504dce9"
+PAYLOAD_HASH = "8f02eeb3c2da645898242fe2fe47a9c51528933daaebc8cc7fa9bc6c030f98e0"
+RECEIPT_HASH = "948f3e817725f64835c1a1934d019f47b06ed7cc4a4775698da37acb70e94e7e"
+TREE_HASH = "sha256:3cb32916b8d32dd5d47f2b8295127549a6d3b9f6de6e70a21be36aa7b8899447"
+# Published Relay 13.0.0 source-time proof is immutable and excluded from its
+# public export. Its identity must never follow the active root selection.
+RELEASE_VERSION = "12.5.2"
+RELEASE_SLOT = Path("vibevm/vibedeps/org.jresearch.ai.development-governance") / RELEASE_VERSION
+RELEASE_DISTRIBUTION_REVISION = "ba48b4cd587c4d42a3241d7b85a115964964bb39"
+RELEASE_SOURCE_REVISION = "d17349760d881bad43d7e50f313ef8e53920b797"
+RELEASE_PAYLOAD_HASH = "e69876dab2748fd884262ffff519f624c66a12f3ebc3fff889e666b1f36e5e2f"
+RELEASE_RECEIPT_HASH = "49ccbcbe65f9ee3f66f7a7c8dfa9423559b39bbf7043df63beeafb2408e37a53"
+RELEASE_TREE_HASH = "sha256:7a12844e5fe394ab4f0b747922fc4849ef95f0674e6b20b81c716a131f27819a"
 # The Relay package's published surface has its own immutable selection.
 # Admitted baseline 9c01c5d; native block also reproduced by the pinned generator.
 CORE_HASH = "7ee75b41d178fd639d3bc97521cf950a96915ba0bfae29269b564e9ea515df3a"
@@ -326,10 +336,13 @@ HISTORICAL_SLOT = Path("vibevm/vibedeps/org.jresearch.ai.development-governance/
 PREVIOUS_SHARED_SLOT = Path("vibevm/vibedeps/org.jresearch.ai.development-governance/7.0.1")
 
 
-def check_package(directory, *, historical=False):
+def check_package(directory, *, historical=False, release=False):
     # Build/release evidence is a separate frozen delivery, never a policy fallback.
     version, source_revision, payload_hash_expected, receipt_hash, tree_hash_expected = (
         VERSION, SOURCE_REVISION, PAYLOAD_HASH, RECEIPT_HASH, TREE_HASH)
+    if release:
+        version, source_revision, payload_hash_expected, receipt_hash, tree_hash_expected = (
+            RELEASE_VERSION, RELEASE_SOURCE_REVISION, RELEASE_PAYLOAD_HASH, RELEASE_RECEIPT_HASH, RELEASE_TREE_HASH)
     if historical:
         version, source_revision, payload_hash_expected, receipt_hash, tree_hash_expected = (
             "7.0.0", "bee96f1715142fde598318e7db402168dcfabf5f",
@@ -342,7 +355,7 @@ def check_package(directory, *, historical=False):
             "af758c7c375f54741e46b8c0bfa1ea5311d315839aeae385b3d0ffd468473c36",
             "f4a568278ba45cc6bd64280f4fae74a337de3d3c9384e0e72bd5912e74487c61",
             "sha256:9dc1463bb4c130282e5ac332e0d7f4c18502d950b85e2015d04d5b9634589c3f")
-    payload = HISTORICAL_PAYLOAD if historical else PAYLOAD
+    payload = HISTORICAL_PAYLOAD if historical else RELEASE_PAYLOAD if release else PAYLOAD
     files = files_in(directory)
     require(set(files) == payload | {RECEIPT, MARKER}, "Unexpected or missing passive slot files")
     hashes = {name: hashlib.sha256(files[name]).hexdigest() for name in sorted(payload)}
@@ -503,18 +516,18 @@ def public_export(root):
             and ".." not in Path(n).parts for n in names), "Unsafe or duplicate public export path")
     exported = {name: read_file(package, name) for name in names}
     all_files = files_in(package)
-    closure = check_package(package / SLOT)
+    closure = check_package(package / RELEASE_SLOT, release=True)
     require(set(all_files) == set(exported) | {"vibe.lock"} | {
-        (SLOT / name).as_posix() for name in closure}, "Unexpected source-time package content")
+        (RELEASE_SLOT / name).as_posix() for name in closure}, "Unexpected source-time package content")
     required = {"LICENSE", "LICENSES.json", "README.md", "vibe.toml", SELF_BOOT} | {
         name for name in all_files if name.startswith("skill/")}
     require(set(exported) == required, "Public export must contain the complete thin Skill package")
     lock = tomllib.loads(read_file(package, "vibe.lock").decode())
     selected = lock.get("package", [])
     require(len(selected) == 1 and selected[0].get("name") == "development-governance"
-            and selected[0].get("group") == "org.jresearch.ai" and selected[0].get("version") == VERSION
-            and selected[0].get("content_hash") == TREE_HASH
-            and selected[0].get("resolved_commit") == DISTRIBUTION_REVISION,
+            and selected[0].get("group") == "org.jresearch.ai" and selected[0].get("version") == RELEASE_VERSION
+            and selected[0].get("content_hash") == RELEASE_TREE_HASH
+            and selected[0].get("resolved_commit") == RELEASE_DISTRIBUTION_REVISION,
             "Frozen source-time dependency closure differs from native selected identity")
     return exported
 

@@ -1,9 +1,9 @@
 # Shared governance and Relay bindings
 
 Root [AGENTS](../AGENTS.md) adopts all eleven complete applicable Shared
-Governance **12.5.2** protocols, accepted producer
-`d17349760d881bad43d7e50f313ef8e53920b797`, distribution
-`ba48b4cd587c4d42a3241d7b85a115964964bb39`. Conditional reading excludes no
+Governance **13.0.0** protocols, accepted producer
+`b117bae263402b4b62ab676ae96a057b5504dce9`, distribution
+`057baca7d0c9859d5d2fdd68e1797e294577ce1b`. Conditional reading excludes no
 clauses. Portable meanings have those single owners; this document binds them
 to current Relay behavior and authority.
 
@@ -12,11 +12,18 @@ to current Relay behavior and authority.
 The [Native procedure](codex/native-workflow.md) owns current Issue prose,
 attributable owner choices, direct App assignments, actual results, ordinary
 PR publication, independent review, corrections and authorized PM integration
-and completion. Under TH-001, this route is outside the Shared Task Handoff
-lifecycle: no stable-charter/formal-Decision machinery, Step/title/admission,
-canonical machine Outcome/Task Approval, executable CR or closure service fields.
-Do not reconstruct those as a role checklist or replacement execution ledger.
-Other complete adopted topics retain their applicable meaning.
+and completion. Shared 13.0.0 Task Handoff principles now apply to that route:
+TH-002 owns durable scope/owner choices, TH-010 bounded assignment, TH-018 actual
+result/evidence, TH-028 verified Draft/Ready handoff, TH-021/022 independent
+assessment/strategy, TH-008 continuity and TH-026 authorized completion. Relay
+retains its actors, authority, trusted clients, review holds, correction loop,
+guarded PM integration and verified closure. No stable-charter/formal-Decision
+machinery, numbered Steps, admission, machine Outcome/Task Approval, executable
+CR or closure service fields are required for new Native work. Do not reconstruct
+them as a role checklist or replacement execution ledger. The frozen Skill's
+consumer-binding extension permits this local selection; it remains unchanged.
+TH-001 preserves original assignments, participants, records and recovery until
+their obligations settle or withdrawal is separately authorized.
 
 Controller, legacy Writer and Rust Reviewer MCP retire under #414. Both GitHub
 Apps remain, and the Native Broker authenticates their explicitly selected
@@ -70,22 +77,23 @@ uses the [public interface](../deploy/README.md); source acceptance grants no
 PROD, release, shared access or consumer rollout.
 
 RA-007 binds this conversation to the declared Relay scope. For a bare project
-link in ChatGPT with no purpose, resolve ownership before substantive inspection;
+link in any bound client conversation with no purpose, resolve ownership before substantive inspection;
 for a foreign link, name both projects and stop. Relevant external evidence,
 explicit cross-project reads and ordinary contribution proposals remain allowed.
 Control of a foreign lifecycle goes to its own context. Unqualified Task/status
 queries default to Relay. Accepted multi-repository scope remains valid.
 
-The [retirement of Relay's own generated ChatGPT Instructions](../chatgpt/README.md)
-under #407 ends its local TH-029 applicability; it proves no former Settings
-reconciliation or client qualification. Consumers still intentionally using
-generated Instructions retain their own applicable obligations. Historical
+Shared 13.0.0 retires the TH-029 live ChatGPT Instructions duty for new work and
+removes its generator. Relay's own interface was already
+[retired under #407](../chatgpt/README.md); neither change proves former Settings
+reconciliation or client qualification. Earlier assignments and consumers retain
+their applicable frozen contracts and outstanding obligations. Historical
 Task dispositions remain with PM. Small Improvements and Human Command
 Interaction keep their adopted conditional scopes, not a new workflow engine.
 
 ## Small Improvements binding
 
-Relay adopts complete [SI-001–SI-008](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/small-improvements.md) under #273. At the first suitable authorized
+Relay adopts complete [SI-001–SI-008](../vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/small-improvements.md) under #273. At the first suitable authorized
 source-changing opportunity, inspect the complete open exact-label
 `small-improvement` set and include all safe bounded eligible corrections under
 standing delegation. Respect explicit exclusions, protected effects and combined

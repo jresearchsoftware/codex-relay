@@ -178,13 +178,30 @@ class CommittedFlowTests(unittest.TestCase):
         self.assertEqual(facts["tree_hash"], QUALIFICATION.TREE_HASH)
         self.assertEqual(len(facts["route"]), 6)
         self.assertEqual(facts["project_skill"], "PASS")
-        self.assertEqual(facts["payload_files"], 24)
+        self.assertEqual(facts["payload_files"], 21)
         self.assertEqual(len(QUALIFICATION.PROTOCOLS), 9)
         self.assertEqual(facts["first_party_version"], "13.0.0")
         self.assertEqual(facts["delivery"], "VibeVM only")
         self.assertEqual({name: value["version"] for name, value in facts["landscape"].items()}, {
             "org.jresearch.ai/landscape-model-guidance": "1.1.0",
             "org.jresearch.ai/landscape-subagents": "1.1.0"})
+
+    def test_active_selection_does_not_rewrite_frozen_source_time_release_proof(self):
+        self.assertNotEqual(QUALIFICATION.VERSION, QUALIFICATION.RELEASE_VERSION)
+        package = self.root / "guidance/artifacts/vpm"
+        lock = package / "vibe.lock"
+        original_lock = lock.read_text()
+        lock.write_text(original_lock.replace(QUALIFICATION.RELEASE_VERSION, QUALIFICATION.VERSION)
+                        .replace(QUALIFICATION.RELEASE_TREE_HASH, QUALIFICATION.TREE_HASH)
+                        .replace(QUALIFICATION.RELEASE_DISTRIBUTION_REVISION, QUALIFICATION.DISTRIBUTION_REVISION))
+        self.rejects()
+        lock.write_text(original_lock)
+        protocol = package / QUALIFICATION.RELEASE_SLOT / "vibevm/vibespecs/protocols/task-handoff.md"
+        original_protocol = protocol.read_bytes()
+        protocol.write_bytes((self.root / QUALIFICATION.SLOT / "vibevm/vibespecs/protocols/task-handoff.md").read_bytes())
+        self.rejects()
+        protocol.write_bytes(original_protocol)
+        QUALIFICATION.check_project(self.root)
 
     def test_historical_slot_is_immutable_and_never_a_missing_selected_fallback(self):
         historical = QUALIFICATION.ROOT / QUALIFICATION.HISTORICAL_SLOT
