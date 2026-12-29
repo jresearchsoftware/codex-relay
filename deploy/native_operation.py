@@ -12,9 +12,18 @@ import tempfile
 import uuid
 
 
+class NativeOperationError(ValueError):
+    """A source-owned fixed predicate; never an arbitrary child message."""
+    def __init__(self, code):
+        if not isinstance(code, str) or not re.fullmatch('[A-Z_]{1,120}', code):
+            code = 'PREDICATE_INVALID'
+        self.code = 'NATIVE_OPERATION_' + code
+        super().__init__(self.code)
+
+
 def require(value, code):
     if not value:
-        raise ValueError('NATIVE_OPERATION_' + code)
+        raise NativeOperationError(code)
 
 
 def stamp(info):

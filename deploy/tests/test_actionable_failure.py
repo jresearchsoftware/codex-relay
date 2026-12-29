@@ -2,6 +2,9 @@
 import errno
 import importlib.util
 import json
+import hashlib
+import os
+import tempfile
 from pathlib import Path
 import subprocess
 import sys
@@ -18,6 +21,12 @@ import repository_source
 
 REVISION = 'a' * 40
 SECRET = 'opaque-private-fixture-value'
+
+
+def stable_metadata(path, *, follow=True):
+    info = path.stat() if follow else path.lstat()
+    return tuple(getattr(info, 'st_' + field) for field in
+        ('dev', 'ino', 'mode', 'uid', 'gid', 'nlink', 'size', 'mtime_ns', 'ctime_ns'))
 
 
 class NativeResponses:
@@ -77,7 +86,7 @@ def test_owner_apply_final_text_preserves_ordinary_http_cause(monkeypatch, capsy
     transport = NativeResponses(monkeypatch, [response] * count)
     assert owner_apply(monkeypatch, lambda: owner_lifecycle.public_main('example/repository')) == 1
     public = capsys.readouterr().err
-    assert 'Owner Relay lifecycle apply failed (Actions run 281)' in public
+    assert 'Native owner lifecycle apply failed (Actions run 281)' in public
     assert 'GitHub GET (Git refs or objects)' in public and first in public
     assert f'{count} request attempt' in public and stopped in public
     assert 'did not enter a target installation or activation mutation' in public
@@ -108,59 +117,59 @@ def test_source_token_write_is_not_repeated_after_lost_response(monkeypatch):
     assert transport.calls == ['POST'] and transport.waits == []
 
 
-def test_failed_backend_reports_exit_and_unverified_lifecycle_at_real_cli_boundary(monkeypatch, tmp_path, capsys):
-    definition = importlib.util.spec_from_file_location('relay_deploy', ROOT / 'deploy/relay-deploy.py')
+def deployment_cli():
+    definition = importlib.util.spec_from_file_location('relay_actionable_cli', ROOT / 'deploy/relay-deploy.py')
     cli = importlib.util.module_from_spec(definition)
     definition.loader.exec_module(cli)
+    return cli
+
+
+def test_failed_backend_reports_exit_and_unverified_native_state_at_real_cli_boundary(monkeypatch, tmp_path, capsys):
+    cli = deployment_cli()
     log_path = tmp_path / 'relay-aaaaaaaaaaaa-apply-fixture.log'
     monkeypatch.setattr(cli, 'arguments', lambda: SimpleNamespace(phase='apply'))
     monkeypatch.setattr(cli, 'report_failure', lambda *_args, **_kwargs: {'status': 'unavailable'})
     calls = []
-    def run(_args):
+    def run(args):
         calls.append('apply')
-        lifecycle.observe_failure_state(requested=REVISION, log=lifecycle.public_log_reference(log_path))
-        lifecycle.observe_admission_result('quiesce')
-        lifecycle.observe_admission_result('drain')
+        lifecycle.observe_failure_state(phase=args.phase, requested=REVISION,
+            log=lifecycle.public_log_reference(log_path))
         with log_path.open('w') as log:
+            log_path.chmod(0o600)
             code = cli.run_backend([sys.executable, '-c',
-                f'import sys; print("TASK [relay_controller : private message] ***"); print("{SECRET}"); sys.exit(7)'],
+                f'import sys; print("TASK [relay_runtime : private message] ***"); print("{SECRET}"); sys.exit(7)'],
                 tmp_path, None, log)
         assert code == 7
         raise RuntimeError('BACKEND_FAILED')
     monkeypatch.setattr(cli, 'run', run)
     assert cli.main() == 1
     output = capsys.readouterr()
-    assert 'Relay deployment apply failed. Last verified boundary was backend exit.' in output.err
-    assert 'Ansible exited with code 7 while reporting controller-entrypoints' in output.err
-    assert '1 backend invocation started' in output.err
-    assert 'The installed product is unverified' in output.err
-    assert 'Runtime activation is unverified' in output.err
-    assert 'gate state was closed' in output.err
+    assert 'Native deployment apply failed' in output.err
+    assert 'Ansible exited with code 7 while reporting native-runtime' in output.err
+    assert '1 backend invocation(s) started' in output.err
+    assert 'The installed product is unverified. Runtime activation is unverified.' in output.err
+    assert 'The target may have changed' in output.err
     assert 'protected-log/relay-aaaaaaaaaaaa-apply-fixture.log' in output.err
-    assert 'Run the supported read-only deployment diagnostic' in output.err
+    assert 'before recovery' in output.err
     assert SECRET in log_path.read_text() and SECRET not in output.err + output.out
     assert str(tmp_path) not in output.err and calls == ['apply']
 
 
-def test_verified_installation_and_unknown_resume_effect_stay_separate(monkeypatch, capsys):
-    actions = []
+@pytest.mark.parametrize('mutated', [False, True])
+def test_real_native_dependency_failure_keeps_effect_boundary_and_private_output(monkeypatch, capsys, mutated):
     def operation():
-        def gate(action, *_args):
-            actions.append(action)
-            if action == 'resume':
-                raise PermissionError(errno.EACCES, SECRET)
-            if action == 'phase' and 'recovery-required' in _args:
-                raise RuntimeError('later recovery write failed')
-        lifecycle.execute(gate, REVISION, lambda: True, lambda *_: True)
-    monkeypatch.setattr(lifecycle, 'report_failure', lambda *_args, **_kwargs: {'status': 'unavailable'})
+        if mutated:
+            lifecycle.observe_target_mutation()
+        owner_lifecycle.public_primitive([sys.executable, '-c',
+            f'import sys; print("{SECRET}"); print("{SECRET}",file=sys.stderr); sys.exit(17)'])
     assert owner_apply(monkeypatch, operation) == 1
-    public = capsys.readouterr().err
-    assert f'Last verified installed product was {REVISION}' in public
-    assert 'Runtime activation was verified' in public
-    assert 'Admission state is unverified' in public
-    assert 'operating system reported EACCES' in public
-    assert 'recovery-state-write-unproven' in public
-    assert actions.count('resume') == 1 and SECRET not in public
+    output = capsys.readouterr()
+    assert 'A deployment dependency exited with code 17.' in output.err
+    assert ('The target may have changed' in output.err) is mutated
+    assert ('did not enter a target installation or activation mutation' in output.err) is not mutated
+    assert 'installed product is unverified' in output.err and 'Runtime activation is unverified' in output.err
+    assert SECRET not in output.out + output.err
+    assert json.loads(output.out.split('RELAY_OWNER_LIFECYCLE_REPORT=')[1]) in output.err
 
 
 def test_terminal_recorder_exception_does_not_replace_the_primary_os_cause(monkeypatch, capsys):
@@ -176,167 +185,245 @@ def test_terminal_recorder_exception_does_not_replace_the_primary_os_cause(monke
     assert SECRET not in public and 'secondary private' not in public
 
 
-def test_owner_apply_names_drain_failure_and_safe_counts_from_the_gate_receipt(monkeypatch, capsys):
-    def operation():
-        def gate(action, *_args):
-            if action == 'drain':
-                child = subprocess.CalledProcessError(1, ['fixed-gate'], stderr=SECRET + '\n' + json.dumps({
-                    'code': 'ADMISSION_DRAIN_TIMEOUT', 'drain': {'seconds': 45, 'active': 2, 'unknown': 1},
-                    'details': {'private': SECRET}
-                }))
-                child.deployment_dependency = 'admission-gate'
-                raise child
-        lifecycle.execute(gate, REVISION, lambda: pytest.fail('Apply must not start'), lambda *_: False)
-    assert owner_apply(monkeypatch, operation) == 1
-    public = capsys.readouterr().err
-    assert 'Last verified boundary was closed admission' in public
-    assert 'Admission gate reported ADMISSION_DRAIN_TIMEOUT' in public
-    assert 'The drain budget was 45 seconds' in public
-    assert '2 active and 1 unresolved attempts' in public
-    assert 'read relay-admission status for the retained operation' in public
-    assert SECRET not in public
+@pytest.mark.parametrize('private', [SECRET, 'OPAQUE_PRIVATE_FIXTURE_VALUE'])
+def test_unknown_exception_messages_are_not_public_predicate_codes(monkeypatch, capsys, private):
+    def fail(_request):
+        raise RuntimeError(private)
+    monkeypatch.setattr(owner_lifecycle, 'run', fail)
+    monkeypatch.setattr(owner_lifecycle, 'report_failure', lambda *_: {'status': 'unavailable'})
+    assert owner_lifecycle.main(['fixture']) == 1
+    output = capsys.readouterr()
+    assert private not in output.out + output.err
+    assert 'RuntimeError' in output.err
 
 
-def test_owner_apply_preserves_a_failed_post_check_and_the_original_log(monkeypatch, capsys):
-    log = 'relay-aaaaaaaaaaaa-post-check-abcdef.log'
+@pytest.mark.parametrize('forged', [
+    {'method': SECRET, 'endpoint': 'Git refs or objects', 'status': 403, 'attempts': 1, 'stopped': 'non-transient'},
+    {'method': 'GET', 'endpoint': SECRET, 'status': 403, 'attempts': 1, 'stopped': 'non-transient'},
+    {'method': 'GET', 'endpoint': 'Git refs or objects', 'status': SECRET, 'attempts': SECRET, 'stopped': SECRET},
+])
+def test_public_http_observation_ignores_unbounded_provider_fields(monkeypatch, capsys, forged):
     def operation():
-        lifecycle.observe_failure_state(git_owner=True, installed_anchor=REVISION)
-        lifecycle.observe_target_mutation()
-        error = subprocess.CalledProcessError(1, ['primitive'], output='RELAY_INSTALL_FAILURE=' + json.dumps({
-            'status': 'FAIL', 'target': REVISION, 'hostMutation': False, 'strategy': 'verify',
-            'stage': 'post-check', 'log': 'protected-log/' + log,
-        }) + '\n', stderr=SECRET + '\n'
-            'RELAY_DEPLOYMENT_POST_CHECK=installed-identity-proof;backend_exit=0\n'
-            'RELAY_DEPLOYMENT_BLOCKED=RELAY_INSTALL_FAILED\n')
-        error.deployment_dependency = 'public-deployment-primitive'
+        error = RuntimeError('provider detail [' + SECRET + ']')
+        error.observation = {**forged, 'private': SECRET}
         raise error
     assert owner_apply(monkeypatch, operation) == 1
     output = capsys.readouterr()
-    assert 'Ansible exited with code 0 before the deployment post-check failed.' in output.err
-    assert 'exact installed product and configuration receipt is missing' in output.err
-    assert 'did not enter a target installation or activation mutation' in output.err
-    assert 'Runtime activation is unverified' in output.err
-    assert 'Admission state is unverified' in output.err
-    assert 'diagnostic_log set to ' + log in output.err
-    assert 'RELAY_OWNER_LIFECYCLE_BLOCKED=installed-identity-proof;' in output.err
     assert SECRET not in output.out + output.err
-    assert json.loads(output.out.split('RELAY_OWNER_LIFECYCLE_REPORT=')[1]) in output.err
+    assert 'GitHub GET' not in output.err
 
 
-@pytest.mark.parametrize('known', [True, False])
-def test_owner_diagnose_reads_one_bound_target_and_reports_unknowns(monkeypatch, capsys, tmp_path, known):
-    log = 'relay-aaaaaaaaaaaa-post-check-abcdef.log'
-    namespace = 'fixture-relay'
-    install = tmp_path / namespace
-    source = install / 'releases' / REVISION / 'reviewed-source'
+@pytest.mark.parametrize('known', ['correct', 'foreign-revision', 'unavailable'])
+def test_native_diagnose_reads_only_bound_installed_identity(monkeypatch, capsys, tmp_path, known):
+    import native_maintenance
+    source = tmp_path / 'fixture/releases' / REVISION / 'reviewed-source'
+    reads = []
+    def inspect(path):
+        reads.append(path)
+        if known == 'unavailable':
+            raise PermissionError(errno.EACCES, SECRET)
+        return {'revision': REVISION if known == 'correct' else 'b' * 40,
+                'private': SECRET, 'config': {'token': SECRET}}
     monkeypatch.setattr(owner_lifecycle, 'ROOT', source)
     monkeypatch.setattr(owner_lifecycle.os, 'geteuid', lambda: 0)
-    config_sha = 'd' * 40
-    manifest = {'gitConfigReceipt': {'product_sha': REVISION, 'config_sha256': 'digest', 'config_sha': config_sha}}
-    monkeypatch.setattr(owner_lifecycle, 'git_anchor', lambda revision: (install, {}, manifest))
-    if not known:
-        def unproved(_revision):
-            raise OSError(SECRET)
-        monkeypatch.setattr(owner_lifecycle, 'git_anchor', unproved)
-    monkeypatch.setattr(owner_lifecycle, 'installed_config', lambda *_args, **_kwargs: ({}, 'digest', 'e' * 40))
-    reads = []
-    def read_gate(argv, **_options):
-        reads.append(argv)
-        return SimpleNamespace(stdout=json.dumps({'phase': 'recovery-required',
-                               'operationId': 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'target': REVISION}))
-    def read_log(path):
-        assert path == Path('/var/log') / namespace / 'owner-lifecycle' / log
-        if known:
-            return {'run': '77', 'product': REVISION, 'config': config_sha, 'check': 'installed-identity-proof'}
-        return None
-    monkeypatch.setattr(owner_lifecycle, 'run_child', read_gate)
-    monkeypatch.setattr(owner_lifecycle, 'read_post_check', read_log)
+    monkeypatch.setattr(native_maintenance, 'installed', inspect)
+    monkeypatch.setattr(owner_lifecycle, 'report_failure', lambda *_: {'status': 'unavailable'})
     monkeypatch.setattr(owner_lifecycle.git_intent, 'read_token', lambda *_: pytest.fail('must not read the Git token'))
-    assert owner_lifecycle.main([f'diagnose:{REVISION}:{log}']) == 0
-    public = capsys.readouterr().out
-    assert 'Read-only deployment diagnosis' in public
-    assert SECRET not in public
-    assert not install.exists()
-    if known:
-        assert reads == [[str(install / 'relay-admission'), 'status']]
-        assert 'Actions run 77' in public and config_sha in public
-        assert 'Configuration drift and current runtime health are unconfirmed.' in public
-        assert 'documented recovery assessment' in public
+    monkeypatch.setattr(owner_lifecycle, 'run_child', lambda *_a, **_k: pytest.fail('read-only diagnosis must not start a child'))
+    assert owner_lifecycle.main(['diagnose:' + REVISION]) == (0 if known == 'correct' else 1)
+    output = capsys.readouterr()
+    assert reads == [source] and SECRET not in output.out + output.err
+    assert not (tmp_path / 'fixture').exists()
+    if known == 'correct':
+        assert json.loads(output.out.removeprefix('RELAY_NATIVE_DIAGNOSIS=')) == {'runtime': 'native', 'revision': REVISION}
+        assert output.err == ''
     else:
-        assert reads == []
-        assert 'installed product unknown' in public and 'Admission phase: unknown' in public
-        assert 'Bound post-check evidence is unavailable' in public
-        assert 'support operator' in public
+        assert 'RELAY_NATIVE_DIAGNOSIS=' not in output.out
+        assert 'RELAY_OWNER_LIFECYCLE_BLOCKED=' in output.err
 
 
-def test_post_check_log_reader_reuses_the_protected_log_without_exposing_raw_bytes(tmp_path, monkeypatch):
-    class FixtureLog(type(tmp_path)):
-        # Fixture ancestry is supplied by pytest. The production reader still
-        # validates the file's actual mode, inode and symlink protection.
-        @property
-        def parents(self):
-            return ()
-
-    log = FixtureLog(tmp_path / 'relay-aaaaaaaaaaaa-post-check-abcdef.log')
-    config_sha = 'd' * 40
-    nonce = 'b' * 32
-    observation = lifecycle.start_failure_observation('deployment', phase='post-check')
-    try:
-        lifecycle.observe_failure_state(proof_backend=('post-check', 0))
-        with log.open('w') as stream:
-            log.chmod(0o600)
-            stream.write('RELAY_DEPLOYMENT_PROOF_LOG=' + nonce + '\n' + SECRET)
-            lifecycle.log_post_check(stream, nonce, 'installed-identity-proof',
-                {'config_sha': config_sha, 'workflow_run_id': 77}, REVISION, True)
-    finally:
-        lifecycle.stop_failure_observation(observation)
-    raw = log.read_bytes()
-    actual_fstat = lifecycle.os.fstat
-    def owned_by_fixture_root(fd):
-        values = list(actual_fstat(fd))
-        values[4:6] = [0, 0]
-        return lifecycle.os.stat_result(values)
-    monkeypatch.setattr(lifecycle.os, 'fstat', owned_by_fixture_root)
-    proof = lifecycle.read_post_check(log)
-    assert proof['run'] == '77' and proof['config'] == config_sha and proof['product'] == REVISION
-    assert proof['readonly'] is True
-    assert SECRET not in json.dumps(proof)
-    assert log.read_bytes() == raw
-    alias = log.with_name('relay-aaaaaaaaaaaa-post-check-alias1.log')
-    alias.symlink_to(log)
-    assert lifecycle.read_post_check(alias) is None
-    log.chmod(0o640)
-    assert lifecycle.read_post_check(log) is None
+def test_actual_causal_recorder_reuses_private_log_and_redacts_new_evidence(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv('GITHUB_TOKEN', SECRET)
+    log = tmp_path / 'relay-aaaaaaaaaaaa-apply-abcdef.log'
+    original = 'Original private output ' + SECRET + '\n'
+    log.write_text(original);log.chmod(0o600)
+    before = log.stat()
+    error = subprocess.CalledProcessError(7, ['fixed'], output=SECRET, stderr=SECRET)
+    result = lifecycle.report_failure(error, 'native-deployment', private_log=log)
+    assert result['status'] == 'stored'
+    raw = log.read_text()
+    assert raw.startswith(original)
+    record = json.loads(raw.split('RELAY_DEPLOYMENT_CAUSAL_EVIDENCE=', 1)[1])
+    assert record['causes'][0]['exit'] == 7 and record['protectedLog'] == str(log)
+    assert SECRET not in json.dumps(record) and '[REDACTED]' in json.dumps(record)
+    assert (log.stat().st_ino, log.stat().st_mode) == (before.st_ino, before.st_mode)
+    assert lifecycle.report_failure(error, 'native-deployment', private_log=log) == result
+    assert log.read_text() == raw
+    public = capsys.readouterr()
+    assert SECRET not in public.out + public.err and str(tmp_path) not in public.out + public.err
 
 
-def test_successive_deployment_phases_retire_the_previous_backend_result():
+@pytest.mark.parametrize('unsafe', ['symlink', 'hardlink', 'world-writable'])
+def test_causal_recorder_refuses_unsafe_log_and_keeps_original_before_private_fallback(monkeypatch, tmp_path, capsys, unsafe):
+    import tempfile
+    original = tmp_path / 'original'
+    original.write_text('Unrelated private source');original.chmod(0o600)
+    log = tmp_path / 'relay-aaaaaaaaaaaa-apply-abcdef.log'
+    if unsafe == 'symlink': log.symlink_to(original)
+    elif unsafe == 'hardlink': log.hardlink_to(original)
+    else: log.write_text('Private log');log.chmod(0o666)
+    raw = original.read_bytes()
+    before = stable_metadata(original)
+    log_raw = log.read_bytes()
+    log_before = stable_metadata(log, follow=False)
+    def no_host_store(*_args, **_kwargs):
+        raise FileNotFoundError(errno.ENOENT, 'fixture journal unavailable')
+    monkeypatch.setattr(lifecycle.subprocess, 'run', no_host_store)
+    create = tempfile.mkstemp
+    monkeypatch.setattr(tempfile, 'mkstemp', lambda **kwargs: create(**{**kwargs, 'dir': tmp_path}))
+    result = lifecycle.report_failure(PermissionError(errno.EACCES, SECRET), 'native-deployment', private_log=log)
+    assert result['status'] == 'stored' and result['destination'] == 'existing-private-deployment-log'
+    assert original.read_bytes() == raw and stable_metadata(original) == before
+    assert log.read_bytes() == log_raw and stable_metadata(log, follow=False) == log_before
+    fallback = tmp_path / Path(result['reference']).name
+    assert fallback.is_file() and fallback.stat().st_mode & 0o777 == 0o600
+    record = json.loads(fallback.read_text().split('RELAY_DEPLOYMENT_CAUSAL_EVIDENCE=', 1)[1])
+    failures = []
+    retained = record['recorderFailure']
+    while isinstance(retained, dict):
+        failures.append(retained['type'])
+        retained = retained.get('previous')
+    assert any(kind in ['OSError', 'ValueError'] for kind in failures)
+    assert record['causes'][0]['errno'] == 'EACCES'
+    public = capsys.readouterr()
+    assert SECRET not in public.out + public.err and str(tmp_path) not in public.out + public.err
+
+
+def test_successive_actual_backend_calls_retire_previous_dependency_and_exit(tmp_path, capsys):
+    cli = deployment_cli()
     observation = lifecycle.start_failure_observation('deployment', phase='install')
-    check = 'installed-identity-proof'
     try:
-        lifecycle.observe_deployment_phase('apply')
-        lifecycle.observe_target_mutation()
-        lifecycle.observe_backend_start()
-        lifecycle.observe_failure_state(proof_backend=('apply', 0), backend_exit=0,
-                                        installed=REVISION, activation='verified', admission='closed')
-        assert lifecycle.backend_proof_receipt(check).startswith('RELAY_DEPLOYMENT_INSTALL_PROOF=apply;')
-        lifecycle.observe_deployment_phase('post-check')
-        assert lifecycle.backend_proof_receipt(check) is None
-        lifecycle.observe_backend_start()
-        assert lifecycle.backend_proof_receipt(check) is None
-        lifecycle.observe_failure_state(proof_backend=('post-check', 0), backend_exit=0)
-        assert lifecycle.backend_proof_receipt(check).startswith('RELAY_DEPLOYMENT_POST_CHECK=')
-        lifecycle.observe_deployment_phase('apply')
-        # A previous or preparatory backend can supply a zero exit without
-        # completing the backend whose proof the current phase will inspect.
-        lifecycle.observe_failure_state(backend_exit=0)
-        assert lifecycle.backend_proof_receipt(check) is None
-        text = lifecycle.deployment_failure(lifecycle.LifecycleCheckError(check))
-        assert 'exact installed product and configuration receipt is missing' in text
-        assert 'Ansible exited' not in text
-        assert 'may have changed the target' in text
-        assert f'Last verified installed product was {REVISION}' in text
-        assert 'Runtime activation was verified' in text
-        assert 'last acknowledged gate state was closed' in text
-        assert '2 backend invocations started' in text
+        with (tmp_path / 'backend.log').open('w') as log:
+            for role, code in [('relay_artifacts', 0), (SECRET, 7)]:
+                assert cli.run_backend([sys.executable, '-c',
+                    f'import sys; print("TASK [{role} : private message] ***"); sys.exit({code})'],
+                    tmp_path, None, log) == code
+        text = lifecycle.deployment_failure(RuntimeError('unknown private [' + SECRET + ']'))
+        assert 'Ansible exited with code 7 while reporting ansible-playbook' in text
+        assert 'Ansible exited with code 0' not in text and 'release-artifacts' not in text
+        assert '2 backend invocation(s) started' in text and 'The target may have changed' in text
+        assert SECRET not in text
     finally:
         lifecycle.stop_failure_observation(observation)
+    assert SECRET not in capsys.readouterr().out
+
+
+@pytest.fixture
+def native_diagnostic(monkeypatch):
+    import native_maintenance
+    if os.name != 'posix' or os.geteuid() != 0:
+        pytest.skip('actual root-owned Native diagnostic log qualification')
+    with tempfile.TemporaryDirectory(prefix='relay-native-diagnostic-', dir='/run') as directory:
+        root = Path(directory)
+        install = root / 'opt/fixture-relay'
+        source = install / 'releases' / REVISION / 'reviewed-source'
+        logs = root / 'logs'
+        parent = logs / install.name / 'owner-lifecycle'
+        parent.mkdir(parents=True, mode=0o700)
+        reads = []
+        def inspect(path):
+            reads.append(path)
+            assert path == source
+            return {'revision': REVISION, 'install': install, 'private': SECRET}
+        monkeypatch.setattr(owner_lifecycle, 'ROOT', source)
+        monkeypatch.setattr(owner_lifecycle, 'DIAGNOSTIC_LOG_ROOT', logs)
+        monkeypatch.setattr(native_maintenance, 'installed', inspect)
+        monkeypatch.setattr(owner_lifecycle, 'report_failure', lambda *_: {'status': 'unavailable'})
+        monkeypatch.setattr(owner_lifecycle.git_intent, 'read_token', lambda *_: pytest.fail('must not read the Git token'))
+        monkeypatch.setattr(owner_lifecycle, 'run_child', lambda *_a, **_k: pytest.fail('diagnose must not start a child'))
+        yield root, parent, reads
+
+
+@pytest.mark.parametrize('mode', [0o600, 0o640])
+def test_native_owner_diagnose_returns_only_fixed_log_metadata(native_diagnostic, capsys, mode):
+    root, parent, reads = native_diagnostic
+    name = 'relay-aaaaaaaaaaaa-native-abcdef.log'
+    log = parent / name
+    raw = (SECRET + '\npassword=private\n').encode() + b'\x00\xff\n'
+    log.write_bytes(raw);log.chmod(mode)
+    before = log.stat()
+    assert owner_lifecycle.main(['diagnose:' + REVISION + ':' + name]) == 0
+    output = capsys.readouterr()
+    assert output.err == '' and SECRET not in output.out and str(root) not in output.out
+    receipt = json.loads(output.out.removeprefix('RELAY_NATIVE_DIAGNOSIS='))
+    assert receipt == {'revision': REVISION, 'runtime': 'native', 'log': {
+        'name': name, 'bytes': len(raw), 'lines': raw.count(b'\n'), 'sha256': hashlib.sha256(raw).hexdigest(),
+        'content': 'retained-in-protected-host-log'}}
+    assert len(reads) == 1 and log.read_bytes() == raw
+    after = log.stat()
+    assert (after.st_ino, after.st_mode, after.st_mtime_ns, after.st_ctime_ns) == (
+        before.st_ino, before.st_mode, before.st_mtime_ns, before.st_ctime_ns)
+
+
+@pytest.mark.parametrize('unsafe', ['missing', 'symlink', 'hardlink', 'writable', 'public', 'directory', 'oversize', 'foreign-namespace'])
+def test_native_owner_diagnose_refuses_unproven_log_without_raw_disclosure(native_diagnostic, capsys, unsafe):
+    root, parent, reads = native_diagnostic
+    name = 'relay-aaaaaaaaaaaa-native-abcdef.log'
+    log = parent / name
+    retained = root / 'unrelated'
+    retained.write_text(SECRET);retained.chmod(0o600)
+    if unsafe == 'symlink': log.symlink_to(retained)
+    elif unsafe == 'hardlink': log.hardlink_to(retained)
+    elif unsafe == 'directory': log.mkdir()
+    elif unsafe == 'foreign-namespace':
+        foreign = root / 'logs/other/owner-lifecycle' / name
+        foreign.parent.mkdir(parents=True);foreign.write_text(SECRET);foreign.chmod(0o600)
+    elif unsafe != 'missing':
+        log.write_text(SECRET);log.chmod(0o600)
+        if unsafe == 'writable': log.chmod(0o660)
+        elif unsafe == 'public': log.chmod(0o644)
+        else:
+            with log.open('r+b') as stream: stream.truncate(64 * 1024 * 1024 + 1)
+    before = stable_metadata(retained)
+    assert owner_lifecycle.main(['diagnose:' + REVISION + ':' + name]) == 1
+    output = capsys.readouterr()
+    assert 'RELAY_NATIVE_DIAGNOSIS=' not in output.out
+    assert SECRET not in output.out + output.err and str(root) not in output.out + output.err
+    assert 'RELAY_OWNER_LIFECYCLE_BLOCKED=' in output.err and len(reads) == 1
+    assert retained.read_text() == SECRET and stable_metadata(retained) == before
+
+
+@pytest.mark.parametrize('suffix', ['../private.log', '/etc/shadow', 'relay-aaaaaaaaaaaa-native-short.log',
+                                    'relay-aaaaaaaaaaaa-native-abcdef.log:extra', 'relay-aaaaaaaaaaaa-native-abcdef.log/child'])
+def test_native_owner_diagnose_rejects_bad_names_before_installed_read(native_diagnostic, capsys, suffix):
+    _, _, reads = native_diagnostic
+    assert owner_lifecycle.main(['diagnose:' + REVISION + ':' + suffix]) == 1
+    output = capsys.readouterr()
+    assert reads == [] and 'RELAY_NATIVE_DIAGNOSIS=' not in output.out
+    assert suffix not in output.out + output.err
+
+
+def test_native_owner_diagnose_has_no_extra_argument_surface(native_diagnostic, capsys):
+    _, _, reads = native_diagnostic
+    assert owner_lifecycle.main(['diagnose:' + REVISION, '--log', '/etc/shadow']) == 1
+    output = capsys.readouterr()
+    assert reads == [] and '/etc/shadow' not in output.out + output.err
+
+
+def test_native_owner_diagnose_rejects_actual_log_change_during_read(native_diagnostic, monkeypatch, capsys):
+    _, parent, _ = native_diagnostic
+    name = 'relay-aaaaaaaaaaaa-native-abcdef.log'
+    log = parent / name
+    log.write_text(SECRET);log.chmod(0o600)
+    actual = owner_lifecycle.os.fstat
+    calls = []
+    def changed(descriptor):
+        calls.append(descriptor)
+        if len(calls) == 2:
+            with log.open('ab') as stream: stream.write(b'changed')
+        return actual(descriptor)
+    monkeypatch.setattr(owner_lifecycle.os, 'fstat', changed)
+    assert owner_lifecycle.main(['diagnose:' + REVISION + ':' + name]) == 1
+    output = capsys.readouterr()
+    assert len(calls) == 2 and 'RELAY_NATIVE_DIAGNOSIS=' not in output.out
+    assert SECRET not in output.out + output.err

@@ -104,8 +104,8 @@ inventories. Missing required capabilities must be fixed in disposable TEST.
 Standard execution stays unprivileged; unavailable privileged capabilities may
 skip with their actual reasons and do not prove privileged coverage.
 Permission fixtures preserve the ordinary caller's actual GID, including zero.
-Selecting a compatible primary group belongs to the group-sensitive launcher
-fixture; an ordinary caller lacking that transition gets a reasoned skip.
+Group-sensitive fixtures arrange the identities needed by the surviving interface;
+an ordinary caller lacking that transition gets a reasoned skip.
 
 Before a whole-tree run the deployment entrypoint checks the actual POSIX semaphore
 operation Ansible needs in `/dev/shm` and the offline systemd prerequisites. It
@@ -113,11 +113,12 @@ also checks that installed recovery fixtures can reach `ansible-playbook` on
 their fixed `/usr/local/bin:/usr/bin:/bin` path. Disposable TEST requires
 `/usr/bin/ansible-playbook` for the installed root bridge. Expose the qualified
 Ansible installation on the relevant fixed path in the test environment.
-The Deployment Node command probes Bubblewrap and exercises the C compiler,
-linker, `awk` and OpenSSL inside the native sandbox before starting the suite.
-On Debian, install `build-essential` for the C toolchain. A failed prerequisite
-check exits with status 2. A whole-suite result requires an executor with
-those capabilities.
+The Deployment Node command requires Node 22 and runs the surviving Native
+Broker and App Server connection suites. Real CLI installation, managed policy,
+service, Unix identity and mount behavior have separate installed qualifiers;
+Node fixtures do not establish those host effects. Debian `build-essential`
+supplies the toolchain for tests that actually invoke compilation. Missing
+prerequisites exit with status 2.
 Reporting options passed after `--` keep the default pytest scope.
 For collection or a focused run, pass pytest options after `--` and name the
 trees, files or cases to run. Focused runs retain their own case requirements.
@@ -161,42 +162,40 @@ files before running it. It checks JSON syntax, local Markdown links and bounded
 credential markers; it does not certify absence of private knowledge or secrets.
 Qualification uses temporary fixtures/keys and loopback mock GitHub. No model calls or live GitHub writes occur.
 
-The [Public CI workflow](.github/workflows/relay-exact-head-validation.yml) runs the Node,
-qualification, candidate-scan and whitespace commands above for pull
-requests targeting `main` and pushes to `main`. The complete deployment pytest
-suite remains separate. The candidate job verifies the pinned VibeVM binary and governance/file-routing
-probes, frozen product regeneration and focused regression suites. It also runs the root synthetic sandbox
-cleanup and paired Project Root refresh qualification on its disposable hosted runner. Its stable
-check name is `Candidate checks`. PR runs check out the exact PR head; push runs
-check out the pushed commit. The whitespace step also checks the committed diff
-against the PR base or the previous `main` head.
+The [Public CI workflow](.github/workflows/relay-exact-head-validation.yml) runs
+Node tests, the complete remaining deployment pytest selection, three Native
+consumer checks, guidance regeneration/provenance checks, scanner regression
+cases, candidate scanning and whitespace checks for `main` and its PRs. The
+ordinary hosted pytest run reports unavailable privileged or external package
+capabilities; it does not replace a Task's complete disposable Privileged TEST
+qualification. A separate privileged step exercises paired Project Root refresh,
+including a failed-root recovery. The stable check name is `Candidate checks`.
+Every job checks out the exact PR head or pushed commit. Whitespace also checks
+the committed diff against the PR base or prior main head.
 
-CI uses GitHub-hosted Ubuntu 24.04 with Node 22.20.0 and
-Python 3.11.16. Git and OpenSSL come from the runner image; the job records the
-candidate SHA and resolved tool versions. Actions are pinned to full commit
-SHAs, checkout credentials are not persisted, and workflow permissions are
-limited to read-only repository contents. Public CI needs no configured secrets,
-Relay installation or consumer state. Its candidate checks do not run the
-consumer deployment. The Ubuntu compatibility runner uses its distribution's Bubblewrap package
-and packaged AppArmor profile for the native App Server filesystem sandbox.
-The `Codex CLI compatibility` job in the same exact-head
-workflow runs the complete ordinary-UID `npm run test:deployment`, including
-the real Bubblewrap C/awk/OpenSSL isolation case, on its prepared hosted runner.
-This complements Standard App Server environments whose restricted filesystem
-cannot execute that nested isolation probe; a partial local run is not equivalent.
-The job also runs the credential-free probe of the exact official Codex release and
-targeted workflow, launcher and diagnostic tests under an ordinary UID. The probe
-mounts synthetic site policy and temporary storage in a private mount namespace.
-Codex starts as the ordinary runner user and creates its native sandbox there. It uses
-hosted disposable infrastructure and mock transport. A second probe on that
-runner uses the Standard App Server install tasks and real systemd, then checks
-the loaded service, native managed profile and matching command UID. Both use
-the pinned official binary without consumer credentials or model calls. The
-`Installed runtime proof` job runs
-the installed-runtime script and its Node fixture for the exact candidate on
-disposable GitHub-hosted infrastructure. The full deployment pytest suite
-retains its separate qualification route and coverage requirements. See
-[disposable TEST qualification](deploy/README.md#qualification).
+CI uses GitHub-hosted Ubuntu 24.04 with Node 22.20.0 and Python 3.11.16. It records
+resolved tools and candidate SHA, uses commit-pinned Actions, does not persist
+checkout credentials and grants read-only repository contents. No consumer
+credentials, model calls, installed shared Relay state or deployment authority
+are required. Rust/Cargo, Controller and Reviewer MCP checks have retired.
+
+`Codex CLI compatibility` qualifies the official pinned package with temporary
+storage, synthetic site policy and loopback external responses. It retains the
+actual upstream CLI's filesystem prerequisites, including Ubuntu's Bubblewrap
+AppArmor profile where necessary. It runs the surviving Native Node suites and
+CLI contracts as an ordinary user. A second real-systemd probe prepares and
+starts Standard through its owning install tasks, then verifies loaded policy,
+separate identity and command execution. Neither deterministic response fixtures
+nor an authenticated version check establish access to a paid model.
+
+`Installed runtime proof` uses disposable Debian and private filesystem/PID/network
+namespaces. Actual Ansible, identities, key/token access boundaries, protected
+source verification, fixed smoke wrapper and deployment-record recovery execute
+there. Its external CLI distribution and deterministic response are explicitly
+modeled; service activation is covered separately. No persistent host accounts,
+services, protected files or credentials change. Full Task qualification retains
+its actual clean/direct/repeat/interrupted installation and surviving-interface
+requirements. See [disposable TEST qualification](deploy/README.md#qualification).
 
 The repository's separate [self-dogfood control workflows](docs/self-dogfood-workflows.md)
 use an accepted installed Relay revision. Their presence does not qualify public

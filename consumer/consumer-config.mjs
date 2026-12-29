@@ -51,9 +51,8 @@ function target(value, field) {
     && value.projectRoot.slice(1).split('/').every(part => part && part !== '.' && part !== '..'),
     field + '.projectRoot', 'absolute-project-root', 'safe absolute saved Project Root', value.projectRoot);
   requireConfig(!overlaps(value.socketPath, value.workspaceRoot)
-    && (!value.codexHome || !overlaps(value.socketPath, value.codexHome))
     && (!value.projectRoot || !overlaps(value.socketPath, value.projectRoot)),
-    field, 'distinct-native-control-path', 'socket separate from home and workspace paths', true);
+    field, 'distinct-native-control-path', 'socket separate from checkout roots', true);
 }
 
 export function validateConsumer(c) {

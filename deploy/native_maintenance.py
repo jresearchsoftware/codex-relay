@@ -158,8 +158,11 @@ def native_targets(context):
         for target in [pair, pair.get('privileged')] if isinstance(pair, dict) else []:
             if not isinstance(target, dict) or not target.get('socketPath'):
                 continue
-            candidate = {'codexHome': target['codexHome'], 'nativeSocket': target['socketPath'], 'node': '/usr/bin/node'}
-            if not any(item['codexHome'] == candidate['codexHome'] for item in targets):
+            candidate = {'nativeSocket': target['socketPath'], 'node': '/usr/bin/node'}
+            if target.get('codexHome'):
+                candidate['codexHome'] = target['codexHome']
+            if not any(item['nativeSocket'] == candidate['nativeSocket'] or
+                    candidate.get('codexHome') and item.get('codexHome') == candidate['codexHome'] for item in targets):
                 targets.append(candidate)
     return targets
 

@@ -41,8 +41,15 @@ const report = {
         if (line.startsWith('RELAY_NATIVE_DIAGNOSIS=')) {
           try {
             const receipt = JSON.parse(line.slice('RELAY_NATIVE_DIAGNOSIS='.length));
-            if (receipt.runtime === 'native' && exactRevision(receipt.revision) !== 'unknown'
-                && Object.keys(receipt).every(key => ['runtime', 'revision'].includes(key))) this.diagnosis = receipt.revision;
+            const log = receipt.log, selectedLog = process.env.RELAY_DIAGNOSTIC_LOG ?? '';
+            const checkedLog = log === undefined ? !selectedLog : log && typeof log === 'object' && !Array.isArray(log)
+              && Object.keys(log).length === 5 && Object.keys(log).every(key => ['name','bytes','lines','sha256','content'].includes(key))
+              && /^relay-[0-9a-f]{12}-[a-z-]{1,40}-[A-Za-z0-9_-]{6,32}\.log$/.test(log.name ?? '')
+              && log.name === selectedLog && Number.isSafeInteger(log.bytes) && log.bytes >= 0 && log.bytes <= 67108864
+              && Number.isSafeInteger(log.lines) && log.lines >= 0 && log.lines <= log.bytes
+              && /^[0-9a-f]{64}$/.test(log.sha256 ?? '') && log.content === 'retained-in-protected-host-log';
+            if (receipt.runtime === 'native' && exactRevision(receipt.revision) !== 'unknown' && checkedLog
+                && Object.keys(receipt).every(key => ['runtime', 'revision', 'log'].includes(key))) this.diagnosis = receipt.revision;
           } catch { /* Missing or malformed read-only diagnosis receipt. */ }
         }
         const terminal = /^RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested=([0-9a-f]{40});config=([0-9a-f]{40});installed=([0-9a-f]{40});installed_config=([0-9a-f]{40})$/.exec(line);

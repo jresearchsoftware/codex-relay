@@ -153,3 +153,22 @@ def test_input_transport_failure_cannot_be_replaced_by_zero_close(tmp_path):
     assert result.returncode != 0
     assert 'helper-input-failed;code=EPIPE' in result.stderr and 'private-token' not in result.stderr
     assert '| Verified installed product | unknown |' in summary.read_text()
+
+@pytest.mark.parametrize('workflow_fixture',['git'],indirect=True)
+@pytest.mark.parametrize('fault',[None,'missing','extra','different','digest'])
+def test_selected_native_diagnostic_log_requires_exact_bounded_metadata(workflow_fixture, tmp_path, fault):
+    run,kind=workflow_fixture
+    name='relay-aaaaaaaaaaaa-native-abcdef.log'
+    metadata={'name':name,'bytes':12,'lines':1,'sha256':'a'*64,'content':'retained-in-protected-host-log'}
+    value={'runtime':'native','revision':INSTALLED,'log':metadata}
+    if fault=='missing':del value['log']
+    elif fault=='extra':metadata['private']='private-log-content'
+    elif fault=='different':metadata['name']='relay-bbbbbbbbbbbb-native-abcdef.log'
+    elif fault=='digest':metadata['sha256']='invalid'
+    result,summary=run(['RELAY_NATIVE_DIAGNOSIS='+json.dumps(value)],action='diagnose',log=name)
+    assert (result.returncode==0)==(fault is None),result.stderr
+    if fault is None:
+        assert 'read-only diagnosis completed' in summary
+        assert json.loads((tmp_path/'helper-call').read_text())['argv'][-1]==f'diagnose:{INSTALLED}:{name}'
+    else:assert 'failed; diagnostic report unavailable' in summary
+    assert 'private-log-content' not in summary

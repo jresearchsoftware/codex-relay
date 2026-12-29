@@ -99,3 +99,15 @@ def test_busy_native_work_is_distinct_from_unavailable_required_evidence(busy):
             stderr=b'NATIVE_MAINTENANCE_APP_SERVER_BUSY\n' if busy else b'private unavailable-protocol details')
     with pytest.raises(ValueError, match='NATIVE_MAINTENANCE_APP_SERVER_BUSY' if busy else 'IDLE_UNPROVEN'):
         maintenance.idle(context(), execute=execute)
+
+def test_already_valid_direct_target_without_explicit_home_is_inspected():
+    config={'environment':{'namespace':'fixture','appServer':False},'consumer':{'repositoryAppServerTargets':{
+        'example/project':{'socketPath':'/run/owner-control.sock','workspaceRoot':'/srv/worktrees'}}}}
+    context={'config':config,'revision':'a'*40}
+    assert maintenance.native_targets(context)==[{'nativeSocket':'/run/owner-control.sock','node':'/usr/bin/node'}]
+    observed=[]
+    def execute(argv,**kwargs):
+        observed.append(json.loads(kwargs['input']))
+        return SimpleNamespace(returncode=0,stdout=b'APP_SERVER_NATIVE_IDLE\n',stderr=b'')
+    assert maintenance.idle(context,execute=execute)['status']=='NATIVE_RUNTIME_IDLE'
+    assert observed[0]['nativeSocket']=='/run/owner-control.sock' and 'codexHome' not in observed[0]

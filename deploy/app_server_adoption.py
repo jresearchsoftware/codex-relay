@@ -423,7 +423,7 @@ const c = await connectAppServer(await realpath(p.nativeSocket),
   { onNotification() {}, ownsRequest() { return false; } });
 const busy = () => { process.stderr.write('NATIVE_MAINTENANCE_APP_SERVER_BUSY\n'); throw Error('Native work is active'); };
 try {
-  if (c.codexHome !== p.codexHome) throw Error();
+  if (p.codexHome !== undefined && c.codexHome !== p.codexHome) throw Error();
   let cursor;
   const seen = new Set();
   do {

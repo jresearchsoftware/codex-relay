@@ -66,8 +66,7 @@ def test_bootstrap_only_refreshes_transport_and_rejects_drift(
     template = installed_source / bootstrap.TEMPLATE
     template.parent.mkdir(parents=True)
     # The actual retained release cannot understand the new recover grammar.
-    template.write_bytes(subprocess.check_output(['git', '-C', str(REPO), 'show',
-        '5cac0e4973eaa945b90813ae831724456292a2e0:' + bootstrap.TEMPLATE]))
+    template.write_bytes((REPO / 'deploy/tests/fixtures/historical-5cac/relay-owner-lifecycle.j2').read_bytes())
     original_template = template.read_bytes()
     names = ['owner_lifecycle.py', 'lifecycle.py', 'lifecycle_process.py', 'timing.py', 'config.py', 'installed_config.py',
              'deployment_lock.py', 'git_intent.py', 'repository_source.py']
@@ -144,9 +143,15 @@ def test_bootstrap_only_refreshes_transport_and_rejects_drift(
         assert 'RELAY_OWNER_LIFECYCLE_BLOCKED=' in normal.stderr
         assert bootstrap.bootstrap(config, HEAD, filesystem_root=root) == HEAD
         assert helper.read_bytes() == final
+        # An interrupted full Apply may refresh its helper before current moves.
+        # Re-running the supported bootstrap reuses the already sealed source.
+        helper.write_bytes(bootstrap.render(REPO, install))
+        helper.chmod(0o750)
+        assert bootstrap.bootstrap(config, HEAD, filesystem_root=root) == HEAD
+        assert helper.read_bytes() == final and (install / 'current').readlink() == before
         expected_fetches = [('example/product', HEAD), ('example/product', OLD)]
-        assert fetches == (expected_fetches + [('example/product', prior_revision)] + expected_fetches
-                           if normal_helper_refreshed == 'prior' else expected_fetches * 2)
+        assert fetches == (expected_fetches + [('example/product', prior_revision)] + expected_fetches * 2
+                           if normal_helper_refreshed == 'prior' else expected_fetches * 3)
         (controller / 'deploy/owner_lifecycle.py').write_text('# modified\n')
         with pytest.raises(ValueError, match='bootstrap-controller-drift'):
             bootstrap.bootstrap(config, HEAD, filesystem_root=root)

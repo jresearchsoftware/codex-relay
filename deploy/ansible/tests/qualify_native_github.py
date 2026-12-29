@@ -80,7 +80,7 @@ def play(p, *, standard=False, binary=None, check=False, success=True, namespace
         # particular, a valid namespace must not become the public registry or
         # the adopted owner's active credential state.
         source_tasks = yaml.safe_load((SOURCE / 'deploy/ansible/roles/relay_runtime/tasks/main.yml').read_text())
-        roots = copy.deepcopy(next(task for task in source_tasks if task.get('name') == 'Create namespaced relay directories'))
+        roots = copy.deepcopy(next(task for task in source_tasks if task.get('name') == 'Create the protected Native installation namespaces'))
         roots['loop'] = [row for row in roots['loop'] if row['path'] in [
             '{{ relay_install_root }}', '{{ relay_config_root }}', '{{ relay_state_root }}']]
         assert len(roots['loop']) == 3
@@ -143,7 +143,7 @@ try { console.log(JSON.stringify(await c.request('command/exec', {
 '''
 
 
-def native(p, group_probe()):
+def native(p, command):
     result = run(['/usr/bin/node', '--input-type=module', '--eval', RPC], input=json.dumps({
         **p, 'cwd': str(SOURCE), 'command': command}))
     return json.loads(result.stdout)
@@ -645,9 +645,11 @@ def main():
         copied_group.chmod(0o644)
         assert adoption.activate({**p, 'recovery': True})['eligible']
         run(['systemctl', 'stop', socket_unit, proxy, unit])
-        inactive_gate = {**gate, 'previousActive': {'appServer': {'active': False}, 'appServerSocket': {'active': False}}}
-        write(ROOT / 'gate.json', json.dumps(inactive_gate), 0o600)
-        assert adoption.activate({**p, 'wasActive': False, 'socketWasActive': False})['eligible']
+        native_operation.complete(ROOT / 'operation.json', operation)
+        inactive = native_operation.begin(ROOT / 'operation.json', args.revision, args.revision,
+            {unit: {'active': False, 'enabled': False}, socket_unit: {'active': False, 'enabled': False}}, config_digest='c'*64)
+        assert adoption.activate({**p, 'operation': inactive['operationId'], 'wasActive': False, 'socketWasActive': False})['eligible']
+        native_operation.complete(ROOT / 'operation.json', inactive)
         assert pid(unit) == 0
         events = json.loads((mock / 'events.json').read_text())
         assert sum(e['kind'] == 'issue' for e in events) == sum(e['kind'] == 'retire' for e in events)
@@ -659,7 +661,7 @@ def main():
                   'controllerFreeManagedRuntime': True, 'githubTransport': 'synthetic-loopback',
                   'adoptionRollback': 'PASS', 'standardStaleReproduced': True, 'standardRecovered': True,
                   'repeatPreservedPid': True, 'inactivePreserved': True, 'originalDeploymentNode': 'PASS',
-                  'failedActivationRecovery': 'PASS', 'controllerActiveUnknown': 'PASS',
+                  'failedActivationRecovery': 'PASS', 'foreignNativeOperationHeld': 'PASS',
                   'credentialedCommandDrain': 'PASS',
                   'neighborStandardUninterrupted': 'PASS', 'snapshotPrerequisiteRecovery': 'PASS',
                   'automaticRestartAccounts': 'PASS',

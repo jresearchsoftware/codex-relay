@@ -18,11 +18,11 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 # One actual deployment pin owns both App Server and standalone CLI probes.
-_PIN = re.search(r"^relay_codex_cli_version: '([0-9]+\.[0-9]+\.[0-9]+)'$",
-                 (ROOT / 'deploy/ansible/group_vars/all.yml').read_text(), re.M)
-if not _PIN:
+import yaml
+_PIN = yaml.safe_load((ROOT / 'deploy/ansible/group_vars/all.yml').read_text()).get('relay_codex_cli_version')
+if not isinstance(_PIN, str) or not re.fullmatch(r'[0-9]+[.][0-9]+[.][0-9]+', _PIN):
     raise RuntimeError('Selected Codex CLI version is unavailable')
-VERSION = 'codex-cli ' + _PIN[1]
+VERSION = 'codex-cli ' + _PIN
 NAME = "codex-relay"
 
 

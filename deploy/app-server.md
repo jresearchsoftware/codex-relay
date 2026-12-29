@@ -14,6 +14,7 @@ select the repository's existing Native connection fields:
 "repositoryAppServerTargets": {
   "example-org/sample-project": {
     "socketPath": "/run/example-relay-app-server/control.sock",
+    "codexHome": "/var/lib/example-relay/app-server/codex-home",
     "workspaceRoot": "/var/lib/example-relay/app-server-work/checkouts/sample-project",
     "projectRoot": "/srv/projects/sample-project"
   }

@@ -306,17 +306,15 @@ def observe_target_mutation():
 
 
 def deployment_failure(error, evidence=None):
-    code = str(error).split(';', 1)[0]
-    if code.startswith('INVALID_DEPLOYMENT_CONFIG:'):
-        predicate = code.split(':', 2)[1]
-        if re.fullmatch(r'(?:workflow|deployment|projection|consumer|resolved|explicit|clean)-[a-z-]{1,90}', predicate):
-            code = predicate
-            if predicate == 'workflow-file-unavailable':
+    from config import InvalidConfig
+    from native_operation import NativeOperationError
+    code = error.code if isinstance(error, NativeOperationError) else type(error).__name__
+    if isinstance(error, InvalidConfig):
+        match = re.fullmatch(r'INVALID_DEPLOYMENT_CONFIG:((?:workflow|deployment|projection|consumer|resolved|explicit|clean)-[a-z-]{1,90})', str(error))
+        if match:
+            code = match[1]
+            if code in ['workflow-file-unavailable', 'workflow-regular-file']:
                 code += ':inspect-file-type-and-access'
-            elif predicate == 'workflow-regular-file':
-                code += ':inspect-file-type-and-access'
-    if not re.fullmatch(r'[A-Z][A-Z0-9_]{0,119}|[a-z][a-z-]{0,79}(?::inspect-file-type-and-access)?', code):
-        code = type(error).__name__
     state = _operation.get() or {}
     reference = state.get('log') or (evidence or {}).get('reference') or 'the original protected deployment log'
     if not isinstance(reference, str) or not re.fullmatch(r'[A-Za-z0-9_./-]{1,160}', reference):

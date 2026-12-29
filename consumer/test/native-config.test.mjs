@@ -42,3 +42,12 @@ test('file loader requires explicit regular protected configuration',()=>{
  assert.throws(()=>loadConsumer(),{code:'CONSUMER_CONFIG_INVALID'});
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('Native direct control socket remains inside the owning Codex home',()=>{
+ const value=fresh();
+ value.repositoryAppServerTargets={[value.repository]:{socketPath:'/root/.codex/app-server-control/app-server-control.sock',
+  codexHome:'/root/.codex',workspaceRoot:'/root/.codex/worktrees',projectRoot:'/root/projects/relay'}};
+ const config=validateConsumer(value);
+ assert.equal(resolveAppServerTarget(config,config.repository).socketPath,value.repositoryAppServerTargets[value.repository].socketPath);
+ for(const field of ['workspaceRoot','projectRoot']){const bad=structuredClone(value);bad.repositoryAppServerTargets[value.repository][field]='/root/.codex/app-server-control';rejected(bad);}
+});

@@ -314,7 +314,8 @@ def run(request):
         path = work / 'config.json';path.write_bytes(raw);path.chmod(0o600)
         argv = ['/usr/bin/python3', str(source / 'deploy/relay-deploy.py'), '--config', str(path),
             '--phase', 'install', '--connection', 'local', '--resolved-revision', target,
-            '--expected-installed-head', installed]
+            '--expected-installed-head', installed,
+            '--log-root', '/var/log/' + context['install'].name + '/owner-lifecycle']
         if consumer_revision:
             argv += ['--consumer-revision', consumer_revision]
         if recovery is not None:
@@ -322,6 +323,45 @@ def run(request):
                      '--install-recovery-target', target]
         public_primitive(argv, env=clean_environment())
     print(f'RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested={target};installed={target}', flush=True)
+
+
+DIAGNOSTIC_LOG_ROOT = Path('/var/log')
+DIAGNOSTIC_LOG_NAME = r'relay-[0-9a-f]{12}-[a-z-]{1,40}-[A-Za-z0-9_-]{6,32}[.]log'
+
+
+def read_diagnostic_log(context, name):
+    """Read one fixed protected log, exposing identity and safe counts only."""
+    from native_operation import protected, stamp
+    require(re.fullmatch(DIAGNOSTIC_LOG_NAME, name or ''), 'diagnostic-log-name-invalid')
+    path = DIAGNOSTIC_LOG_ROOT / context['install'].name / 'owner-lifecycle' / name
+    before = protected(path)
+    require(stat.S_IMODE(before.st_mode) in [0o600, 0o640] and before.st_size <= 64*1024*1024,
+            'diagnostic-log-file-unsafe')
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    digest, size, lines = hashlib.sha256(), 0, 0
+    with os.fdopen(descriptor, 'rb') as stream:
+        require(stamp(os.fstat(stream.fileno())) == stamp(before), 'diagnostic-log-changed')
+        while chunk := stream.read(65536):
+            size += len(chunk)
+            require(size <= before.st_size, 'diagnostic-log-changed')
+            digest.update(chunk);lines += chunk.count(b'\n')
+        require(stamp(os.fstat(stream.fileno())) == stamp(before) and size == before.st_size,
+                'diagnostic-log-changed')
+    require(stamp(path.lstat()) == stamp(before), 'diagnostic-log-changed')
+    return {'name': name, 'bytes': size, 'lines': lines, 'sha256': digest.hexdigest(),
+            'content': 'retained-in-protected-host-log'}
+
+
+def diagnose(request):
+    from native_maintenance import installed as inspect
+    match = re.fullmatch(r'diagnose:([0-9a-f]{40})(?::(' + DIAGNOSTIC_LOG_NAME + r'))?', request)
+    require(os.geteuid() == 0 and match is not None, 'native-diagnose-argument-contract')
+    context = inspect(ROOT)
+    require(context['revision'] == match[1], 'native-installed-owner-binding-required')
+    result = {'revision': context['revision'], 'runtime': 'native'}
+    if match[2]:
+        result['log'] = read_diagnostic_log(context, match[2])
+    print('RELAY_NATIVE_DIAGNOSIS=' + json.dumps(result, sort_keys=True))
 
 
 def main(arguments=None, token_stream=None):
@@ -339,12 +379,7 @@ def main(arguments=None, token_stream=None):
             token = git_intent.read_token(sys.stdin.buffer if token_stream is None else token_stream)
             run_git(args[0], token, installed_source=args[2] if len(args) == 3 else None)
         elif args[0].startswith('diagnose:'):
-            from native_maintenance import installed as inspect
-            match = re.fullmatch(r'diagnose:([0-9a-f]{40})', args[0])
-            require(os.geteuid() == 0 and match is not None, 'native-diagnose-argument-contract')
-            context = inspect(ROOT)
-            require(context['revision'] == match[1], 'native-installed-owner-binding-required')
-            print('RELAY_NATIVE_DIAGNOSIS=' + json.dumps({'revision': context['revision'], 'runtime': 'native'}))
+            diagnose(args[0])
         else:
             run(args[0])
         return 0
