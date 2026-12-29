@@ -108,6 +108,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         # source as data/backend input. Never substitute its revision as target.
         from native_reservation_recovery import protect_helper
         protect_helper(root)
+        helper_root = root
         helper_identity = source_identity(root)
         args, retained_context, retained_receipt, preparation_unchanged = bind(args, root)
         root = retained_context['source']
@@ -225,9 +226,18 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         return json.loads(result.stdout)
 
     def inventory():
-        result = target_command(['/usr/bin/python3', '-I', '-c', INVENTORY],
-                              {'namespace': namespace, 'pool': config['environment']['generalRunner']['name'],
-                               'productionService': values['relay_production_runner_service_name']})
+        if reservation_preparation:
+            # This route is already root/local, host-qualified and bound to the
+            # protected original pair. Avoid an unrelated strict remote reader
+            # rejecting the one known partial publication before repair starts.
+            from native_inventory import inventory as observe_inventory
+            result = observe_inventory(namespace, config['environment']['generalRunner']['name'],
+                values['relay_production_runner_service_name'],
+                root=retained_context['install'].parent.parent, recovery_operation=recover)
+        else:
+            result = target_command(['/usr/bin/python3', '-I', '-c', INVENTORY],
+                                  {'namespace': namespace, 'pool': config['environment']['generalRunner']['name'],
+                                   'productionService': values['relay_production_runner_service_name']})
         production = result.get('productionService', values['relay_production_runner_service_name'])
         require(production in ['relay-runner.service', namespace+'-runner.service'], 'PRODUCTION_IDENTITY_UNPROVEN')
         values.update(relay_runner_service_name=production, relay_production_runner_service_name=production)
@@ -300,7 +310,8 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
             if reservation_preparation:
                 preparation_unchanged()
                 return maintain_reserved_pool(config, operation_id, action, guard, pool_guard, root,
-                                              None, None, maintenance_reader=reader, released=True)
+                    None, None, maintenance_reader={'source': str(helper_root),
+                        'helperRevision': helper_identity['revision'], 'recoveryOperation': recover}, released=True)
             if reservation_token is None:
                 return maintain_pool(target, key, config, operation_id, action, guard,
                                      extra_guard=pool_guard, maintenance_reader=reader)
@@ -372,7 +383,8 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 reader = {'source': source}
                 print(preflight_pool(target, key, config, guard, extra_guard=pool_guard,
                                      maintenance_reader=reader), flush=True)
-                operation = target_command(['/usr/bin/python3', '-I', source + '/deploy/native_transition.py'],
+                prepare_source = str(helper_root) if reservation_preparation else source
+                operation = target_command(['/usr/bin/python3', '-I', prepare_source + '/deploy/native_transition.py'],
                     {'action': 'prepare', 'config': config, 'configSha256': config_sha, 'revision': revision,
                      'recover': recover, 'nativeServices': native_services,
                      'desiredInputs': {'configRaw': raw.decode(), 'receipt': receipt,

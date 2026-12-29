@@ -69,6 +69,14 @@ recovery/cleanup, both orphan crash windows and actual public installer
 creation are checked. Released reservation recovery also inspects the complete
 frozen listener cgroup and rejects foreign Workers or incomplete observations
 before package/backend effects.
+Known same-SHA config-write/manifest-write interruption is a separate case.
+The narrowly operation-bound root reader accepts only the original desired
+leaf and previous manifested configuration; ordinary inventory/owner anchors
+and final health remain strict. Helper acquisition can use a fresh protected
+reviewed checkout even when the ordinary bootstrap anchor cannot read that
+partial pair. The product target and original record never change to the
+helper revision. Fully valid foreign-namespace orphan inputs are preserved,
+not reclaimed merely because their JSON schema is valid.
 See the [supported recovery sequence](../../deploy/README.md#recovering-a-same-run-general-pool-in-a-fresh-workflow).
 
 The first immutable root integration run is **1326 passed, 55 failed, 25 skipped**

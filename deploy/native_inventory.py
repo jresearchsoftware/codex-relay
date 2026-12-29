@@ -20,7 +20,7 @@ def stamp(info):
                  ('dev', 'ino', 'mode', 'uid', 'gid', 'nlink', 'size', 'mtime_ns', 'ctime_ns'))
 
 
-def inventory(namespace, pool, production_service, *, root=Path('/')):
+def inventory(namespace, pool, production_service, *, root=Path('/'), recovery_operation=None):
     require(isinstance(namespace,str) and re.fullmatch('[a-z][a-z0-9-]{0,30}',namespace), 'NAMESPACE_INVALID')
     require(isinstance(pool,str) and re.fullmatch('[a-z][a-z0-9-]{0,30}',pool), 'POOL_INVALID')
     require(production_service in ['relay-runner.service',namespace+'-runner.service'], 'PRODUCTION_UNIT_INVALID')
@@ -88,6 +88,13 @@ def inventory(namespace, pool, production_service, *, root=Path('/')):
             return json.loads(raw),raw
         manifest,_=protected_json(release/'artifact-manifest.json',{0o600,0o640})
         original,raw=protected_json(release/'deployment-config.json',{0o600})
+        if recovery_operation is not None:
+            # Only the explicit local root preparation supplies this binding.
+            # The common reader proves the exact interrupted source-owned pair;
+            # ordinary inventory and final verification retain strict snapshots.
+            from native_maintenance import installed
+            original_context=installed(release/'reviewed-source',recovery_operation=recovery_operation)
+            original,raw=original_context['config'],original_context['configRaw'].encode()
         require(isinstance(manifest,dict) and isinstance(original,dict)
                 and all(manifest.get(key)==release.name for key in ['commit','installedRevision','resolvedRevision'])
                 and manifest.get('deploymentConfigSha256')==hashlib.sha256(raw).hexdigest()

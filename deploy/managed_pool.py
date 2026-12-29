@@ -109,6 +109,19 @@ def maintenance_reader_source(contract, selection=None):
             'NATIVE_MAINTENANCE_BINDING_UNPROVEN')
     if selection is None:
         source = (Path('/opt') / namespace / 'current/reviewed-source').resolve(strict=True)
+    elif isinstance(selection, dict) and set(selection) == {'source', 'helperRevision', 'recoveryOperation'}:
+        from native_reservation_recovery import protect_helper
+        from native_operation import read
+        from owner_lifecycle import git
+        source = Path(selection['source'])
+        require(isinstance(selection['helperRevision'], str)
+                and re.fullmatch('[a-f0-9]{40}', selection['helperRevision']), 'NATIVE_MAINTENANCE_BINDING_UNPROVEN')
+        protect_helper(source)
+        require(git(source, 'rev-parse', 'HEAD^{commit}') == selection['helperRevision']
+                and not git(source, 'status', '--porcelain', '--untracked-files=all')
+                and read(Path('/var/lib') / (namespace + '-production-operation.json'))['operationId']
+                    == selection['recoveryOperation'], 'NATIVE_MAINTENANCE_BINDING_UNPROVEN')
+        return source
     elif isinstance(selection, dict):
         require(set(selection) == {'source'} and isinstance(selection['source'], str),
                 'NATIVE_MAINTENANCE_BINDING_UNPROVEN')
@@ -416,6 +429,10 @@ class Host:
                 protected(reader)
                 argv = ['/usr/bin/python3', '-I', str(reader), action,
                         '--installed-source', f'/opt/{namespace}/current/reviewed-source']
+                if (action == 'idle' and namespace == self.contract['namespace']
+                        and isinstance(self.maintenance_reader, dict)
+                        and 'recoveryOperation' in self.maintenance_reader):
+                    argv += ['--recovery-operation', self.maintenance_reader['recoveryOperation']]
                 if namespace != self.contract['namespace']:
                     legacy_argv = [*argv]
                     legacy_argv[3] = 'legacy-obligations'

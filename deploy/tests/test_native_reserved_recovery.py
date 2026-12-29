@@ -171,6 +171,7 @@ def coupled_installer(request, monkeypatch):
         config=loads(json.dumps(value),REPO)
     raw=(json.dumps(config,indent=2)+'\n').encode()
     source_names=['consumer','deploy/ansible/group_vars/all.yml','deploy/installation-contract.json',
+                  'deploy/native_transition.py',
                   'deploy/ansible/roles/relay_runner/templates/relay-managed-pool.service.j2']
     for label in ['original','target','helper']:
         source=root/label;source.mkdir()
@@ -294,7 +295,9 @@ def coupled_installer(request, monkeypatch):
                 assert native_operation.inputs_path(record).read_bytes()==original_record['inputs']
         if same_sha:
             from native_maintenance import installed
-            installed_pair=installed(selected['source'])
+            reader=({'recovery_operation':original_record['value']['operationId']}
+                    if context.get('torn_pair') else {})
+            installed_pair=installed(selected['source'],**reader)
             installed_raw=installed_pair['configRaw'].encode()
             assert installed_raw in [previous_raw,raw]
             manifest_receipt=installed_pair['manifest']['gitConfigReceipt']
@@ -310,6 +313,9 @@ def coupled_installer(request, monkeypatch):
             events.append(('apt',));result={'status':'PASS'}
         elif payload.get('action')=='prepare':
             events.append(('prepare',))
+            if context['root_repair']:
+                assert argv[-1]==str(helper/'deploy/native_transition.py')
+                assert Path(argv[-1]).is_file()
             assert payload['recover']==(None if context['initial'] else original_record['value']['operationId'])
             assert payload['revision']==selected['revision']
             assert payload['desiredInputs']['configRaw'].encode()==raw
@@ -335,6 +341,10 @@ def coupled_installer(request, monkeypatch):
         else:
             assert argv==['/opt/'+namespace+'/relay-native-maintenance','verify']
             events.append(('runtime-verify',))
+            if same_sha:
+                # Final verification never receives the partial-pair exception.
+                from native_maintenance import installed
+                assert installed(selected['source'])['configRaw'].encode()==raw
             host.verify_runtime(store.read()['consumers'])
             result={'status':'NATIVE_RUNTIME_VERIFIED','revision':selected['revision']}
         return SimpleNamespace(returncode=0,stdout=json.dumps(result),stderr='')
@@ -346,10 +356,12 @@ def coupled_installer(request, monkeypatch):
         phase=values['relay_native_phase'];events.append(('backend',phase))
         assert phase in ['stage','apply']
         assert values['relay_native_target']==selected['revision']
+        assert values['relay_source_identity']['revision']==selected['revision']
         assert values['relay_installed_deployment_config'].encode()==raw
         assert values['relay_git_config_receipt']['product_sha']==selected['revision']
         if context['root_repair']:
             assert Path(values['relay_review_root'])==selected['source']
+            assert Path(cwd)==selected['source']/'deploy/ansible'
             assert values['relay_source_archive']==''
             assert values['relay_git_config_receipt']==receipt
         else:
@@ -363,6 +375,10 @@ def coupled_installer(request, monkeypatch):
                 # Model the actual installed-config Ansible effect only here,
                 # after staging, operation creation and pool fencing/drain.
                 selected['snapshot'].write_bytes(raw)
+                if context.get('interrupt')=='after-config-before-manifest':
+                    context['torn_pair']=True
+                    events.append(('installed-config-leaf',hashlib.sha256(raw).hexdigest()))
+                    raise InstallationInterrupted('after-config-before-manifest')
                 manifest=json.loads(selected['manifestPath'].read_text())
                 manifest.update(deploymentConfigSha256=hashlib.sha256(raw).hexdigest(),
                     consumerRevision=values['relay_consumer_revision'],
@@ -377,6 +393,9 @@ def coupled_installer(request, monkeypatch):
     def transport_observer(*args,**kwargs):
         unchanged()
         action=args[2];events.append(('pool',action,kwargs.get('released',False)))
+        if context['root_repair']:
+            assert kwargs['maintenance_reader']=={'source':str(helper),'helperRevision':helper_sha,
+                'recoveryOperation':original_record['value']['operationId']}
         value=original_maintenance(*args,**kwargs)
         if context['initial'] and action=='pause':
             oldproof[0]=copy.deepcopy(store.read()['maintenance']['nativeReservation'])
@@ -611,3 +630,100 @@ def test_same_product_config_only_public_install_recovers_its_original_desired_i
     assert verified['config']['consumer']['generalRunnerPool']['desiredCapacity']==6
     assert case.host.local==case.ids and len(case.host.services)==6
     assert {key:row['labels'] for key,row in case.github.values.items()}==case.labels
+
+
+@pytest.mark.parametrize('coupled_installer',['same-sha'],indirect=True)
+@pytest.mark.parametrize('fault',[None,'foreign-raw','foreign-manifest'])
+def test_source_owned_config_manifest_split_recovers_only_through_original_operation(
+        coupled_installer,fault,capsys):
+    """Real protected partial reader, inputs and pool; backend effects modeled.
+
+    The only initial mutation comes from public install's modeled backend,
+    interrupted immediately after its desired config write. Negative cases
+    alter config/manifest leaves and restore those owned fixture bytes only
+    after the public recovery rejects them. Operation/input are never edited.
+    """
+    import native_operation
+    from native_maintenance import installed
+    case=coupled_installer
+    before=installed(case.selected['source'])
+    previous_manifest=case.selected['manifestPath'].read_bytes()
+    assert before['revision']==case.original['revision']==case.selected['revision']!=case.helper_sha
+    assert before['configRaw'].encode()==case.previous_raw!=case.raw
+    with pytest.raises(InstallationInterrupted,match='after-config-before-manifest'):
+        case.execute(initial=True,interrupt='after-config-before-manifest')
+    pending=native_operation.read(case.record)
+    operation_id=pending['operationId']
+    input_path=native_operation.inputs_path(case.record)
+    original_bytes=case.record.read_bytes(),input_path.read_bytes()
+    old=copy.deepcopy(case.oldproof[0])
+    assert pending['previousRevision']==pending['target_head']==case.selected['revision']
+    assert pending['previousConfig'].encode()==case.previous_raw
+    assert native_operation.read_inputs(case.record,pending)['configRaw'].encode()==case.raw
+    assert case.selected['snapshot'].read_bytes()==case.raw
+    assert case.selected['manifestPath'].read_bytes()==previous_manifest
+    assert case.store.read()['maintenance']['phase']=='drained'
+    assert case.store.read()['maintenance']['operation']==operation_id
+    assert case.store.read()['maintenance']['nativeReservation']==old and len(old)==6
+    assert all(not row['labels'] for row in case.github.values.values())
+    assert ('activate',) not in case.events and ('runtime-verify',) not in case.events and ('complete',) not in case.events
+    # Ordinary/final source inspection must reject this real torn protected pair.
+    with pytest.raises(ValueError,match='INSTALLED_IDENTITY_UNPROVEN'):
+        installed(case.selected['source'])
+    previous=installed(case.selected['source'],recovery_operation=operation_id)
+    assert previous==before and previous['configRaw'].encode()==case.previous_raw
+    assert recovery.desired_pair(case.record,pending,previous)['configRaw'].encode()==case.raw
+    case.unchanged()
+    if fault:
+        if fault=='foreign-raw':
+            unknown=json.loads(case.raw)
+            unknown['consumer']['validationWorkflow']='.github/workflows/unknown-input.yml'
+            case.selected['snapshot'].write_text(json.dumps(unknown,indent=2)+'\n')
+        else:
+            foreign=json.loads(previous_manifest)
+            foreign['gitConfigReceipt']['product_repository']='foreign/product'
+            case.selected['manifestPath'].write_text(json.dumps(foreign))
+        foreign_bytes=case.selected['snapshot'].read_bytes(),case.selected['manifestPath'].read_bytes()
+        case.events.clear()
+        with pytest.raises(ValueError):
+            installed(case.selected['source'],recovery_operation=operation_id)
+        with pytest.raises(ValueError):case.execute(root_repair=True)
+        assert not any(event[0] in ['apt','backend','activate','complete'] for event in case.events)
+        assert (case.record.read_bytes(),input_path.read_bytes())==original_bytes
+        assert (case.selected['snapshot'].read_bytes(),case.selected['manifestPath'].read_bytes())==foreign_bytes
+        assert case.store.read()['maintenance']['nativeReservation']==old
+        assert all(not row['labels'] for row in case.github.values.values())
+        # Restore only this deliberately changed fixture data, never its record.
+        case.selected['snapshot'].write_bytes(case.raw)
+        case.selected['manifestPath'].write_bytes(previous_manifest)
+        case.unchanged()
+    case.events.clear()
+    with pytest.raises(ValueError,match='HOLDER_STILL_LIVE'):
+        case.execute(root_repair=True)
+    assert not any(event[0] in ['apt','backend','activate','complete'] for event in case.events)
+    assert case.selected['manifestPath'].read_bytes()==previous_manifest
+    assert (case.record.read_bytes(),input_path.read_bytes())==original_bytes
+    case.release_old();case.events.clear()
+    case.execute(root_repair=True)
+    output=capsys.readouterr().out
+    assert 'RELAY_RESERVATION_RECOVERY=RUNTIME_PREPARED;operation='+operation_id in output
+    assert ';helper='+case.helper_sha+';target='+case.selected['revision']+';deployment=pending' in output
+    assert 'RELAY_DEPLOYMENT_RESULT=PASS' not in output and ('complete',) not in case.events
+    assert (case.record.read_bytes(),input_path.read_bytes())==original_bytes
+    paired=installed(case.selected['source'])
+    assert paired['revision']==before['revision'] and paired['configRaw'].encode()==case.raw
+    assert paired['manifest']['gitConfigReceipt']==case.receipt
+    assert 'maintenance' not in case.store.read()
+    assert case.events.index(('pool','drain',True))<case.events.index(('apt',))<case.events.index(('backend','stage'))
+    assert case.events.index(('backend','apply'))<case.events.index(('activate',))<case.events.index(('runtime-verify',))
+    assert case.events.index(('runtime-verify',))<case.events.index(('pool','recover-reservation',True))
+    assert {key:row['labels'] for key,row in case.github.values.items()}==case.labels
+    assert case.host.local==case.ids and len(case.host.services)==6
+    case.events.clear();case.execute()
+    assert 'RELAY_DEPLOYMENT_RESULT=PASS' in capsys.readouterr().out
+    assert not case.record.exists() and not input_path.exists() and 'maintenance' not in case.store.read()
+    assert case.events.index(('pool','resume',False))<case.events.index(('complete',))
+    assert case.proofs[-1]!=old and case.proofs[-1]['primary']['jobId']//1000==731
+    assert len(case.proofs[-1])==6
+    assert installed(case.selected['source'])['revision']==before['revision']
+    assert case.host.local==case.ids and {key:row['labels'] for key,row in case.github.values.items()}==case.labels

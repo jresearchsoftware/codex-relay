@@ -213,6 +213,16 @@ def _sync_directory(path):
         os.close(descriptor)
 
 
+def _require_orphan_installation(record_path, data):
+    """Only this installation's non-authoritative input residue is reclaimable."""
+    config = _decode_inputs(data['configRaw'])
+    environment = config.get('environment')
+    namespace = environment.get('namespace') if isinstance(environment, dict) else None
+    require(isinstance(namespace, str) and re.fullmatch('[a-z][a-z0-9-]{0,30}', namespace)
+            and namespace != 'root' and Path(record_path).name == namespace + '-production-operation.json',
+            'INPUTS_ORPHAN_INSTALLATION_MISMATCH')
+
+
 def begin(path, target, previous, services, *, config_digest, previous_config=None, recover=None,
           desired_inputs=None, owner_uid=0):
     """The caller holds the existing host deployment mutex throughout Apply."""
@@ -233,6 +243,7 @@ def begin(path, target, previous, services, *, config_digest, previous_config=No
     orphan = None
     if snapshot.exists() or snapshot.is_symlink():
         orphan = _read_inputs_frame(snapshot, owner_uid=owner_uid)
+        _require_orphan_installation(path, orphan['data'])
         orphan_stamp = stamp(snapshot.lstat())
     value = validate({'schemaVersion': '2', 'state': 'RECOVERY_REQUIRED', 'phase': 'apply',
                       'target_head': target, 'operationId': str(uuid.uuid4()),
@@ -240,9 +251,11 @@ def begin(path, target, previous, services, *, config_digest, previous_config=No
                       'previousRevision': previous, 'previousActive': services})
     if desired_inputs is not None:
         _validate_inputs(desired_inputs, target, config_digest)
-    # The caller still holds the deployment mutex. A valid input without its
-    # record precedes all product effects or follows verified completion; it
-    # grants no operation authority. Reclaim it, never adopt its old UUID.
+        if orphan is not None:
+            _require_orphan_installation(path, desired_inputs)
+    # The caller still holds the deployment mutex. A valid same-installation
+    # input without its record precedes all product effects or follows verified
+    # completion. Reclaim that residue, never adopt its old UUID as authority.
     require(not path.exists() and not path.is_symlink(), 'RECORD_CHANGED')
     if orphan is not None:
         require(_read_inputs_frame(snapshot, owner_uid=owner_uid) == orphan

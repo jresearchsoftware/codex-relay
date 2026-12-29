@@ -37,7 +37,7 @@ def service(unit):
     return dict(row.split('=', 1) for row in result.stdout.decode().splitlines() if '=' in row)
 
 
-def installed(source, *, current_required=True):
+def installed(source, *, current_required=True, recovery_operation=None):
     """The installed source/configuration are evidence, never desired inputs."""
     source = Path(source).resolve(strict=True)
     revision, release = source.parent.name, source.parent
@@ -55,6 +55,42 @@ def installed(source, *, current_required=True):
     source_raw = files.read(str(source / '.relay-source.json'))
     config_raw = files.read(str(release / 'deployment-config.json'), modes={0o600})
     manifest, identity, config = map(json.loads, (manifest_raw, source_raw, config_raw))
+    if recovery_operation is not None:
+        from native_operation import read, read_inputs
+        require(re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', recovery_operation),
+                'RECOVERY_OPERATION_INVALID')
+        operation_path = install.parent.parent / 'var/lib' / (install.name + '-production-operation.json')
+        operation = read(operation_path)
+        require(operation['operationId'] == recovery_operation
+                and revision in [operation['previousRevision'], operation['target_head']],
+                'RECOVERY_OPERATION_CHANGED')
+        original_inputs = read_inputs(operation_path, operation)
+        if manifest.get('deploymentConfigSha256') != hashlib.sha256(config_raw).hexdigest():
+            previous = operation['previousConfig']
+            require(manifest.get('runtime') == 'native'
+                    and operation['previousRevision'] == operation['target_head'] == revision
+                    and previous is not None and original_inputs is not None
+                    and config_raw == original_inputs['configRaw'].encode()
+                    and hashlib.sha256(config_raw).hexdigest() == operation['configSha256']
+                    and manifest.get('deploymentConfigSha256') == hashlib.sha256(previous.encode()).hexdigest(),
+                    'RECOVERY_PUBLICATION_PAIR_UNPROVEN')
+            # This exact interrupted source-owned write has the desired leaf
+            # and previous manifest. Read the verified previous context for
+            # inactivity; never publish a guessed manifest or report final health.
+            config_raw = previous.encode()
+            config = json.loads(previous)
+            if config['environment']['localApply'].get('source') == 'git':
+                from git_source_locator import operation_receipt
+                operation_receipt(config, revision, manifest.get('gitConfigReceipt'), config_raw)
+            else:
+                previous_receipt = manifest.get('gitConfigReceipt')
+                repository = config['source']['repository'].removeprefix('https://github.com/').removeprefix(
+                    'git@github.com:').removesuffix('.git')
+                require(isinstance(previous_receipt, dict)
+                        and previous_receipt.get('product_sha') == revision
+                        and previous_receipt.get('product_repository') == repository
+                        and previous_receipt.get('config_sha256') == hashlib.sha256(config_raw).hexdigest(),
+                        'RECOVERY_PUBLICATION_PAIR_UNPROVEN')
     require(all(manifest.get(key) == revision for key in ['commit', 'installedRevision', 'resolvedRevision'])
             and identity.get('revision') == revision and manifest.get('gitTree') == identity.get('tree')
             and manifest.get('deploymentConfigSha256') == hashlib.sha256(config_raw).hexdigest()
@@ -315,9 +351,12 @@ def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['verify', 'idle', 'transition-policy', 'legacy-obligations'])
     parser.add_argument('--installed-source', type=Path)
+    parser.add_argument('--recovery-operation')
     args = parser.parse_args(arguments)
     require(os.geteuid() == 0, 'ROOT_REQUIRED')
-    context = installed(args.installed_source or Path(__file__).resolve().parents[1])
+    require(args.recovery_operation is None or args.action == 'idle', 'RECOVERY_IDLE_ONLY')
+    context = installed(args.installed_source or Path(__file__).resolve().parents[1],
+                        recovery_operation=args.recovery_operation)
     actions = {'verify': verify, 'idle': idle, 'transition-policy': transition_policy,
                'legacy-obligations': legacy_obligations}
     result = actions[args.action](context)

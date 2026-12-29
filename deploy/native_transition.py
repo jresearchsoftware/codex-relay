@@ -53,7 +53,11 @@ def original_context(install, record=None):
     current = install / 'current'
     if not os.path.lexists(current):
         return None
-    context = maintenance.installed(current / 'reviewed-source')
+    try:
+        context = maintenance.installed(current / 'reviewed-source')
+    except ValueError:
+        operation.require(record is not None, 'ORIGINAL_SOURCE_UNPROVEN')
+        context = maintenance.installed(current / 'reviewed-source', recovery_operation=record['operationId'])
     if record and record['previousRevision'] not in ['none', context['revision']]:
         source = install / 'releases' / record['previousRevision'] / 'reviewed-source'
         # transition-policy verifies the original full tree against its frozen

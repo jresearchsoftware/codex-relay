@@ -151,6 +151,43 @@ If runtime/identity/idle verification fails, the pool stays fenced and that same
 operation remains pending; inspect its protected log and continue the bounded
 root recovery. There is no generic Ansible or skip-verification escape route.
 
+A same-SHA interruption can occur between the source-owned configuration write
+and the following manifest write. The explicit preparation reader accepts only
+that known pair: exact desired leaf from the original protected input plus the
+previous manifest bound to `previousConfig`, the same product tree/namespace and
+original UUID. It uses the previous context only for inactivity observation.
+Ordinary inventory, owner anchors and final runtime verification stay strict;
+unknown bytes, foreign manifests or missing provenance still hold. The original
+target backend completes the interrupted publication before eligibility returns.
+
+The helper need not have been acquired before that interruption. If the normal
+owner bootstrap's strict installed anchor cannot read the known partial pair,
+the same root administrator can acquire a fresh reviewed source checkout in a
+root-only directory through the ordinary source acquisition route, then invoke
+the preparation phase above. Use the approved **full** helper SHA, independently
+of the immutable operation target; do not edit the installed record or files:
+
+```sh
+umask 077
+recovery_dir=$(mktemp -d /root/relay-native-recovery.XXXXXXXX)
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+git -c core.hooksPath=/dev/null -c core.fsmonitor=false clone --template= \
+  --no-checkout --no-hardlinks https://github.com/jresearchsoftware/codex-relay.git \
+  "$recovery_dir/source"
+git -c core.hooksPath=/dev/null -c core.fsmonitor=false -C "$recovery_dir/source" \
+  fetch --no-tags origin APPROVED_HELPER_FULL_SHA
+git -c core.hooksPath=/dev/null -c core.fsmonitor=false -C "$recovery_dir/source" \
+  checkout --detach APPROVED_HELPER_FULL_SHA
+test "$(git -C "$recovery_dir/source" rev-parse HEAD)" = APPROVED_HELPER_FULL_SHA
+```
+
+Substitute that checkout's `deploy/relay-deploy.py` for the helper path in the
+preparation command. Fresh Git administration belongs to root and contains no
+borrowed worktree metadata or hooks. Before privileged source validation the
+entrypoint checks all helper/Git parents, ownership, ordinary inode types and
+write permissions; it then checks clean tracked bytes and the source identity.
+No General Runner can select this root-only phase through its sudo interface.
+
 Then dispatch the ordinary fresh `recover` workflow. Its new primary/peer
 reservation proof permits continuation of the same original operation. Only
 successful installation, real runtime verification and complete pool resumption

@@ -42,7 +42,7 @@ def record(monkeypatch):
                     return info
 
             monkeypatch.setattr(operation, 'Path', FixturePath)
-        yield root / 'production-operation.json'
+        yield root / 'example-production-operation.json'
 
 
 def test_interrupted_apply_retains_original_identity_and_service_intent(record):
@@ -136,7 +136,8 @@ def test_no_synthetic_recovery_or_execution_fields_are_accepted(record):
         operation.atomic(record, {**value, 'task': 414}, owner_uid=OWNER_UID)
 
 
-def desired(raw=' {"setting": "desired", "label": "тест"}\n', *, target='a' * 40, consumer=None):
+def desired(raw=' {"environment":{"namespace":"example"},"setting": "desired", "label": "тест"}\n',
+            *, target='a' * 40, consumer=None):
     digest = hashlib.sha256(raw.encode()).hexdigest()
     return {'configRaw': raw, 'receipt': {'source': 'owner-file', 'product_sha': target,
             'config_sha256': digest, 'workflow_run_id': 101},
@@ -262,7 +263,7 @@ def test_completed_operation_orphan_is_reclaimed_for_a_new_pair_and_uuid(record,
     assert not record.exists()
     assert operation.read_inputs(record, value, owner_uid=OWNER_UID) == desired()
     monkeypatch.setattr(operation, '_sync_directory', sync_directory)
-    data = desired('{"setting":"next configuration"}\n', target='b' * 40)
+    data = desired('{"environment":{"namespace":"example"},"setting":"next configuration"}\n', target='b' * 40)
     following = begin_inputs(record, data, target='b' * 40)
     assert following['operationId'] != value['operationId']
     assert operation.read_inputs(record, following, owner_uid=OWNER_UID) == data
@@ -274,6 +275,67 @@ def test_valid_orphan_can_be_reclaimed_by_a_caller_without_optional_input(record
     following = operation.begin(record, 'b' * 40, 'a' * 40, {}, config_digest='d' * 64, owner_uid=OWNER_UID)
     assert following['operationId'] != first['operationId']
     assert operation.read_inputs(record, following, owner_uid=OWNER_UID) is None
+
+
+@pytest.mark.parametrize('with_inputs', [True, False])
+def test_fully_valid_foreign_installation_orphan_cannot_be_replaced_or_cleaned(record, with_inputs):
+    """A different installation's real valid frame has no authority at this path."""
+    foreign_record = record.with_name('other-production-operation.json')
+    foreign_data = desired('{"environment":{"namespace":"other"},"setting":"foreign"}\n', target='b' * 40)
+    foreign_value = begin_inputs(foreign_record, foreign_data, target='b' * 40)
+    assert operation.read_inputs(foreign_record, foreign_value, owner_uid=OWNER_UID) == foreign_data
+    foreign_snapshot = operation.inputs_path(foreign_record)
+    snapshot = operation.inputs_path(record)
+    snapshot.write_bytes(foreign_snapshot.read_bytes()); snapshot.chmod(0o600)
+    before = snapshot.read_bytes(), operation.stamp(snapshot.lstat())
+    foreign_before = foreign_record.read_bytes(), foreign_snapshot.read_bytes()
+    assert not record.exists() and snapshot.lstat().st_uid == OWNER_UID
+    with pytest.raises(operation.NativeOperationError, match='INPUTS_ORPHAN_INSTALLATION_MISMATCH'):
+        if with_inputs:begin_inputs(record)
+        else:operation.begin(record, 'a' * 40, 'none', {}, config_digest='d' * 64, owner_uid=OWNER_UID)
+    assert not record.exists()
+    assert (snapshot.read_bytes(), operation.stamp(snapshot.lstat())) == before
+    assert (foreign_record.read_bytes(), foreign_snapshot.read_bytes()) == foreign_before
+
+
+def test_own_orphan_cannot_be_replaced_by_another_namespace_desired_input(record):
+    begin_inputs(record)
+    record.unlink()
+    snapshot = operation.inputs_path(record)
+    before = snapshot.read_bytes(), operation.stamp(snapshot.lstat())
+    foreign_data = desired('{"environment":{"namespace":"other"},"setting":"new"}\n', target='b' * 40)
+    with pytest.raises(operation.NativeOperationError, match='INPUTS_ORPHAN_INSTALLATION_MISMATCH'):
+        begin_inputs(record, foreign_data, target='b' * 40)
+    assert not record.exists() and (snapshot.read_bytes(), operation.stamp(snapshot.lstat())) == before
+
+
+@pytest.mark.parametrize('basename', ['production-operation.json', 'example-other-operation.json',
+                                     'example-production-operation.json.backup'])
+def test_orphan_reclamation_requires_exact_canonical_record_basename(record, basename):
+    begin_inputs(record)
+    record.unlink()
+    alias = record.with_name(basename)
+    snapshot = operation.inputs_path(alias)
+    original_snapshot = operation.inputs_path(record)
+    snapshot.write_bytes(original_snapshot.read_bytes()); snapshot.chmod(0o600)
+    before = snapshot.read_bytes(), original_snapshot.read_bytes()
+    with pytest.raises(operation.NativeOperationError, match='INPUTS_ORPHAN_INSTALLATION_MISMATCH'):
+        begin_inputs(alias)
+    assert not alias.exists() and not record.exists()
+    assert (snapshot.read_bytes(), original_snapshot.read_bytes()) == before
+
+
+@pytest.mark.parametrize('environment', [None, {}, {'namespace': None}, {'namespace': '../example'},
+                                        {'namespace': 'root'}, {'namespace': 'Example'}])
+def test_orphan_without_a_valid_bound_namespace_cannot_be_reclaimed(record, environment):
+    data = desired(json.dumps({'environment': environment, 'setting': 'unbound'}))
+    begin_inputs(record, data)
+    record.unlink()
+    snapshot = operation.inputs_path(record)
+    before = snapshot.read_bytes()
+    with pytest.raises(operation.NativeOperationError, match='INPUTS_ORPHAN_INSTALLATION_MISMATCH'):
+        begin_inputs(record)
+    assert not record.exists() and snapshot.read_bytes() == before
 
 
 def test_orphan_replacement_rechecks_that_no_operation_was_created(record, monkeypatch):
@@ -409,10 +471,11 @@ def test_invalid_desired_input_never_creates_record_or_snapshot(record, fault):
 
 def test_completion_removes_only_the_matching_record_and_its_private_input(record):
     first = begin_inputs(record)
-    other = record.with_name('other-operation.json')
-    second = begin_inputs(other, desired(target='b' * 40), target='b' * 40)
+    other = record.with_name('other-production-operation.json')
+    other_data = desired('{"environment":{"namespace":"other"},"setting":"other"}', target='b' * 40)
+    second = begin_inputs(other, other_data, target='b' * 40)
     before = other.read_bytes(), operation.inputs_path(other).read_bytes()
     operation.complete(record, first, owner_uid=OWNER_UID)
     assert not record.exists() and not operation.inputs_path(record).exists()
     assert (other.read_bytes(), operation.inputs_path(other).read_bytes()) == before
-    assert operation.read_inputs(other, second, owner_uid=OWNER_UID) == desired(target='b' * 40)
+    assert operation.read_inputs(other, second, owner_uid=OWNER_UID) == other_data

@@ -69,8 +69,9 @@ def bind(args, helper_root, *, filesystem_root=Path('/')):
     require(operation['operationId'] == args.install_recovery_operation
             and operation['target_head'] == args.install_recovery_target,
             'RESERVATION_RECOVERY_PAIR_CHANGED')
-    target = installed(install / 'releases' / operation['target_head'] / 'reviewed-source', current_required=False)
-    current = installed(install / 'current/reviewed-source')
+    target = installed(install / 'releases' / operation['target_head'] / 'reviewed-source',
+                       current_required=False, recovery_operation=operation['operationId'])
+    current = installed(install / 'current/reviewed-source', recovery_operation=operation['operationId'])
     desired = desired_pair(path, operation, target)
     raw = desired['configRaw'].encode()
     config = loads(raw.decode(), helper_root)
@@ -103,8 +104,8 @@ def bind(args, helper_root, *, filesystem_root=Path('/')):
                 and receipt.get('config_sha256') == operation['configSha256'],
                 'RESERVATION_RECOVERY_RECEIPT_CHANGED')
     def unchanged():
-        checked = installed(target['source'], current_required=False)
-        active = installed(install / 'current/reviewed-source')
+        checked = installed(target['source'], current_required=False, recovery_operation=operation['operationId'])
+        active = installed(install / 'current/reviewed-source', recovery_operation=operation['operationId'])
         require(read(path) == operation and path.read_bytes() == before
                 and active['revision'] in [operation['previousRevision'], operation['target_head']]
                 and (active['revision'] == operation['target_head'] and active['configRaw'].encode() == raw
