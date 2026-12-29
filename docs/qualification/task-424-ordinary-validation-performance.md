@@ -27,9 +27,12 @@ alone does not establish hosted latency or steady-state performance.
 Historical full-main [run 52534404390](https://github.com/jresearchsoftware/codex-relay/actions/runs/52534404390),
 attempt 1, exact `8e6bf0c`, recorded 1,163 passes, 465 attributable Standard
 skips, pytest 101.22 s, paired refresh 8 passes in 9.38 s, Deployment occupancy
-134 s, total six-job occupancy 437 runner-seconds and critical path 141 s.
+134 s, total six-job occupancy 337 runner-seconds and critical path 141 s.
 Critical path means run creation to the latest job completion, not `updated_at`;
 occupancy sums each job's completed-minus-started time, including the aggregate.
+The six job durations are Source 68 + Deployment 134 + CLI 68 + Installed 52 +
+Publisher 12 + aggregate 3 = 337 runner-seconds. An earlier handoff arithmetic
+total of 437 was incorrect and was corrected during independent review.
 API timestamps have one-second precision. Earliest job start was 2 s after run
 creation; Deployment preparation used about 15 s, the ordinary step 106 s
 including dependency installation, and paired refresh about 10 s. No case-report
