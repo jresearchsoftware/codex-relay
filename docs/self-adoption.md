@@ -38,10 +38,15 @@ separately from candidate root/nested AGENTS, boot, Skills and role definitions.
 Task #367 freezes increment A's accepted source
 `aab3981e762ee5188041f4cc836076df5c1ed5cb` before candidate routes. Its six-role
 Native distribution is a proposal until independent acceptance and integration;
-its files cannot govern their own development or assessment. The assignment's
-Deliberative hold requires substantive assessment for owner discussion before
-approval. It authorizes no merge, closure, publication, Apply or external
-consumer change.
+its files cannot govern their own development or assessment. The original
+28 December assignment held APPROVE for substantive owner discussion and
+authorized no integration or publication. The [29 December owner resolution](https://github.com/jresearchsoftware/codex-relay/issues/367#issuecomment-8179883982)
+records completed deliberation and bounded consumer qualification. The current
+Issue authorizes final independent acceptance if warranted, guarded PM merge
+and standard automatic Shared Publisher publication of Relay 13.0.0 after
+successful main CI. The Developer continuation still executes no merge,
+closure, release, Apply or consumer change; actual publication and remaining
+completion conditions require their own verified results.
 
 The following bindings preserve earlier source and attempt evidence; their
 historical delivery descriptions do not reactivate retired new-release paths.

@@ -5,8 +5,15 @@ Authority: [Task #367](https://github.com/jresearchsoftware/codex-relay/issues/3
 Accepted execution/review guidance is frozen at
 `aab3981e762ee5188041f4cc836076df5c1ed5cb`; candidate rules are proposals.
 The PR identifies the exact reviewed candidate and current validation frontier.
-Deliberative assessment returns to the owner before APPROVE. This record supplies
-implementation evidence, not independent acceptance or completed live adoption.
+The [29 December owner continuation](https://github.com/jresearchsoftware/codex-relay/issues/367#issuecomment-8179883982)
+accepts Python 3.11+, records completed deliberation and authorizes final
+independent assessment and APPROVE if warranted. The comment is qualification
+and authority evidence, not independent PR approval or consumer rollout.
+The current Issue, updated on 29 December at 08:46:27 UTC, explicitly authorizes
+guarded PM integration and the
+standard automatic Shared Publisher publication of Relay 13.0.0 after successful
+main CI. This Developer continuation retains its narrower source/PR handoff
+scope and executes none of those later actions.
 
 ## Distribution and allocation
 
@@ -50,7 +57,8 @@ receipt, plans by default and preflights conflicts before writes.
 Operational cost: Python **3.11+**, standard library only, and the explicit role
 projection command after native Skill installation. No Relay development checkout,
 Node, credential Broker or admin privilege is required by this package. This
-choice and its cost are inputs to Deliberative assessment.
+choice and its cost were accepted by the owner on 29 December in the linked
+continuation; that acceptance changes no consumer-owned toolchain or settings.
 
 ## Structural and lifecycle evidence
 
@@ -99,14 +107,16 @@ The first Candidate check also exposed three tests tied to superseded local
 guide paths/anchors. They now verify portable role entrypoints, local overlays,
 original startup precedence and the frozen Controller compatibility route.
 
-## Runtime evidence still missing
+## Runtime qualification and retained limits
 
-The supported session tools expose roles for this Relay project but provide no
+During the 28 December implementation, the supported session tools exposed
+roles for this Relay project but provided no
 fixture-root launch/role-discovery/role-verification operation. Collaboration
-spawn has no cwd/Project Root argument. Available App observation tools cannot
-create the required clean fixture session. No separate CLI worker or private RPC
-was used as a substitute. TOML presence, status and this session's role list do
-not establish fresh fixture discovery.
+spawn had no cwd/Project Root argument; available App observation tools could
+not create that clean fixture session. No separate CLI worker or private RPC
+was substituted. The original structural evidence did not establish runtime
+discovery; the attributable PM exercise below now supplies the required bounded
+observation.
 
 The installed CLI reports `codex-cli 0.180.0`. A bounded source inspection of
 upstream `rust-v0.180.0` (`cc8ab2ea5654c15673ca3095fee461c88429a0c3`)
@@ -116,33 +126,97 @@ is distinct from static schema generation. The [debug prompt entrypoint](https:/
 reads auth/config and starts a thread, so it was not run as an alleged pure
 inspection. No alternative worker, server or private RPC was launched.
 
-Therefore actual six-role discovery, bounded candidate Developer delegation and
-attributable return, independent Reviewer capability and PM handoff **in the
-clean non-Relay fixture remain unverified**. The requested profile is
-`gpt-6.1-sol / xhigh`; child actual model/effort telemetry is unavailable.
-Coordinator's supported native App metadata separately reported that requested
-profile. That observation does not qualify candidate fixture behavior.
+### PM exercise on 29 December 2026
 
-The responsible next actor needs a supported fresh-session launch/readback in
-the intended trusted non-Relay project and an actual bounded team exercise.
-Until required evidence is supplied or the owner explicitly dispositions it,
-the implementation handoff remains incomplete/Draft. Source checks cannot waive
-that condition. Windows candidate role discovery is likewise unverified. A usable disposable
-Git fixture with its actual local provider, lock, projected Skill/roles and
-requested profile can be retained using the existing qualifier's
-`--keep-fixture <new-absolute-directory>` option. Its path, package hash and Git
-head belong in the private assignment handoff; the public evidence needs no
-private routing history.
+The owner account `foal` (GitHub user ID `458209`) published the
+[primary PM qualification and continuation](https://github.com/jresearchsoftware/codex-relay/issues/367#issuecomment-8179883982)
+at 08:45:41 UTC. It identifies PR #413 head
+`6091cee9e78d777314db74c1d247e84a19942c30` and a fresh Native Standard managed
+worktree in a separate non-Relay consumer at clean Git revision
+`9629cde12958be3033c147920fae28c3e0692a5e`.
+
+| Observation | Attributable result |
+| --- | --- |
+| Toolchain | VibeVM 1.0.12, Relay 13.0.0, Python 3.11.2. |
+| Exact candidate material | All 17 installed files and 16 source hashes matched the selected candidate fixture. The portable package remains `sha256:6d6619ed5125014834aac4d08dda5b2fc23e059a23f0269a4e0157c77ccf94a7`. |
+| Effective discovery | Native `spawn_agent` offered architect, bigboss, coordinator, developer, project_manager and reviewer before changes. This is runtime evidence beyond TOML presence. |
+| Bounded Developer | One custom Developer returned `count_nonblank(lines)` using `sum(1 for line in lines if line.strip())`; 6/6 examples passed. |
+| Independent Reviewer | A fresh custom Reviewer independently exercised the exact returned artifact; 14/14 cases passed, including Unicode and generators. |
+| Return and PM handoff | PM verified both attributable returns and the Coordinator handoff. The consumer worktree remained clean; the fixture is retained for reuse. |
+| Profiles | Coordinator App metadata and Developer request were `gpt-6.1-sol / xhigh`. Actual child model/effort telemetry was unavailable; Reviewer used inherited defaults. |
+
+This exercise supplies the previously missing bounded clean-consumer discovery,
+delegation/return, independent Reviewer capability and PM-handoff proof. It does
+not establish that every role performed a full assignment: architect, bigboss,
+project_manager and coordinator were discovery-only observations. Windows was
+outside the exercise, and actual child profile remains `UNAVAILABLE`.
+Independent exact-head PR acceptance remains the assigned Reviewer's duty.
+
+The continuation changes documentation/evidence only. The 22-file public package,
+17-file projected Skill, six role definitions and frozen release history retain
+their exact reviewed bytes, so the matching lifecycle and PM runtime evidence
+are reused. The earlier implementation's disposable fixture can also be retained
+with `--keep-fixture <new-absolute-directory>`; its private path/Git binding is
+navigation, not a second authority or a substitute for the PM observation.
+
+## Compatibility with the refreshed main
+
+On 29 December, refreshed `main` was
+`c7460990234cd046b95fe33218a1c0fcc4d83c17`. Issue #411 is the closed Broker/refresh
+Task integrated through PR #412 at that commit; #409 was integrated through
+PR #410 at `c46c9484d2e9f16b39e69705ab1e5b86f887144c`.
+The original accepted guidance freeze remains
+`aab3981e762ee5188041f4cc836076df5c1ed5cb`.
+
+A three-way merge preview against that main has no conflicts. The only paths
+changed by both increments are `docs/architecture.md` and
+`docs/codex/native-workflow.md`. The rendered result retains main's independent
+Broker/Project Root refresh guidance and the local notification binding to
+Dispatcher 1.1.0. The portable Native Skill uses the public Writer/Reviewer
+interface and consumer-local operational bindings; it imports no Controller
+App-auth module or refresh workflow. Main's product/runtime changes are not
+absorbed into this branch or reimplemented by increment B. A disposable
+extraction of that preview passed the candidate link/credential scanner, root
+structural self-adoption verifier and nine package/role lifecycle tests; it
+started no Codex worker or runtime session.
+
+## Automatic publication effect of a future merge
+
+The existing `.github/workflows/publish-guidance.yml` listens for successful
+`Public CI` from a push to `main` and invokes Shared Publisher with `mode: publish`,
+the exact accepted source and `vibe-publisher.json`. That binding selects
+`org.jresearch.ai/codex-relay` and the external
+`jrs-vibevm/org.jresearch.ai.codex-relay` distribution. Therefore a future
+integrated main push can automatically publish the prepared 13.0.0 package after
+its source/CI/immutability checks; Ready and PR checks themselves do not trigger
+that main-publication route. The current Issue explicitly includes that standard
+automatic publication in
+the owner's PM continuation authority, while actual publication still needs
+independent post-integration readback. The installed routing projection retains
+its existing Project Root refresh effect; #411's new dedicated template is not
+itself an already-published consumer projection. PM must account for those
+actual effects. On 29 December PM also verified that this workflow is active
+and an anonymous read-only destination ref lookup found no `v13.0.0` tag at that
+observation. This is eligibility evidence, not a reservation or publication
+result. This Developer continuation does not merge, invoke publication, modify
+a consumer or perform Apply.
 
 ## Boundaries and remaining obligations
 
 No merge, Issue closure, release publication, Apply, consumer rollout or external
-repository mutation was performed or authorized here. Controller/Rust retirement,
-Broker/runtime, refresh workflow and deployment separation remain stage C.
-Concurrent Dispatcher work is independent; notifications use its separately
-selected Skill/client and local permission, with no runtime copied here.
+repository mutation is performed by this Developer continuation. The owner has
+separately authorized PM's guarded integration and standard automatic Relay
+13.0.0 publication, while other external changes, separate releases, production
+Apply and rollout remain outside that authority. Controller/Rust retirement,
+deployment redesign and Apply remain outside B.
+The Broker/refresh stage-C source result is already integrated through #412;
+its deployment/adoption is separate. This is compatibility evidence, not new
+B implementation scope.
+The integrated Dispatcher update remains independent; notifications use its
+separately selected Skill/client and local permission, with no runtime copied here.
 
 Small Improvements discovery found #330 and #314. Their accepted source routing
-already exists; remaining role-behavior qualification depends on the same absent
-fresh-session capability. They remain open with their existing owners; this
-change neither fabricates that proof nor changes unrelated policy to close them.
+already exists. The new PM exercise tests portable role execution, not their
+separate substantive FPF applicability/source-access criteria. Those Issues
+retain their own remaining verification and closure authority; this continuation
+does not change unrelated policy or close them.
