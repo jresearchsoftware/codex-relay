@@ -333,6 +333,10 @@ def coupled_installer(request, monkeypatch):
             if context['root_repair']:
                 assert argv[-1]==str(helper/'deploy/native_transition.py')
                 assert Path(argv[-1]).is_file()
+                assert payload['recoveryHelper']=={'revision':helper_sha,
+                    'operationId':original_record['value']['operationId']}
+            else:
+                assert 'recoveryHelper' not in payload
             assert payload['recover']==(None if context['initial'] else original_record['value']['operationId'])
             assert payload['revision']==selected['revision']
             assert payload['desiredInputs']['configRaw'].encode()==raw

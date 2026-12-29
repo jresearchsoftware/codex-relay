@@ -495,10 +495,59 @@ def complete(payload):
     return {'status': 'NATIVE_INSTALLATION_VERIFIED', 'revision': payload['revision']}
 
 
+def selected_source(payload, source, *, filesystem_root=Path('/')):
+    helper = payload.get('recoveryHelper')
+    if helper is None:
+        return maintenance.installed(source, current_required=False)
+    # Only the existing explicit root install-recovery preparation selects a
+    # separate implementation. It cannot create a new operation, select another
+    # pair, activate services or complete the original deployment from here.
+    from native_reservation_recovery import protect_helper, desired_pair
+    from config import loads
+    from managed_pool import pool_contract, State
+    operation.require(payload.get('action') == 'prepare' and isinstance(helper, dict)
+        and set(helper) == {'revision', 'operationId'}
+        and re.fullmatch('[a-f0-9]{40}', helper.get('revision', ''))
+        and helper.get('operationId') == payload.get('recover'), 'RECOVERY_HELPER_BINDING_UNPROVEN')
+    protect_helper(source)
+    def git(*args):
+        # This fixed child returns one JSON receipt; owner command progress
+        # belongs to its caller and must never contaminate this stdout channel.
+        return maintenance.command(['/usr/bin/git', '-c', 'core.hooksPath=/dev/null',
+            '-c', 'core.fsmonitor=false', '-C', str(source), *args]).stdout.decode().strip()
+    operation.require(git('rev-parse', 'HEAD^{commit}') == helper['revision']
+        and not git('status', '--porcelain', '--untracked-files=all'), 'RECOVERY_HELPER_SOURCE_CHANGED')
+    namespace = payload['config']['environment']['namespace']
+    operation.require(isinstance(namespace, str) and re.fullmatch('[a-z][a-z0-9-]{0,30}', namespace),
+                      'RECOVERY_HELPER_BINDING_UNPROVEN')
+    record_path = filesystem_root / 'var/lib' / (namespace + '-production-operation.json')
+    record = operation.read(record_path)
+    operation.require(record['operationId'] == helper['operationId']
+        and record['target_head'] == payload['revision']
+        and record['configSha256'] == payload['configSha256'], 'RECOVERY_HELPER_ORIGINAL_CHANGED')
+    selected = maintenance.installed(filesystem_root / 'opt' / namespace / 'releases'
+        / record['target_head'] / 'reviewed-source', current_required=False,
+        recovery_operation=record['operationId'])
+    original = desired_pair(record_path, record, selected)
+    operation.require(payload.get('desiredInputs') == original
+        and loads(original['configRaw'], source) == payload['config'], 'RECOVERY_HELPER_INPUTS_CHANGED')
+    current = maintenance.installed(filesystem_root / 'opt' / namespace / 'current/reviewed-source',
+                                    recovery_operation=record['operationId'])
+    operation.require(current['install'] == selected['install']
+        and (current['revision'] == record['target_head'] and current['configRaw'] == original['configRaw']
+             or current['revision'] == record['previousRevision']
+                and current['configRaw'] == record['previousConfig']), 'RECOVERY_HELPER_CURRENT_CHANGED')
+    contract = pool_contract(payload['config'])
+    intent = (State(filesystem_root / 'var/lib/codex-relay-pools' / contract['name']).read() or {}).get('maintenance')
+    operation.require(isinstance(intent, dict) and intent.get('operation') == record['operationId']
+        and isinstance(intent.get('nativeReservation'), dict), 'RECOVERY_HELPER_FENCE_UNPROVEN')
+    return selected
+
+
 def main():
     operation.require(os.geteuid() == 0, 'ROOT_REQUIRED')
     payload = json.load(sys.stdin)
-    selected = maintenance.installed(Path(__file__).resolve().parents[1], current_required=False)
+    selected = selected_source(payload, Path(__file__).resolve().parents[1])
     operation.require(selected['manifest'].get('runtime') == 'native'
                       and selected['revision'] == payload['revision'], 'SELECTED_SOURCE_UNPROVEN')
     action = payload['action']

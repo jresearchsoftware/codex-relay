@@ -388,6 +388,8 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 operation = target_command(['/usr/bin/python3', '-I', prepare_source + '/deploy/native_transition.py'],
                     {'action': 'prepare', 'config': config, 'configSha256': config_sha, 'revision': revision,
                      'recover': recover, 'nativeServices': native_services,
+                     **({'recoveryHelper': {'revision': helper_identity['revision'], 'operationId': recover}}
+                        if reservation_preparation else {}),
                      'desiredInputs': {'configRaw': raw.decode(), 'receipt': receipt,
                          'consumerRevision': values['relay_consumer_revision'],
                          'requestedRevision': values['relay_requested_revision']}})
