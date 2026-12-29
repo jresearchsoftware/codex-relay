@@ -206,6 +206,27 @@ def idle(context, *, execute=command):
     return {'status': 'NATIVE_RUNTIME_IDLE', 'revision': context['revision']}
 
 
+def verify_target(target):
+    """Qualify the configured endpoint, retaining any explicit home binding."""
+    import app_server_adoption as adoption
+    import pwd
+    # A Standard-only external target has always allowed omission of
+    # codexHome. In that case bind the command UID to the actual home
+    # returned by its configured owning App Server, without inventing one.
+    identity = {'discoverHome': True}
+    if target.get('codexHome'):
+        home = Path(target['codexHome'])
+        identity = {'home': str(home), 'uid': pwd.getpwuid(home.stat().st_uid).pw_uid}
+    result = command(['/usr/bin/node', '--input-type=module', '--eval', adoption.PROBE],
+        input=json.dumps({**target, **identity, 'direct': True,
+            'clientModule': str(Path(__file__).with_name('app-server-connection.mjs'))}).encode(), codes=(0, 1))
+    observed = json.loads(result.stdout) if result.returncode == 0 else {}
+    require(result.returncode == 0 and isinstance(observed.get('codexHome'), str)
+            and (not target.get('codexHome') or observed['codexHome'] == target['codexHome']),
+            'PAIRED_APP_SERVER_UNPROVEN')
+    return observed
+
+
 def verify(context):
     install, config = context['install'], context['config']
     namespace = install.name
@@ -243,14 +264,7 @@ def verify(context):
     for target in native_targets(context):
         if 'unit' in target:
             continue
-        import pwd
-        home = Path(target['codexHome'])
-        user = pwd.getpwuid(home.stat().st_uid)
-        result = command(['/usr/bin/node', '--input-type=module', '--eval', adoption.PROBE],
-            input=json.dumps({**target, 'home': str(home), 'uid': user.pw_uid, 'direct': True,
-                'clientModule': str(Path(__file__).with_name('app-server-connection.mjs'))}).encode(), codes=(0, 1))
-        require(result.returncode == 0 and json.loads(result.stdout).get('codexHome') == target['codexHome'],
-                'PAIRED_APP_SERVER_UNPROVEN')
+        verify_target(target)
     record = Path('/var/lib') / (namespace + '-production-operation.json')
     if record.exists() or record.is_symlink():
         from native_operation import read

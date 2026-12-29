@@ -111,3 +111,27 @@ def test_already_valid_direct_target_without_explicit_home_is_inspected():
         return SimpleNamespace(returncode=0,stdout=b'APP_SERVER_NATIVE_IDLE\n',stderr=b'')
     assert maintenance.idle(context,execute=execute)['status']=='NATIVE_RUNTIME_IDLE'
     assert observed[0]['nativeSocket']=='/run/owner-control.sock' and 'codexHome' not in observed[0]
+
+
+@pytest.mark.parametrize('explicit_home', [False, True])
+def test_external_verification_uses_actual_home_or_preserves_declared_binding(monkeypatch, tmp_path, explicit_home):
+    target = {'nativeSocket': '/run/owner-control.sock', 'node': '/usr/bin/node'}
+    home = str(tmp_path)
+    if explicit_home:
+        target['codexHome'] = home
+    observed = []
+    def execute(argv, **kwargs):
+        observed.append(json.loads(kwargs['input']))
+        return SimpleNamespace(returncode=0, stdout=json.dumps({'codexHome': home}).encode(), stderr=b'')
+    monkeypatch.setattr(maintenance, 'command', execute)
+    assert maintenance.verify_target(target)['codexHome'] == home
+    assert observed[0]['direct'] is True
+    if explicit_home:
+        assert observed[0]['home'] == home and observed[0]['uid'] == os.getuid()
+        assert 'discoverHome' not in observed[0]
+        target['codexHome'] = '/run'
+        with pytest.raises(ValueError, match='PAIRED_APP_SERVER_UNPROVEN'):
+            maintenance.verify_target(target)
+    else:
+        assert observed[0]['discoverHome'] is True
+        assert 'codexHome' not in observed[0] and 'uid' not in observed[0]

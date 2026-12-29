@@ -191,7 +191,7 @@ class ProbeFailure(ValueError):
 
 
 PROBE = r'''
-import { realpath } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 let text = ''; for await (const chunk of process.stdin) text += chunk;
@@ -206,7 +206,10 @@ try {
   process.exit(1);
 }
 try {
-  if (connection.codexHome !== p.codexHome) throw new Error('APP_SERVER_HOME_MISMATCH');
+  if (p.codexHome !== undefined && connection.codexHome !== p.codexHome) throw new Error('APP_SERVER_HOME_MISMATCH');
+  const home = p.home ?? (p.discoverHome ? connection.codexHome : undefined);
+  const owner = p.uid ?? (p.discoverHome ? (await stat(connection.codexHome)).uid : undefined);
+  if (home === undefined || owner === undefined) throw new Error('APP_SERVER_IDENTITY_UNPROVEN');
   const requirements = await verifyManagedTarget(connection);
   const config = await connection.request('config/read', { includeLayers: false });
   const defaultPermissions = config?.config?.default_permissions;
@@ -217,10 +220,10 @@ try {
   if (config.config.sandbox_mode != null && config.config.sandbox_mode !== 'danger-full-access')
     throw new Error('APP_SERVER_CONFIG_UNPROVEN');
   const identity = await connection.request('command/exec', {
-    cwd: p.home, permissionProfile: defaultPermissions, timeoutMs: 5000,
+    cwd: home, permissionProfile: defaultPermissions, timeoutMs: 5000,
     outputBytesCap: 128, command: ['/usr/bin/id', '-u']
   });
-  if (identity.exitCode !== 0 || identity.stdout !== `${p.uid}\n` || identity.stderr !== '') {
+  if (identity.exitCode !== 0 || identity.stdout !== `${owner}\n` || identity.stderr !== '') {
     throw new Error('APP_SERVER_IDENTITY_UNPROVEN');
   }
   const canonical = value => Array.isArray(value) ? value.map(canonical) :
