@@ -1,0 +1,16 @@
+{
+  "action": "repair",
+  "configSha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "configSource": "owner-file",
+  "failedOperationId": "12345678-1234-4234-8234-123456789abc",
+  "installedConfigSha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "installedProduct": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "kind": "native-administrative-repair-result",
+  "operationId": "22345678-1234-4234-8234-123456789abc",
+  "productRepository": "example/product",
+  "schemaVersion": 1,
+  "selectedProduct": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "status": "VERIFIED",
+  "transport": "owner-local",
+  "verification": "native-installation"
+}

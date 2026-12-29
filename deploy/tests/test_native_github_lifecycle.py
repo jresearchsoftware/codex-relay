@@ -72,6 +72,39 @@ def test_no_default_is_actionable_without_discovering_other_sockets(dispatcher):
         module.select([], {}, Path('/registry'))
 
 
+@pytest.mark.parametrize('fault', [None, 'writer', 'reviewer', 'wrong-repository', 'case-variant'])
+def test_repair_qualifies_each_app_through_the_installed_client_and_requires_retirement(monkeypatch, fault):
+    apps={'writer':{'repositories':['example/one','example/two']},
+          'reviewer':{'repositories':['example/one']}}
+    selected=Installation({'namespace':'repair-test','revision':'a'*40,'source':str(ROOT),
+                           'enabled':True,'apps':apps},inspect_existing=False)
+    calls=[]
+    def run(argv,**kwargs):
+        calls.append(argv)
+        assert argv[:3]==[str(selected.launcher),'--instance','repair-test']
+        role,repository=argv[3:5]
+        assert argv[5:]==['gh','api','--method','GET','repos/'+repository,'--jq','.full_name']
+        assert kwargs['env']=={'PATH':'/usr/bin:/bin','HOME':'/nonexistent','LANG':'C.UTF-8'}
+        return SimpleNamespace(returncode=1 if fault==role else 0,
+            stdout=(b'example/other' if fault=='wrong-repository' else repository.upper().encode()
+                    if fault=='case-variant' else repository.encode())+b'\n',
+            stderr=b'NATIVE_GITHUB_REVOCATION_PENDING\n' if fault==role else b'')
+    monkeypatch.setattr(lifecycle.subprocess,'run',run)
+    if fault in ['writer','reviewer','wrong-repository']:
+        with pytest.raises(ValueError):selected.verify_access()
+    else:
+        assert selected.verify_access()=={'writer':'verified','reviewer':'verified'}
+        assert [(row[3],row[4]) for row in calls]==[
+            ('writer','example/one'),('writer','example/two'),('reviewer','example/one')]
+
+
+def test_disabled_broker_makes_no_functional_app_access_claim(monkeypatch):
+    selected=Installation({'namespace':'repair-test','revision':'a'*40,'source':str(ROOT),
+                           'enabled':False},inspect_existing=False)
+    monkeypatch.setattr(lifecycle.subprocess,'run',lambda *_a,**_k:pytest.fail('disabled Broker must not issue tokens'))
+    assert selected.verify_access()=={'writer':'disabled','reviewer':'disabled'}
+
+
 def test_legacy_runtime_dispatch_uses_only_the_selected_command_local_socket(dispatcher):
     module, files = dispatcher
     path = '/registry/instances/prod.json'
@@ -387,11 +420,9 @@ def test_site_stages_source_before_native_accounts_and_selects_current_after_ful
     owner = next(i for i, task in enumerate(post) if task.get('ansible.builtin.include_role', {}).get('tasks_from') == 'production-local-apply.yml')
     assert pool < owner < selected
     assert all(task['when'] == "relay_native_phase == 'apply'" or "relay_native_phase == 'apply'" in task['when'] for task in post)
-    # Native transition owns live endpoint observation/activation after these
-    # roles have materialized the final broker/account/service inputs.
-    engine = (ROOT / 'deploy/native_installation.py').read_text()
-    assert engine.index("backend('stage')") < engine.index("print(preflight_pool") < engine.index("'action': 'prepare'")
-    assert engine.index("'action': 'prepare'") < engine.index("backend('apply')") < engine.index("'action': 'activate'") < engine.index("'action': 'complete'")
+    # Actual engine ordering and refusal are exercised in test_pool_preflight;
+    # first-provision continuation has its own verified no-backend path. Text
+    # position cannot establish control-flow ordering across those branches.
 
 
 @pytest.mark.parametrize('directory_index',range(4))

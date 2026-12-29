@@ -206,6 +206,7 @@
   when:
   - not ansible_check_mode | bool
   - relay_codex_install_needed | bool
+  - relay_prepared_codex_package | default('') | length == 0
 - name: Install the pinned official Codex CLI into the relay namespace
   ansible.builtin.command:
     argv:
@@ -223,6 +224,21 @@
   when:
   - not ansible_check_mode | bool
   - relay_codex_install_needed | bool
+  - relay_prepared_codex_package | default('') | length == 0
+- name: Promote the exact preflighted CLI distribution without late acquisition
+  ansible.builtin.command:
+    argv:
+    - /usr/bin/python3
+    - -I
+    - '{{ relay_release_path }}/reviewed-source/deploy/native_preflight.py'
+    stdin: >-
+      {{ {'action': 'promote-cli', 'prepared': relay_prepared_codex_package,
+          'install': relay_install_root, 'version': relay_codex_cli_version} | to_json }}
+  changed_when: true
+  when:
+  - not ansible_check_mode | bool
+  - relay_codex_install_needed | bool
+  - relay_prepared_codex_package | default('') | length > 0
 - name: Reconcile the Codex temporary roots after runtime installation
   ansible.builtin.include_tasks: runtime-namespace.yml
 - name: Reconcile installed Codex package traversal for its execution identity

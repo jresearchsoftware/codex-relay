@@ -327,7 +327,11 @@ def coupled_installer(request, monkeypatch):
         if 'namespace' in payload:
             result=native_inventory.inventory(namespace,contract['name'],'relay-runner.service',root=root)
         elif 'packages' in payload:
+            assert 'python3-apt' in payload['packages']
             events.append(('apt',));result={'status':'PASS'}
+        elif payload.get('action')=='inspect':
+            assert argv[-1].endswith('/deploy/native_preflight.py')
+            result={'status':'NATIVE_PREFLIGHT_VERIFIED','revision':selected['revision']}
         elif payload.get('action')=='prepare':
             events.append(('prepare',))
             if context['root_repair']:
@@ -371,9 +375,13 @@ def coupled_installer(request, monkeypatch):
         return SimpleNamespace(returncode=0,stdout=json.dumps(result),stderr='')
     monkeypatch.setattr(engine,'run_target',native_target)
     def backend(argv,cwd,environment,log,*guards):
-        unchanged()
         inventory=json.loads(Path(argv[argv.index('-i')+1]).read_text())
         values,=inventory['all']['children']['relay']['hosts'].values()
+        if '--check' in argv:
+            assert values['relay_manage_base_packages'] is False
+            return 0  # Read-only Ansible preview; installed qualifier executes it.
+        assert 'relay_manage_base_packages' not in values
+        unchanged()
         phase=values['relay_native_phase'];events.append(('backend',phase))
         assert phase in ['stage','apply']
         assert values['relay_native_target']==selected['revision']

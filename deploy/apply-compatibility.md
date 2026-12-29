@@ -62,7 +62,10 @@ live rollout. #415 separately accepted both fresh Recover windows, including
 partial same-SHA configuration publication, old-holder settlement, original
 inputs and fresh six-member reservations. GitHub APIs and Runner SDK dispatch
 were modeled there. Reuse that proof; no intermediate product release is
-currently justified. An unfinishable original target remains #119's obligation.
+currently justified. An unfinishable original target uses the separately
+owner-authorized [administrative Repair](README.md#explicit-administrative-repair).
+Its new correction UUID preserves the failed operation and exact evidence;
+ordinary Recover never selects that correction implicitly.
 
 ## Terminal success receipt
 
@@ -113,6 +116,14 @@ inspection of the original operation, not a second Apply to recover evidence.
 Deployment #77 owns full receiver tests and isolated published-workflow
 qualification; this product does not reinterpret its historical v4 receipts.
 
+Administrative Repair reuses the terminal channel with a distinct
+`native-administrative-repair-result` payload, `action: repair` and
+`transport: owner-local`, without fabricated GitHub context. It is not this
+17-field Apply/Recover ABI and authorizes no ordinary reconciliation. The
+[public-safe Repair fixture](tests/fixtures/native-administrative-repair-result-v1.json)
+is rejected by both supported Apply/Recover readers. Deployment must not infer
+an administrative receipt contract from the Apply format.
+
 ## First-transition runbook
 
 Follow the [owner's #301 order](https://github.com/jresearchsoftware/codex-relay/issues/301).
@@ -120,7 +131,7 @@ The PMs coordinate readiness; only the separately authorized host/deployment
 operators activate shared workflows, permissions, bootstrap and Apply.
 
 1. **Accept source and recovery.** Independently review and integrate Relay's
-   qualified N1 result. Reuse accepted #415 proof and disclose its modeled
+   qualified N1 result and required #119 preflight/Repair result. Reuse accepted #415 proof and disclose its modeled
    external boundaries. No new release or installation follows from acceptance.
 2. **Prepare the receiver in parallel.** Deployment generates its final workflow
    from that accepted source and reviewed configuration, reviews its N1 parser,

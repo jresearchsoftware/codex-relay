@@ -196,6 +196,173 @@ allow deployment completion/removal of the original record. The pool-only
 remains an eligibility-restoration command; it does not implicitly perform a
 product Apply or repair an unhealthy pre-current runtime.
 
+## Preflight and an unfinishable target
+
+The installer prepares the exact source, configuration and available dependencies
+before it quiesces the old installation or withdraws runner eligibility. The
+existing host and physical-pool locks cover preparation and mutation. Protected
+release/cache staging can remain after an early refusal; active helper,
+configuration, unit and `current` selection changes have not started in that
+invocation. A previous interrupted operation can already have partial effects;
+an early refusal does not establish that the earlier installation is healthy.
+
+| Boundary | Checks and effects |
+| --- | --- |
+| Input and inventory | Validate the selected source/configuration, trusted transport, current release, protected paths, unit ownership and any original pending UUID/pair. A competing or unknown operation holds. |
+| Package and release preparation | Verify signed Debian package acquisition; stage the sealed Git tree and private desired snapshot. Qualify an existing CLI package or acquire and verify the pinned official package into protected cache. Acquire/check a missing runner bootstrap archive at the namespace-specific path the role consumes. Active runtime/configuration is untouched. |
+| Preflight | Check credential metadata without disclosing values, Broker ownership/adoption through its read-only check, original Native/legacy inactivity and unresolved work, pool ownership, workflow/group access and original recovery evidence. Existing installations also run the normal Apply roles in Ansible check-mode. Fresh installations use syntax validation plus the explicit owner preflights, without pretending that planned users/directories/helpers already exist. |
+| Prepare and drain | Recheck dynamic original work, service activity and operation binding under the locks. Persist exact inputs and original service intent, then quiesce/drain the frozen legacy interface and physical pool. This is the first active-installation boundary. |
+| Apply and selection | Consume prepared artifacts, converge active runtime/helpers/configuration/units and select `current`. A partial failure retains the protected operation and inputs. A pointer alone is no completion proof. |
+| Activation and completion | Verify the actual installed pair, CLI, Broker, configured App Servers and preserved service intent; restore and verify the pool. Activation, external access after restart and runner reconnection are runtime facts, not promises made by the earlier preview. |
+
+Preflight reuses the owning checks; it does not reserve future GitHub or network
+availability. Inspect the failed stage, selected and last observed installed
+identities and original protected log. Correct a refused prerequisite while
+preserving the old installation. After possible active effects, continue the
+original Recover only with its original exact UUID/product/raw configuration.
+`RUNTIME_PREPARED;deployment=pending` keeps its existing meaning. An intrinsically
+broken target needs the separate explicitly authorized Repair below.
+
+Signed APT acquisition also covers the normal Ansible apt module's implicit
+`python3-apt` binding. The later role preview leaves package management to that
+owning preflight, so it remains read-only on a fresh Debian host lacking the
+binding; actual Apply retains normal automatic apt setup. No extra manual
+`python3-apt` installation step is required by this preview.
+Package pins are interpreted by the controller's existing YAML dependency and
+passed as public JSON values; the target's fixed system Python needs no PyYAML.
+Artifact acquisition uses the owning Ansible-compatible HTTP agent, not a new
+target curl prerequisite. The official installer supports curl or wget. When
+both are absent on a genuine fresh host, CLI materialization explicitly remains
+pending normal base-package setup; normal Apply installs curl before its existing
+official CLI installation. No preverified CLI payload is claimed in that case.
+An existing installation's unavailable required acquisition tool is an actionable
+early prerequisite refusal, with its old runtime retained.
+
+### Explicit administrative Repair
+
+Repair is a root/local operation from a clean, protected standalone checkout of
+the **exact accepted corrected product**. Use the root source-acquisition route
+above; a model-writable worktree or its linked Git metadata is unsuitable. Repair
+requires explicit owner authorization for the failed UUID and exact corrected
+product/raw configuration digest. Root access alone is no work authorization.
+Accepted-main/ancestor verification is separate from checkout integrity. No
+General Runner, new runner reservation, delegated sudo route or workflow dispatch
+is needed; actual GitHub access for accepted source, Apps and pool proof remains
+an external prerequisite.
+
+```sh
+python3 /root/accepted-correction/deploy/relay-deploy.py \
+  --phase repair --connection local --authorize-repair \
+  --config /root/corrected-relay.json \
+  --repair-failed-operation FAILED_OPERATION_UUID \
+  --repair-target ACCEPTED_CORRECTED_FULL_PRODUCT_SHA \
+  --repair-config-sha256 EXACT_RAW_CORRECTED_CONFIG_SHA256 \
+  --expected-installed-head ACTUAL_CURRENT_FULL_PRODUCT_SHA
+```
+
+The corrected file is root-owned 0600 under protected parents. For Git-selected
+configuration, use its reviewed clean private checkout or the existing protected
+`--git-config-receipt`; retain the exact configuration commit/blob/raw provenance.
+Product, configuration or both may be corrected. Identity, installation/target,
+credential/access and physical-pool ownership must remain compatible. A correction
+that changes those resources refuses with the named boundary for a separately
+authorized migration; it never silently broadens existing access.
+
+After preflight, one atomic schema-3 deployment record starts a **new correction
+UUID**. It embeds the failed record/input bytes and exact corrected inputs,
+inherits the original `previousRevision`, `previousConfig` and `previousActive`,
+and links the original pool/legacy settlement UUID. The failed input inode stays
+untouched. This is retained installation evidence, not another execution ledger.
+The failed UUID is never reported as successful. Original historical quiesce and
+pool fences keep their UUID; only the new correction owns installation completion.
+
+Before pool effects, Repair excludes a live old owner/holder, foreign work,
+changed registrations, conflicting labels and ambiguous service/cgroup state.
+A stopped/offline General listener is permissible only with positive stopped
+process evidence and exact idle remote registration; an active listener needs
+the existing complete frozen-cgroup idle proof. The original saved-active intent
+controls later restarts. Runtime and **both enabled Apps** must pass their owning
+verification before eligibility returns: actual installed Writer and Reviewer
+clients perform read-only access for their configured repositories, including
+Broker token issuance, permission checks and successful retirement. A deliberately
+disabled Broker makes no functional App-access claim. Final exact installed/raw
+configuration, App Server and runner proof precedes terminal success.
+Previously-active Production also needs its actual service identity/process,
+matching existing registration and online configured runner readback using the
+existing organization-runner read authority. A restarted Production listener has
+a bounded 30-second readiness observation without another restart. An intentionally inactive or
+unregistered Production Runner stays inactive; Repair acquires no registration
+authority. Archive-only readback verifies the same retained Standard, proxy,
+Production and pool service intent even after the canonical pending file is gone.
+An already configured owner proxy preserves its observed active/enabled intent;
+first provision retains the normal enabled/active setup behavior. When that
+managed proxy was deliberately stopped, root maintenance observes its exact
+existing owner-daemon upstream with the configured home. This verifies owner-daemon
+health and preserved proxy state, without claiming that the stopped proxy is available.
+An active or foreign endpoint keeps its configured transport and cannot fall back.
+
+A genuinely absent General pool retains an exact first-provision disposition
+inside the linked correction before any creation. Existing ownership checks,
+local/remote registration absence and positively stopped processes must all
+agree; a missing state file alone grants nothing. Only those proven new members
+use the configured capacity's normal active intent. Registered intentionally
+inactive members retain their original intent. If interrupted after pool creation,
+the same correction can resume the owning reconciliation only with the exact
+installed pair, a complete zero-change Apply preview and runtime/App proof.
+It does not rerun backend Apply around newly created live listeners. Resource or
+target drift, or unknown post-creation origin, requires inspection and preserves
+the pending evidence instead of guessing that provisioning was complete.
+
+`RELAY_REPAIR_PENDING` identifies the new correction UUID, failed UUID and exact
+pair. After interruption, inspect it and repeat the same authorized command with
+the actual current revision. The correction UUID/pair remains unchanged. Ordinary
+Recover refuses a pending Repair. Reusing the original failed UUID with a
+different correction also refuses; do not edit the manifest, journal or snapshot.
+A further correction needs explicit authority naming the actually failed pending
+correction, preserving the full failed chain and original service/pool intent.
+This retained linkage does not promise arbitrary changed-target continuation
+after first pool creation. That path requires the exact current converged pair;
+changed targets or resource drift hold for owner inspection and qualification
+through the owning resource boundary. Do not edit the journal to bypass it.
+
+Completion durably archives the linked record at
+`/var/lib/<namespace>-production-operation.json.repair-<correction-uuid>.json`
+before clearing pending and its old input snapshot. If interrupted after the
+archive write, reverify the still-pending exact correction before completion.
+If the terminal result was lost after pending cleared, add
+`--repair-operation EXACT_CORRECTION_UUID` to the same exact authorized command.
+This performs installed/runtime/App/pool readback from the archive and refuses
+competing pending work or drift; it does not start another Apply.
+
+### Repair evidence and restoration limits
+
+Repair reuses the terminal `RELAY_OWNER_LIFECYCLE_RESULT=` channel with the distinct
+`native-administrative-repair-result` schema, `action: repair` and
+`transport: owner-local`. The [public-safe example](tests/fixtures/native-administrative-repair-result-v1.json)
+binds the failed/correction UUIDs, selected/installed product and exact raw
+configuration digest. It contains no invented GitHub run or attempt. It is
+**not** the [Apply/Recover receipt-v1 contract](apply-compatibility.md#terminal-success-receipt)
+and cannot authorize ordinary workflow reconciliation/proposals. The accepted
+Git consumer rejects it for both Apply and Recover, including when mixed with
+other terminal evidence. Deployment owns any future administrative receiver.
+
+A return to a proven previous working configuration on a Repair-capable product
+can use this same explicit correction path, but must pass every affected
+resource, compatibility, runtime and access check. There is no universal rollback,
+pointer-only restoration, blind reinstall, record reset or manual manifest edit.
+In particular, an old release pointer cannot prove restoration after legacy
+withdrawal, changed external registrations or unknown resource/schema changes.
+Preserve evidence and block an unproven restoration; use the actual supported
+administrative recovery or a separately authorized migration.
+
+Before the first Native-only PROD Apply, Deployment #77 must have the independently
+accepted/integrated #119 and #262 product results, their isolated qualification,
+the actual reviewed caller/helper/receiver, verified source/configuration and
+both real App installations/access, runner/workflow readiness, original-operation
+settlement and a usable administrator Repair route. Receiver preparation may run
+in parallel. Private workflows, permissions, helper bootstrap, first Apply and
+all live Repair effects retain their separate owners and explicit authority.
+
 ## Direct historical upgrade
 
 The supported direct baseline is Apply 61.1 product

@@ -185,6 +185,18 @@ class State:
             temporary.unlink(missing_ok=True)
 
 
+def read_optional_state(root):
+    """Observe a fresh uncreated pool without overlooking existing ancestors."""
+    root = Path(root)
+    missing = False
+    for parent in [root, *root.parents]:
+        try:
+            protected(parent, directory=True)
+        except FileNotFoundError:
+            missing = True
+    return None if missing else State(root).read()
+
+
 class GitHub:
     def __init__(self, token, organization):
         self.token, self.organization = token, organization
@@ -615,7 +627,8 @@ def maintenance_native_preflight(contract, state_store, host, *, progress=None):
 
 def maintenance(contract, state_store, github, host, *, operation, action, owner_pid=None,
                 now=time.monotonic, wait=time.sleep, timeout=1800,
-                progress=None, reservation=None, check_released=None, released_reservation=None):
+                progress=None, reservation=None, check_released=None, released_reservation=None,
+                repair=None, repair_settled=None):
     """Maintain existing registrations under the caller's existing pool lock.
 
     Pause withdraws runner eligibility while preserving in-flight assignments.
@@ -632,6 +645,11 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
     recovering = action == 'recover-reservation'
     released = released_reservation is not None
     require(not released or reservation is None and not recovering, 'MAINTENANCE_ACTION_INVALID')
+    if repair is not None:
+        from native_operation import validate
+        validate(repair)
+        require(repair['schemaVersion'] == '3' and repair['repair']['poolOperation'] == operation
+                and callable(repair_settled), 'MAINTENANCE_REPAIR_LINK_UNPROVEN')
     require(type(timeout) in [int, float] and 0 <= timeout <= 86400, 'MAINTENANCE_TIMEOUT_INVALID')
     require(type(contract['desiredCapacity']) is int and 1 <= contract['desiredCapacity'] <= CAPACITY,
             'CAPACITY_INVALID')
@@ -696,6 +714,9 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
             active = service['ActiveState'] == 'active'
             require(active or host.removal_stopped(member), 'MAINTENANCE_SERVICE_UNPROVEN')
             transport = host.owner_transport(member, owner_pid) if owner_pid is not None else None
+            if repair is not None:
+                require(member['service'] in repair['previousActive'], 'MAINTENANCE_REPAIR_SERVICE_INTENT_UNPROVEN')
+                active = repair['previousActive'][member['service']]['active']
             snapshots[identity] = {'runnerId': remote['id'], 'labels': labels(remote),
                                    'active': active, 'phase': 'pending', 'ownerTransport': transport}
         intent = {'version': 1, 'operation': operation, 'phase': 'pausing', 'members': snapshots}
@@ -719,6 +740,8 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
 
     require(('nativeReservation' in intent) == (reservation is not None or recovering or released),
             'MAINTENANCE_NATIVE_RESERVATION_MODE_CHANGED')
+    if repair is not None:
+        repair_settled(members, intent)
 
     def verify_reservation():
         if released:
@@ -798,6 +821,14 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
                 runner_unknown = (type(remote_busy) is not bool or remote.get('status') not in ('online', 'offline')
                                   or remote_busy is True and remote.get('status') != 'online')
                 if reservation is not None or released:
+                    if repair is not None and host.removal_stopped(member):
+                        require(saved['active'] and remote_busy is False
+                            and remote.get('status') in ['online', 'offline'],
+                            'MAINTENANCE_REPAIR_STOPPED_RUNNER_UNPROVEN')
+                        saved['phase'] = 'stopped'
+                        report['stopped'].append(identity)
+                        state_store.write(state)
+                        continue
                     require(saved['active'] and host.ready(member) and remote.get('status') == 'online',
                             'MAINTENANCE_NATIVE_RESERVATION_LISTENER_CHANGED')
                     require(not released or remote_busy is False, 'MAINTENANCE_RECOVERY_RUNNER_BUSY')
@@ -806,7 +837,7 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
                     saved['phase'] = 'preserved'
                     report['preserved'].append(identity)
                     continue
-                transport = saved.get('ownerTransport')
+                transport = None if repair is not None else saved.get('ownerTransport')
                 if transport is not None:
                     observed = host.owner_transport(member, transport['pid'])
                     require(observed == transport and host.ready(member), 'MAINTENANCE_OWNER_TRANSPORT_CHANGED')
@@ -995,11 +1026,18 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
     return report
 
 
+def require_absent_remote_members(contract, remote):
+    """The provider will inspect every configured slot, even beyond capacity."""
+    names = {member['name'] for member in contract['members']}
+    require(not any(row.get('name') in names for row in remote), 'UNOWNED_REGISTRATION')
+
+
 def reconcile(contract, state_store, github, host):
     """Idempotent bounded pass. Busy members remain drained for a later Apply."""
     require(type(contract['desiredCapacity']) is int and 1 <= contract['desiredCapacity'] <= CAPACITY,
             'CAPACITY_INVALID')
     state = state_store.read()
+    creating = state is None
     if state is None:
         state = {'version': 1, 'binding': binding(contract), 'ownerRepository': contract['repository'],
                  'desiredCapacity': contract['desiredCapacity'], 'consumers': {}, 'members': {}}
@@ -1013,6 +1051,11 @@ def reconcile(contract, state_store, github, host):
         return {'capacity': contract['desiredCapacity'], 'ready': [],
                 'draining': list(state['maintenance']['members']), 'retired': []}
     group_id = github.qualify(contract, maintenance_reader=getattr(host, 'maintenance_reader', None))
+    if creating:
+        # This is the same precondition enforced per member below. Establish
+        # the complete safely knowable boundary before the first state or
+        # registration write; per-member observations still revalidate it.
+        require_absent_remote_members(contract, github.runners())
     consumer_binding = {'namespace': contract['namespace'], 'maintenance': contract['maintenance']}
     if state['consumers']:
         migrated = maintenance_consumers(contract, state, require_current=False)

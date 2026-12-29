@@ -15,7 +15,16 @@
     - '{{ relay_release_root }}'
     - '{{ relay_release_path }}'
     - '{{ relay_release_path }}/reviewed-source'
-    - '{{ relay_config_root }}'
+
+- name: Create the active configuration parent only during Apply
+  ansible.builtin.file:
+    path: '{{ relay_config_root }}'
+    state: directory
+    owner: root
+    group: root
+    mode: '0751'
+    follow: false
+  when: relay_native_phase == 'apply'
 
 - name: Inspect an existing exact release manifest
   ansible.builtin.stat:

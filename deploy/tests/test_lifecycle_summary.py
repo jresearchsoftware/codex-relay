@@ -111,6 +111,17 @@ def test_output_failure_wins_over_a_successful_receipt_and_close(workflow_fixtur
 
 
 @pytest.mark.parametrize('action', ['apply', 'recover'])
+def test_administrative_repair_is_not_apply_or_recover_reconciliation_evidence(workflow_fixture, action):
+    run, _ = workflow_fixture
+    value = json.loads((ROOT / 'deploy/tests/fixtures/native-administrative-repair-result-v1.json').read_text())
+    actual = 'RELAY_OWNER_LIFECYCLE_RESULT=' + json.dumps(value, separators=(',', ':'))
+    result, summary = run([actual], action=action)
+    assert result.returncode != 0
+    assert '| Lifecycle outcome | VERIFIED |' not in summary
+    assert '| Verified installed product | unknown |' in summary
+
+
+@pytest.mark.parametrize('action', ['apply', 'recover'])
 def test_git_helper_token_is_only_on_protected_stdin(workflow_fixture, tmp_path, action):
     run, kind = workflow_fixture
     result, summary = run([receipt(kind, action=action)], action=action)

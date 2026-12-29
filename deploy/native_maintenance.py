@@ -14,6 +14,7 @@ import re
 import stat
 import subprocess
 import sys
+import time
 
 if __name__ == '__main__':
     sys.dont_write_bytecode = True
@@ -33,7 +34,7 @@ def command(argv, *, input=None, timeout=60, codes=(0,)):
 def service(unit):
     require(re.fullmatch(r'[A-Za-z0-9_.@-]+[.](?:service|socket|timer)', unit or ''), 'UNIT_INVALID')
     result = command(['/usr/bin/systemctl', 'show', unit,
-        '--property=LoadState,ActiveState,SubState,MainPID,UnitFileState,FragmentPath,ControlGroup,ControlPID'], codes=(0, 4))
+        '--property=LoadState,ActiveState,SubState,MainPID,UnitFileState,FragmentPath,ControlGroup,ControlPID,User,Group'], codes=(0, 4))
     return dict(row.split('=', 1) for row in result.stdout.decode().splitlines() if '=' in row)
 
 
@@ -56,29 +57,27 @@ def installed(source, *, current_required=True, recovery_operation=None):
     config_raw = files.read(str(release / 'deployment-config.json'), modes={0o600})
     manifest, identity, config = map(json.loads, (manifest_raw, source_raw, config_raw))
     if recovery_operation is not None:
-        from native_operation import read, read_inputs
+        from native_operation import read, read_inputs, lineage, configuration_evidence
         require(re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', recovery_operation),
                 'RECOVERY_OPERATION_INVALID')
         operation_path = install.parent.parent / 'var/lib' / (install.name + '-production-operation.json')
         operation = read(operation_path)
         require(operation['operationId'] == recovery_operation
-                and revision in [operation['previousRevision'], operation['target_head']],
+                and revision in [operation['previousRevision'], *[item['target_head'] for item in lineage(operation)]],
                 'RECOVERY_OPERATION_CHANGED')
         original_inputs = read_inputs(operation_path, operation)
         if manifest.get('deploymentConfigSha256') != hashlib.sha256(config_raw).hexdigest():
-            previous = operation['previousConfig']
-            require(manifest.get('runtime') == 'native'
-                    and operation['previousRevision'] == operation['target_head'] == revision
-                    and previous is not None and original_inputs is not None
-                    and config_raw == original_inputs['configRaw'].encode()
-                    and hashlib.sha256(config_raw).hexdigest() == operation['configSha256']
-                    and manifest.get('deploymentConfigSha256') == hashlib.sha256(previous.encode()).hexdigest(),
+            evidence = configuration_evidence(operation_path, operation)
+            known = [raw for target, raw in evidence if target == revision]
+            matching = [raw for raw in known if manifest.get('deploymentConfigSha256') == hashlib.sha256(raw.encode()).hexdigest()]
+            require(manifest.get('runtime') == 'native' and original_inputs is not None
+                    and config_raw.decode() in known and len(set(matching)) == 1,
                     'RECOVERY_PUBLICATION_PAIR_UNPROVEN')
             # This exact interrupted source-owned write has the desired leaf
             # and previous manifest. Read the verified previous context for
             # inactivity; never publish a guessed manifest or report final health.
-            config_raw = previous.encode()
-            config = json.loads(previous)
+            config_raw = matching[0].encode()
+            config = json.loads(config_raw)
             if config['environment']['localApply'].get('source') == 'git':
                 from git_source_locator import operation_receipt
                 operation_receipt(config, revision, manifest.get('gitConfigReceipt'), config_raw)
@@ -151,7 +150,8 @@ def legacy_obligations(context):
         from native_operation import read
         operation = read(record)
         require(operation['previousRevision'] == context['revision']
-                and (value['phase'] == 'open' or value.get('operationId') == operation['operationId']),
+                    and (value['phase'] == 'open' or value.get('operationId') ==
+                         __import__('native_operation').settlement_operation(operation)),
                 'LEGACY_DEPLOYMENT_OPERATION_UNSETTLED')
     else:
         require(value['phase'] == 'open', 'LEGACY_DEPLOYMENT_OPERATION_UNSETTLED')
@@ -228,6 +228,14 @@ def native_targets(context):
                 # caller; a newly prepared inactive service stays inactive.
                 continue
             candidate = {'nativeSocket': target['socketPath'], 'node': '/usr/bin/node'}
+            proxy = '/run/' + namespace + '-owner-app-server/control.sock'
+            if (os.geteuid() == 0 and environment.get('ownerAppServerProxy') is True
+                    and target['socketPath'] == proxy
+                    and service(namespace + '-owner-app-server-proxy.socket').get('ActiveState') in ['inactive', 'failed']):
+                # The root-only maintenance observer can inspect the exact
+                # existing upstream owned by this managed proxy without starting
+                # a deliberately stopped listener or changing daemon authority.
+                candidate['nativeSocket'] = '/root/.codex/app-server-control/app-server-control.sock'
             if target.get('codexHome'):
                 candidate['codexHome'] = target['codexHome']
             if not any(item['nativeSocket'] == candidate['nativeSocket'] or
@@ -345,6 +353,96 @@ def verify(context):
                 observed = service(unit)
                 require(observed.get('ActiveState') == 'active', 'PRESERVED_SERVICE_UNPROVEN')
     return {'status': 'NATIVE_RUNTIME_VERIFIED', 'revision': context['revision']}
+
+
+def desired_service_intent(retained, config):
+    """Keep old maintenance intent while honoring explicit first provision.
+
+    The proxy's original public contract activates a newly configured listener.
+    A previously configured listener instead retains actual stopped/enabled
+    intent across maintenance. Standard activation remains owner-controlled.
+    """
+    from native_operation import validate
+    validate(retained)
+    result = {unit: dict(value) for unit, value in retained['previousActive'].items()}
+    socket = config['environment']['namespace'] + '-owner-app-server-proxy.socket'
+    previous = json.loads(retained['previousConfig']) if retained['previousConfig'] is not None else {}
+    if (socket in result and config['environment'].get('ownerAppServerProxy') is True
+            and previous.get('environment', {}).get('ownerAppServerProxy') is not True):
+        result[socket] = {'active': True, 'enabled': True}
+    return result
+
+
+def verify_preserved_services(context, retained, *, remote_runners=None):
+    """Repair and its archive readback retain the same original service intent.
+
+    This read never creates a pending record, starts an inactive runner or asks
+    for new registration authority. General members retain their pool verifier.
+    """
+    from native_operation import validate
+    from config import compile_inputs
+    from managed_pool import Host
+    validate(retained)
+    require(retained['schemaVersion'] == '3' and retained['target_head'] == context['revision'],
+            'REPAIR_SERVICE_INTENT_BINDING_UNPROVEN')
+    namespace = context['install'].name
+    values = compile_inputs(context['config'])
+    production = context['manifest'].get('nativeServices', {}).get('productionRunner')
+    require(production in ['relay-runner.service', namespace + '-runner.service']
+            and production in retained['previousActive'], 'PRODUCTION_SERVICE_INTENT_UNPROVEN')
+    relevant = {production, namespace + '-app-server.service', namespace + '-app-server-control.socket',
+                namespace + '-owner-app-server-proxy.socket'}
+    for unit, intent in desired_service_intent(retained, context['config']).items():
+        if unit not in relevant:
+            continue
+        observed = service(unit)
+        if intent['active']:
+            require(observed.get('ActiveState') == 'active' and (not unit.endswith('.service')
+                or re.fullmatch('[1-9][0-9]*', observed.get('MainPID', '')) is not None),
+                'REPAIR_PRESERVED_ACTIVE_SERVICE_UNPROVEN')
+        else:
+            require(observed.get('LoadState') == 'not-found' or observed.get('ActiveState') in ['inactive', 'failed']
+                and observed.get('MainPID', '0') == observed.get('ControlPID', '0') == '0',
+                'REPAIR_PRESERVED_INACTIVE_SERVICE_CHANGED')
+        require((observed.get('UnitFileState') in ['enabled', 'enabled-runtime']) is intent['enabled'],
+                'REPAIR_PRESERVED_ENABLEMENT_CHANGED')
+    if not retained['previousActive'][production]['active']:
+        return {'production': 'preserved-inactive', 'serviceIntent': 'verified'}
+    observed = service(production)
+    user = values['relay_production_runner_user']
+    require(observed.get('User') == observed.get('Group') == user
+            and observed.get('ControlGroup') == '/system.slice/' + production,
+            'PRODUCTION_PROCESS_IDENTITY_UNPROVEN')
+    contract = {'runnerUser': user, 'organization': values['relay_github_repository'].split('/')[0],
+                'group': values['relay_production_runner_registration_group']}
+    member = {'root': str(context['install'] / 'runner'), 'name': values['relay_production_runner_name'],
+              'state': values['relay_state_root'] + '/runner', 'service': production}
+    registration = Host(contract).registration(member)
+    require(type(registration) is int and registration > 0 and isinstance(remote_runners, list),
+            'PRODUCTION_REGISTRATION_OR_REMOTE_READINESS_UNPROVEN')
+    matches = [row for row in remote_runners if row.get('id') == registration or row.get('name') == member['name']]
+    require(len(matches) == 1 and matches[0].get('id') == registration
+        and matches[0].get('name') == member['name']
+        and isinstance(matches[0].get('labels'), list)
+        and set(values['relay_runner_labels']) <= {row.get('name') for row in matches[0]['labels'] if isinstance(row, dict)},
+        'PRODUCTION_REGISTRATION_OR_REMOTE_READINESS_UNPROVEN')
+    require(matches[0].get('status') == 'online',
+        'PRODUCTION_RUNNER_READINESS_UNPROVEN')
+    return {'production': 'verified-active', 'serviceIntent': 'verified'}
+
+
+def wait_preserved_services(context, retained, remote_read, *, timeout=30,
+                            now=time.monotonic, wait=time.sleep):
+    """Observe a restarted Production listener becoming online without restart."""
+    from native_operation import NativeOperationError
+    deadline = now() + timeout
+    while True:
+        try:
+            return verify_preserved_services(context, retained, remote_runners=remote_read())
+        except NativeOperationError as error:
+            if error.code != 'NATIVE_OPERATION_PRODUCTION_RUNNER_READINESS_UNPROVEN' or now() >= deadline:
+                raise
+            wait(min(1, max(0, deadline - now())))
 
 
 def main(arguments=None):

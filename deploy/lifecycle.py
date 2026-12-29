@@ -371,6 +371,16 @@ def deployment_failure(error, evidence=None):
         sentences.append('This invocation did not enter a target installation or activation mutation.')
     else:
         sentences.append('The target may have changed; reconcile the original operation before another mutation.')
+    for field, label in [('installed', 'Last observed installed product'), ('requested', 'Selected product')]:
+        value = state.get(field)
+        if isinstance(value, str) and re.fullmatch('[a-f0-9]{40}', value):
+            sentences.append(label + ': ' + value + '.')
+    if state.get('active_effect') == 'not-entered':
+        sentences.append('This invocation did not enter active-installation changes; protected release/cache staging may remain. '
+                         'Correct the reported preflight prerequisite before repeating the same authorized operation.')
+    if state.get('repair') is True:
+        sentences.append('Preserve the failed and correction evidence; continue only the exact authorized Repair. '
+                         'After pending is cleared, use the exact correction UUID for readback, not a new Apply.')
     sentences.append('The installed product is unverified. Runtime activation is unverified.')
     if (evidence or {}).get('status') not in ['stored','submitted']:
         sentences.append('Protected evidence retention could not be verified.')

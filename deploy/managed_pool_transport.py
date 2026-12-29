@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from types import SimpleNamespace
 
 from managed_pool import require
 from ansible_transport import TargetProcess
@@ -102,6 +103,9 @@ try:
         sys.exit(0)
     pool.require(payload['action'] == 'preflight', 'ACTION_UNSUPPORTED')
     github.qualify(contract, maintenance_reader=payload.get('maintenanceReader'))
+    from pathlib import Path
+    if pool.read_optional_state(Path('/var/lib/codex-relay-pools') / contract['name']) is None:
+        pool.require_absent_remote_members(contract, github.runners())
     print('MANAGED_POOL_PREFLIGHT=PASS')
 except Exception as error:
     report_failure(error, 'managed-pool-owner-transport')
@@ -191,7 +195,7 @@ def _owner_transport(target, key, pending, guard, *, local, extra_guard, progres
 
 
 def preflight_pool(target, key, config, guard=None, *, local=False, extra_guard=None, check_native_idle=False,
-                   maintenance_reader=None):
+                   maintenance_reader=None, repair_binding=None):
     """Read-only root preflight, including before an installed pool helper."""
     require(local or guard is not None and guard.poll() is None, 'HOST_GUARD_LOST')
     require(extra_guard is None or extra_guard.poll() is None, 'POOL_GUARD_LOST')
@@ -207,18 +211,36 @@ def preflight_pool(target, key, config, guard=None, *, local=False, extra_guard=
         from pool_authorization import installation_authorization
         contract = pool.pool_contract(config)
         pool.maintenance_reader_source(contract, maintenance_reader)
-        state = pool.State(Path('/var/lib/codex-relay-pools') / contract['name'])
+        state_root = Path('/var/lib/codex-relay-pools') / contract['name']
+        state = SimpleNamespace(read=lambda: pool.read_optional_state(state_root))
         intent = (state.read() or {}).get('maintenance')
-        require(isinstance(intent, dict)
-                and intent.get('operation') == maintenance_reader['recoveryOperation']
-                and isinstance(intent.get('nativeReservation'), dict),
-                'RECOVERY_PREFLIGHT_FENCED_INTENT_REQUIRED')
-        pool.maintenance_native_preflight(contract, state, pool.Host(contract, maintenance_reader))
+        if repair_binding is not None:
+            repair_binding.unchanged()
+            require(intent is None or isinstance(intent, dict)
+                and intent.get('operation') == repair_binding.pool_operation,
+                'REPAIR_PREFLIGHT_FENCE_CHANGED')
+        else:
+            require(isinstance(intent, dict)
+                    and intent.get('operation') == maintenance_reader['recoveryOperation']
+                    and isinstance(intent.get('nativeReservation'), dict),
+                    'RECOVERY_PREFLIGHT_FENCED_INTENT_REQUIRED')
+        if repair_binding is not None and state.read() is None:
+            # A failed fresh Apply may precede the General Unix identity. The
+            # existing read-only ownership planner represents absent resources;
+            # these observers do not configure or impersonate a missing user.
+            host = object.__new__(pool.Host)
+            host.contract, host.maintenance_reader = contract, maintenance_reader
+        else:
+            host = pool.Host(contract, maintenance_reader)
+        pool.maintenance_native_preflight(contract, state, host)
         auth = installation_authorization(config)
         require(all(auth.get(field) == contract[field] for field in ['organization', 'appId', 'installationId']),
                 'TOKEN_BINDING_INVALID')
-        pool.GitHub(auth['installationToken'], contract['organization']).qualify(
-            contract, maintenance_reader=maintenance_reader)
+        github = pool.GitHub(auth['installationToken'], contract['organization'])
+        github.qualify(contract, maintenance_reader=maintenance_reader)
+        if repair_binding is not None:
+            from native_repair import observe_pool_provision
+            observe_pool_provision(repair_binding, contract, state, host, github)
         return 'MANAGED_POOL_PREFLIGHT=PASS'
     pending, _ = _owner_payload(config, 'preflight', check_native_idle=check_native_idle,
                                 maintenance_reader=maintenance_reader)

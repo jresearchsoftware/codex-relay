@@ -86,19 +86,21 @@ def test_target_private_key_metadata_is_checked_before_signing(tmp_path, monkeyp
 
 
 @pytest.mark.skipif(os.geteuid() != 0, reason='real target root signing and Ansible execution')
-def test_real_target_signing_returns_only_public_preflight_receipt():
+@pytest.mark.parametrize('foreign',[False,True])
+def test_real_target_signing_returns_only_public_preflight_receipt(foreign):
     with tempfile.TemporaryDirectory(prefix='relay-target-app-test-', dir='/run') as directory:
         key = Path(directory) / 'private.pem'
         subprocess.run(['openssl', 'genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048',
                         '-out', str(key)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         key.chmod(0o600)
         value = inputs(1)
+        value['environment']['generalRunner']['name']='target-signing-preflight'
         value['environment']['generalRunner']['poolApp']['privateKeyFile'] = str(key)
         contract = managed_pool.pool_contract(value)
         sources = {name: '' for name in managed_pool_transport.OWNER_POOL_SOURCES}
         sources['config'] = 'def deployment_repository(config): return config["consumer"]["repository"]\n'
         sources['pool_authorization'] = Path(pool_authorization.__file__).read_text()
-        sources['managed_pool'] = '''import base64, json
+        sources['managed_pool'] = Path(managed_pool.__file__).read_text() + '''\nimport base64, json
 from datetime import datetime, timedelta, timezone
 PERMISSION='organization_self_hosted_runners'
 def require(value, code):
@@ -117,16 +119,25 @@ class GitHub:
         require(body=={'permissions':{PERMISSION:'write'}},'PERMISSION_UNPROVEN')
         return {'token':'synthetic-target-only-token','permissions':{PERMISSION:'write'},'expires_at':(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()}
     def qualify(self, contract, **kwargs): require(self.token=='synthetic-target-only-token','TOKEN_UNPROVEN')
+    def runners(self): return [{'name':FOREIGN_MEMBER}] if FOREIGN_MEMBER else []
 '''
+        sources['managed_pool']+='\nFOREIGN_MEMBER='+repr(contract['members'][1]['name'] if foreign else None)+'\n'
         value['contract'] = contract
         payload = json.dumps({'config': value, 'contract': contract, 'sources': sources,
                               'action': 'preflight'})
         assert key.read_text() not in payload and 'authorization' not in json.loads(payload)
+        missing_root=Path('/var/lib/codex-relay-pools')/contract['name']
+        assert not missing_root.exists()
         result = ansible_transport.run_target({'user': 'root', 'host': 'synthetic-target.invalid', 'connection': 'local'},
             None, ['/usr/bin/python3', '-I', '-c', managed_pool_transport.OWNER_POOL_SCRIPT],
             input=payload, timeout=45)
-        assert result.returncode == 0, result.stderr
-        assert result.stdout == 'MANAGED_POOL_PREFLIGHT=PASS\n'
-        assert result.stderr == ''
+        if foreign:
+            assert result.returncode and 'MANAGED_POOL_UNOWNED_REGISTRATION' in result.stderr
+            assert 'MANAGED_POOL_PREFLIGHT=PASS' not in result.stdout
+        else:
+            assert result.returncode == 0, result.stderr
+            assert result.stdout == 'MANAGED_POOL_PREFLIGHT=PASS\n'
+            assert result.stderr == ''
+        assert not missing_root.exists()
         assert 'synthetic-target-only-token' not in result.stdout
         assert key.exists() and key.stat().st_mode & 0o777 == 0o600

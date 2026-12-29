@@ -115,6 +115,15 @@ def test_fixed_helper_emits_one_receipt_only_after_completion_and_readback(helpe
     assert value['installed_config_sha'] == value['config_sha'] == CONFIG
 
 
+def test_ordinary_git_recover_refuses_a_repair_before_fresh_transport_or_source_selection(helper_fixture, monkeypatch):
+    import native_operation
+    monkeypatch.setattr(native_operation,'read',lambda *_a,**_k:{'schemaVersion':'3'})
+    monkeypatch.setattr(owner.git_intent,'resolve_pair',lambda *_a,**_k:pytest.fail('Repair must not become ordinary Recover'))
+    monkeypatch.setattr(owner,'acquire_source',lambda *_a,**_k:pytest.fail('refuse before source selection'))
+    with pytest.raises(owner.LifecycleCheckError,match='native-repair-explicit-continuation-required'):
+        owner.run_git(f'git-result-v1:recover:{PRODUCT}:{CONFIG}:123:2','synthetic-token')
+
+
 @pytest.mark.parametrize('workflow_fixture', ['git'], indirect=True)
 def test_generated_workflow_accepts_the_fixed_helpers_actual_receipt(helper_fixture, workflow_fixture, capsys):
     owner.run_git(f'git-result-v1:apply:{PRODUCT}:{CONFIG}:123:2', 'synthetic-token')
@@ -176,7 +185,7 @@ def test_recover_receipt_retains_original_pair_and_uuid_with_fresh_transport(
         'config_path','config_sha','config_blob_sha','config_sha256','source_policy']}
     original.update(workflow_run_id=17, action='apply')
     receipt.update(action='recover', source_policy='accepted-ancestor')
-    record = {'target_head': PRODUCT, 'previousRevision': 'b' * 40,
+    record = {'schemaVersion':'2', 'target_head': PRODUCT, 'previousRevision': 'b' * 40,
               'configSha256': hashlib.sha256(raw).hexdigest(), 'operationId': UUID}
     retained = {'manifest': {'runtime': 'native'}, 'install': tmp_path, 'source': tmp_path}
     inputs = {'configRaw': raw.decode(), 'receipt': original}

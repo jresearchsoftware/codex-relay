@@ -54,6 +54,15 @@
   changed_when: true
   when: ansible_check_mode | bool and not relay_snapshot_release.stat.exists
 
+- name: Inspect the active configuration parent without creating it during preview
+  ansible.builtin.stat:
+    path: '{{ relay_config_root }}'
+    follow: false
+  register: relay_locator_parent
+  when:
+    - relay_native_phase == 'apply'
+    - relay_deployment_source | default({}) | length > 0
+
 - name: Publish the protected Git source locator independently of installed desired values
   ansible.builtin.copy:
     content: |
@@ -69,3 +78,14 @@
   when:
     - relay_native_phase == 'apply'
     - relay_deployment_source | default({}) | length > 0
+    - not ansible_check_mode | bool or relay_locator_parent.stat.exists | default(false)
+
+- name: Report the locator planned behind its unmaterialized active parent
+  ansible.builtin.debug:
+    msg: INSTALLED_DEPLOYMENT_SOURCE_CHECK_MODE_PLAN=protected-locator-pending
+  changed_when: true
+  when:
+    - ansible_check_mode | bool
+    - relay_native_phase == 'apply'
+    - relay_deployment_source | default({}) | length > 0
+    - not relay_locator_parent.stat.exists | default(false)
