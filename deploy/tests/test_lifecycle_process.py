@@ -184,12 +184,22 @@ def test_exited_parent_with_inherited_pipe_is_refused_and_its_group_cleaned(tmp_
             return super().join(timeout=.1 if timeout == 5 else timeout)
     monkeypatch.setattr(children, 'threading', SimpleNamespace(Thread=TestReader, Event=threading.Event))
     pid = tmp_path / 'descendant-pid'
-    child = ('import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(60)')
-    parent = ('import subprocess,pathlib,sys;child=subprocess.Popen([sys.executable,"-c",sys.argv[2]]);'
+    ready = tmp_path / 'descendant-ready'
+    child = ('import pathlib,signal,sys,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);'
+             'pathlib.Path(sys.argv[1]).touch();time.sleep(60)')
+    parent = ('import subprocess,pathlib,sys,time;child=subprocess.Popen([sys.executable,"-c",sys.argv[2],sys.argv[3]]);'
+        '\nwhile not pathlib.Path(sys.argv[3]).exists():time.sleep(.01)\n'
         'pathlib.Path(sys.argv[1]).write_text(str(child.pid))')
+    signals = []
+    killpg = os.killpg
+    def signal_group(group, signum):
+        signals.append(signum)
+        return killpg(group, signum)
+    monkeypatch.setattr(children.os, 'killpg', signal_group)
     with pytest.raises(RuntimeError, match='^lifecycle-child-channel-unproven$'):
-        children.run([sys.executable, '-c', parent, str(pid), child],
-            phase='owner-apply', dependency='public-deployment-primitive')
+        children.run([sys.executable, '-c', parent, str(pid), child, str(ready)],
+            phase='owner-apply', dependency='public-deployment-primitive', timeout=5)
+    assert ready.exists() and signals == [signal.SIGTERM, signal.SIGKILL]
     status = Path('/proc/' + pid.read_text() + '/stat')
     assert not status.exists() or status.read_text().split()[2] == 'Z'
 

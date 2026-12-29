@@ -81,3 +81,38 @@ def test_parallel_entrypoint_cannot_claim_full_privileged_qualification(tmp_path
     monkeypatch.setattr(API['execute'].__globals__['os'], 'geteuid', lambda: 0)
     with pytest.raises(ValueError, match='unchanged single full --disposable'):
         API['execute'](tmp_path, 'parallel')
+
+
+@pytest.mark.parametrize('fault', ['', 'missing-report', 'malformed-report', 'missing-node',
+                                   'duplicate-node', 'deselected', 'failed-phase', 'command-failure'])
+def test_complete_supervisor_reconciles_both_reports_with_collection(tmp_path, monkeypatch, fault):
+    """Modeled entrypoint output exercises the actual supervisor/report join."""
+    script = tmp_path / 'scripts/test-deployment.py'
+    script.parent.mkdir()
+    script.write_text('''import json,os,pathlib,sys
+args=sys.argv[1:]; path=pathlib.Path(args[args.index('--case-report')+1])
+collection='--collect-only' in args
+fault=os.environ['PROFILE_FIXTURE_FAULT']
+first='deploy/tests/test_probe.py::test_case'
+second='deploy/ansible/tests/test_probe.py::test_case'
+nodes=[first,second] if collection else [first] if 'deploy/tests' in args else [second]
+if not collection and second in nodes:
+ if fault=='command-failure':sys.exit(7)
+ if fault=='missing-report':sys.exit(0)
+ if fault=='malformed-report':path.write_text('{');sys.exit(0)
+ if fault=='missing-node':nodes=[]
+ if fault=='duplicate-node':nodes=[first]
+phases={p:{'outcome':'passed','duration_seconds':0} for p in ['setup','call','teardown']}
+if not collection and fault=='failed-phase':phases['call']['outcome']='failed'
+cases={n:{'selected':fault!='deselected' or collection,'phases':{} if collection else phases} for n in nodes}
+path.write_text(json.dumps({'exit_status':0,'collection_issues':[],'cases':cases}))
+''')
+    monkeypatch.setattr(API['execute'].__globals__['os'], 'geteuid', lambda: 1000)
+    monkeypatch.setitem(API['execute'].__globals__, 'ROOT', tmp_path)
+    monkeypatch.setenv('PROFILE_FIXTURE_FAULT', fault)
+    if not fault:
+        reports, summary = API['execute'](tmp_path / 'output', 'parallel')
+        assert len(reports) == 2 and summary['cases'] == 2
+    else:
+        with pytest.raises((ValueError, RuntimeError, FileNotFoundError)):
+            API['execute'](tmp_path / 'output', 'parallel')

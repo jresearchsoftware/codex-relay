@@ -60,6 +60,7 @@ def summarize(reports):
     outcomes = Counter()
     totals = Counter()
     groups = defaultdict(Counter)
+    files = defaultdict(Counter)
     fixtures = defaultdict(Counter)
     launches = Counter()
     for node, case in cases.items():
@@ -68,7 +69,9 @@ def summarize(reports):
         for name, phase in phases.items():
             totals[name] += phase['duration_seconds']
             groups[public_name(node)][name] += phase['duration_seconds']
+            files[public_name(node).split('::')[0]][name] += phase['duration_seconds']
         groups[public_name(node)]['cases'] += 1
+        files[public_name(node).split('::')[0]]['cases'] += 1
     for report in reports:
         launches.update({k: v for k, v in report.get('subprocess_launches', {}).items()
                          if k in {'ansible-playbook', 'node', 'git', 'bash', 'python', 'other'}})
@@ -78,6 +81,7 @@ def summarize(reports):
     return {'cases': len(cases), 'outcomes': dict(outcomes),
             'inventory_sha256': hashlib.sha256('\n'.join(sorted(cases)).encode()).hexdigest(),
             'phases_seconds': dict(totals),
+            'files': {k: dict(v) for k, v in sorted(files.items())},
             'subprocess_launches': dict(launches),
             'pytest_process_seconds': [r.get('elapsed_seconds') for r in reports],
             'slow_cases': sorted(({'name': k, **v} for k, v in groups.items()),
@@ -86,11 +90,23 @@ def summarize(reports):
                                                key=lambda v: v['seconds'], reverse=True)[:15]}
 
 
+def write_summary(path, result):
+    with path.open('a') as output:
+        # Full per-file data remains available in the log; keep the rendered
+        # step summary short enough to scan.
+        compact = {key: value for key, value in result.items() if key != 'files'}
+        output.write('\nDeployment pytest profile (seconds; diagnostic, no timing gate):\n\n```json\n'
+                     + json.dumps(compact, indent=2, sort_keys=True) + '\n```\n\n'
+                     'Fixture setup is inclusive and overlaps nested fixtures; do not add it to phase totals. '
+                     'Case labels omit parameter IDs. Skips retain their reasons in the test log, not this summary.\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reports', nargs='+', type=Path)
     parser.add_argument('--expected', nargs='+', type=Path)
     parser.add_argument('--collection', action='store_true', help='expected report is collection-only')
+    parser.add_argument('--require-no-skips', action='store_true', help='require executed capability proof, e.g. paired refresh')
     parser.add_argument('--summary', type=Path, help='append public-safe Markdown to a step summary')
     args = parser.parse_args()
     reports = [json.loads(p.read_text()) for p in args.reports]
@@ -98,13 +114,11 @@ def main():
         expected = inventory([json.loads(p.read_text()) for p in args.expected], collection=args.collection)
         reconcile(expected, inventory(reports))
     result = summarize(reports)
+    if args.require_no_skips and result['outcomes'].get('skipped', 0):
+        raise ValueError('required capability proof contains skipped cases')
     print(json.dumps(result, indent=2, sort_keys=True))
     if args.summary:
-        with args.summary.open('a') as output:
-            output.write('\nDeployment pytest profile (seconds; diagnostic, no timing gate):\n\n```json\n'
-                         + json.dumps(result, indent=2, sort_keys=True) + '\n```\n\n'
-                         'Fixture setup is inclusive and overlaps nested fixtures; do not add it to phase totals. '
-                         'Case labels omit parameter IDs. Skips retain their reasons in the test log, not this summary.\n')
+        write_summary(args.summary, result)
 
 
 if __name__ == '__main__':

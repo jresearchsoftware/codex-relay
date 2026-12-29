@@ -1,0 +1,774 @@
+{
+  "accepted_source": "8e6bf0ccf439dc15c8e23c2693812f3615807244",
+  "added_cases": [
+    "deploy/tests/test_deployment_arrangement.py::test_both_real_process_exit_codes_are_observed[codes0]",
+    "deploy/tests/test_deployment_arrangement.py::test_both_real_process_exit_codes_are_observed[codes1]",
+    "deploy/tests/test_deployment_arrangement.py::test_both_real_process_exit_codes_are_observed[codes2]",
+    "deploy/tests/test_deployment_arrangement.py::test_both_real_process_exit_codes_are_observed[codes3]",
+    "deploy/tests/test_deployment_arrangement.py::test_parallel_entrypoint_cannot_claim_full_privileged_qualification",
+    "deploy/tests/test_deployment_arrangement.py::test_partial_launch_failure_interrupts_and_waits_for_the_launched_child",
+    "deploy/tests/test_deployment_arrangement.py::test_sigterm_interrupts_and_waits_for_both_real_children",
+    "deploy/tests/test_deployment_profile.py::test_collection_is_an_inventory_only_and_cannot_supply_execution_proof",
+    "deploy/tests/test_deployment_profile.py::test_safe_summary_excludes_private_parameters_reasons_identity_and_diagnostics",
+    "deploy/tests/test_deployment_profile.py::test_two_reports_must_be_disjoint_and_match_the_sequential_inventory",
+    "deploy/tests/test_deployment_profile.py::test_unexecuted_or_unsuccessful_inventory_is_rejected[collection]",
+    "deploy/tests/test_deployment_profile.py::test_unexecuted_or_unsuccessful_inventory_is_rejected[deselected]",
+    "deploy/tests/test_deployment_profile.py::test_unexecuted_or_unsuccessful_inventory_is_rejected[empty]",
+    "deploy/tests/test_deployment_profile.py::test_unexecuted_or_unsuccessful_inventory_is_rejected[exit]",
+    "deploy/tests/test_deployment_profile.py::test_unexecuted_or_unsuccessful_inventory_is_rejected[failed]",
+    "deploy/tests/test_deployment_profile.py::test_unexecuted_or_unsuccessful_inventory_is_rejected[nan]",
+    "deploy/tests/test_deployment_profile.py::test_unexecuted_or_unsuccessful_inventory_is_rejected[negative]",
+    "deploy/tests/test_deployment_profile.py::test_unexecuted_or_unsuccessful_inventory_is_rejected[no-call]",
+    "deploy/tests/test_deployment_profile.py::test_unexecuted_or_unsuccessful_inventory_is_rejected[unattributed-skip]",
+    "deploy/tests/test_deployment_profile.py::test_unexecuted_or_unsuccessful_inventory_is_rejected[xfail]",
+    "deploy/tests/test_lifecycle_process.py::test_process_cleanup_production_defaults_remain_separate_from_test_graces"
+  ],
+  "attempt": 1,
+  "baseline": {
+    "arrangement": "sequential",
+    "cases": 1628,
+    "child_cpu_seconds_derived_delta": 77.38462,
+    "cpus": 4,
+    "elapsed_seconds": 98.20221635300004,
+    "fixture_setup_inclusive": [
+      {
+        "count": 10,
+        "name": "engine",
+        "seconds": 0.6395357500005048
+      },
+      {
+        "count": 27,
+        "name": "fixture",
+        "seconds": 0.624768261000554
+      },
+      {
+        "count": 66,
+        "name": "workflow_fixture",
+        "seconds": 0.4161135560011644
+      },
+      {
+        "count": 587,
+        "name": "tmp_path",
+        "seconds": 0.20526263400029165
+      },
+      {
+        "count": 1,
+        "name": "_unittest_setUpClass_fixture_EntrypointTests",
+        "seconds": 0.06280374700008906
+      },
+      {
+        "count": 1,
+        "name": "product",
+        "seconds": 0.062456078999957754
+      },
+      {
+        "count": 13,
+        "name": "member",
+        "seconds": 0.049998062000213395
+      },
+      {
+        "count": 3,
+        "name": "repository",
+        "seconds": 0.026720348000026206
+      },
+      {
+        "count": 3,
+        "name": "v4_caller",
+        "seconds": 0.016721752999956152
+      },
+      {
+        "count": 13,
+        "name": "lock",
+        "seconds": 0.01483854200046153
+      },
+      {
+        "count": 19,
+        "name": "dispatcher",
+        "seconds": 0.01440747399965403
+      },
+      {
+        "count": 26,
+        "name": "installed_runtime",
+        "seconds": 0.00865981600077248
+      },
+      {
+        "count": 37,
+        "name": "installation",
+        "seconds": 0.006615011000576487
+      },
+      {
+        "count": 69,
+        "name": "record",
+        "seconds": 0.00645484100050453
+      },
+      {
+        "count": 393,
+        "name": "monkeypatch",
+        "seconds": 0.006113787004778715
+      }
+    ],
+    "inventory_sha256": "615f58e8094e435e56dc07213845cc17b8b292d64ad6fd68e32a3ffc91b1be65",
+    "outcomes": {
+      "passed": 1163,
+      "skipped": 465
+    },
+    "phases_seconds": {
+      "call": 91.55545055699554,
+      "setup": 2.364111663002859,
+      "teardown": 0.22251062299937985
+    },
+    "pytest_process_seconds": [
+      96.0920069199999
+    ],
+    "slow_cases": [
+      {
+        "call": 10.552532064999923,
+        "cases": 1,
+        "name": "deploy/tests/test_lifecycle_process.py::test_exited_parent_with_inherited_pipe_is_refused_and_its_group_cleaned",
+        "setup": 0.0004953659999955562,
+        "teardown": 0.00011486199991850299
+      },
+      {
+        "call": 10.459940690999929,
+        "cases": 1,
+        "name": "deploy/tests/test_lifecycle_process.py::test_owner_sigterm_allows_native_cli_to_reap_a_stopped_separate_backend",
+        "setup": 0.00037186499980634835,
+        "teardown": 0.00011314700009279477
+      },
+      {
+        "call": 6.790943880999748,
+        "cases": 3,
+        "name": "deploy/ansible/tests/test_managed_pool_check_mode.py::test_member_apply_still_extracts_and_verifies_package",
+        "setup": 0.013937826000073983,
+        "teardown": 0.0003764239997963159
+      },
+      {
+        "call": 5.437878841999918,
+        "cases": 4,
+        "name": "deploy/ansible/tests/test_managed_pool_check_mode.py::test_member_check_preserves_missing_roots_and_existing_installation",
+        "setup": 0.018759239000246453,
+        "teardown": 0.0005095880003409547
+      },
+      {
+        "call": 4.065493635999928,
+        "cases": 1,
+        "name": "deploy/ansible/tests/test_owner_lifecycle_installation.py::test_unprivileged_archive_modes_are_repaired_without_changing_other_source",
+        "setup": 0.0007094790000792273,
+        "teardown": 0.0001447929998903419
+      },
+      {
+        "call": 2.9554322269998465,
+        "cases": 1,
+        "name": "deploy/ansible/tests/test_post_check_convergence.py::DiagnosticRepairSelectionTests::test_many_compliant_private_and_group_logs_need_no_remote_repair_items",
+        "setup": 0.0001502540001183661,
+        "teardown": 0.00010256499990646262
+      },
+      {
+        "call": 2.6379609760001586,
+        "cases": 4,
+        "name": "deploy/ansible/tests/test_managed_pool_check_mode.py::test_member_check_still_rejects_unsafe_roots_without_mutation",
+        "setup": 0.018591904999993858,
+        "teardown": 0.0005530829998861009
+      },
+      {
+        "call": 2.6117564650000986,
+        "cases": 2,
+        "name": "deploy/ansible/tests/test_managed_pool_check_mode.py::test_member_preserves_existing_native_version_without_bootstrap_extraction",
+        "setup": 0.009288336000054187,
+        "teardown": 0.0002754590000222379
+      },
+      {
+        "call": 2.4751369170001,
+        "cases": 1,
+        "name": "deploy/ansible/tests/test_runner_registration.py::RegistrationTests::test_effective_migrated_update_setting_and_disagreement_preserve_registration",
+        "setup": 8.569900001020869e-05,
+        "teardown": 9.569500002726272e-05
+      },
+      {
+        "call": 2.260339561000137,
+        "cases": 9,
+        "name": "deploy/tests/test_public_workflow_projection.py::test_rejected_existing_projection_preserves_every_consumer_file",
+        "setup": 0.21298304000015378,
+        "teardown": 0.0017205629997079086
+      },
+      {
+        "call": 2.076397609999958,
+        "cases": 1,
+        "name": "deploy/tests/test_public_workflow_projection.py::test_one_frozen_pair_projects_all_five_consumers_and_deployment",
+        "setup": 0.08652629500011244,
+        "teardown": 0.00016856700017342519
+      },
+      {
+        "call": 1.8338914759999625,
+        "cases": 2,
+        "name": "deploy/tests/test_ansible_transport.py::test_actual_local_ansible_keeps_source_and_stdin_literal_and_private",
+        "setup": 0.0008770689998982562,
+        "teardown": 0.0005133870001827745
+      },
+      {
+        "call": 1.6198392129999775,
+        "cases": 2,
+        "name": "deploy/ansible/tests/test_task_timing.py::test_real_callback_preserves_execution",
+        "setup": 0.0014033840000138298,
+        "teardown": 0.0002591370000573079
+      },
+      {
+        "call": 1.4286913180001193,
+        "cases": 1,
+        "name": "deploy/ansible/tests/test_post_check_convergence.py::DiagnosticRepairSelectionTests::test_unknown_owner_names_are_repaired_once_and_excess_mode_is_not_skipped",
+        "setup": 8.775799983595789e-05,
+        "teardown": 0.00014773099997000827
+      },
+      {
+        "call": 1.3905952360003084,
+        "cases": 6,
+        "name": "deploy/tests/test_managed_pool_workflows.py::test_all_five_holders_wait_for_terminal_lifecycle_in_the_fresh_attempt",
+        "setup": 0.005632442999740306,
+        "teardown": 0.0008404220002375951
+      },
+      {
+        "call": 1.2276697330000843,
+        "cases": 1,
+        "name": "deploy/tests/test_ansible_transport.py::test_actual_ansible_timeout_observes_same_operation_without_replay",
+        "setup": 0.00028332700003375066,
+        "teardown": 0.00011437600005592685
+      },
+      {
+        "call": 1.026158568000028,
+        "cases": 1,
+        "name": "deploy/ansible/tests/test_check_mode_execution.py::DeploymentCheckTests::test_check_mode_plans_cli_namespace_without_mutation",
+        "setup": 0.00011629499999799009,
+        "teardown": 0.00015780600006110035
+      },
+      {
+        "call": 0.9670166280000103,
+        "cases": 1,
+        "name": "deploy/tests/test_ansible_transport.py::test_real_ansible_ssh_plugin_owns_the_channel_and_strict_options",
+        "setup": 0.00032038300014392007,
+        "teardown": 0.00012959500008946634
+      },
+      {
+        "call": 0.9670093000001998,
+        "cases": 1,
+        "name": "deploy/tests/test_ansible_transport.py::test_installed_owner_preflight_keeps_its_targetless_local_interface",
+        "setup": 6.16810000337864e-05,
+        "teardown": 9.678399987933517e-05
+      },
+      {
+        "call": 0.9364289929999359,
+        "cases": 2,
+        "name": "deploy/tests/test_managed_pool_workflows.py::test_opt_in_apply_and_recover_check_primary_and_installed_capability_before_sudo",
+        "setup": 0.0018513509999138478,
+        "teardown": 0.00027944400017076987
+      }
+    ],
+    "subprocess_launches": {
+      "ansible-playbook": 32,
+      "bash": 284,
+      "git": 389,
+      "node": 356,
+      "other": 5,
+      "python": 184
+    }
+  },
+  "comparison_limits": "One ordered A/B/C observation on one 4-CPU hosted runner. Accepted tests used a reporting-only entrypoint overlay. Warm caches/order/toolchain variation limit causal precision. Not a final CI latency measurement.",
+  "cpu_note": "Original experimental field was cumulative RUSAGE_CHILDREN across A/B/C; derived deltas above subtract the preceding snapshot. Final supervisor measures per-arrangement deltas.",
+  "experiment_head": "f595f5af675beb8bfecf13e7d117f3056f95237d",
+  "parallel": {
+    "arrangement": "parallel",
+    "cases": 1649,
+    "child_cpu_seconds_derived_delta": 77.140356,
+    "cpus": 4,
+    "elapsed_seconds": 42.075077878,
+    "fixture_setup_inclusive": [
+      {
+        "count": 10,
+        "name": "engine",
+        "seconds": 0.6361453869999423
+      },
+      {
+        "count": 27,
+        "name": "fixture",
+        "seconds": 0.6068071070001224
+      },
+      {
+        "count": 66,
+        "name": "workflow_fixture",
+        "seconds": 0.5510028769999735
+      },
+      {
+        "count": 595,
+        "name": "tmp_path",
+        "seconds": 0.20629800699657608
+      },
+      {
+        "count": 1,
+        "name": "_unittest_setUpClass_fixture_EntrypointTests",
+        "seconds": 0.061709597000117355
+      },
+      {
+        "count": 1,
+        "name": "product",
+        "seconds": 0.061380742999972426
+      },
+      {
+        "count": 13,
+        "name": "member",
+        "seconds": 0.06123541199963256
+      },
+      {
+        "count": 3,
+        "name": "repository",
+        "seconds": 0.02571492499987471
+      },
+      {
+        "count": 3,
+        "name": "v4_caller",
+        "seconds": 0.020380668999905538
+      },
+      {
+        "count": 19,
+        "name": "dispatcher",
+        "seconds": 0.014163512999630257
+      },
+      {
+        "count": 13,
+        "name": "lock",
+        "seconds": 0.01405060599972785
+      },
+      {
+        "count": 26,
+        "name": "installed_runtime",
+        "seconds": 0.008552730999554115
+      },
+      {
+        "count": 69,
+        "name": "record",
+        "seconds": 0.008115449002161768
+      },
+      {
+        "count": 37,
+        "name": "installation",
+        "seconds": 0.006546202999970774
+      },
+      {
+        "count": 23,
+        "name": "selected",
+        "seconds": 0.006039570999973876
+      }
+    ],
+    "inventory_sha256": "2843a48ca210a67cdd82c9e59c761b46f668219c0775994d7567721a71a1626a",
+    "outcomes": {
+      "passed": 1184,
+      "skipped": 465
+    },
+    "phases_seconds": {
+      "call": 71.247586331001,
+      "setup": 2.5029850459993668,
+      "teardown": 0.22865090300160773
+    },
+    "pytest_process_seconds": [
+      40.04184863199998,
+      36.028798787999904
+    ],
+    "slow_cases": [
+      {
+        "call": 6.919453300000214,
+        "cases": 3,
+        "name": "deploy/ansible/tests/test_managed_pool_check_mode.py::test_member_apply_still_extracts_and_verifies_package",
+        "setup": 0.01715772099987589,
+        "teardown": 0.00046142300016072113
+      },
+      {
+        "call": 5.531819879000295,
+        "cases": 4,
+        "name": "deploy/ansible/tests/test_managed_pool_check_mode.py::test_member_check_preserves_missing_roots_and_existing_installation",
+        "setup": 0.021867573999998058,
+        "teardown": 0.0006765989999166777
+      },
+      {
+        "call": 4.2883507530000315,
+        "cases": 1,
+        "name": "deploy/ansible/tests/test_owner_lifecycle_installation.py::test_unprivileged_archive_modes_are_repaired_without_changing_other_source",
+        "setup": 0.0003086649999204383,
+        "teardown": 0.00010318899990124919
+      },
+      {
+        "call": 3.093689377999908,
+        "cases": 1,
+        "name": "deploy/ansible/tests/test_post_check_convergence.py::DiagnosticRepairSelectionTests::test_many_compliant_private_and_group_logs_need_no_remote_repair_items",
+        "setup": 0.00016182400008801778,
+        "teardown": 9.465799985264312e-05
+      },
+      {
+        "call": 2.7268033100001503,
+        "cases": 4,
+        "name": "deploy/ansible/tests/test_managed_pool_check_mode.py::test_member_check_still_rejects_unsafe_roots_without_mutation",
+        "setup": 0.020875458999853436,
+        "teardown": 0.0006427040000289708
+      },
+      {
+        "call": 2.6812809270002163,
+        "cases": 2,
+        "name": "deploy/ansible/tests/test_managed_pool_check_mode.py::test_member_preserves_existing_native_version_without_bootstrap_extraction",
+        "setup": 0.008454791000076511,
+        "teardown": 0.00027409400013311824
+      },
+      {
+        "call": 2.4854725519999192,
+        "cases": 1,
+        "name": "deploy/ansible/tests/test_runner_registration.py::RegistrationTests::test_effective_migrated_update_setting_and_disagreement_preserve_registration",
+        "setup": 7.79019999299635e-05,
+        "teardown": 0.00010227199982182356
+      },
+      {
+        "call": 2.235361652000165,
+        "cases": 9,
+        "name": "deploy/tests/test_public_workflow_projection.py::test_rejected_existing_projection_preserves_every_consumer_file",
+        "setup": 0.2101866149998841,
+        "teardown": 0.0016857499997513514
+      },
+      {
+        "call": 2.0576769340000283,
+        "cases": 1,
+        "name": "deploy/tests/test_public_workflow_projection.py::test_one_frozen_pair_projects_all_five_consumers_and_deployment",
+        "setup": 0.08545747900006972,
+        "teardown": 0.00021140400008334836
+      },
+      {
+        "call": 1.9340213760001461,
+        "cases": 2,
+        "name": "deploy/tests/test_ansible_transport.py::test_actual_local_ansible_keeps_source_and_stdin_literal_and_private",
+        "setup": 0.0010811609997745109,
+        "teardown": 0.0005384819999108004
+      },
+      {
+        "call": 1.6569820710001295,
+        "cases": 2,
+        "name": "deploy/ansible/tests/test_task_timing.py::test_real_callback_preserves_execution",
+        "setup": 0.0007461739999143902,
+        "teardown": 0.0002722579999954178
+      },
+      {
+        "call": 1.4745740599998953,
+        "cases": 1,
+        "name": "deploy/ansible/tests/test_post_check_convergence.py::DiagnosticRepairSelectionTests::test_unknown_owner_names_are_repaired_once_and_excess_mode_is_not_skipped",
+        "setup": 9.490999991612625e-05,
+        "teardown": 0.0002310740001121303
+      },
+      {
+        "call": 1.277512784999999,
+        "cases": 1,
+        "name": "deploy/tests/test_ansible_transport.py::test_actual_ansible_timeout_observes_same_operation_without_replay",
+        "setup": 0.0002961899999718298,
+        "teardown": 0.00016078799990282278
+      },
+      {
+        "call": 1.0031472850000682,
+        "cases": 1,
+        "name": "deploy/ansible/tests/test_check_mode_execution.py::DeploymentCheckTests::test_check_mode_plans_cli_namespace_without_mutation",
+        "setup": 0.00014077300011194893,
+        "teardown": 0.0001781389998996019
+      },
+      {
+        "call": 0.9671929550002005,
+        "cases": 1,
+        "name": "deploy/tests/test_ansible_transport.py::test_real_ansible_ssh_plugin_owns_the_channel_and_strict_options",
+        "setup": 0.00028849699992861133,
+        "teardown": 0.00023671399981139984
+      },
+      {
+        "call": 0.9166705759998877,
+        "cases": 1,
+        "name": "deploy/tests/test_ansible_transport.py::test_installed_owner_preflight_keeps_its_targetless_local_interface",
+        "setup": 8.908900008464116e-05,
+        "teardown": 9.092000004784495e-05
+      },
+      {
+        "call": 0.8775315469999896,
+        "cases": 1,
+        "name": "deploy/tests/test_deployment.py::EntrypointTests::test_post_check_needs_exact_installed_source_and_actual_native_proof",
+        "setup": 0.00015458500001841458,
+        "teardown": 0.00015387200005534396
+      },
+      {
+        "call": 0.6790160149996609,
+        "cases": 17,
+        "name": "deploy/tests/test_lifecycle_summary.py::test_ambiguous_stale_or_nonterminal_evidence_never_verifies",
+        "setup": 0.16245952899998883,
+        "teardown": 0.002400399999714864
+      },
+      {
+        "call": 0.8317735639998318,
+        "cases": 2,
+        "name": "deploy/tests/test_managed_pool.py::test_native_extraction_preserves_private_member_root_and_next_installation_plan",
+        "setup": 0.0008281549999082927,
+        "teardown": 0.0001857120000750001
+      },
+      {
+        "call": 0.8073548319998736,
+        "cases": 6,
+        "name": "deploy/tests/test_managed_pool_workflows.py::test_all_five_holders_wait_for_terminal_lifecycle_in_the_fresh_attempt",
+        "setup": 0.005550374999984342,
+        "teardown": 0.0008640829994419619
+      }
+    ],
+    "subprocess_launches": {
+      "ansible-playbook": 32,
+      "bash": 284,
+      "git": 389,
+      "node": 305,
+      "other": 6,
+      "python": 197
+    }
+  },
+  "removed_cases": [],
+  "run": "https://github.com/jresearchsoftware/codex-relay/actions/runs/52536981846",
+  "sequential": {
+    "arrangement": "sequential",
+    "cases": 1649,
+    "child_cpu_seconds_derived_delta": 74.371626,
+    "cpus": 4,
+    "elapsed_seconds": 75.79503184700002,
+    "fixture_setup_inclusive": [
+      {
+        "count": 10,
+        "name": "engine",
+        "seconds": 0.6386954320000768
+      },
+      {
+        "count": 27,
+        "name": "fixture",
+        "seconds": 0.5965507080011321
+      },
+      {
+        "count": 66,
+        "name": "workflow_fixture",
+        "seconds": 0.41408585499993933
+      },
+      {
+        "count": 595,
+        "name": "tmp_path",
+        "seconds": 0.2030004799953531
+      },
+      {
+        "count": 1,
+        "name": "product",
+        "seconds": 0.06217904400000407
+      },
+      {
+        "count": 1,
+        "name": "_unittest_setUpClass_fixture_EntrypointTests",
+        "seconds": 0.06181995699989784
+      },
+      {
+        "count": 13,
+        "name": "member",
+        "seconds": 0.05000296299954243
+      },
+      {
+        "count": 3,
+        "name": "repository",
+        "seconds": 0.02548649300024408
+      },
+      {
+        "count": 3,
+        "name": "v4_caller",
+        "seconds": 0.016286395000179255
+      },
+      {
+        "count": 19,
+        "name": "dispatcher",
+        "seconds": 0.014279216999966593
+      },
+      {
+        "count": 13,
+        "name": "lock",
+        "seconds": 0.013862789000086195
+      },
+      {
+        "count": 26,
+        "name": "installed_runtime",
+        "seconds": 0.00814920299944788
+      },
+      {
+        "count": 69,
+        "name": "record",
+        "seconds": 0.006601337999200041
+      },
+      {
+        "count": 37,
+        "name": "installation",
+        "seconds": 0.006540088999827276
+      },
+      {
+        "count": 395,
+        "name": "monkeypatch",
+        "seconds": 0.005523647001382415
+      }
+    ],
+    "inventory_sha256": "2843a48ca210a67cdd82c9e59c761b46f668219c0775994d7567721a71a1626a",
+    "outcomes": {
+      "passed": 1184,
+      "skipped": 465
+    },
+    "phases_seconds": {
+      "call": 69.26724543599948,
+      "setup": 2.320903140005157,
+      "teardown": 0.21419801499791902
+    },
+    "pytest_process_seconds": [
+      73.69819759100005
+    ],
+    "slow_cases": [
+      {
+        "call": 6.777472190000026,
+        "cases": 3,
+        "name": "deploy/ansible/tests/test_managed_pool_check_mode.py::test_member_apply_still_extracts_and_verifies_package",
+        "setup": 0.01394966799989561,
+        "teardown": 0.0004395830001158174
+      },
+      {
+        "call": 5.274274807000211,
+        "cases": 4,
+        "name": "deploy/ansible/tests/test_managed_pool_check_mode.py::test_member_check_preserves_missing_roots_and_existing_installation",
+        "setup": 0.018456562999972448,
+        "teardown": 0.0005638979998821014
+      },
+      {
+        "call": 4.108737680000104,
+        "cases": 1,
+        "name": "deploy/ansible/tests/test_owner_lifecycle_installation.py::test_unprivileged_archive_modes_are_repaired_without_changing_other_source",
+        "setup": 0.0007147439998789196,
+        "teardown": 0.00012110200009374239
+      },
+      {
+        "call": 2.979796157999999,
+        "cases": 1,
+        "name": "deploy/ansible/tests/test_post_check_convergence.py::DiagnosticRepairSelectionTests::test_many_compliant_private_and_group_logs_need_no_remote_repair_items",
+        "setup": 0.00015423199988617853,
+        "teardown": 9.945100009645103e-05
+      },
+      {
+        "call": 2.610927234999963,
+        "cases": 4,
+        "name": "deploy/ansible/tests/test_managed_pool_check_mode.py::test_member_check_still_rejects_unsafe_roots_without_mutation",
+        "setup": 0.018704309000440844,
+        "teardown": 0.0005331449999630422
+      },
+      {
+        "call": 2.6165777399999115,
+        "cases": 2,
+        "name": "deploy/ansible/tests/test_managed_pool_check_mode.py::test_member_preserves_existing_native_version_without_bootstrap_extraction",
+        "setup": 0.009331814999995913,
+        "teardown": 0.0003453199999512435
+      },
+      {
+        "call": 2.441691975999902,
+        "cases": 1,
+        "name": "deploy/ansible/tests/test_runner_registration.py::RegistrationTests::test_effective_migrated_update_setting_and_disagreement_preserve_registration",
+        "setup": 0.00011123400008727913,
+        "teardown": 0.00012645499987229414
+      },
+      {
+        "call": 2.1682270950002476,
+        "cases": 9,
+        "name": "deploy/tests/test_public_workflow_projection.py::test_rejected_existing_projection_preserves_every_consumer_file",
+        "setup": 0.20545209999932013,
+        "teardown": 0.001595821999671898
+      },
+      {
+        "call": 2.0307145449999098,
+        "cases": 1,
+        "name": "deploy/tests/test_public_workflow_projection.py::test_one_frozen_pair_projects_all_five_consumers_and_deployment",
+        "setup": 0.08541776500010201,
+        "teardown": 0.0001834950001011748
+      },
+      {
+        "call": 1.8334735249998175,
+        "cases": 2,
+        "name": "deploy/tests/test_ansible_transport.py::test_actual_local_ansible_keeps_source_and_stdin_literal_and_private",
+        "setup": 0.000896440999895276,
+        "teardown": 0.00047027599998727965
+      },
+      {
+        "call": 1.605185903000347,
+        "cases": 2,
+        "name": "deploy/ansible/tests/test_task_timing.py::test_real_callback_preserves_execution",
+        "setup": 0.0014329840000755212,
+        "teardown": 0.00027830199996969895
+      },
+      {
+        "call": 1.4338772029998381,
+        "cases": 1,
+        "name": "deploy/ansible/tests/test_post_check_convergence.py::DiagnosticRepairSelectionTests::test_unknown_owner_names_are_repaired_once_and_excess_mode_is_not_skipped",
+        "setup": 9.019300000545627e-05,
+        "teardown": 0.0001436739999007841
+      },
+      {
+        "call": 1.2270786760000192,
+        "cases": 1,
+        "name": "deploy/tests/test_ansible_transport.py::test_actual_ansible_timeout_observes_same_operation_without_replay",
+        "setup": 0.00029392499982350273,
+        "teardown": 0.00010020900003837596
+      },
+      {
+        "call": 0.9941080470000543,
+        "cases": 1,
+        "name": "deploy/ansible/tests/test_check_mode_execution.py::DeploymentCheckTests::test_check_mode_plans_cli_namespace_without_mutation",
+        "setup": 0.00011285000005045731,
+        "teardown": 0.00013977899993733445
+      },
+      {
+        "call": 0.9166909069999747,
+        "cases": 1,
+        "name": "deploy/tests/test_ansible_transport.py::test_real_ansible_ssh_plugin_owns_the_channel_and_strict_options",
+        "setup": 0.00033474199994998344,
+        "teardown": 0.00012283099999876868
+      },
+      {
+        "call": 0.916772033000143,
+        "cases": 1,
+        "name": "deploy/tests/test_ansible_transport.py::test_installed_owner_preflight_keeps_its_targetless_local_interface",
+        "setup": 6.534499993904319e-05,
+        "teardown": 0.00010163799993279099
+      },
+      {
+        "call": 0.8285967179999716,
+        "cases": 1,
+        "name": "deploy/tests/test_deployment.py::EntrypointTests::test_post_check_needs_exact_installed_source_and_actual_native_proof",
+        "setup": 9.546699993734364e-05,
+        "teardown": 8.61949999944045e-05
+      },
+      {
+        "call": 0.8207642789998317,
+        "cases": 6,
+        "name": "deploy/tests/test_managed_pool_workflows.py::test_all_five_holders_wait_for_terminal_lifecycle_in_the_fresh_attempt",
+        "setup": 0.00547617499955777,
+        "teardown": 0.0008040559998789831
+      },
+      {
+        "call": 0.825179308000088,
+        "cases": 2,
+        "name": "deploy/tests/test_managed_pool.py::test_native_extraction_preserves_private_member_root_and_next_installation_plan",
+        "setup": 0.0008403510000789538,
+        "teardown": 0.00019953100013481162
+      },
+      {
+        "call": 0.7167395409999244,
+        "cases": 2,
+        "name": "deploy/tests/test_public_workflow_projection.py::test_public_result_classifies_intact_previous_baseline_before_writing",
+        "setup": 0.04783583199991881,
+        "teardown": 0.000353077999989182
+      }
+    ],
+    "subprocess_launches": {
+      "ansible-playbook": 32,
+      "bash": 284,
+      "git": 389,
+      "node": 305,
+      "other": 5,
+      "python": 197
+    }
+  }
+}

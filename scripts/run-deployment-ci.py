@@ -53,6 +53,7 @@ def execute(output, mode):
     entry = [sys.executable, str(ROOT / 'scripts/test-deployment.py')]
     expected = output / 'collection.json'
     started = time.monotonic()
+    initial_usage = resource.getrusage(resource.RUSAGE_CHILDREN)
     expected.unlink(missing_ok=True)
     run_processes([[*entry, '--case-report', str(expected), '--', '--collect-only', '-qq']])
     groups = [SUITES] if mode == 'sequential' else [(suite,) for suite in SUITES]
@@ -67,7 +68,8 @@ def execute(output, mode):
     summary = PROFILE['summarize'](reports)
     usage = resource.getrusage(resource.RUSAGE_CHILDREN)
     summary.update(arrangement=mode, elapsed_seconds=time.monotonic() - started,
-                   child_cpu_seconds=usage.ru_utime + usage.ru_stime, cpus=os.cpu_count())
+                   child_cpu_seconds=usage.ru_utime + usage.ru_stime - initial_usage.ru_utime - initial_usage.ru_stime,
+                   cpus=os.cpu_count())
     (output / 'summary.json').write_text(json.dumps(summary, indent=2, sort_keys=True) + '\n')
     print('DEPLOYMENT_PROFILE=' + json.dumps(summary, sort_keys=True), flush=True)
     return reports, summary
@@ -77,11 +79,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mode', choices=['sequential', 'parallel'], default='sequential')
     parser.add_argument('--output', type=lambda path: Path(path).resolve(), required=True)
+    parser.add_argument('--summary', type=Path)
     args = parser.parse_args()
     def interrupt(_signum, _frame):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, interrupt)
-    execute(args.output, args.mode)
+    _, summary = execute(args.output, args.mode)
+    if args.summary:
+        PROFILE['write_summary'](args.summary, summary)
 
 
 if __name__ == '__main__':

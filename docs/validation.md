@@ -98,6 +98,23 @@ inputs remain full. Different bounded categories alone do not force full scope.
 An added common Native workflow or unknown dependency does.
 
 Each job checks actual required step outcomes before exposing its completed scope.
+Deployment CI summarizes its existing case report into setup/call/teardown,
+inclusive fixture setup and direct subprocess counts. Paired Project Root refresh
+has a separate report. Only safe aggregate timings and normalized case labels
+reach the step summary; raw reports, arguments and failure diagnostics are not
+uploaded as profiling artifacts. Timings are diagnostic and impose no threshold.
+The paired refresh capability report requires all selected cases to pass, with
+no skips; attributable Standard skips remain permitted in the ordinary trees.
+Full ordinary CI runs the two deployment trees through separate Standard-only
+entrypoint processes on the same runner. The supervisor first collects the full
+inventory, then requires both successful reports, disjoint IDs, no deselection
+or collection issues and the complete selected inventory with executed phases.
+Standard skips require their original reason. Cancellation interrupts and waits
+for both direct children; tests own any separate process groups they create.
+Each entrypoint retains private scratch and its existing whole-tree preflight;
+CPU, memory, `/tmp` and `/dev/shm` remain shared runner resources. This does not
+split or replace the full single-invocation zero-skip Privileged contract.
+
 `Candidate checks` retains its stable name and requires every named job to succeed
 with the same valid completed scope. A missing, failed, cancelled or skipped
 required command/job, a missing completion output or an inconsistent selection
