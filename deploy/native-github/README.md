@@ -160,8 +160,8 @@ Ready call, read the remote ref and matching PR before considering a retry.
 Accept a fresh independent assignment from Task Coordinator with live Task
 authority, the exact PR and full SHA, evidence, limitations and prior findings.
 The Developer cannot review this result. This example continues PR #12 with
-synthetic full head `0123456789abcdef0123456789abcdef01234567`, supplied by the
-Coordinator after the Writer handoff. Start the Reviewer's own shell context:
+synthetic full head `0123456789abcdef0123456789abcdef01234567`, supplied independently by the
+Coordinator after publication. Start the Reviewer's own shell context:
 
 ```sh
 repo=example-org/relay-test
@@ -264,7 +264,7 @@ review supplies no merge or Issue-closure authority.
 
 Relay always installs the Native runtime from the same exact selected product
 revision. Access is explicitly enabled by `environment.nativeGithub` in the
-ordinary [deployment configuration](../README.md#inputs-and-invocation):
+ordinary [deployment configuration](../README.md#installation-and-maintenance):
 
 ```json
 "nativeGithub": {
@@ -345,8 +345,8 @@ known stopped broker to activate it through its socket.
 
 The full Apply traversal provisions account/group changes before final Standard consistency
 and activation. It checks direct Native work before managed installation changes
-and again immediately before disrupting an active Standard service; existing
-Controller admission/drain remains separate. Keep new Native work held during
+and again immediately before disrupting an active Standard service. Original
+legacy obligations must settle through their frozen source before withdrawal. Keep new Native work held during
 owner maintenance. These are point-in-time observations, not an atomic exclusion
 of future App input. An active/queued/unknown thread prevents disruption.
 The Standard service exposes only the public registry in its restricted `/etc`;
@@ -373,7 +373,8 @@ Do not remove that state to clear a warning.
 Before eventual rollout, the Deployment owner verifies the accepted revision,
 PROD namespace, current Apps/repository/key references, all authorized legacy
 group members and the desired Standard/Privileged selections. Hold new Native
-work and drain Controller attempts and credentialed commands. Add
+work and settle original legacy obligations through their accepted source;
+wait for credentialed Native commands to finish. Add
 `"adoptLegacy": true` alongside `enabled: true`, `default: true` and a `users`
 list retaining every legacy member, including users with that primary group
 (managed Standard is appended automatically).
@@ -440,8 +441,9 @@ the original installation re-Apply with its retained adoption selection.
 Ordinary removal deletes its generated App-reference config as well as its
 descriptor/units so that the same namespace can be installed again. Protected
 keys, private retirement state and unrelated files are preserved.
-Existing Controller credentials, leases, sockets and journals keep their own
-lifecycle throughout.
+Original legacy credentials, leases, sockets and journals require settlement
+through their frozen runtime before withdrawal; follow the
+[retirement obligations](../../docs/legacy-retirement.md).
 
 ## Credential lifetime and recovery
 
@@ -479,7 +481,8 @@ succeeded; read back the remote ref or PR state before contemplating a retry.
 For ordinary disablement, set `enabled: false` and run the same normal Apply.
 Keep protected state on uncertain retirement and use the named recovery above.
 The shared launcher belongs to all installations and is retained when one is
-removed. Existing Controller commands retain their original credential path.
+removed. Resolve any original legacy credential obligations through their
+frozen source before withdrawing that runtime.
 
 ## Disposable TEST evidence
 
@@ -490,7 +493,7 @@ Use an independently assigned Reviewer for the real review. Read back the
 remote ref, Draft PR author and exact head, review author, commit and verdict.
 Exercise missing/unknown selection, out-of-list repositories, absent
 configuration, expiry, fresh command renewal, cancellation, broker restart
-and rollback. Confirm the owner CLI login and a Controller lease are usable
-throughout, using the existing Controller recovery route for any interrupted
-attempt. Record redacted actor/ref/permission and lifecycle observations. The
+and rollback. Confirm the owner CLI login and independent Native sessions
+retain their expected access. Settle any existing legacy obligation before
+withdrawal through its original runtime and authority. Record redacted actor/ref/permission and lifecycle observations. The
 local fixture tests use synthetic credentials and supplement that host proof.

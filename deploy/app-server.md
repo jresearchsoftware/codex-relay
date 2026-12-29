@@ -1,15 +1,14 @@
 # Dedicated persistent Codex App Server on Debian
 
-This optional setup adds one long-running native Codex App Server for Relay
-App Server Tasks alongside the owner's personal server. It reuses the installed
-pinned Codex distribution and an installation-specific non-root system identity. The
-personal server, its authentication and CLI worker launcher are separate.
-The dedicated UID and a runner-owned traversal boundary prevent legacy CLI
-Full Access workers from reading this server's authentication or checkouts.
-Several repository target entries may select this same control endpoint.
+Relay can prepare one persistent Standard Codex App Server alongside the owner's
+existing Privileged server. Standard reuses the pinned official Codex package
+under an installation-specific non-root identity. Each instance keeps its own
+HOME, CODEX_HOME, authentication, sessions and worktrees. Several repository
+entries can select the same endpoint; trust those repositories at the shared
+service-account boundary.
 
-Add `"appServer": true` under `environment` in the reviewed deployment JSON.
-For a synthetic `example-relay` namespace, select these existing consumer fields:
+Set `environment.appServer: true` in the reviewed deployment configuration and
+select the repository's existing Native connection fields:
 
 ```json
 "repositoryAppServerTargets": {
@@ -21,214 +20,76 @@ For a synthetic `example-relay` namespace, select these existing consumer fields
 }
 ```
 
-Use the normal [installation interface](README.md#inputs-and-invocation) with the
-accepted product revision and reviewed configuration. `appServer` is optional:
-omitting it or setting it to `false` leaves existing servers alone. It does not
-uninstall an earlier configured server or change external target bindings.
-
-The opt-in installation prepares these installation-owned resources:
+Use the [installation and maintenance interface](README.md#installation-and-maintenance)
+with the exact reviewed product source and configuration. Omitting `appServer`
+or setting it to `false` leaves an existing server and external target bindings
+alone. First installation prepares an inactive Standard daemon; authentication
+and Desktop pairing remain owner actions.
 
 | Resource | Purpose |
 | --- | --- |
-| `<namespace>-app-server.service` | Persistent native `codex app-server --listen unix:// --remote-control` under a dedicated namespaced non-root identity |
+| `<namespace>-app-server.service` | Persistent `codex app-server --listen unix:// --remote-control` under the dedicated non-root identity |
 | `/var/lib/<namespace>/app-server/home` | Separate process HOME, mode `0700` |
-| `/var/lib/<namespace>/app-server/codex-home` | Independent installation identity, configuration, state and device login, mode `0700` |
-| `/var/lib/<namespace>/app-server-work` | Runner-owned traversal boundary, dedicated service primary group, mode `0750` |
-| `/var/lib/<namespace>/app-server-work/checkouts` | Runner-owned checkout parent, existing shared work group, mode `2750` |
-| `<namespace>-app-server-control.socket` and `.service` | Root-owned `0660` control listener for the General Runner group and standard `systemd-socket-proxyd` forwarding |
-| `/etc/tmpfiles.d/<namespace>-app-server.conf` | Root-owned control directory after boot, mode `0750`, General Runner group |
+| `/var/lib/<namespace>/app-server/codex-home` | Independent Codex configuration, state and device login, mode `0700` |
+| `/var/lib/<namespace>/app-server-work` | Runner-owned traversal boundary with the service primary group, mode `0750` |
+| `/var/lib/<namespace>/app-server-work/checkouts` | Checkout parent with the existing shared work group, mode `2750` |
+| `<namespace>-app-server-control.socket` and `.service` | Root-owned `0660` listener and `systemd-socket-proxyd` forwarding |
+| `/etc/tmpfiles.d/<namespace>-app-server.conf` | Root-owned control directory, mode `0750`, General Runner group |
 
-Native Codex creates its default control alias beneath
-`CODEX_HOME/app-server-control/app-server-control.sock`, pointing at its private
-`0600` Unix socket. The proxy joins the server's private temporary namespace and
-can access that native endpoint as the dedicated identity. The General Runner
-uses the real socket under `/run`, without HOME traversal, shared authentication
-files or a change to native socket permissions.
+Codex creates its private control alias beneath
+`CODEX_HOME/app-server-control/app-server-control.sock`. The proxy joins the
+server's private temporary namespace and reaches that endpoint as the dedicated
+identity. The General Runner uses the separate socket beneath `/run`; it receives
+no shared authentication file or access through the private HOME.
 
-The service exposes the same public system configuration as the CLI route:
-resolver, hosts, account lookup, dynamic linker cache, certificate stores,
-native administrator requirements and public Debian `cc`, `c++` and `awk`
-aliases. Its private `/etc` view excludes host and consumer private settings.
-Installation resolves only `cc`, `c++` and `awk` to their selected public `/usr`
-targets and projects real symlinks in a root-owned directory. Mounting that
-directory preserves compiler installation paths and plugins; unrelated host
-alternatives stay outside the service. Missing or non-public aliases remain
-absent, matching the CLI route.
-Standard uses the built-in native `:danger-full-access` permission profile
-under the dedicated non-root service account. Codex adds no filesystem or
-network sandbox. Commands, trusted hooks and project configuration can act on
-anything the service account can access, including outside registered Project
-Roots. This includes other accessible checkouts, common Git metadata, service
-login files and session state owned by the same account. Treat projects and
-hooks on this instance as trusted at the service-account level. The same UID
-can reach the daemon's private endpoint and any accessible live attempt
-credential socket. Existing Unix ownership, modes and groups, the private
-systemd `/tmp` and reduced read-only `/etc`, and the denied CLI Codex home
-still apply. Host credential paths protected by those controls remain outside
-its access. Privileged selection uses its existing endpoint and policy.
+## Service access boundary
 
-The managed requirements and root-owned unit select `:danger-full-access`.
-Installation preserves host approval and integration rules, including an empty
-or restricted MCP allowlist. It reports a host policy conflict if the host
-requires a different default, excludes full access, or mandates filesystem
-read denials that full access cannot enforce. The old service-local restricted
-profile and its filesystem denials are replaced on Apply. Codex retains its
-own `CODEX_HOME/config.toml` and existing project trust entries. Loaded-state
-verification checks the selected process, bound policy bytes, managed profile
-and command UID before admission resumes.
+Standard uses native `:danger-full-access` under the dedicated non-root account.
+Codex adds no filesystem or network sandbox. Commands, trusted hooks and project
+configuration can act on anything that account can access, including other
+accessible checkouts, common Git metadata, login files and session state. Unix
+ownership, modes and groups, the private systemd `/tmp`, reduced read-only `/etc`
+and separation from the standalone CLI home remain the host boundary.
+
+The service exposes public resolver, account, linker and certificate inputs,
+administrator requirements and the selected Debian `cc`, `c++` and `awk` aliases.
+Its private `/etc` view excludes host and consumer private settings. Installation
+projects selected public `/usr` alternatives through protected symlinks, retaining
+compiler paths and plugins. Unrelated or non-public alternatives stay absent.
+
+Managed requirements select `:danger-full-access` while preserving host approval
+and integration rules, including a restricted MCP allowlist. Conflicting host
+requirements stop reconciliation. Codex retains its own `config.toml` and project
+trust entries. Maintenance checks actual loaded requirements, managed profile,
+command UID, linked inputs and effective groups.
 
 ### Developer capabilities on this route
 
-If the routed Coordinator cannot select the native `developer` type, use
-[this temporary manual recovery guide](examples/consumer-roles/README.md) to
-check role loading in the admitted checkout.
+Native conversations use the selected Codex client's model, effort, Subagents,
+approval, tools and integration settings under their existing authority. Native
+role discovery loads accepted guidance from the selected project/worktree; a
+writable trusted project can also supply hooks and MCP declarations. Installing
+Relay neither approves those effects nor grants authority to execute a Task.
 
-The retired automatic CLI ran each task in a fresh Codex home without passing
-`--trust`. The dedicated App Server shares one native
-installation and account across attempts. A writable `cwd` in its
-`thread/start` request can cause Codex to trust the checkout and load project
-configuration, including trusted hooks and MCP declarations. The dedicated service
-honors that choice. The CLI qualification exercised a command-line MCP server. See the [CLI trust
-assessment](../docs/codex/cli-integration.md#task-243-routine-maintenance)
-and the pinned [native thread-start
-implementation](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server/src/request_processors/thread_processor.rs).
-
-| Capability | Behavior in an admitted App Server thread |
+| Capability | Native behavior |
 | --- | --- |
-| Shell, network and workspace | Standard commands use the dedicated service account's Unix and systemd access. The privileged target uses its existing request-scoped native full access. Relay starts them with a clean environment, task-local homes, temporary directories and caches, a development PATH and the CLI's noninteractive Git and OpenSSL settings. Native configuration can supply additional shell variables. Login shells and shell snapshots follow native settings. Snapshot capture uses the thread's filesystem policy. |
-| Browser and computer tools | Relay leaves the native feature switches alone. Tool availability depends on the selected Linux target, integrations and client. The Relay client supplies no interactive tools or approvals. |
-| Image generation | Native model, provider and account support determine availability. Input files go through the selected environment filesystem. Codex stores generated output under a thread-specific directory in the service's Codex home. Shell access to the output follows the service account's filesystem permissions. |
-| Skill MCP dependencies | Codex applies its own eligibility check. Dependency installation follows native approval and administrator policy. |
-| Agent message board | Codex scopes the board to the native agent tree. The existing Subagents admission still determines whether the Developer can launch agents. Relay leaves the message-board feature at its native setting. |
-| Account Apps and plugins | The dedicated service uses native per-App and per-plugin enablement. Unselected integrations default to inactive. Explicitly enabled integrations use the service account's existing entitlements, subject to administrator policy. Configure only credentials and integrations approved for this service. The same account can serve several projects. |
-| Hooks and legacy notifications | Codex honors native hook trust and the service's notification command. Project configuration cannot supply legacy `notify`. Eligible commands execute with the dedicated service identity. Choose commands whose effects are authorized for tasks on that service. |
-| MCP servers | Trusted project and service MCP declarations follow native administrator policy. A stdio server runs as a child of the daemon. The selected service identity, approved integration and its credentials govern the operations it can perform. |
-| Memories | When enabled in Codex, the service shares knowledge between its tasks. Its native background memory writer runs with service-wide checkout read access and writes to the shared memory directory. Unix and systemd permissions govern access to service state. The admitted checkout remains the Developer’s execution location. Remembered information supplies context. The current admission supplies authority. |
-| Goals | Codex can schedule further turns in the admitted root thread to finish a goal. On a team target, native Developer returns can also wake the Coordinator. Relay follows the original execution until its work settles, with one Step and one Writer Outcome. Native Actions cancellation targets that execution. A lost connection preserves the reservation for recovery. |
-
-The admission binds the model, reasoning effort, Subagents permission, local
-workspace and original assignment. The App Server adapter has no execution
-deadline. The shared GitHub Actions routing job allows 7,200 minutes, the
-five-day platform limit for self-hosted jobs. After execution, the trusted
-Writer obtains a fresh repository-scoped GitHub App installation token for
-ordinary publication. The workflow read token can expire after 24 hours.
-See [Actions limits](https://docs.github.com/en/actions/reference/limits) and
-[job timeout and token lifetime](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes).
-
-A fresh governed checkout has an ordinary HTTPS `origin` for the assigned
-repository. On an existing task branch, the checked-out branch tracks its
-verified remote branch. A fresh task retains its admitted commit when the base
-advances and records the newer base as a remote-tracking ref. During setup the
-controller supplies the read token to the fetch process. The remote URL and
-checkout configuration contain no credential.
+| Shell, network and workspace | Commands use the selected service identity and its Unix/systemd access. Privileged uses the owner's existing root environment. |
+| Browser, image and computer tools | Availability depends on the selected client, account, provider and integrations. |
+| Skills, Apps, plugins and MCP | Native eligibility, administrator policy, project trust and explicit account enablement apply. A stdio server runs as the service account. |
+| Subagents and message board | The Native assignment, client's permission and native agent tree govern use; independent acceptance remains separately assigned. |
+| Hooks and notifications | Trusted commands run with the selected service identity and require authority for their effects. |
+| Memories | Native memory can be shared across that service's accessible projects; it supplies context under Unix permissions. |
+| Goals and continued turns | Native scheduling and conversation controls apply. A goal or reconnect does not expand the original assignment. |
 
 ### Direct Native GitHub App access
 
-The optional [Native GitHub credential broker](native-github/README.md) serves
-authorized direct Codex App sessions. Those callers select Writer or Reviewer
-and an allowed repository per Git or gh command. Installation, qualification
-and rollback are separate from Controller admission and its lease path.
-
-### Developer publication in disposable TEST
-
-A disposable TEST target can select `developerPublication: "github-native-v1"`
-alongside `teamWorkflow: "coordinator-developer-v1"` in
-`consumer.repositoryAppServerTargets`. The admitted profile must allow
-Subagents so the Coordinator can assign the work and oversee the Developer.
-The target and publication mode are bound at admission.
-
-Enable this mode on an already running managed App Server using the reviewed
-Git-backed deployment configuration. The managed host prerequisites install
-`gh`. The existing protected Writer App installation needs access to each
-selected repository. Developer tokens request Contents, Workflows and Pull
-requests write and Metadata, Issues, Actions, Checks and Commit statuses read.
-An App permission change uses the installation owner's ordinary GitHub
-administration path.
-
-Before installing the desired publication mode, Apply tests each enabled
-App Server target using its existing route. Standard uses its managed
-`:danger-full-access` profile and privileged uses the native full-access
-sandbox selection. The check issues credentials through the protected Writer
-App, exercises HTTPS Git (including an authenticated dry-run push) and GitHub
-CLI access to PRs and CI, forces a fresh credential request, and revokes both
-probe credentials. It verifies that a separate attempt has no lease of its
-own and that the original endpoint becomes inaccessible after retirement.
-Standard sessions share a Unix identity and can reach each other's live lease
-when the underlying path permissions allow it. A failure reports a
-`DEVELOPER_GITHUB_*` diagnostic before the publication mode changes.
-
-Apply installs one root-owned Git and gh client per client revision. The
-service proof and admitted commands use those same installed bytes. The client
-has no credentials or login state. Each attempt receives the location of its
-own socket and the authorized repository. Ordinary
-`git fetch`, non-force `git push` and `gh` commands use it automatically.
-Writer verifies the exact repository and permissions and keeps the private key
-in its protected issuer. The native shell carries the helper location and
-repository identity. Short-lived tokens travel through the attempt socket
-to Git's credential protocol or the individual GitHub CLI process.
-New commands obtain current credentials, and `gh run watch` and
-`gh pr checks --watch` can reconnect before their credentials expire.
-The controller closes the binding on cancellation and settlement and Writer
-revokes its issued credentials. If the controller reconnects to an active
-bound attempt, Writer retires the previous lease. The next Git or gh request
-gets credentials on demand under the original admission. If cancellation was
-already recorded, recovery revokes the outstanding lease and settles the
-original turn without reopening access. An uncertain revocation can be retried
-from the protected record. A host failure that prevents
-revocation leaves the GitHub expiry as the outer validity limit until
-protected reconciliation can resume.
-
-The Developer uses normal non-force pushes for durable progress and creates or
-updates the admitted PR. A new PR starts in Draft, links the Task using
-`Related to #N`, and includes an `Attempt: run-ID` line. Observe the actual Git
-ref and PR before retrying a rejected or uncertain operation. Use the supported
-GitHub REST PR endpoint through `gh api` if an installed `gh pr edit` calls the
-retired GraphQL Projects fields. The Coordinator
-reports and escalates unauthorized effects. The App credential may technically
-permit merges and other repository writes. Integration, acceptance, Task
-closure, release and deployment remain owner or independent Reviewer actions.
-
-At handoff, Writer reads the checkout's admitted branch ref and compares it
-with the GitHub ref and PR head. It validates the already-published history
-from the repository and delivers the attributable Coordinator report through
-the existing Outcome path. An unpublished local commit remains local. A
-divergent ref, missing PR for changed source or competing publication leaves the original
-attempt available for reconciliation without publishing an Issue Outcome for
-the unresolved artifact. Writer checks the branch ref and PR head again for
-delivery and readiness. It does not import worker Git objects or push/create
-the PR in this mode. Use the protected execution receipt and exact PR/head to
-attribute the result when the Developer and Writer share an App actor. The
-public comment's author alone supplies insufficient provenance. If a
-branch-only continuation leaves its exact admitted remote ref unchanged and
-has no open PR, Writer can deliver the unchanged-source report on the Issue.
-
-Before enabling the mode in another installation, qualify its credential
-provisioning and renewal, CI visibility, exact-result attribution and recovery.
-Targets keep the publication mode selected by their installed configuration.
-Fresh automatic launches use App Server. An old CLI projection cannot start a
-new CLI attempt against the updated Writer. Before switching releases, use the
-installed admission inventory to reconcile active or unknown CLI attempts.
-The current routing release preserves a retained unstarted CLI reservation and
-reports `LEGACY_CLI_EXECUTION_RETIRED` on replay. Resolve that reservation
-under its original runtime or the documented [pre-dispatch finalization
-procedure](../controller/README.md#pre-dispatch-admission-finalization).
-Already-contained attempts retain their exact publication recovery. Keep
-the original attempt state and runtime available until reconciliation is complete.
-
-The adapter declines interactive approval requests. The thread request opts
-out of optional Daybreak program propagation. The admitted model and effort
-carry no separate access-program selection.
-
-Codex records a causal root on native goal turns. Reconnecting to a live
-daemon lets Relay verify the original assignment and follow that root. After
-a daemon restart, Codex 0.172.0 can report a different root. Relay keeps that
-attempt open for reconciliation if it cannot attribute the new turn. A native
-V2 child can also refuse a direct request to pause its goal. An unconfirmed
-stop keeps the attempt in drain accounting.
-
-Native memory summaries and retrieval remain available to admitted Developers.
-Service-account ownership governs access to shared memory, configuration and
-state.
+Use the installation-owned [Native Broker](native-github/README.md) with an
+explicit Writer or Reviewer App and allowed repository. Each command obtains its
+own short-lived credential; private keys remain protected. The Developer publishes
+ordinary commits and a Draft PR, and an independently assigned Reviewer assesses
+the complete exact head. Follow the [Native source workflow](../docs/codex/native-workflow.md).
+The retired Controller publication and attempt-lease route is documented only
+for [original obligation settlement](../docs/legacy-retirement.md).
 
 ## Authenticate and pair the selected instance
 
@@ -261,7 +122,7 @@ RELAY_APP_SERVER_LOGIN
 
 After login succeeds, activate the private Relay listener.
 This reports only identity, service and socket metadata; it reads no
-authentication file. The automatic route can use this endpoint independently
+authentication file. Native preparation and maintenance can inspect this endpoint independently
 of Desktop pairing.
 
 ```sh
@@ -305,210 +166,116 @@ Enter the displayed manual code in Codex Desktop's remote connection pairing
 flow. The owner has already demonstrated simultaneous same-hostname personal
 and dedicated connections with separate authentication on Debian; no distinct
 hostname, TCP port or VM is needed. Select the repository folder on the paired
-connection as described in the [execution-target contract](README.md#app-server-execution-targets).
+connection as described in the [Native environment selection](#standard-and-privileged-environment-selection).
 
 ## Desktop project and thread navigation
 
-The setup below serves Controller's admitted task threads. For explicit Native
-selection in codex-relay, see the [local source-PR workflow](../docs/codex/native-workflow.md#start-and-follow-one-assignment)
+Use the [Native source workflow](../docs/codex/native-workflow.md#start-and-follow-one-assignment)
 and its [Windows-to-Debian TEST walkthrough](../docs/codex/native-workflow-test.md#managed-app-worktrees-and-cross-client-delivery-386).
 
-1. Complete initial service setup, login and Remote Control pairing once. For
-   an existing installation, use the same paired connection in Desktop.
-2. Select or add a distinct stable Remote Project folder for each repository
-   on that connection. If the existing project points to a shared folder,
-   update its registration once to the repository-specific folder and keep the
-   user-chosen label. Copy the absolute folder path from Desktop. The App
-   Server needs access to the saved folder on the same host.
-3. Set `projectRoot` in that repository's existing `consumer.repositoryAppServerTargets`
-   entry. Preserve the `socketPath` for the existing server. Set
-   `workspaceRoot` to an appropriate protected checkout parent for that
-   repository. The two roots can coincide or use independent directory
-   trees. Apply the accepted product and reviewed configuration through
-   normal Seamless Apply.
-4. Launch an automatic App Server Task normally. Open the saved project on
-   this connection and look for the Task/Step title. The Writer Outcome carries
-   the original native thread UUID. A display-name change needs no new pairing,
-   registration or configuration. Recheck the binding if the path or host changes.
+1. Authenticate and pair the selected service once, retaining the existing
+   connection for an established installation.
+2. Select or add a distinct stable Remote Project folder for each repository.
+   Preserve the user-chosen label and copy its absolute path from Desktop.
+3. Set `projectRoot` in that repository's target entry, retain its `socketPath`,
+   and select an appropriate `workspaceRoot`. Apply the reviewed configuration
+   through the normal owner maintenance interface.
+4. Open the saved repository on that connection and use a fresh Native chat or
+   the assignment's bound conversation. Follow its actual native thread and
+   worktree identity. A display-name change needs no new pairing.
 
-The first turn supplies the saved folder as the native thread cwd for Desktop
-grouping. Relay settles and recovers the original execution using its native
-identity and execution evidence independently of that grouping. At launch,
-Codex loads instructions and project configuration from the independent checkout
-at `workspaceRoot/<attempt>`. The original turn uses that checkout for its local
-execution environment, workspace permissions, Git metadata and collection. No server-side
-Project object, native Project ID or linked Git worktree is required. Historical
-threads retain their original location. On the qualified 0.172.0 instance,
-Desktop could group a chat under a saved folder while `project/list` was empty.
+Codex creates and registers Native worktrees. Each worktree has a separate HEAD
+and index, while refs, objects and other common Git metadata remain shared.
+Instructions and native role discovery follow the selected worktree and its
+accepted guidance. Existing sessions retain their original role and assignment;
+refreshing a Project Root does not prove a loaded conversation reloaded files.
 
 ### Git metadata in Desktop-created worktrees
 
-The native Codex App creates and registers the worktree. Its `.git` pointer
-leads to a worktree-specific administrative directory under the common Git
-directory of the Project Root. With full access, Git resolves and updates those
-paths using the Unix permissions of the selected service identity. New worktree
-paths require no profile entry or pre-registration with Relay. Git hooks,
-shared configuration and main checkout files are accessible when the service
-identity has the relevant Unix permissions. Concurrent worktrees have separate
-HEADs and indexes and share refs, objects and other common metadata.
+The `.git` pointer leads to the worktree-specific administrative directory under
+the Project Root's common Git directory. Full access resolves those paths through
+the selected account's Unix permissions. New worktrees need no Relay profile
+entry or registration. Hooks, shared configuration and accessible main-checkout
+files have the same account boundary.
 
-The earlier restricted profile could resolve shared metadata with static grants
-but still failed branch creation at `HEAD.lock` in dynamically created worktrees.
-Explicit grants for pre-existing administration paths succeeded only for those
-paths. [Task #343's Option B decision](https://github.com/jresearchsoftware/codex-relay/issues/343#issuecomment-7992270783)
-selects the service account as the Standard access boundary.
-
-For [Task #343 disposable TEST qualification](https://github.com/jresearchsoftware/codex-relay/issues/343#issuecomment-7993415167),
-create two linked Git worktrees on each of the Standard and privileged App
-Servers after they start. In each worktree run
+[Task #343's service-account decision](https://github.com/jresearchsoftware/codex-relay/issues/343#issuecomment-7992270783)
+replaced the earlier restricted profile. For disposable TEST qualification, create
+two worktrees on each owning Standard and Privileged server after startup. Record
 `git rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir HEAD`,
-then create a distinct branch, stage and commit a distinct file and fetch from
-an authorized remote. Confirm separate HEADs and indexes and compare the main
-checkout's branch, index and tracked files before and after the operations.
-The native RPC fixture uses synthetic Git worktrees and a local remote. Public
-CI separately installs the Standard systemd units with the App Server installer
-tasks on a disposable runner. It verifies the loaded service, its requirements
-and effective `:danger-full-access` profile, and the matching dedicated non-root
-UID of the service and a command executed over its installed control socket.
-Paired Codex App sessions and automatic worktree creation are covered by
+create separate branches and commits, and fetch an authorized remote. Confirm
+separate HEADs/indexes and unchanged main-checkout state. Distinguish a synthetic
+local-remote fixture from actual paired Desktop/worktree observations; see
 [Task #375](https://github.com/jresearchsoftware/codex-relay/issues/375).
 
-### Standard and privileged environment selection
+### Standard and Privileged environment selection
 
-The `codex-ready-app-server` owner command and `app-server` dispatch
-select the standard target. Reserve `codex-ready-app-server-privileged` or
-the `app-server-privileged` dispatch choice for work whose admitted scope
-requires the owner-operated environment's capabilities. Writer binds the
-explicit native owner event or run and seals the selected configuration in
-the admission. Both environments use the same App Server protocol, team
-workflow and attempt lifecycle. The routing admission and Developer activity
-annotations name the selected environment. A missing target fails before
-execution. An unavailable or incompatible socket fails against its original
-target and attempts can be reconciled in the original environment.
+Select Standard in the Native client for ordinary work. An explicitly authorized
+Privileged assignment uses the owner's existing endpoint. Preserve the selected
+connection, conversation and managed worktree identities through continuation.
+No ready command, routing event, admission or fallback target selects work.
 
-The optional nested `privileged` entry in
-`consumer.repositoryAppServerTargets[repository]` has the same connection,
-workspace, Codex home, Project Root and workflow fields as the standard entry. With both
-entries, configure distinct Codex homes and disjoint paths. Relay verifies
-the reported server home before starting a thread. Configure the native
-`coordinator-developer-v1` workflow on both. Both require Subagents to be
-admitted. The existing managed publication preflight checks each target
-configured for native Developer publication. Owner-created chats and explicit
-manual delivery are available under the existing route and session authority.
+The nested `privileged` entry in `repositoryAppServerTargets[repository]` uses
+its own `socketPath`, `codexHome`, `workspaceRoot` and `projectRoot`. Configure
+distinct Codex homes and disjoint checkout paths. Preparation and maintenance
+verify the configured home against each actual owning endpoint. An unavailable
+or incompatible endpoint is a boundary to inspect in that environment.
 
-Launch and automatic reconnect connect to the configured socket as the routing
-runner's Controller identity. Install and Verify preflight and protected
-settlement inspection connect as the deployment or recovery helper's root
-identity. Each verifies the selected server's configured Codex home. On explicit
-privileged selection, Relay requests native `danger-full-access` for the attempt
-and verifies the startup readback before dispatch. The Coordinator and Developer
-use the same native thread policy and follow-up stays on the original team.
-This can grant host-wide root access. Relay supplies request-local trust for
-the admitted workspace so native role discovery can load the project guidance
-without writing trust entries or changing daemon defaults. Governed turns use
-noninteractive approval on both targets.
+`environment.ownerAppServerProxy: true` can expose the existing owner server at
+`/run/<namespace>-owner-app-server/control.sock`. The root-owned `0660` listener
+forwards to `/root/.codex/app-server-control/app-server-control.sock` through
+`systemd-socket-proxyd`, following native socket rotation. The owner socket stays
+private and root-owned. This is separate from the managed Standard daemon.
 
-The reviewed deployment configuration can provision the local socket for the
-existing owner-operated Debian App Server. Set `environment.ownerAppServerProxy`
-to `true` and set the privileged target's `socketPath` to
-`/run/<namespace>-owner-app-server/control.sock`. Apply starts the namespaced
-socket before running any Developer GitHub preflight that needs it. The listener
-forwards to the owner's stable
-`/root/.codex/app-server-control/app-server-control.sock` via
-`systemd-socket-proxyd`. It follows native socket rotation without a daemon
-restart. The supported owner socket is an existing root-owned private socket.
-This provisioning is independent of the dedicated standard App Server.
-
-The socket is root-owned, mode `0660`, and grants access to the configured
-General Runner's existing Unix group. **Every process using that identity can
-reach the owner App Server.** A shared runner pool grants that capability to all
-workflows using its Unix identity, potentially including root-level access
-across the host. Review the identities and workflow access for each environment
-before enabling this grant. Explicit owner target selection still governs Relay
-admission. To revoke access, use `environment.ownerAppServerProxy: false` and
-remove or replace its privileged socket binding in the same reviewed configuration.
-An omitted option leaves external sockets and an already provisioned proxy alone.
+Every process in the configured General Runner group can reach this proxy and
+therefore potentially obtain root-level capabilities from the owner environment.
+Review that existing identity and its workflow access before enabling it. Set
+`ownerAppServerProxy: false` and remove or replace the privileged binding in the
+same reviewed configuration to revoke it. An omitted setting preserves an
+existing proxy and external sockets. Assignment authority remains separate from
+this transport access.
 
 ### Project Root refresh
 
-The dedicated managed `.github/workflows/codex-relay-project-root-refresh.yml`
-projection for a repository with a configured Standard and Privileged pair on
-shared `main` refreshes its roots when `main` advances, including merges by any
-actor. Its canonical source is
-[`project-root-refresh.yml.in`](workflows/project-root-refresh.yml.in). Routing
-has no refresh trigger or job. The existing primary runner serializes refresh
-across repositories, and one job reports both roots. No Controller execution or
-Rust Reviewer service participates in that operation.
+For a repository with a configured Standard/Privileged pair on shared `main`,
+the dedicated `.github/workflows/codex-relay-project-root-refresh.yml` refreshes
+both roots when `main` advances, including merges by any actor. Its canonical
+source is [`project-root-refresh.yml.in`](workflows/project-root-refresh.yml.in).
+The primary General Runner serializes refresh; one job reports both roots.
 
-Before enabling or upgrading to this
-projection, verify that all applicable active [Actions event restrictions](README.md#actions-event-policy-for-public-repositories)
-allow `push` on the exact dedicated refresh workflow. Routing retains its
-three routing events. Also authorize the fixed refresh ref in the existing
-restricted General Runner group for this paired repository; neither projection
-nor Apply changes those external permissions. If a push run has `startup_failure` and no jobs, inspect its run
-annotations for an event-policy denial. After the owner corrects any denial,
-verify that the next authorized push to `main` starts `refresh_project_roots`
-and that both reported revisions match the expected current `main` tip.
+The workflow requires `push` on that exact file and its fixed ref in the existing
+restricted runner group. The [Actions policy proposal](actions_policy.py) is
+read-only; projection and Apply change no remote permissions. If a push has
+`startup_failure` with no jobs, inspect its annotations and correct the existing
+event policy through the owner administration route before retrying.
 
-The existing primary runner calls the
-protected host helper with the repository binding. Each root must be a
-separate Git checkout at its configured path, tracking the canonical GitHub
-repository, with clean `main`. The workflow passes its ephemeral
-`GITHUB_TOKEN` over standard input to the protected helper. The job grants only
-`contents: read`. Each fetch uses that token for the bound repository's
-`main` over HTTPS under the standard checkout's non-root owner or the
-privileged checkout's root owner. Standard Git commands use the checkout
-owner's configured Unix groups for access through the shared work directories.
-The installed helper accepts the configured dispatch owner on the managed
-App Server work directory for standard checkouts, using the protected deployment
-snapshot from normal installation or update. The helper rejects ancestors writable
-by their group or by other users. Existing checkouts can stay in their configured paths.
-The helper fast-forwards to the fetched
-revision and reports a
-revision or diagnostic separately for each root. After resolving a failed
-root, rerun the failed refresh job to use a fresh workflow token. Up-to-date roots report their
-existing revisions and see no checkout transition. An active Task worktree
-stays at its own revision.
+Each configured root must be a separate checkout with clean `main` tracking its
+canonical repository. The job passes its ephemeral `GITHUB_TOKEN` over stdin
+with only `contents: read`. The fixed helper fetches HTTPS as the Standard
+checkout's non-root owner or the Privileged root owner, validates protected
+parents and the installed deployment binding, then fast-forwards and reports
+both results. Existing worktrees retain their own revisions. Up-to-date roots
+report their current revision without a checkout transition.
 
-The existing public projection interface emits the complete workflow set and
-manifest. Publish the removal of routing's `push`/refresh job and addition of the
-dedicated workflow together in one reviewed Git change. The transition keeps
-`relay-workflows-v4` and the protected helper ABI. Old projections remain usable
-with the new runtime; the new job calls the same helper available in older
-installations. External runner-group and event policy must permit the new
-workflow before relying on it. Installing a runtime does not publish workflows.
-
-A queued or rerun job from the old routing projection may still execute after
-the switch. It fetches current `main`; an already current root reports
-`unchanged`. The primary transport and per-root locks retain their existing
-serialization, without a new event ledger or exactly-once claim. An active-root
-failure stays visible and can be rerun after the conflict is resolved. Splitting
-one generated update into separate publications can duplicate or omit the
-trigger; reconcile the complete reviewed set before relying on automatic refresh.
-Rerun the failed job with a fresh workflow token rather than replaying a merge.
-
-After refresh, use a fresh chat to qualify the effective team roles on each
-instance. Role discovery also depends on the selected server's native project
-trust. For a routed thread, verify that the role is available from the admitted
-checkout where the thread starts. Existing conversations retain their assigned
-roles and attempt bindings. A file refresh does not establish that an already loaded session
-has reloaded instructions or enabled native roles.
+The public workflow projection uses `relay-workflows-v5`. Publish its complete
+reviewed set and manifest together, including removal of obsolete routing and
+recovery projections. An installed runtime does not publish workflows or mutate
+runner/event ACLs. [Withdrawal obligations](../docs/legacy-retirement.md) retain
+old workflow access only while their original obligations require it. A queued
+legacy job must be identified and resolved through that original binding before
+withdrawal. For a failed Native refresh, resolve the root conflict and rerun the
+job with a fresh workflow token.
 
 ### Codex Relay Deployment handoff
 
-Open an accepted Git folder registered in Desktop and follow the Relay
-[startup role rule](../AGENTS.md#conversation-role-at-startup). Select
-[Project Manager](../docs/codex/project-manager.md) explicitly to coordinate
-with the owner from a fresh Debian Remote Project chat. Native `coordinator`
-and `developer` types are selected on spawn from a trusted project with the
-accepted `.codex/agents/` files. Governed Developer launches still receive
-their admitted instructions from the execution route and task checkout.
+Open an accepted repository registered in Desktop and preserve the original
+role/assignment under the [startup role rule](../AGENTS.md#conversation-role-at-startup).
+A fresh Debian session defaults to Task Coordinator; select Project Manager
+explicitly when coordinating with the owner. Native agents use the accepted
+`.codex/agents/` definitions. Provisioning another installation belongs to its
+Deployment project and authority.
 
-The Task #310 Desktop experiment used the shared folder
-`/var/lib/codex-relay/app-server-work/checkouts`. For the per-repository setup,
-use the following example for `consumer.repositoryAppServerTargets`. It reuses
-the observed socket and places the saved folder and checkout parent at the
-same repository-specific path.
+For example, the accepted installation can bind a repository-specific saved
+folder and worktree parent:
 
 ```json
 {
@@ -520,80 +287,43 @@ same repository-specific path.
 }
 ```
 
-Other repositories use their own stable saved folders. Each repository can use
-a separate protected checkout tree if appropriate. Provisioning these paths,
-configuring the target and running Seamless Apply belong to the Deployment
-project. The repository-specific folder and updated Desktop registration in
-this example still need to be provisioned and verified there.
-
 ## Qualification and maintenance
 
-The installer checks namespace types, applies the declared ownership and modes,
-verifies the pinned public Codex distribution through the CLI runtime identity,
-and composes the selected native requirements without relaxing host policy.
-After activation, the adapter checks the managed native requirements markers
-before starting the admitted root thread. Desktop pairing and live native
-development qualification have their own evidence.
-
-Product qualification of this route covers ordinary native command execution, uncached dependency download,
-workspace and `.agents` writes, task-scoped stop/reconnect/collection, concurrent
-work, credential lease retirement and the normal Writer publication/drain path
-on the selected service. It uses an ordinary bounded Developer assignment in
-an admitted checkout, recording `id`, HOME/CODEX_HOME and the checkout path
-without credential bytes, then returning through the common handoff. The
-[Task #305 qualification](https://github.com/jresearchsoftware/codex-relay/issues/305)
-selects one Developer with Subagents Off for its first new-route proof. Its
-checkout-scoped sandbox evidence describes the earlier profile. Reuse
-the applicable product evidence; operators do not repeat that campaign as an
-installation prerequisite. Local configuration tests or requested settings
-alone cannot prove those runtime effects.
-
-The existing installed-state optimization covers CLI, Reviewer and runner
-resources. With `environment.appServer=true`, it falls back to the ordinary
-full installation/check recipe; it does not claim the additional daemon,
-socket, composed policy or native route has passed live qualification. A
-configuration-only opt-in on the same product revision still runs reconciliation.
+The installer checks namespace types, declared modes, actual official CLI
+package access and selected native requirements. Qualify real commands, source
+and `.agents` writes, independent worktrees, actual Native role loading, both
+App identities and credential retirement on the selected service. Record Unix
+identity, HOME/CODEX_HOME and worktree paths without authentication bytes. Label
+synthetic transport/package inputs separately from actual installed effects.
+Existing product evidence can support that assessment; an operator need not
+repeat a historical campaign merely to prepare an instance.
 
 ## Upgrading an active server
 
-Ordinary Seamless Apply uses the same exact Codex package pin and installer for
-CLI workers and the dedicated App Server. Apply closes admission and drains
-affected attempts before installing to the selected target. A running server
-keeps its process when its loaded inputs match. When the executable, service
-definition or effective managed configuration changes, Apply restarts the
-dedicated server and reconnects its previously active control listener. A
-control-only change can be applied while the native server keeps running.
+Normal owner Apply uses the same pinned official Codex package for the standalone
+CLI and managed Standard server. It first verifies installed source/configuration,
+protects unresolved original operations, and inspects both owning Native endpoints
+for active/waiting work, queued input and goals. Hold new input during maintenance;
+these observations do not atomically exclude later client activity. Unknown or
+active work prevents disruption.
 
-Before reopening admission, Apply verifies the systemd process and loaded
-executable, the selected native profile and requirements in the service
-namespace, and a successful native RPC through the selected endpoint. Native
-project trust updates do not change the protected launch inputs. Full maintenance
-also compares every selected bind's current linked inode, the visible public
-account bytes and the process's actual supplementary groups, even on a
-same-revision Apply. Account provisioning precedes final consistency; stale
-`passwd`/`group` content or missing groups trigger the same drained activation
-and recovery path. Restricted `/etc` exposure is preserved.
+Unchanged loaded inputs preserve the running process. Changed executable, unit,
+requirements, account view or effective groups follow the same protected
+maintenance operation and original service intent. Verification observes the
+actual systemd process, loaded executable and native policy/RPC before completion.
+The existing transition mutex and operation UUID remain authoritative for that
+installation mutation; no Task execution ledger is introduced.
 
-Each installation binds its own protected copies of public `/etc/passwd` and
-`/etc/group`. A root oneshot prerequisite refreshes them before every native
-start, including automatic restarts. It never replaces sources held by a live
-daemon. Neighboring installation provisioning can replace host NSS files
-without unlinking this server's account view or interrupting its commands.
-Host account changes become visible at this server's next normal maintenance
-or start; an already running process does not continuously receive new host NSS
-bytes. An older server using direct host file binds needs its own normal safe
-Apply to acquire this behavior. An inactive server remains inactive during Apply.
-Direct Native threads, pending input and active goals are checked before managed
-mutations and immediately before disruption; keep new Native work held during
-maintenance. Unknown activity prevents restart. If activation or
-verification fails, the existing operation retains its recovery state and the
-original activation intent. Resume that operation through the ordinary Apply
-recovery procedure. An inactive server stays inactive. First login and Desktop
-pairing remain explicit owner actions. The personal daemon and separately
-configured external targets keep their own update lifecycles.
+Each managed server binds protected lifetime copies of public `passwd` and
+`group`. A root prerequisite refreshes them before a native start. Neighboring
+account provisioning cannot unlink a live server's view. Host changes become
+visible at normal maintenance or the next start. An inactive prepared server
+stays inactive. On failure retain the original record and use the exact
+[recovery procedure](README.md#recovery-and-original-operations). First login,
+Desktop pairing, the personal daemon and separately managed external targets
+retain their own owner lifecycle.
 
-For one running Task, use its scoped native interrupt. A whole-server restart
-disconnects every native session on that instance. Reconcile attempts on their
-original bindings before changing a consumer's socket or workspace selection.
-See the [Codex maintenance policy](../docs/codex/cli-integration.md#routine-technical-version-maintenance)
-for qualification of the shared pin.
+For one running conversation, use its native interrupt. A whole-server restart
+disconnects every session on that instance. Resolve active work before changing
+its socket or workspace selection. The [CLI maintenance policy](../docs/codex/cli-integration.md#routine-technical-version-maintenance)
+controls qualification of the shared package pin.

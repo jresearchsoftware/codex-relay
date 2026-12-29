@@ -317,11 +317,68 @@ def deployment_failure(error, evidence=None):
                 code += ':inspect-file-type-and-access'
     if not re.fullmatch(r'[A-Z][A-Z0-9_]{0,119}|[a-z][a-z-]{0,79}(?::inspect-file-type-and-access)?', code):
         code = type(error).__name__
-    reference = (evidence or {}).get('reference') or 'the original protected deployment log'
+    state = _operation.get() or {}
+    reference = state.get('log') or (evidence or {}).get('reference') or 'the original protected deployment log'
     if not isinstance(reference, str) or not re.fullmatch(r'[A-Za-z0-9_./-]{1,160}', reference):
         reference = 'the original protected deployment log'
-    return ('Native deployment failed (' + code + '). Installation and service state are unverified. '
-            'Inspect the original deployment operation and ' + reference + ' before recovery.')
+    phase = state.get('phase')
+    phase = phase if isinstance(phase, str) and re.fullmatch('[a-z-]{1,40}', phase) else 'operation'
+    actor = 'Native owner lifecycle' if state.get('operation') == 'owner' else 'Native deployment'
+    run = state.get('run') or os.environ.get('GITHUB_RUN_ID', '')
+    correlation = ' (Actions run ' + str(run) + ')' if re.fullmatch('[1-9][0-9]{0,19}', str(run)) else ''
+    sentences = [actor + ' ' + phase + ' failed' + correlation + ' (' + code + ').']
+    current, seen = error, set()
+    while isinstance(current, BaseException) and id(current) not in seen and len(seen) < 5:
+        seen.add(id(current))
+        row = getattr(current, 'observation', None)
+        if isinstance(row, dict) and row.get('method') in ['GET', 'POST', 'DELETE'] and row.get('endpoint') in [
+                'Actions runs', 'Git refs or objects', 'repository contents', 'App installation', 'repositories']:
+            reason = {'timeout': 'timed out', 'network': 'failed at the network boundary',
+                      'rate-limit': 'was rate-limited', 'invalid-response': 'returned an invalid response',
+                      'http': 'failed'}.get(row.get('reason'), 'failed')
+            status = row.get('status')
+            http = ' (HTTP ' + str(status) + ')' if type(status) is int and 100 <= status <= 599 else ''
+            attempts = row.get('attempts')
+            stopped = {'attempt-limit': 'the read attempt limit was reached',
+                       'deadline': 'the deadline left no time to retry',
+                       'provider-delay': 'the provider-directed wait exceeded the read budget',
+                       'non-transient': 'the failure did not qualify for retry',
+                       'mutation': 'the mutation result must be reconciled before retry'}.get(row.get('stopped'))
+            if type(attempts) is int and 1 <= attempts <= 3 and stopped:
+                sentences.append('GitHub ' + row['method'] + ' (' + row['endpoint'] + ') ' + reason + http
+                    + '. ' + str(attempts) + ' request attempt(s); recovery stopped because ' + stopped + '.')
+                action = ('Check the GitHub rate-limit reset for the configured reader.' if row.get('reason') == 'rate-limit'
+                    else 'Verify the configured read credential and selected repository binding.' if status in [401,403,404]
+                    else 'Verify that the host can read the selected GitHub repository.')
+                sentences.append(action)
+                break
+        import errno
+        if isinstance(current, OSError) and current.errno in errno.errorcode:
+            sentences.append('The operating system reported ' + errno.errorcode[current.errno] + '.')
+            break
+        if isinstance(current, subprocess.CalledProcessError) and type(current.returncode) is int:
+            sentences.append('A deployment dependency exited with code ' + str(current.returncode) + '.')
+            break
+        if isinstance(current, subprocess.TimeoutExpired):
+            sentences.append('A deployment dependency exceeded its deadline.')
+            break
+        current = current.__cause__ or current.__context__
+    if state.get('backend') in ['ansible-playbook','release-artifacts','native-runtime',
+            'codex-package-and-runtime','native-github','production-runner-package'] and type(state.get('backend_exit')) is int:
+        sentences.append('Ansible exited with code ' + str(state['backend_exit']) + ' while reporting ' + state['backend'] + '.')
+    attempts = state.get('backend_attempts')
+    if type(attempts) is int and 0 < attempts < 100:
+        sentences.append(str(attempts) + ' backend invocation(s) started in this command.')
+    if state.get('effect') == 'not-entered':
+        sentences.append('This invocation did not enter a target installation or activation mutation.')
+    else:
+        sentences.append('The target may have changed; reconcile the original operation before another mutation.')
+    sentences.append('The installed product is unverified. Runtime activation is unverified.')
+    if (evidence or {}).get('status') not in ['stored','submitted']:
+        sentences.append('Protected evidence retention could not be verified.')
+    sentences.append('Inspect the original deployment operation and ' + reference + ' before recovery.')
+    return ' '.join(sentences)
+
 
 
 def print_terminal_failure(error, phase, recorder, *, owner_summary=False):

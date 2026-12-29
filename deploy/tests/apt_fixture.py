@@ -14,6 +14,7 @@ def signed_repository(tmp_path):
     index.mkdir(parents=True)
     package = tmp_path / 'package'
     (package / 'DEBIAN').mkdir(parents=True)
+    (package / 'DEBIAN').chmod(0o755)
     name = 'relay-recovery-acquisition-fixture'
     (package / 'DEBIAN/control').write_text('Package: ' + name + '\nVersion: 1.0\nArchitecture: all\n'
         'Maintainer: Fixture <test@example.invalid>\nDescription: disposable recovery proof\n')

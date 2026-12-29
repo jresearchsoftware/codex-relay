@@ -14,27 +14,41 @@ from config import loads, compile_inputs, deployment_repository, require as inpu
 from git_source_locator import expected_locator
 from intent_install import _receipt, _git, qualify_identity
 from native_operation import require
+from lifecycle import observe_failure_state, public_log_reference
 
 
 INVENTORY = Path(__file__).with_name('native_inventory.py').read_text()
 
 
 def run(args, root, *, source_identity, apply_guard, release_guard, run_backend):
+    observe_failure_state(phase=args.phase)
     raw = args.config.read_bytes()
     config = loads(raw.decode(), root)
     values = compile_inputs(config)
+    original_consumer = None
+    original_receipt = None
     if args.local_reconcile:
         require(os.geteuid() == 0, 'LOCAL_RECONCILE_ROOT_REQUIRED')
         from native_maintenance import installed
         from installed_config import read_protected
         from installed_config import verify as verify_snapshot
         context = installed(root)
-        verify_snapshot(root, context['revision'], check_main=bool(args.workflow_consumer_revision),
-                        workflow_consumer_revision=args.workflow_consumer_revision, require_local_apply=False)
+        require(args.expected_installed_head == context['revision']
+                and args.config == root.parent / 'deployment-config.json'
+                and args.consumer_revision is None
+                and re.fullmatch('[a-f0-9]{40}', args.workflow_consumer_revision or ''),
+                'LOCAL_RECONCILE_BINDING_INVALID')
+        verified, digest, original_consumer = verify_snapshot(
+            root, args.expected_installed_head, check_main=True,
+            workflow_consumer_revision=args.workflow_consumer_revision)
+        require(hashlib.sha256(raw).hexdigest() == digest and config == verified,
+                'LOCAL_RECONCILE_SNAPSHOT_CHANGED')
+        original_receipt = context['manifest'].get('gitConfigReceipt')
         identity = json.loads(read_protected(root / '.relay-source.json', {0o644, 0o640, 0o600})[0])
     else:
         identity = source_identity(root)
     revision = identity['revision']
+    observe_failure_state(requested=revision)
     input_require(args.resolved_revision in [None, revision], 'resolved-revision-mismatch')
     phase = args.phase
     if phase == 'validate':
@@ -125,7 +139,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         require(result == {'status': 'NATIVE_RUNTIME_VERIFIED', 'revision': revision}, 'FINAL_PROOF_UNPROVEN')
         print('RELAY_DEPLOYMENT_RESULT=PASS;phase=' + phase + ';runtime=native;revision=' + revision)
         return
-    receipt = _receipt(args, config, root, identity, raw)
+    receipt = original_receipt or _receipt(args, config, root, identity, raw)
     if phase in ['runner-enable', 'runner-register']:
         require(getattr(args, 'authorize_' + phase.replace('-', '_')), 'RUNNER_AUTHORITY_REQUIRED')
         guard = apply_guard(target, key, namespace)
@@ -205,7 +219,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
             config_sha = hashlib.sha256(raw).hexdigest()
             values.update({'relay_review_root': str(root), 'relay_source_identity': identity,
                 'relay_source_archive': '' if args.local_reconcile else str(archive), 'relay_requested_revision': args.requested_revision or revision,
-                'relay_consumer_revision': args.consumer_revision or receipt.get('config_sha'),
+                'relay_consumer_revision': original_consumer if args.local_reconcile else args.consumer_revision or receipt.get('config_sha'),
                 'relay_deployment_profile': 'production', 'relay_upgrade_lifecycle_managed': True,
                 'relay_runner_service_state_management': 'preserve', 'relay_runner_service_enabled': False,
                 'relay_runner_registration_enabled': False, 'relay_runner_registration_authorized': False,
@@ -219,8 +233,9 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
             values['relay_native_services'] = native_services
             logs = args.log_root
             logs.mkdir(parents=True, exist_ok=True, mode=0o700)
-            descriptor, name = tempfile.mkstemp(prefix='native-' + revision[:12] + '-', suffix='.log', dir=logs)
+            descriptor, name = tempfile.mkstemp(prefix='relay-' + revision[:12] + '-native-', suffix='.log', dir=logs)
             log_path = Path(name)
+            observe_failure_state(log=public_log_reference(log_path))
             with os.fdopen(descriptor, 'w') as log:
                 def backend(selected):
                     require(guard.poll() is None and pool_guard.poll() is None, 'DEPLOYMENT_GUARD_LOST')

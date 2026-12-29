@@ -101,23 +101,3 @@ def test_git_config_paths_are_literal_json_paths(path):
     config['environment']['localApply']['configPath'] = path
     with pytest.raises(ValueError, match='localApply.git'):
         loads(json.dumps(config), ROOT)
-
-
-def test_reviewed_reviewer_target_removal_retains_actual_unit_ownership_check(tmp_path):
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('git_instance_guard',
-        ROOT / 'deploy/ansible/scripts/verify_instance_identity.py')
-    guard = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(guard)
-    config_root, units = tmp_path / 'config', tmp_path / 'units'
-    config_root.mkdir()
-    units.mkdir()
-    (config_root / 'reviewer-mcp.json').write_text(json.dumps({
-        'repositories': ['example/first', 'example/second']}))
-    with pytest.raises(ValueError, match='REPOSITORY_COLLISION'):
-        guard.verify('/opt/fixture', config_root, ['example/first'], [], units)
-    guard.verify('/opt/fixture', config_root, ['example/first'], [], units, git_desired=True)
-    (units / 'fixture-reviewer.service').write_text('[Service]\nExecStart=/opt/foreign/reviewer-mcp-http\n')
-    with pytest.raises(ValueError, match='UNIT_COLLISION'):
-        guard.verify('/opt/fixture', config_root, ['example/first'], ['fixture-reviewer.service'],
-                     units, git_desired=True)

@@ -73,6 +73,10 @@
       "mode": "100644",
       "sha256": "34913e32f1222c377b22947e7a17102d4359744390f3bf4b09533266a9a569b5"
     },
+    "docs/qualification/task-63-step-3.md": {
+      "mode": "100644",
+      "sha256": "5c0ddce12b1deb75e894862b315296b4c9523fb6415a676cf0d5782a3ccf95d2"
+    },
     "docs/qualification/task-63-step-4.md": {
       "mode": "100644",
       "sha256": "3cd3b0e65c4b82cc967d4c6f1ce346bd8ec88b518a2e749b2f993fae4265702e"
@@ -80,6 +84,10 @@
     "docs/qualification/task-63-step-5.md": {
       "mode": "100644",
       "sha256": "08294a2f87a8f928a300a82a23cdcb2a94852f7b79de852b47cac112b698acf9"
+    },
+    "docs/qualification/task-96-step-1.md": {
+      "mode": "100644",
+      "sha256": "6db20f95b8ee6695cff119d54a86f0d41611cc1004f758a5ce2d9c68f2300d77"
     },
     "docs/vibevm-governance-design.md": {
       "mode": "100644",

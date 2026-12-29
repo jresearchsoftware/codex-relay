@@ -33,7 +33,11 @@ def require_supported_node():
 
 
 def run(argv,**options):
-    return subprocess.run(list(map(str,argv)),check=True,text=True,capture_output=True,**options)
+    result = subprocess.run(list(map(str,argv)),text=True,capture_output=True,**options)
+    if result.returncode:
+        sys.stderr.write((result.stdout + result.stderr)[-24000:])
+        result.check_returncode()
+    return result
 
 
 def write(path,text,mode=0o644):
@@ -50,6 +54,7 @@ def proof(stage):
         target=Path('/')/name;private=fs/name;private.mkdir(parents=True,exist_ok=True)
         run(['mount','--bind',private,target])
     Path('/tmp').chmod(0o1777)
+    Path('/run/lock').mkdir(mode=0o755)
     run(['mount','--bind',stage/'tools/systemctl','/bin/systemctl'])
     os.environ.update(PATH=stage.joinpath('tools').as_posix()+':'+os.environ['PATH'],HOME='/root',PYTHONDONTWRITEBYTECODE='1')
     sys.dont_write_bytecode=True
@@ -128,7 +133,7 @@ console.log(JSON.stringify({type:'turn.completed',usage:{}}));
         access(user,'/etc/'+ns+'/reviewer-credentials/github-app-private-key.pem',False)
         access(user,'/etc/'+ns+'/codex-credentials/access-token',user=='rproof-cli')
     context=installed(destination)
-    assert verify(context)=={'status':'NATIVE_RUNTIME_VERIFIED','revision':identity['revision']}
+    assert json.loads(run([Path('/opt')/ns/'relay-native-maintenance','verify']).stdout)=={'status':'NATIVE_RUNTIME_VERIFIED','revision':identity['revision']}
     wrapper=Path('/opt')/ns/'relay-codex-smoke'
     assert json.loads(run([wrapper,'--owner-smoke']).stdout)['status']=='CLI_SMOKE_PASS'
     event=json.loads(Path('/var/lib/'+ns+'/codex-home/last-smoke.json').read_text())
@@ -175,6 +180,14 @@ def main():
         for path in ['etc','opt','var/lib','var/log','var/cache','run','tmp','root','usr/local/bin','usr/local/sbin']:(stage/'fs'/path).mkdir(parents=True,exist_ok=True)
         for name in ['passwd','group','nsswitch.conf','hosts','resolv.conf','ld.so.cache','login.defs']:
             if Path('/etc',name).exists():shutil.copyfile(Path('/etc',name),stage/'fs/etc'/name)
+        shutil.copytree('/etc/pam.d',stage/'fs/etc/pam.d',symlinks=True)
+        (stage/'fs/etc/security').mkdir()
+        shutil.copyfile('/etc/security/limits.conf',stage/'fs/etc/security/limits.conf')
+        # Synthetic locked entries; never copy host password hashes.
+        write(stage/'fs/etc/shadow', ''.join(row.split(':')[0] + ':!:20000:0:99999:7:::\n'
+              for row in (stage/'fs/etc/passwd').read_text().splitlines()), 0o600)
+        write(stage/'fs/etc/gshadow', ''.join(row.split(':')[0] + ':!::\n'
+              for row in (stage/'fs/etc/group').read_text().splitlines()), 0o600)
         shutil.copytree('/etc/ssl',stage/'fs/etc/ssl',symlinks=True)
         shutil.copytree('/etc/alternatives',stage/'fs/etc/alternatives',symlinks=True)
         shutil.copy2(Path(shutil.which('node')).resolve(),stage/'fs/usr/local/bin/node')

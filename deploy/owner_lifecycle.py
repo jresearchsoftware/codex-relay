@@ -273,6 +273,10 @@ def run_git(request, token, *, installed_source=None):
 
 
 def run(request):
+    selected = request.split(':')
+    action = selected[1] if selected[0] == 'git' and len(selected) > 1 else selected[0]
+    if action in ['apply', 'recover']:
+        observe_failure_state(phase=action)
     match = re.fullmatch(r'(apply|recover):([0-9a-f]{40}):([0-9a-f]{40})', request)
     require(os.geteuid() == 0 and match is not None, 'native-owner-argument-contract')
     action, installed, dispatch_head = match.groups()

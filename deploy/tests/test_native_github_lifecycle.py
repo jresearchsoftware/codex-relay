@@ -370,18 +370,22 @@ def test_read_only_default_demotion_does_not_take_a_neighbors_selection(material
     assert path.read_text() == selected + '\n'
 
 
-def test_site_provisions_native_and_all_accounts_before_final_standard_consistency():
+def test_site_stages_source_before_native_accounts_and_selects_current_after_full_runtime():
     plays = yaml.safe_load((ROOT / 'deploy/ansible/site.yml').read_text())
-    apply = next(play for play in plays if 'Install namespaced' in play['name'])
+    apply, = plays
     roles = [role['role'] for role in apply['roles']]
-    assert roles.index('relay_codex_runtime') < roles.index('relay_native_github') < roles.index('relay_controller')
-    pre = apply['pre_tasks']
-    idle = next(i for i, task in enumerate(pre) if task.get('ansible.builtin.include_tasks') == 'tasks/upgrade-native-idle.yml')
-    snapshot = next(i for i, task in enumerate(pre) if task.get('ansible.builtin.include_tasks') == 'tasks/upgrade-lifecycle-snapshot.yml')
-    assert snapshot < idle < next(i for i, task in enumerate(pre) if 'Begin or retain' in task.get('name', ''))
+    assert roles == ['relay_artifacts', 'relay_base', 'relay_runtime', 'relay_codex_runtime',
+                     'relay_native_github', 'relay_runner']
+    assert 'when' not in apply['roles'][0]
+    assert all(role['when'] == "relay_native_phase == 'apply'" for role in apply['roles'][1:])
     post = apply['post_tasks']
-    activate = next(i for i, task in enumerate(post) if task.get('ansible.builtin.include_tasks') == 'tasks/upgrade-lifecycle-activate.yml')
-    assert activate > next(i for i, task in enumerate(post) if task.get('ansible.builtin.include_tasks') == 'tasks/managed-pool.yml')
-    body = (ROOT / 'deploy/ansible/tasks/upgrade-lifecycle-activate.yml').read_text()
-    assert 'upgrade-app-server.yml' in body and 'relay_app_server_manage' in body
-    assert 'relay_codex_install_needed' not in body and '.changed' not in body
+    pool = next(i for i, task in enumerate(post) if task.get('ansible.builtin.include_tasks') == 'tasks/managed-pool.yml')
+    selected = next(i for i, task in enumerate(post) if task.get('ansible.builtin.file', {}).get('dest') == '{{ relay_install_root }}/current')
+    owner = next(i for i, task in enumerate(post) if task.get('ansible.builtin.include_role', {}).get('tasks_from') == 'production-local-apply.yml')
+    assert pool < owner < selected
+    assert all(task['when'] == "relay_native_phase == 'apply'" or "relay_native_phase == 'apply'" in task['when'] for task in post)
+    # Native transition owns live endpoint observation/activation after these
+    # roles have materialized the final broker/account/service inputs.
+    engine = (ROOT / 'deploy/native_installation.py').read_text()
+    assert engine.index("backend('stage')") < engine.index("print(preflight_pool") < engine.index("'action': 'prepare'")
+    assert engine.index("'action': 'prepare'") < engine.index("backend('apply')") < engine.index("'action': 'activate'") < engine.index("'action': 'complete'")

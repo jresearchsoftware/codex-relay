@@ -51,7 +51,7 @@ def test_second_server_is_opt_in_and_keeps_existing_repository_bindings():
             if key != 'repositoryAppServerTargets'} == before
     for invalid in [{}, 'true', 1, None]:
         value['environment']['appServer'] = invalid
-        with pytest.raises(config.InvalidConfig, match='environment.appServer'):
+        with pytest.raises(config.InvalidConfig, match='appServer'):
             config.validate(value, ROOT)
 
 
@@ -108,9 +108,13 @@ def test_app_server_uses_a_distinct_bounded_namespaced_system_identity():
         assert user != value['consumer']['runtimeUser']
         assert user != value['environment']['generalRunner']['user']
         assert render('relay-app-server.service.j2', variables(value)).find('User=' + user) >= 0
-        value['environment']['serviceUser'] = user
-        with pytest.raises(config.InvalidConfig, match='appServer.isolated-identities'):
-            config.validate(value, ROOT)
+        for surface in ('runtimeUser', 'reviewerUser', 'production', 'general'):
+            alias = copy.deepcopy(value)
+            if surface == 'runtimeUser': alias['consumer']['runtimeUser'] = user
+            elif surface == 'reviewerUser': alias['environment']['reviewerUser'] = user
+            else: alias['environment']['runner' if surface == 'production' else 'generalRunner']['user'] = user
+            with pytest.raises(config.InvalidConfig, match='isolated-users'):
+                config.validate(alias, ROOT)
 
 
 def test_account_and_group_guards_reject_aliases_without_resetting_foreign_accounts():

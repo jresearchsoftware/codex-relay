@@ -131,14 +131,14 @@ def test_bootstrap_only_refreshes_transport_and_rejects_drift(
         assert (install / 'current').readlink() == before
         controller = root / 'var/lib/fixture/owner-lifecycle-controllers' / HEAD
         assert final == bootstrap.render(controller, install, controller)
-        for action in ['apply', 'stop', 'resume', 'recover']:
+        for action in ['apply', 'recover']:
             request = 'git:' + action + ':' + OLD + ':' + HEAD + ':31'
             selected = subprocess.run([str(helper), request], text=True, capture_output=True, timeout=15)
             assert selected.returncode == 0, selected.stderr
             assert json.loads(selected.stdout.removeprefix('BOOTSTRAP_SELECTED=')) == [
                 request, '--installed-source', str(installed_source)]
-        # A normal command still reaches installed code, never the bootstrap controller.
-        normal = subprocess.run([str(helper), 'stop:' + OLD + ':' + HEAD],
+        # Retired lifecycle verbs cannot select either executed source.
+        normal = subprocess.run([str(helper), 'git:stop:' + OLD + ':' + HEAD + ':31'],
                                 text=True, capture_output=True, timeout=15)
         assert 'BOOTSTRAP_SELECTED=' not in normal.stdout
         assert 'RELAY_OWNER_LIFECYCLE_BLOCKED=' in normal.stderr

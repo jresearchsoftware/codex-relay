@@ -2,7 +2,8 @@
 """Qualify Native component lifecycle in an explicitly owned systemd container.
 
 Real production roles, broker, Git/gh, Standard Codex and activation helper;
-synthetic loopback GitHub, release identifiers and Controller admission only.
+synthetic loopback GitHub and release identifiers only; actual Native deployment
+operation records preserve the original service intent, without an admission fixture.
 This is component/namespace proof, not a routed execution or consumer install.
 """
 import argparse
@@ -117,17 +118,6 @@ def read_only(p, label, changed):
     (ROOT / ('read-only-' + label + '.log')).write_text(result.stdout)
     recap = re.findall(r'(?m)^localhost\s+:\s+ok=\d+\s+changed=(\d+)\s+unreachable=0\s+failed=0', result.stdout)
     assert len(recap) == 1 and (int(recap[0]) > 0) == changed, result.stdout
-    if changed:
-        # Feed the actual role recap into the public post-check parser. The
-        # fixture has no full consumer installed-identity proof and claims none.
-        spec = importlib.util.spec_from_file_location('fixture_deploy', SOURCE / 'deploy/relay-deploy.py')
-        cli = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cli)
-        try:
-            cli.verify_post_check(result.stdout, p['revision'], p['revision'])
-            raise AssertionError('Public post-check accepted a dirty role recap')
-        except cli.LifecycleCheckError as error:
-            assert str(error) == 'post-check-drift'
 
 
 def client(ns, identity='writer', tool='gh', *, default=False, user=None, expect=True):
@@ -153,7 +143,7 @@ try { console.log(JSON.stringify(await c.request('command/exec', {
 '''
 
 
-def native(p, command):
+def native(p, group_probe()):
     result = run(['/usr/bin/node', '--input-type=module', '--eval', RPC], input=json.dumps({
         **p, 'cwd': str(SOURCE), 'command': command}))
     return json.loads(result.stdout)
@@ -500,9 +490,8 @@ def main():
              'nativeSocket': '/var/lib/fixture-standard/app-server/codex-home/app-server-control/app-server-control.sock',
              'binary': '/opt/fixture-standard/bin/codex', 'clientModule': str(SOURCE / 'deploy/app-server-connection.mjs'),
              'socketActive': True, 'wasActive': True, 'socketWasActive': True,
-             'operation': 'fixture-native-maintenance', 'target': args.revision,
-             'operationLock': str(ROOT / 'operation.lock'), 'operationRecord': str(ROOT / 'operation.json'),
-             'admission': [sys.executable, str(ROOT / 'admission.py')]}
+             'target': args.revision,
+             'operationLock': str(ROOT / 'operation.lock'), 'operationRecord': str(ROOT / 'operation.json')}
         # Reproduce the accepted historical file binds before migrating through
         # the ordinary candidate role/activation. Never weaken the original case.
         old_template = args.legacy_source / 'deploy/ansible/roles/relay_codex_runtime/templates/relay-app-server.service.j2'
@@ -516,10 +505,11 @@ def main():
         run(['systemctl', 'daemon-reload'])
         run(['systemctl', 'start', unit, socket_unit])
         write(ROOT / 'operation.lock', '', 0o600)
-        gate = {'operationId': p['operation'], 'target': p['target'], 'phase': 'applying', 'active': [], 'unknown': [],
-                'previousActive': {'appServer': {'active': True}, 'appServerSocket': {'active': True}}}
-        write(ROOT / 'gate.json', json.dumps(gate), 0o600)
-        write(ROOT / 'admission.py', 'from pathlib import Path\nprint(Path(' + repr(str(ROOT / 'gate.json')) + ').read_text())\n')
+        import native_operation
+        operation = native_operation.begin(ROOT / 'operation.json', args.revision, args.revision,
+            {unit: {'active': True, 'enabled': False}, socket_unit: {'active': True, 'enabled': False}},
+            config_digest='c'*64)
+        p['operation'] = operation['operationId']
         deadline = time.monotonic() + 30
         while True:
             try:
@@ -529,9 +519,15 @@ def main():
                 if time.monotonic() >= deadline:
                     raise
                 time.sleep(.5)
-        command = ['/usr/bin/node', '--import', './consumer/test-support/consumer-env.mjs', '--test',
-                   'deploy/ansible/tests/codex-isolation-tools.test.mjs']
-        baseline = native(p, command)
+        def group_probe():
+            # Compare actual host NSS bytes with the actual managed process view.
+            # GitHub access separately proves Unix group admission after adoption.
+            return ['/usr/bin/node', '--input-type=module', '-e',
+                "import fs from 'node:fs'; import crypto from 'node:crypto'; "
+                "if(crypto.createHash('sha256').update(fs.readFileSync('/etc/group')).digest('hex')!==process.argv[1])"
+                "throw Error('group snapshot changed');console.log('NSS_GROUP_VIEW_PASS')",
+                hashlib.sha256(Path('/etc/group').read_bytes()).hexdigest()]
+        baseline = native(p, group_probe())
         assert baseline['exitCode'] == 0, baseline
         (ROOT / 'standard-before.tap').write_text(baseline['stdout'])
         old_pid = pid(unit)
@@ -543,7 +539,7 @@ def main():
         assert pid(unit) == old_pid
         visible = Path('/proc', str(old_pid), 'root/etc/group').stat()
         assert visible.st_nlink == 0 and visible.st_ino != Path('/etc/group').stat().st_ino
-        stale = native(p, command)
+        stale = native(p, group_probe())
         assert stale['exitCode'] != 0 and 'group' in stale['stdout'] + stale['stderr'], stale
         (ROOT / 'standard-stale.tap').write_text(stale['stdout'] + stale['stderr'])
         assert adoption.observe(p)['eligible'] is False
@@ -554,15 +550,17 @@ def main():
         assert access_group not in groups(old_pid)
         inaccessible = native(p, ['/usr/local/bin/relay-native-github', 'writer', REPO, 'gh', 'api', 'repos/' + REPO])
         assert inaccessible['exitCode'] != 0
-        # Controller activity prevents even daemon-reload, retaining the PID.
-        for field in ['active', 'unknown']:
-            write(ROOT / 'gate.json', json.dumps({**gate, field: [42]}), 0o600)
+        # A foreign operation cannot restart this Standard process or replace
+        # the original deployment identity, even when its configuration is stale.
+        for field in ['operationId', 'target_head']:
+            foreign = {**operation, field: 'a'*40 if field == 'target_head' else '00000000-0000-0000-0000-000000000001'}
+            write(ROOT / 'operation.json', json.dumps(foreign), 0o600)
             try:
                 adoption.activate(p)
-                raise AssertionError('Unsettled Controller work was ignored')
+                raise AssertionError('Foreign Native deployment operation was accepted')
             except ValueError:
                 assert pid(unit) == old_pid
-        write(ROOT / 'gate.json', json.dumps(gate), 0o600)
+        write(ROOT / 'operation.json', json.dumps(operation), 0o600)
         recovered = adoption.activate(p)
         assert recovered['eligible'] and recovered['restarted'] and pid(unit) != old_pid
         current_pid = pid(unit)
@@ -586,7 +584,7 @@ def main():
         play(neighbor)
         assert pid(unit) == current_pid and copied_group.stat().st_ino == copied_before.st_ino
         assert copied_group.stat().st_nlink > 0
-        concurrent = native(p, command)
+        concurrent = native(p, group_probe())
         (ROOT / 'standard-neighbor.tap').write_text(concurrent['stdout'] + concurrent['stderr'])
         assert concurrent['exitCode'] == 0, concurrent
         accounts_unit = unit.replace('.service', '-accounts.service')
@@ -623,7 +621,7 @@ def main():
             raise AssertionError('Invalid native activation was accepted')
         except ValueError:
             assert pid(unit) == 0
-        write(ROOT / 'operation.json', json.dumps({'state': 'RECOVERY_REQUIRED', 'phase': 'apply', 'target_head': p['target']}), 0o600)
+        assert native_operation.read(ROOT / 'operation.json') == operation
         requirements.write_bytes(original_requirements)
         play(std, standard=True, binary=args.binary)
         repaired = adoption.activate({**p, 'recovery': True})

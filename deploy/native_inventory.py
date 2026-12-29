@@ -13,6 +13,11 @@ def require(value, code):
         raise ValueError('NATIVE_INVENTORY_' + code)
 
 
+def stamp(info):
+    return tuple(getattr(info, 'st_' + field) for field in
+                 ('dev', 'ino', 'mode', 'uid', 'gid', 'nlink', 'size', 'mtime_ns', 'ctime_ns'))
+
+
 def inventory(namespace, pool, production_service, *, root=Path('/')):
     require(isinstance(namespace,str) and re.fullmatch('[a-z][a-z0-9-]{0,30}',namespace), 'NAMESPACE_INVALID')
     require(isinstance(pool,str) and re.fullmatch('[a-z][a-z0-9-]{0,30}',pool), 'POOL_INVALID')
@@ -31,7 +36,6 @@ def inventory(namespace, pool, production_service, *, root=Path('/')):
         require(stat.S_ISREG(before.st_mode) and before.st_uid==0 and stat.S_IMODE(before.st_mode)==0o600
                 and before.st_nlink==1 and before.st_size<=1048576,'OPERATION_FILE_UNSAFE')
         descriptor=os.open(record,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
-        stamp=lambda i:(i.st_dev,i.st_ino,i.st_mode,i.st_uid,i.st_gid,i.st_size,i.st_nlink,i.st_mtime_ns,i.st_ctime_ns)
         with os.fdopen(descriptor,'rb') as stream:
             require(stamp(os.fstat(stream.fileno()))==stamp(before),'OPERATION_CHANGED')
             raw=stream.read(1048577)
@@ -53,10 +57,10 @@ def inventory(namespace, pool, production_service, *, root=Path('/')):
                     and stat.S_IMODE(before.st_mode) in modes and before.st_size<=262144,'SNAPSHOT_UNSAFE')
             descriptor=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
             with os.fdopen(descriptor,'rb') as stream:
-                require(os.fstat(stream.fileno())==before,'SNAPSHOT_CHANGED')
+                require(stamp(os.fstat(stream.fileno()))==stamp(before),'SNAPSHOT_CHANGED')
                 raw=stream.read(262145)
-                require(os.fstat(stream.fileno())==before,'SNAPSHOT_CHANGED')
-            require(path.lstat()==before,'SNAPSHOT_CHANGED')
+                require(stamp(os.fstat(stream.fileno()))==stamp(before),'SNAPSHOT_CHANGED')
+            require(stamp(path.lstat())==stamp(before),'SNAPSHOT_CHANGED')
             return json.loads(raw),raw
         manifest,_=protected_json(release/'artifact-manifest.json',{0o600,0o640})
         original,raw=protected_json(release/'deployment-config.json',{0o600})

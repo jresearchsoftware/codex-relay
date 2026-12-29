@@ -18,7 +18,7 @@ def test_isolated_acquisition_preserves_live_lists_and_apt_integrity(tmp_path, f
         assert 'APT::Get::AllowUnauthenticated=false' in argv
         assert 'APT::Update::Error-Mode=any' in argv
         assert all('/var/lib/apt/lists' not in value for value in argv)
-        return SimpleNamespace(returncode=1 if len(calls) - 1 == fail_at else 0)
+        return SimpleNamespace(returncode=1 if len(calls) - 1 == fail_at else 0, stdout=b'', stderr=b'')
     if fail_at is None:
         assert apt_preflight.verify(['python3', 'git'], runner=runner, parent=tmp_path)['status'] == 'PASS'
         assert calls[0][-1] == 'update'
