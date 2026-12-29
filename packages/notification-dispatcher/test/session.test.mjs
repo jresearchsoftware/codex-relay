@@ -164,6 +164,27 @@ test('cached bootstrap preserves transient wait causes and manual error boundari
   }
 });
 
+test('named plain and cross-realm errors retain nested denial or invalid evidence outside cause/data', async () => {
+  for (const message of ['Permission denied', 'Invalid request']) for (const objectKind of ['plain', 'error']) {
+    let waits=0;
+    const f=await fixture({read:async(name,args,items)=>{
+      if(name==='wait_threads') {
+        waits++;
+        const detail={transport:{details:{message}}};
+        throw objectKind==='plain'
+          ? {name:'McpError',code:-32000,message:'Codex app tool request failed',...detail}
+          : Object.assign(Error('Codex app tool request failed'),{code:-32000,...detail});
+      }
+      return args.threadId==='dispatcher'
+        ? {thread:{id:'dispatcher',hostId:'local'},turns:[{id:'current',status:'inProgress',items,nextItemCursor:null}]}
+        : {thread:{id:'source',hostId:'local'},turns:[turn('anchor',waits?'completed':'inProgress','READY')]};
+    }});
+    await f.register();await assert.rejects(f.cell(observation));
+    assert.equal(waits,1);assert.equal(f.cache.get('nd.state').rows[0].state,'watching');
+    assert.equal(f.cache.get('nd.state').rows[0].event,undefined);
+  }
+});
+
 test('event keys retain their high-water mark after empty rows, re-entry and duplicate handled IDs', async () => {
   const f = await fixture(); await f.register(); await f.cell(observation);
   await f.cell(delivery.replace('VERIFIED_EVENT_KEY', 'event-1'));

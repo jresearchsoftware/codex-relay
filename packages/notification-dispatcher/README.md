@@ -14,11 +14,11 @@ permission to send, launch work, accept a result, merge or close a Task.
 
 ## Compatibility
 
-Version **1.2.0** is a proposed compatible MINOR addition to 1.1.0, retaining
-protocol **1**, its unversioned WATCH/UNWATCH/LIST messages and #409 transient
-wait recovery. Source 1.2.0 is still an unaccepted candidate: the Windows findings
-and owner amendment in [#417](https://github.com/jresearchsoftware/codex-relay/issues/417)
-are corrected in that same candidate, not by rewriting an accepted frozen release.
+Version **1.2.0** adds C2/ND8-E operation and the owner-authorized Windows
+corrections in [#417](https://github.com/jresearchsoftware/codex-relay/issues/417)
+to 1.1.0, retaining protocol **1**, its unversioned WATCH/UNWATCH/LIST messages
+and #409 transient wait recovery. The Windows findings were observed at source
+`613939aa39110f00de9d109375c5b946fdb62aff`; this version includes their corrections.
 The ordinary client/install path, permissions, source identity, two watch modes,
 callback payloads and sender-scoped LIST shape remain. Periodic inactive-only
 model returns are a deliberate owner-authorized responsiveness/cost tradeoff;

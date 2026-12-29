@@ -5,7 +5,8 @@
 guidance stays `5ba1b9651132285c4e692dcfe13623c94704e89c`. Windows observations
 below belong to candidate `613939aa39110f00de9d109375c5b946fdb62aff`; the revised
 head, checks, archive hashes and repeat Windows result belong to the PR.
-1.2.0 is not accepted into main, so these corrections keep its proposed identity.
+The 29 December correction cycle retained 1.2.0 before its first accepted main
+integration; current acceptance/publication state belongs to the Issue/PR.
 Source acceptance, distribution and live adoption remain distinct.
 
 ## Windows findings and authorized correction
@@ -160,21 +161,25 @@ UNAVAILABLE. Logical open stages inside Node are modeled cells only.
 | Canonical Skill | `c1c2ede869ee64fa851acd1b3e32a6c91757ecfcf03ab8044971c0051ac405cb` |
 | Alternate Skill | `fdb54204c8b8445876d6b2c8419297ad63dabff7a2b99c8241a3454454522966` |
 
-A later bounded correction removes an unnecessary new restriction on rebinding:
-a reconciled stopped cell may bind the next verified turn on the same dispatcher
-while retaining watches/keys/counter/recovery. Pending input/unsettled replies,
-a running cell or another dispatcher still refuse. A copy-state regression
-exercises the changed path and its subsequent callback at the original anchor.
-Protocol interpretation, typed operations, receipts and delivery are unchanged.
-Both original model-authored scripts were deterministically replayed on final
+Two bounded corrections followed those actual model interpretations. A reconciled
+stopped cell can bind the next verified turn on the same dispatcher without
+losing watches/keys/counter/recovery; pending input, unsettled replies, a running
+cell or another dispatcher still refuse. Separately, the cross-realm Error
+serializer preserves **all** enumerable nested evidence alongside nonenumerable
+name/message/cause fields. Thus a named plain/native error with denial/invalid
+in transport.details remains a manual boundary, not a transient retry. Both
+changed paths have explicit regressions and independent source rereview.
+
+Protocol interpretation, typed operations, receipts and delivery did not change.
+Both original model-authored scripts were deterministically replayed on the final
 canonical/alternate fixtures, changing only selected paths/hash assertions; both
 replays passed with exit 0/empty stderr. This reuses actual model interpretation
 only for unchanged semantics; replay is not a new model run or token measurement.
-Final helper remains `47c44131a745b14bb8df2112715a1b9bfe4f38ba8c2982ae459f99e36daa39eb`;
+Final helper is `7f6b324898e4f6e81cb9b41ad35d49e65773a5f0ee624142b286e9bac65b7046`;
 final session is `2ac2af4a8f2b3d0020c06aa46214951237986a2955367f671da333a414c2eb20`.
 Final canonical/alternate Skill hashes are respectively
-`a3713a4053bf07c39644cd2d17276f0b3805c70a46e6e8d3db648ee2abe9dad1` and
-`6ab62dd6d8f14095909e30b860e8a1bb3f456cb45e955f1e483e7863ac71876a`.
+`da85ad8a20b4a06858c500f9181236250385d6ed6a68f717bf89ba8787f27350` and
+`03da80b0d76f9ca156a6541cc8921eebe6a2b5348bd0e830d69fb9eb4cb0e422`.
 
 ## Exact-candidate projections and Windows preparation
 

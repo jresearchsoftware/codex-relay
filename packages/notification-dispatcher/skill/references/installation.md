@@ -169,7 +169,10 @@ clients need no handshake.
 
 For rollback, restore the previous accepted consumer requirement, lock and
 complete slots together, then repeat offline `skill install` in the same scope.
-Read back version and both runtime digests. Native projection must remove obsolete owned files too. Preserve unrelated files and overlays.
+Read back the version, complete inventory and digests declared by that selected
+previous version: 1.2.0 has both runtime scripts, while 1.1.0 has only dispatcher.js.
+Native projection must remove obsolete owned files such as session.js when
+rolling back to a version that does not declare them. Preserve unrelated files and overlays.
 VibeVM refuses unsafe drift/collisions; diagnose the actual output rather than
 forcing an overwrite. `vibe skill uninstall --skill notification-dispatcher
 --agent codex --scope project --yes` (or `--scope user`) removes only the owned

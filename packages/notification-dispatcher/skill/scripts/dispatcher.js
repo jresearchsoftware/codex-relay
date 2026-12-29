@@ -16,7 +16,7 @@
     let detail
     try { detail=JSON.stringify(error, (key,value)=>value && typeof value==='object'
       && typeof value.name==='string' && typeof value.message==='string'
-      ? {name:value.name,code:value.code,message:value.message,cause:value.cause,data:value.data} : value) ?? String(error) }
+      ? {...value,name:value.name,code:value.code,message:value.message,cause:value.cause,data:value.data} : value) ?? String(error) }
     catch { return false }
     if (/AbortError|SyntaxError|-3260[012]|-32800|denied|forbidden|unauthori[sz]ed|permission|invalid|cancel(?:led|ed|lation)|unavailable|not found|unsupported|malformed|parse error/i.test(detail)) return false
     return /\b(?:ECONNRESET|ECONNABORTED|ETIMEDOUT|EPIPE|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)\b/.test(detail)

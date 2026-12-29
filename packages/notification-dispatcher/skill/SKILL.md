@@ -31,7 +31,7 @@ failed/truncated JSON or a digest mismatch stops loading without fallback.
 ```js
 store('nd.open',null);store('nd.code',null);store('nd.session',null)
 const r=await tools.exec_command({cmd:`$root='SELECTED_SKILL_DIRECTORY'
-$expected=@{'dispatcher.js'='47C44131A745B14BB8DF2112715A1B9BFE4F38BA8C2982AE459F99E36DAA39EB';'session.js'='2AC2AF4A8F2B3D0020C06AA46214951237986A2955367F671DA333A414C2EB20'}
+$expected=@{'dispatcher.js'='7F6B324898E4F6E81CB9B41AD35D49E65773A5F0EE624142B286E9BAC65B7046';'session.js'='2AC2AF4A8F2B3D0020C06AA46214951237986A2955367F671DA333A414C2EB20'}
 $code=@{}
 foreach($name in @('dispatcher.js','session.js')) {
   $path=Join-Path $root ('scripts/'+$name)
