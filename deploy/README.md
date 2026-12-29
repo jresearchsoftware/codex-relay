@@ -76,6 +76,11 @@ after the complete installation and surviving runtime are verified. A failed
 backend or unknown transport result never means that its target effects were
 rolled back. Protected logs retain bounded original causal details; public
 output contains fixed failure predicates and safe evidence references.
+The fixed owner lifecycle stores its Native logs in the separate root-only
+`/var/lib/<namespace>/owner-lifecycle-logs` directory within the protected
+installation state. This avoids other namespaces' log roots. The historical service-owned
+`/var/log/<namespace>` is retained during staging and becomes root-only after
+the original runtime is contained; its existing log files are preserved.
 
 ## Direct historical upgrade
 

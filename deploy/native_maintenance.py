@@ -61,11 +61,34 @@ def installed(source, *, current_required=True):
             and config.get('environment', {}).get('namespace') == install.name, 'INSTALLED_IDENTITY_UNPROVEN')
     aliases = {alias: str(source / target)
                for alias, target in config['environment'].get('compatibilityLinks', {}).items()}
-    require(git_tree_identity(files, str(source), aliases=aliases) == identity['tree'],
+    require(git_tree_identity(files, str(source), aliases=aliases,
+                generated=historical_generated(files, source, config, manifest)) == identity['tree'],
             'INSTALLED_SOURCE_TREE_CHANGED')
     require(not current_required or stamp(current.lstat()) == stamp(binding), 'INSTALLED_CURRENT_CHANGED')
     return {'install': install, 'release': release, 'source': source, 'revision': revision,
             'manifest': manifest, 'config': config, 'configRaw': config_raw.decode()}
+
+
+def historical_generated(files, source, config, manifest):
+    """Prove the old consumer smoke as an exact data-only template projection.
+
+    The historical installer writes this one 0644 leaf beside its Git archive.
+    Its template remains in the verified Git tree. Never evaluate installed
+    Jinja/Python; only replace the three original literal path/user tokens.
+    """
+    name = 'consumer-general-runner-smoke.mjs'
+    if manifest.get('runtime') == 'native' or not os.path.lexists(source / name):
+        return {}
+    namespace = config['environment']['namespace']
+    user = config['environment']['generalRunner']['user']
+    require(re.fullmatch('[a-z][a-z0-9-]{0,30}', namespace)
+            and re.fullmatch('[a-z][a-z0-9-]{0,30}', user), 'LEGACY_GENERATED_BINDING_UNPROVEN')
+    template = files.read(str(source / 'deploy/ansible/roles/relay_controller/templates/general-runner-smoke.mjs.j2'))
+    for token, value in {'relay_general_runner_user': user, 'relay_install_root': '/opt/' + namespace,
+                         'relay_release_root': '/opt/' + namespace + '/releases'}.items():
+        template = template.replace(('{{ ' + token + ' }}').encode(), value.encode())
+    require(b'{{' not in template and b'{%' not in template, 'LEGACY_GENERATED_TEMPLATE_UNPROVEN')
+    return {name: template}
 
 
 def legacy_obligations(context):
@@ -119,7 +142,8 @@ def transition_policy(context):
                         'LEGACY_WORKFLOW_BINDING_UNPROVEN')
                 aliases = {alias: str(source / target)
                            for alias, target in config['environment'].get('compatibilityLinks', {}).items()}
-                require(git_tree_identity(files, str(source), aliases=aliases) == identity['tree'],
+                require(git_tree_identity(files, str(source), aliases=aliases,
+                            generated=historical_generated(files, source, config, old_manifest)) == identity['tree'],
                         'LEGACY_WORKFLOW_BINDING_UNPROVEN')
                 if old_manifest.get('runtime') != 'native' and (source / 'controller/src/admission-cli.mjs').exists():
                     context = {**context, 'config': config}

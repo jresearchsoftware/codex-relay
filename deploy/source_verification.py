@@ -155,13 +155,14 @@ class ProtectedFiles:
         return sha(b''.join(row for _, row in sorted(rows)))
 
 
-def git_tree_identity(files, logical, *, aliases=None):
+def git_tree_identity(files, logical, *, aliases=None, generated=None):
     """Verify every original Git blob, including large historical fixtures.
 
-    Installed .relay-source.json and explicitly configured compatibility links
-    are installation metadata. Every other leaf contributes to the Git tree.
+    Installed .relay-source.json, explicitly configured compatibility links and
+    exact caller-proven generated projections are installation metadata.
     """
     aliases = {} if aliases is None else aliases
+    generated = {} if generated is None else generated
     tree, total, count = {}, 0, 0
 
     def object_id(kind, raw):
@@ -175,6 +176,7 @@ def git_tree_identity(files, logical, *, aliases=None):
         current[parts[-1]] = (mode, object_id('blob', raw))
 
     observed_aliases = set()
+    observed_generated = set()
     with files.parent(logical + '/.git-tree-boundary') as (root, _):
         def visit(directory, prefix):
             nonlocal total, count
@@ -184,6 +186,11 @@ def git_tree_identity(files, logical, *, aliases=None):
                 info = os.stat(name, dir_fd=directory, follow_symlinks=False)
                 if relative == '.relay-source.json':
                     files.read(logical + '/' + relative)
+                elif relative in generated:
+                    require(stat.S_IMODE(info.st_mode) == 0o644
+                            and files.read(logical + '/' + relative) == generated[relative],
+                            'INSTALLED_SOURCE_GENERATED_UNPROVEN')
+                    observed_generated.add(relative)
                 elif relative in aliases:
                     require(stat.S_ISLNK(info.st_mode) and info.st_uid == files.owner_uid
                             and os.readlink(name, dir_fd=directory) == aliases[relative],
@@ -208,7 +215,8 @@ def git_tree_identity(files, logical, *, aliases=None):
                         'INSTALLED_SOURCE_CHANGED')
             require(before == _stamp(os.fstat(directory)), 'INSTALLED_SOURCE_CHANGED')
         visit(root, '')
-    require(count and observed_aliases == set(aliases), 'INSTALLED_SOURCE_INCOMPLETE')
+    require(count and observed_aliases == set(aliases) and observed_generated == set(generated),
+            'INSTALLED_SOURCE_INCOMPLETE')
 
     def digest(directory):
         rows = []

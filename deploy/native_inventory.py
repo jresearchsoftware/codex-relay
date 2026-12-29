@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import stat
 import sys
+import grp
+import pwd
 
 
 def require(value, code):
@@ -23,13 +25,32 @@ def inventory(namespace, pool, production_service, *, root=Path('/')):
     require(isinstance(pool,str) and re.fullmatch('[a-z][a-z0-9-]{0,30}',pool), 'POOL_INVALID')
     require(production_service in ['relay-runner.service',namespace+'-runner.service'], 'PRODUCTION_UNIT_INVALID')
     install=root/'opt'/namespace;current=install/'current'
+    log_root=root/'var/log'/namespace
+    historical_log=None
+    snapshots=[]
+    current_stamp=None
     result={'namespace':namespace,'revision':None,'pool':False,'operationPending':False,'operation':None,
             'productionService':production_service}
-    for path in [install,root/'etc'/namespace,root/'var/lib'/namespace,root/'var/log'/namespace,root/'run'/namespace]:
+
+    def protected_parents(path):
+        for parent in path.parents:
+            info=parent.lstat()
+            require(stat.S_ISDIR(info.st_mode) and info.st_uid==0 and not info.st_mode&0o022,
+                    'NAMESPACE_PARENT_UNSAFE')
+
+    for path in [install,root/'etc'/namespace,root/'var/lib'/namespace,log_root,root/'run'/namespace]:
         for parent in [path,*path.parents]:
             if not os.path.lexists(parent):continue
             info=parent.lstat()
-            require(stat.S_ISDIR(info.st_mode) and info.st_uid==0 and not info.st_mode&0o022,'NAMESPACE_PARENT_UNSAFE')
+            safe=stat.S_ISDIR(info.st_mode) and info.st_uid==0 and not info.st_mode&0o022
+            if parent==log_root and not safe:
+                # Only this leaf can have the original service ownership. It
+                # remains untrusted until the protected original snapshot below
+                # proves the historical role and exact UID/GID/mode contract.
+                require(stat.S_ISDIR(info.st_mode),'NAMESPACE_PARENT_UNSAFE')
+                historical_log=info
+            else:
+                require(safe,'NAMESPACE_PARENT_UNSAFE')
     record=root/'var/lib'/(namespace+'-production-operation.json')
     if os.path.lexists(record):
         before=record.lstat()
@@ -48,10 +69,12 @@ def inventory(namespace, pool, production_service, *, root=Path('/')):
     if os.path.lexists(current):
         info=current.lstat()
         require(stat.S_ISLNK(info.st_mode) and info.st_uid==0,'CURRENT_UNSAFE')
+        current_stamp=stamp(info)
         release=current.resolve(strict=True)
         require(release.parent==install/'releases' and re.fullmatch('[a-f0-9]{40}',release.name),'CURRENT_BINDING_INVALID')
         result['revision']=release.name
         def protected_json(path,modes):
+            protected_parents(path)
             before=path.lstat()
             require(stat.S_ISREG(before.st_mode) and before.st_uid==0 and before.st_nlink==1
                     and stat.S_IMODE(before.st_mode) in modes and before.st_size<=262144,'SNAPSHOT_UNSAFE')
@@ -61,12 +84,35 @@ def inventory(namespace, pool, production_service, *, root=Path('/')):
                 raw=stream.read(262145)
                 require(stamp(os.fstat(stream.fileno()))==stamp(before),'SNAPSHOT_CHANGED')
             require(stamp(path.lstat())==stamp(before),'SNAPSHOT_CHANGED')
+            snapshots.append((path,stamp(before)))
             return json.loads(raw),raw
         manifest,_=protected_json(release/'artifact-manifest.json',{0o600,0o640})
         original,raw=protected_json(release/'deployment-config.json',{0o600})
-        require(all(manifest.get(key)==release.name for key in ['commit','installedRevision','resolvedRevision'])
+        require(isinstance(manifest,dict) and isinstance(original,dict)
+                and all(manifest.get(key)==release.name for key in ['commit','installedRevision','resolvedRevision'])
                 and manifest.get('deploymentConfigSha256')==hashlib.sha256(raw).hexdigest()
                 and original['environment']['namespace']==namespace,'ORIGINAL_IDENTITY_UNPROVEN')
+        if historical_log is not None:
+            require(manifest.get('schemaVersion')=='1.0' and 'runtime' not in manifest,
+                    'HISTORICAL_LOG_IDENTITY_UNPROVEN')
+            identity,_=protected_json(release/'reviewed-source/.relay-source.json',{0o600,0o640,0o644})
+            require(isinstance(identity,dict) and identity.get('revision')==release.name
+                    and isinstance(identity.get('tree'),str) and re.fullmatch('[a-f0-9]{40}',identity['tree'])
+                    and manifest.get('gitTree')==identity['tree'],'HISTORICAL_LOG_IDENTITY_UNPROVEN')
+            environment=original['environment']
+            service,reviewer=environment.get('serviceUser'),environment.get('reviewerUser')
+            require(all(isinstance(name,str) and re.fullmatch('[a-z][a-z0-9-]{0,30}',name)
+                        and name!='root' for name in [service,reviewer]) and service!=reviewer,
+                    'HISTORICAL_LOG_IDENTITIES_INVALID')
+            try:
+                service_uid=pwd.getpwnam(service).pw_uid
+                reviewer_uid=pwd.getpwnam(reviewer).pw_uid
+                reviewer_gid=grp.getgrnam(reviewer).gr_gid
+            except KeyError:
+                require(False,'HISTORICAL_LOG_IDENTITIES_UNPROVEN')
+            require(service_uid!=0 and reviewer_uid!=0 and reviewer_gid!=0
+                    and historical_log.st_uid==service_uid and historical_log.st_gid==reviewer_gid
+                    and stat.S_IMODE(historical_log.st_mode)==0o770,'HISTORICAL_LOG_UNSAFE')
         if manifest.get('runtime')=='native':
             selected=manifest.get('nativeServices',{}).get('productionRunner',production_service)
         else:
@@ -77,6 +123,7 @@ def inventory(namespace, pool, production_service, *, root=Path('/')):
     elif install.exists():
         require(not any(install.iterdir()) or result['operationPending']
                 or {path.name for path in install.iterdir()}=={'releases'},'UNOWNED_PARTIAL_INSTALLATION')
+    require(historical_log is None or result['revision'] is not None,'HISTORICAL_LOG_IDENTITY_UNPROVEN')
     units=[production_service,*[namespace+suffix for suffix in [
         '-app-server.service','-app-server-control.service','-app-server-control.socket',
         '-owner-app-server-proxy.service','-owner-app-server-proxy.socket',
@@ -84,6 +131,7 @@ def inventory(namespace, pool, production_service, *, root=Path('/')):
     for unit in units:
         path=root/'etc/systemd/system'/unit
         if not os.path.lexists(path):continue
+        protected_parents(path)
         info=path.lstat()
         require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and not info.st_mode&0o022 and info.st_nlink==1,
                 'SURVIVING_UNIT_UNSAFE')
@@ -96,6 +144,14 @@ def inventory(namespace, pool, production_service, *, root=Path('/')):
                 '/var/lib/'+namespace+'/', '/run/'+namespace+'-']),
                 'FOREIGN_UNIT_COLLISION')
     result['pool']=(root/'var/lib/codex-relay-pools'/pool/'pool.json').exists()
+    for path,before in snapshots:
+        protected_parents(path)
+        require(stamp(path.lstat())==before,'SNAPSHOT_CHANGED')
+    if historical_log is not None:
+        protected_parents(log_root)
+        require(stamp(log_root.lstat())==stamp(historical_log),'HISTORICAL_LOG_CHANGED')
+    if current_stamp is not None:
+        require(stamp(current.lstat())==current_stamp,'CURRENT_CHANGED')
     return result
 
 

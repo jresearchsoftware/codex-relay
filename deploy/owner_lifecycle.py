@@ -254,7 +254,7 @@ def run_git(request, token, *, installed_source=None):
         argv = ['/usr/bin/python3', str(source / 'deploy/relay-deploy.py'), '--config', str(config_path),
             '--phase', 'install', '--connection', 'local', '--resolved-revision', target,
             '--expected-installed-head', installed, '--git-config-receipt', str(receipt_path),
-            '--log-root', '/var/log/' + install.name + '/owner-lifecycle']
+            '--log-root', '/var/lib/' + install.name + '/owner-lifecycle-logs']
         if action == 'recover':
             from native_operation import read
             record = read(Path('/var/lib') / (install.name + '-production-operation.json'))
@@ -315,7 +315,7 @@ def run(request):
         argv = ['/usr/bin/python3', str(source / 'deploy/relay-deploy.py'), '--config', str(path),
             '--phase', 'install', '--connection', 'local', '--resolved-revision', target,
             '--expected-installed-head', installed,
-            '--log-root', '/var/log/' + context['install'].name + '/owner-lifecycle']
+            '--log-root', '/var/lib/' + context['install'].name + '/owner-lifecycle-logs']
         if consumer_revision:
             argv += ['--consumer-revision', consumer_revision]
         if recovery is not None:
@@ -325,7 +325,7 @@ def run(request):
     print(f'RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested={target};installed={target}', flush=True)
 
 
-DIAGNOSTIC_LOG_ROOT = Path('/var/log')
+DIAGNOSTIC_LOG_ROOT = Path('/var/lib')
 DIAGNOSTIC_LOG_NAME = r'relay-[0-9a-f]{12}-[a-z-]{1,40}-[A-Za-z0-9_-]{6,32}[.]log'
 
 
@@ -333,7 +333,7 @@ def read_diagnostic_log(context, name):
     """Read one fixed protected log, exposing identity and safe counts only."""
     from native_operation import protected, stamp
     require(re.fullmatch(DIAGNOSTIC_LOG_NAME, name or ''), 'diagnostic-log-name-invalid')
-    path = DIAGNOSTIC_LOG_ROOT / context['install'].name / 'owner-lifecycle' / name
+    path = DIAGNOSTIC_LOG_ROOT / context['install'].name / 'owner-lifecycle-logs' / name
     before = protected(path)
     require(stat.S_IMODE(before.st_mode) in [0o600, 0o640] and before.st_size <= 64*1024*1024,
             'diagnostic-log-file-unsafe')

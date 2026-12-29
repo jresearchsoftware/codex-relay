@@ -328,7 +328,7 @@ def native_diagnostic(monkeypatch):
         install = root / 'opt/fixture-relay'
         source = install / 'releases' / REVISION / 'reviewed-source'
         logs = root / 'logs'
-        parent = logs / install.name / 'owner-lifecycle'
+        parent = logs / install.name / 'owner-lifecycle-logs'
         parent.mkdir(parents=True, mode=0o700)
         reads = []
         def inspect(path):

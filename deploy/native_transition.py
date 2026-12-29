@@ -52,7 +52,8 @@ def original_context(install, record=None):
         operation.require(manifest.get('commit') == record['previousRevision']
             and manifest.get('gitTree') == identity.get('tree')
             and manifest.get('deploymentConfigSha256') == __import__('hashlib').sha256(config_raw).hexdigest()
-            and maintenance.git_tree_identity(files, str(source), aliases=aliases) == identity['tree'],
+            and maintenance.git_tree_identity(files, str(source), aliases=aliases,
+                generated=maintenance.historical_generated(files, source, config, manifest)) == identity['tree'],
             'ORIGINAL_SOURCE_UNPROVEN')
         context = {'install': install, 'release': source.parent, 'source': source, 'revision': source.parent.name,
                    'config': config, 'manifest': manifest, 'configRaw': config_raw.decode()}

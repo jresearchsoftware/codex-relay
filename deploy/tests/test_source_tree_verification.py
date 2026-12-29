@@ -127,3 +127,34 @@ def test_source_file_count_budget_is_preserved(tmp_path, protected, monkeypatch)
     write(tmp_path, 'source/b', b'')
     with pytest.raises(PoolError, match='SOURCE_LIMIT'):
         protected.tree_sha256('/source')
+
+
+@pytest.mark.parametrize('fault', [None, 'bytes', 'mode', 'extra', 'unproven'])
+def test_only_exact_proven_historical_projection_is_outside_git_tree(tmp_path, protected, fault):
+    import native_maintenance
+    source = tmp_path / 'source'
+    user = 'fixture-general'
+    template = b"user='{{ relay_general_runner_user }}';current='{{ relay_install_root }}/current';releases='{{ relay_release_root }}';\n"
+    write(tmp_path, 'source/deploy/ansible/roles/relay_controller/templates/general-runner-smoke.mjs.j2', template)
+    expected = transition.git_tree_identity(protected, '/source')
+    config = {'environment': {'namespace': 'fixture', 'generalRunner': {'user': user}}}
+    rendered = template.replace(b'{{ relay_general_runner_user }}', user.encode()).replace(
+        b'{{ relay_install_root }}', b'/opt/fixture').replace(b'{{ relay_release_root }}', b'/opt/fixture/releases')
+    path = write(tmp_path, 'source/consumer-general-runner-smoke.mjs', rendered)
+    class RealFiles:
+        def read(self, name):
+            return protected.read('/' + str(Path(name).relative_to(tmp_path)))
+    generated = native_maintenance.historical_generated(RealFiles(), source, config, {})
+    if fault == 'bytes':
+        path.write_bytes(rendered + b'// tamper\n')
+    elif fault == 'mode':
+        path.chmod(0o755)
+    elif fault == 'extra':
+        write(tmp_path, 'source/unowned-extra', b'new bytes')
+    elif fault == 'unproven':
+        generated = native_maintenance.historical_generated(RealFiles(), source, config, {'runtime': 'native'})
+    if fault in ['bytes', 'mode']:
+        with pytest.raises(PoolError, match='GENERATED_UNPROVEN'):
+            transition.git_tree_identity(protected, '/source', generated=generated)
+    else:
+        assert (transition.git_tree_identity(protected, '/source', generated=generated) == expected) is (fault is None)
