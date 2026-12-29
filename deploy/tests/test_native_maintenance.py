@@ -150,6 +150,7 @@ def test_managed_standard_proxy_without_explicit_home_keeps_owning_service_bindi
 
 @pytest.mark.parametrize('active',[True,False])
 def test_stopped_managed_owner_proxy_uses_its_exact_existing_upstream_without_activation(monkeypatch,active):
+    monkeypatch.setattr(maintenance.os,'geteuid',lambda:0)
     value={'config':{'environment':{'namespace':'fixture','appServer':False,'ownerAppServerProxy':True},
         'consumer':{'repositoryAppServerTargets':{'example/project':{
             'socketPath':'/run/standard/control.sock','privileged':{
