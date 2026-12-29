@@ -32,7 +32,7 @@ Before removing, replacing, renaming, disabling or otherwise materially changing
 an existing supported capability or workflow, locate explicit owner authorization
 in applicable canonical Task scope or Decisions. Material surfaces include
 commands/entrypoints, required inputs, visible behavior, actor responsibilities,
-manual/automatic transitions, added required actions, status/Outcome/recovery
+manual/automatic transitions, added required actions, status, result delivery and recovery
 behavior and supported client paths. Internal refactoring with equivalent
 observable behavior needs no separate owner decision.
 

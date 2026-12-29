@@ -94,9 +94,9 @@ the exact claim. Age alone grants no takeover.
 
 ## Proportional controls and operator usability
 
-Read the complete adopted [Proportional Controls](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/proportional-controls.md),
-[Requirement Authority](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/requirement-authority.md)
-and [Contract/Decision Maintenance](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/contract-and-decision-maintenance.md)
+Read the complete adopted [Proportional Controls](../vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/proportional-controls.md),
+[Requirement Authority](../vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/requirement-authority.md)
+and [Contract/Decision Maintenance](../vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/contract-and-decision-maintenance.md)
 when triggered. Current scope uses agreed Issue prose and attributable owner
 choices. Preserve accepted protections, independent judgment and actual
 credential/runtime/production boundaries. Use existing Task/PR and native check
@@ -105,7 +105,7 @@ An unauthorized material operator-contract change is `OWNER_DECISION_REQUIRED`.
 
 ## Execution warning disposition
 
-[Independent Review IR-008](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/independent-review.md#IR-008)
+[Independent Review IR-008](../vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/independent-review.md#IR-008)
 owns warning meaning and evidence gaps. Inspect material execution warnings
 before review, continuation, integration, closure or a dependent owner decision.
 Primary supported surfaces are actual Native participant/runtime reports and

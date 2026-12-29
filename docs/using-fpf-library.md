@@ -45,8 +45,9 @@ the project adoption. The root project and native role definitions route through
 the [role cards](codex/role-cards.md) and individual role guides. Claude and Gemini
 route through their authored entrypoints. Relay's own generated Instructions
 use and ChatGPT Projects as a supported Relay control interface for new releases
-are [retired by owner authority](../chatgpt/README.md). Shared Governance retains
-ownership of its reusable ChatGPT generator; other projects retain their own
+are [retired by owner authority](../chatgpt/README.md). Shared Governance 13.0.0
+removes its ChatGPT generator; historical editions preserve that tool and its
+original contracts. Other projects retain their own
 adoption, tooling, settings, history and applicable obligations. Those Shared
 tools are not a supported Relay control interface. An instruction link establishes
 routing. Actual retrieval and application need evidence from the client or role

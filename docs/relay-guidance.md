@@ -360,11 +360,11 @@ evidence has these immutable identities:
 | Native Shared requirement | `>=12.1.0`; consumer lock supplies the selected instance |
 
 [AGENTS](../AGENTS.md) adopts all eleven applicable complete topics;
-[ownership bindings](relay-guidance-ownership.md) retain product-specific
-Task/Decision/CR, admission, Writer/Reviewer, exact-result and protected-operation
-mechanics. Shared protocol presence alone does not adopt them for another
+[ownership bindings](relay-guidance-ownership.md) retain Native actors,
+permissions, trusted Writer/Reviewer clients, exact-result acceptance and protected
+operations, with original recovery for earlier assignments. Shared protocol presence alone does not adopt them for another
 consumer. Package versioning and frozen distribution meaning belong to the
-pinned [Package Versioning protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/package-versioning.md).
+pinned [Package Versioning protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/package-versioning.md).
 Native release and qualification mechanisms remain here and in
 [self-adoption](self-adoption.md).
 
@@ -373,9 +373,11 @@ The single new delivery is the thin native VibeVM package. Its
 `vibe.lock` and matching selected Shared slot. Source-time Publisher lock/slots
 are excluded from its public inventory; an old standalone snapshot is not an
 active route or fallback. Applicable
-adopted Shared principles retain their owners. Under TH-001 the new Native
-procedure is outside Shared Task Handoff's lifecycle; do not reconstruct Steps,
-admission, machine Outcomes or executable CRs for new work.
+adopted Shared principles retain their owners. Relay's local adoption now uses
+Shared 13.0.0 Native Task Handoff principles through the frozen Skill's existing
+consumer-binding extension. Other consumers retain their own selection and local
+authority. Do not reconstruct numbered Steps, admission, machine Outcomes,
+executable CRs or closure service fields for new Native work.
 
 `PROVENANCE.json` binds the delivery identity, authored Skill/input hashes and
 the source-time Shared identity. Its `protocol_source` is `consumer-vibe-lock`;
@@ -401,8 +403,8 @@ python3 .agents/skills/codex-relay/scripts/roles.py install --project . --apply
 python3 .agents/skills/codex-relay/scripts/roles.py status --project .
 ```
 
-Use the hash-checked VibeVM **1.0.12** in the [development pin](../toolchain/vibevm-development.json),
-source `98a9716d93ec9a9f3ea07084c0f9a370df38466e`, for the qualified path.
+Use the hash-checked VibeVM **1.0.15** in the [development pin](../toolchain/vibevm-development.json),
+source `399df2babfabc586bfb1070aa972a7d6d78b81a6`, for the qualified path.
 That native version projects Skills into `.agents/skills/codex-relay` but does
 not project `.codex/agents`. The bundled `scripts/roles.py` is the supported
 bounded response to this upstream gap. Invoke the helper from the actual
@@ -472,7 +474,7 @@ VibeVM remains the resolver and Skill projector; the bounded role helper does
 not replace either function.
 
 Producer/candidate governance follows the pinned complete
-[Self Adoption protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/self-adoption.md)
+[Self Adoption protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/self-adoption.md)
 and [native accepted-source binding](self-adoption.md#accepted-source-binding-and-ordinary-use).
 Use the existing Task/PR and checks:
 

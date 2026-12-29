@@ -190,7 +190,7 @@ For an important newly discovered risk, explain severity, evidence, affected
 behavior and control cost, and request an explicit owner decision on any scope
 amendment through existing canonical authority. Until resolved, preserve current
 authority and protected boundaries; do not insert the proposed control into a
-negative review's required remediation or the next Step as if already authorized.
+negative review's required remediation or follow-up work as if already authorized.
 A material unresolved risk can justify discussion or a hold under current
 authority without fabricating an earlier obligation or approving unsafe behavior.
 True vulnerabilities/regressions violating existing obligations, missing evidence,

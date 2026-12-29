@@ -1,11 +1,55 @@
 # Relay Skill and Shared Governance compatibility
 
-The current candidate is Relay **13.0.0**, a **MAJOR** from frozen **12.1.0**.
+The accepted published Relay **13.0.0** was a **MAJOR** from frozen **12.1.0**.
 Its single delivery channel is VibeVM and its portable workflow is Native.
 Native guidance reads the consumer's selected compatible Shared slot through
 its reviewed lock. The product floor remains **`>=12.1.0`**; Relay development
-separately selects Shared **12.5.2**. A consumer's package selection does not
+separately selects Shared **13.0.0**. A consumer's package selection does not
 automatically adopt every Shared topic or Relay's internal policy.
+
+## Task 419: Shared 13.0.0 local adoption
+
+The root adopts the published Shared 13.0.0 distribution
+`057baca7d0c9859d5d2fdd68e1797e294577ce1b` from accepted producer
+`b117bae263402b4b62ab676ae96a057b5504dce9`. These are distribution and source
+identities respectively. This assessment compares all eleven adopted topics
+against root 12.5.2 distribution `ba48b4cd587c4d42a3241d7b85a115964964bb39`.
+Execution/review of this candidate remains bound to accepted Relay `ea2e041`;
+its proposed instructions do not self-authorize adoption.
+
+| Adopted topic | Used-contract delta and Relay disposition |
+| --- | --- |
+| Task Handoff | Replaces the old structured lifecycle with Native principles for durable scope, bounded assignment, actual result, Draft/Ready readback, independent assessment, continuity and authorized completion. Adopt those principles locally, replacing the former TH-001 exclusion. All TH-001–029 addresses remain, including consolidated aliases. The Issue and attributable owner choices, local actors, trusted clients, review holds, correction loop, guarded PM integration and verified closure retain their owners. No numbered Steps, service fields, machine Outcome, executable CR or new workflow engine. |
+| Requirement Authority | RA-006 expresses closure through actual conditions in ordinary Task prose rather than a structured field; no missing permission or required Apply is waived. RA-007 routes a bare foreign project link in every bound client conversation, extending the former ChatGPT-specific wording. Local entrypoints and ownership now say so. Explicit relevant external evidence reads and accepted multi-repository scope remain permitted. |
+| Independent Review | Replaces Step/Outcome terminology with bounded result, assignment continuity and result record. Complete primary evidence, coupled behavior, provenance, independent exact-head identity, required checks and warning/gap disposition remain. No helper or deterministic PASS supplies acceptance. |
+| Contract/Decision Maintenance | CD-003 names status, result delivery and recovery instead of status/Outcome/recovery. Material owner choices and same-change documentation still bind. Current Issue prose and attributable discussion remain the local decision route. |
+| Proportional Controls | PC-013 says follow-up work instead of next Step. Scope provenance, cheapest adequate alternative and owning-boundary guarantees remain; review cannot silently add a ledger, control or prerequisite. |
+| Package Versioning | PV-004 says formal correction instead of CR. Whole-contract classification, immutable first-accepted payloads, separate root selection/source-time snapshot, deliberate compatibility and consumer authority remain. No Relay release is needed for this compatible local adoption. |
+| Small Improvements | Discovery moves from first source-changing Step to first implementation after analysis, and result/correction terminology becomes Native. Standing bounded inclusion, explicit exclusions, complete discovery and open remainder accounting remain. No extra per-commit scan. |
+| Human Command Interaction | HC-001 replaces Step with execution assignment. One safe self-contained human action and coherent copyback, shell-appropriate errors and permission boundaries remain. Autonomous tool calls are not serialized. |
+| Context Loading | Byte-identical protocol. Complete triggered context, independent accepted guidance and targeted mutable refresh remain. |
+| GitHub Repository Governance | Byte-identical protocol. Meaningful checking obligations, optional/unsolicited suite disposition, native identity and owner-controlled settings remain. No settings change follows from adoption. |
+| Producer Self-Adoption | Byte-identical protocol. Accepted guidance and candidate materializations remain distinct; commit ready state, preserve overlays and qualify exact changed results. |
+
+Shared also removes `tools/chatgpt` and retires the TH-029 live Instructions duty
+for new work. Relay had already retired that control interface. Historical
+Shared snapshots, released Relay bytes, earlier assignments and unresolved
+operations keep their original authority, evidence, participants and recovery;
+their retained tools are historical and never policy fallbacks.
+
+The frozen Skill already says Native is outside Shared Task Handoff **unless a
+consumer retains a different binding**. Relay's new local binding uses that
+extension; no product text changes. The declared `>=12.1.0` permits the reviewed
+selection, while actual semantic compatibility follows from the analysis above,
+not SemVer alone. The thin public export, original provenance, source-time
+Shared 12.5.2 closure, frozen 12.5.2 example, 17 Skill files and six roles remain
+unchanged. Package impact is **NONE**. Release-readiness checks explicitly keep
+that 12.5.2 proof separate from active-root checks of 13.0.0.
+
+The [qualification record](qualification/task-419-vibevm-shared.md) contains the
+tool-first isolation, source/receipt/lock/slot evidence, offline/repeat/rollback
+proof, four representative Native traces and actual Standard limitations.
+Source acceptance, publication and consumer/runtime adoption remain separate.
 
 ## Task 367: Native VibeVM-only delivery
 
@@ -21,7 +65,7 @@ operations; consumers retain theirs.
 
 | Surface | 13.0.0 contract and compatibility boundary |
 | --- | --- |
-| Workflow | Native intake, assignment, validation, review, corrections, recovery, integration and completion, including zero or multiple PRs. Architect/BigBoss are on demand. New Native work is outside Shared Task Handoff's lifecycle under TH-001; other applicable adopted Shared principles retain their owners. |
+| Workflow | Native intake, assignment, validation, review, corrections, recovery, integration and completion, including zero or multiple PRs. Architect/BigBoss are on demand. The original qualification excluded the old Shared Task Handoff lifecycle; a consumer may retain another binding. Relay now uses the reviewed local Shared 13.0.0 principles described above. |
 | Delivery | Thin 22-file `org.jresearch.ai/codex-relay` package through VibeVM only, with no Shared bundle or source-time closure lock/slot. Frozen standalone 12.1.0 and older packages remain historical; no new standalone build, verification or bootstrap path. |
 | ChatGPT Projects | Retired as a supported Relay control interface. New guidance has no product bootstrap or Settings dependency. Shared tools and consumers' files, live settings and histories remain owner-controlled. This performs no live retirement or historical qualification. |
 | Roles | Six known TOMLs plus `.codex/.codex-relay-roles.json` only. Config, AGENTS, models/profiles, additional roles and local policy remain consumer-owned. An available role/capability is separate from permission to perform an operation. |
@@ -48,7 +92,7 @@ attempts keep their frozen source, permissions, result and recovery obligations.
 New package availability does not migrate an active attempt or authorize
 decommissioning a service it still needs.
 
-The pinned VibeVM **1.0.12** source,
+The original qualified VibeVM **1.0.12** source,
 `98a9716d93ec9a9f3ea07084c0f9a370df38466e`, supports native Skill projection
 into `.agents/skills/codex-relay` but has no `.codex/agents` projection. The
 supported fallback is the bounded `scripts/roles.py` in that actual selected
@@ -59,6 +103,11 @@ That bounded maintenance step adds a Python **3.11 or newer** standard-library
 prerequisite; use the platform's equivalent `python3` command. It needs no
 separate Relay checkout, Node, Broker or administrative access. Ordinary reading
 of committed ready files does not execute the helper.
+
+Current development also qualifies VibeVM **1.0.15** without changing the
+published package. See [#419 tool compatibility](qualification/task-419-vibevm-shared.md)
+for native generation, shebang projection modes, delivery and Dispatcher proof.
+The frozen package's 1.0.12 installation guidance retains its original bytes.
 
 The role projector's file inventory, receipt and TOML validation establish
 managed bytes only. They are not evidence of effective role discovery, native
