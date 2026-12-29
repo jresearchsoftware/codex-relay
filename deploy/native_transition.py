@@ -292,7 +292,7 @@ def prepare(payload):
             operation.require(observed.get('active') == [] and observed.get('unknown') == [],
                               'LEGACY_OBLIGATIONS_UNSETTLED')
             operation.require(observed.get('phase') == 'open' or retained is not None
-                              and observed.get('operationId') == retained['operationId'],
+                              and observed.get('operationId') == operation.settlement_operation(retained),
                               'LEGACY_OPERATION_UNSETTLED')
             manual_publication_processes_stopped(original)
             preserve_stop_boundary(original)
@@ -309,12 +309,12 @@ def prepare(payload):
                         'enabled': observed.get('UnitFileState') in ['enabled', 'enabled-runtime']}
     value = operation.begin(record, target, previous, states, config_digest=payload['configSha256'],
                             previous_config=original['configRaw'] if original else None, recover=payload.get('recover'),
-                            desired_inputs=payload.get('desiredInputs'))
+                            desired_inputs=payload.get('desiredInputs'), repair=payload.get('repair', False))
     if original and original['manifest'].get('runtime') != 'native' and (original['source'] / 'controller/src/admission-cli.mjs').exists():
         observed = legacy_call(original, 'status')
         if observed['phase'] == 'open':
-            legacy_call(original, 'quiesce', '--operation', value['operationId'], '--target', original['revision'])
-        legacy_call(original, 'drain', '--operation', value['operationId'], '--timeout', '300')
+            legacy_call(original, 'quiesce', '--operation', operation.settlement_operation(value), '--target', original['revision'])
+        legacy_call(original, 'drain', '--operation', operation.settlement_operation(value), '--timeout', '300')
         helper = install / 'relay-reviewer-maintenance'
         reviewer = next(unit for unit in old_units(original) if unit.endswith('.service') and 'recovery' not in unit)
         # Contain the original automatic starters before assessing a stopped
@@ -332,7 +332,7 @@ def prepare(payload):
             observed_reviewer = maintenance.service(reviewer)
         if observed_reviewer.get('ActiveState') == 'active':
             operation.protected(helper)
-            maintenance.command([str(helper), 'pause', '--operation', value['operationId']])
+            maintenance.command([str(helper), 'pause', '--operation', operation.settlement_operation(value)])
             maintenance.command([str(helper), 'wait', '--scope', 'all', '--timeout', '300'], timeout=330)
         else:
             operation.require(observed_reviewer.get('ActiveState') in ['inactive','failed']

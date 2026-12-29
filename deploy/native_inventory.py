@@ -55,15 +55,15 @@ def inventory(namespace, pool, production_service, *, root=Path('/'), recovery_o
     if os.path.lexists(record):
         before=record.lstat()
         require(stat.S_ISREG(before.st_mode) and before.st_uid==0 and stat.S_IMODE(before.st_mode)==0o600
-                and before.st_nlink==1 and before.st_size<=1048576,'OPERATION_FILE_UNSAFE')
+                and before.st_nlink==1 and before.st_size<=4194304,'OPERATION_FILE_UNSAFE')
         descriptor=os.open(record,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
         with os.fdopen(descriptor,'rb') as stream:
             require(stamp(os.fstat(stream.fileno()))==stamp(before),'OPERATION_CHANGED')
-            raw=stream.read(1048577)
+            raw=stream.read(4194305)
             require(stamp(os.fstat(stream.fileno()))==stamp(before),'OPERATION_CHANGED')
         require(stamp(record.lstat())==stamp(before),'OPERATION_CHANGED')
         value=json.loads(raw)
-        require(isinstance(value,dict),'OPERATION_INVALID')
+        require(isinstance(value,dict) and (value.get('schemaVersion')=='3' or len(raw)<=1048576),'OPERATION_INVALID')
         result['operationPending']=True
         result['operation']={key:value.get(key) for key in ['schemaVersion','operationId','target_head','configSha256']}
     if os.path.lexists(current):

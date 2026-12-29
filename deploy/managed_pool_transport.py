@@ -191,7 +191,7 @@ def _owner_transport(target, key, pending, guard, *, local, extra_guard, progres
 
 
 def preflight_pool(target, key, config, guard=None, *, local=False, extra_guard=None, check_native_idle=False,
-                   maintenance_reader=None):
+                   maintenance_reader=None, repair_binding=None):
     """Read-only root preflight, including before an installed pool helper."""
     require(local or guard is not None and guard.poll() is None, 'HOST_GUARD_LOST')
     require(extra_guard is None or extra_guard.poll() is None, 'POOL_GUARD_LOST')
@@ -209,10 +209,16 @@ def preflight_pool(target, key, config, guard=None, *, local=False, extra_guard=
         pool.maintenance_reader_source(contract, maintenance_reader)
         state = pool.State(Path('/var/lib/codex-relay-pools') / contract['name'])
         intent = (state.read() or {}).get('maintenance')
-        require(isinstance(intent, dict)
-                and intent.get('operation') == maintenance_reader['recoveryOperation']
-                and isinstance(intent.get('nativeReservation'), dict),
-                'RECOVERY_PREFLIGHT_FENCED_INTENT_REQUIRED')
+        if repair_binding is not None:
+            repair_binding.unchanged()
+            require(intent is None or isinstance(intent, dict)
+                and intent.get('operation') == repair_binding.pool_operation,
+                'REPAIR_PREFLIGHT_FENCE_CHANGED')
+        else:
+            require(isinstance(intent, dict)
+                    and intent.get('operation') == maintenance_reader['recoveryOperation']
+                    and isinstance(intent.get('nativeReservation'), dict),
+                    'RECOVERY_PREFLIGHT_FENCED_INTENT_REQUIRED')
         pool.maintenance_native_preflight(contract, state, pool.Host(contract, maintenance_reader))
         auth = installation_authorization(config)
         require(all(auth.get(field) == contract[field] for field in ['organization', 'appId', 'installationId']),

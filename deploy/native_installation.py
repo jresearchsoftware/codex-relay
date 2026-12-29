@@ -99,6 +99,13 @@ def _checkout_config(args, root, original, digest, consumer):
 
 def run(args, root, *, source_identity, apply_guard, release_guard, run_backend):
     observe_failure_state(phase=args.phase)
+    repairing = args.phase == 'repair'
+    repair_binding = None
+    if repairing:
+        # This explicit administrative path must not run privileged Git against
+        # a model-owned checkout or linked/unproven Git administration.
+        from native_reservation_recovery import protect_helper
+        protect_helper(root)
     reservation_preparation = args.phase == 'prepare-reservation-recovery'
     preparation_unchanged = None
     retained_context = None
@@ -200,7 +207,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         from owner_lifecycle_bootstrap import bootstrap
         print('RELAY_OWNER_LIFECYCLE_BOOTSTRAPPED=' + bootstrap(config, revision))
         return
-    require(phase in ['install', 'bootstrap', 'apply', 'upgrade', 'check', 'post-check', 'inventory', 'diagnose', 'runner-enable', 'runner-register'],
+    require(phase in ['install', 'bootstrap', 'apply', 'upgrade', 'check', 'post-check', 'inventory', 'diagnose', 'runner-enable', 'runner-register', 'repair'],
             'RETIRED_OR_UNSUPPORTED_PHASE')
     require(phase != 'upgrade' or args.authorize_upgrade, 'UPGRADE_AUTHORITY_REQUIRED')
     require(phase != 'bootstrap' or args.authorize_bootstrap, 'BOOTSTRAP_AUTHORITY_REQUIRED')
@@ -226,14 +233,15 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         return json.loads(result.stdout)
 
     def inventory():
-        if reservation_preparation:
+        if reservation_preparation or repairing:
             # This route is already root/local, host-qualified and bound to the
             # protected original pair. Avoid an unrelated strict remote reader
             # rejecting the one known partial publication before repair starts.
             from native_inventory import inventory as observe_inventory
             result = observe_inventory(namespace, config['environment']['generalRunner']['name'],
                 values['relay_production_runner_service_name'],
-                root=retained_context['install'].parent.parent, recovery_operation=recover)
+                root=retained_context['install'].parent.parent if reservation_preparation else Path('/'),
+                recovery_operation=recover)
         else:
             result = target_command(['/usr/bin/python3', '-I', '-c', INVENTORY],
                                   {'namespace': namespace, 'pool': config['environment']['generalRunner']['name'],
@@ -254,6 +262,9 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         print('RELAY_DEPLOYMENT_RESULT=PASS;phase=' + phase + ';runtime=native;revision=' + revision)
         return
     receipt = original_receipt or _receipt(args, config, root, identity, raw)
+    if repairing:
+        from native_repair import Binding
+        repair_binding = Binding(args, root, identity, raw, config, receipt)
     if phase in ['runner-enable', 'runner-register']:
         require(getattr(args, 'authorize_' + phase.replace('-', '_')), 'RUNNER_AUTHORITY_REQUIRED')
         guard = apply_guard(target, key, namespace)
@@ -278,6 +289,8 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
     # Keep one original operation for an explicitly authorized interrupted Apply.
     recover = args.install_recovery_operation if args.authorize_install_recovery else (
         args.lifecycle_recovery_operation if args.authorize_lifecycle_recovery else None)
+    if repairing:
+        recover = None if repair_binding.completed else repair_binding.original['operationId']
     require(not args.authorize_install_recovery or recover is not None, 'RECOVERY_IDENTITY_REQUIRED')
     require(not args.authorize_install_recovery or args.install_recovery_target == revision,
             'RECOVERY_TARGET_REQUIRED')
@@ -301,12 +314,27 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         if args.expected_installed_head:
             require(observed['revision'] == args.expected_installed_head, 'STARTING_INSTALLATION_CHANGED')
         require(phase != 'apply' or observed['revision'] in [None, revision], 'REVISION_CHANGE_REQUIRES_UPGRADE_OR_INSTALL')
-        require(not observed['operationPending'] or observed['operation'] == {
-            'schemaVersion': '2', 'operationId': recover, 'target_head': revision,
-            'configSha256': hashlib.sha256(raw).hexdigest()}, 'PENDING_INSPECT_BEFORE_RECOVERY')
-        require(recover is None or observed['operationPending'], 'RECOVERY_RECORD_MISSING')
+        if repairing:
+            repair_binding.unchanged()
+            if repair_binding.completed:
+                from native_repair import verify_result
+                print('RELAY_OWNER_LIFECYCLE_RESULT=' + json.dumps(verify_result(repair_binding), sort_keys=True), flush=True)
+                return
+            require(observed['operationPending'] and observed['operation'] == {
+                key: repair_binding.original[key] for key in ['schemaVersion', 'operationId', 'target_head', 'configSha256']},
+                'REPAIR_PENDING_CHANGED')
+        else:
+            require(not observed['operationPending'] or observed['operation'] == {
+                'schemaVersion': '2', 'operationId': recover, 'target_head': revision,
+                'configSha256': hashlib.sha256(raw).hexdigest()}, 'PENDING_INSPECT_BEFORE_RECOVERY')
+            require(recover is None or observed['operationPending'], 'RECOVERY_RECORD_MISSING')
         require(reservation_token is None or observed['pool'], 'NATIVE_RESERVATION_POOL_REQUIRED')
         def pool_maintenance(action, operation_id, reader=None):
+            if repairing:
+                from native_repair import maintain_pool as repair_pool
+                selection = {'source': str(root), 'helperRevision': revision,
+                             'recoveryOperation': repair_binding.value['operationId']}
+                return repair_pool(repair_binding, action, guard, pool_guard, selection)
             if reservation_preparation:
                 preparation_unchanged()
                 return maintain_reserved_pool(config, operation_id, action, guard, pool_guard, root,
@@ -366,7 +394,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
             log_path = Path(name)
             observe_failure_state(log=public_log_reference(log_path))
             with os.fdopen(descriptor, 'w') as log:
-                def backend(selected):
+                def backend(selected, *, check=False):
                     require(guard.poll() is None and pool_guard.poll() is None, 'DEPLOYMENT_GUARD_LOST')
                     values['relay_native_phase'] = selected
                     host = {**connection_vars(target, key), **values}
@@ -375,19 +403,41 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                     env = {**os.environ, 'ANSIBLE_CONFIG': str(root / 'deploy/ansible/ansible.cfg'),
                            'ANSIBLE_NOCOLOR': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
                     argv = ['ansible-playbook', '-i', str(inventory_path), str(root / 'deploy/ansible/site.yml')]
+                    if check:
+                        argv.append('--check')
                     result = run_backend(argv, root / 'deploy/ansible', env, log, guard, pool_guard)
                     require(result == 0, 'BACKEND_FAILED_INSPECT_PRIVATE_LOG')
                 print('RELAY_NATIVE_PROGRESS=stage;target=' + revision, flush=True)
                 backend('stage')
                 source = '/opt/' + namespace + '/releases/' + revision + '/reviewed-source'
-                reader = ({'source': str(helper_root), 'helperRevision': helper_identity['revision'],
+                if not reservation_preparation:
+                    print('RELAY_NATIVE_PROGRESS=upgrade-preflight;target=' + revision, flush=True)
+                    prepared = target_command(['/usr/bin/python3', '-I', source + '/deploy/native_preflight.py'],
+                        {'action': 'inspect', 'config': config, 'revision': revision}, timeout=900)
+                    require(prepared.get('status') == 'NATIVE_PREFLIGHT_VERIFIED' and prepared.get('revision') == revision,
+                            'UPGRADE_PREFLIGHT_UNPROVEN_OLD_INSTALLATION_RETAINED')
+                    values['relay_prepared_codex_package'] = prepared.get('preparedCli') or ''
+                    backend('apply', check=True)
+                reader = ({'source': str(root), 'helperRevision': revision, 'recoveryOperation': recover}
+                    if repairing else {'source': str(helper_root), 'helperRevision': helper_identity['revision'],
                            'recoveryOperation': recover} if reservation_preparation else {'source': source})
+                preflight_options = {'repair_binding': repair_binding} if repairing else {}
                 print(preflight_pool(target, key, config, guard, extra_guard=pool_guard,
-                                     maintenance_reader=reader), flush=True)
+                                     maintenance_reader=reader, **preflight_options), flush=True)
+                if repairing:
+                    desired_inputs = {'configRaw': raw.decode(), 'receipt': receipt,
+                        'consumerRevision': values['relay_consumer_revision'],
+                        'requestedRevision': values['relay_requested_revision']}
+                    correction = repair_binding.activate(desired_inputs)
+                    recover = correction['operationId']
+                    print('RELAY_REPAIR_PENDING=operation=' + recover + ';failed=' + args.repair_failed_operation
+                        + ';target=' + revision + ';config_sha256=' + config_sha
+                        + ';next=repeat-exact-owner-repair', flush=True)
                 prepare_source = str(helper_root) if reservation_preparation else source
                 operation = target_command(['/usr/bin/python3', '-I', prepare_source + '/deploy/native_transition.py'],
                     {'action': 'prepare', 'config': config, 'configSha256': config_sha, 'revision': revision,
                      'recover': recover, 'nativeServices': native_services,
+                     **({'repair': True} if repairing else {}),
                      **({'recoveryHelper': {'revision': helper_identity['revision'], 'operationId': recover}}
                         if reservation_preparation else {}),
                      'desiredInputs': {'configRaw': raw.decode(), 'receipt': receipt,
@@ -436,4 +486,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 require(target_command(['/usr/bin/python3', '-I', source + '/deploy/native_transition.py'],
                     {'action': 'complete', 'config': config, 'revision': revision, 'operationId': operation_id}) ==
                     {'status': 'NATIVE_INSTALLATION_VERIFIED', 'revision': revision}, 'COMPLETION_PROOF_UNPROVEN')
+                if repairing:
+                    from native_repair import verify_result
+                    print('RELAY_OWNER_LIFECYCLE_RESULT=' + json.dumps(verify_result(repair_binding), sort_keys=True), flush=True)
                 print('RELAY_DEPLOYMENT_RESULT=PASS;phase=install;runtime=native;revision=' + revision, flush=True)

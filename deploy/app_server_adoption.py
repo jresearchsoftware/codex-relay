@@ -403,8 +403,16 @@ def observe(payload):
 def maintenance_operation(payload):
     """The existing deployment record owns preserved service intent."""
     record = json.loads(protected(payload['operationRecord']))
-    require(isinstance(record, dict) and record.get('schemaVersion') == '2'
-            and record.get('state') == 'RECOVERY_REQUIRED' and record.get('phase') == 'apply'
+    repairing = isinstance(record, dict) and record.get('schemaVersion') == '3'
+    if repairing:
+        from native_operation import validate
+        try:
+            validate(record)
+        except ValueError:
+            require(False, 'APP_SERVER_OPERATION_BINDING_UNPROVEN')
+    require(isinstance(record, dict) and (repairing or record.get('schemaVersion') == '2'
+                and record.get('phase') == 'apply')
+            and record.get('state') == 'RECOVERY_REQUIRED'
             and record.get('operationId') == payload['operation']
             and record.get('target_head') == payload['target'], 'APP_SERVER_OPERATION_BINDING_UNPROVEN')
     previous = record.get('previousActive')

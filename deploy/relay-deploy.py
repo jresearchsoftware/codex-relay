@@ -186,7 +186,7 @@ def arguments():
     parser.add_argument('--connection', choices=['ssh', 'local'])
     parser.add_argument('--phase', required=True, choices=['validate', 'install', 'bootstrap', 'apply', 'upgrade',
         'check', 'post-check', 'inventory', 'diagnose', 'workflow-project', 'workflow-verify',
-        'workflow-deployment-project', 'owner-lifecycle-bootstrap', 'runner-enable', 'runner-register', 'prepare-reservation-recovery'])
+        'workflow-deployment-project', 'owner-lifecycle-bootstrap', 'runner-enable', 'runner-register', 'prepare-reservation-recovery', 'repair'])
     parser.add_argument('--requested-revision')
     parser.add_argument('--resolved-revision')
     parser.add_argument('--consumer-root', type=Path)
@@ -205,6 +205,11 @@ def arguments():
     parser.add_argument('--install-recovery-target')
     parser.add_argument('--lifecycle-recovery-operation')
     parser.add_argument('--native-reservation-attempt', type=int)
+    parser.add_argument('--authorize-repair', action='store_true')
+    parser.add_argument('--repair-failed-operation')
+    parser.add_argument('--repair-target')
+    parser.add_argument('--repair-config-sha256')
+    parser.add_argument('--repair-operation', help='Exact correction UUID for completion readback after pending was cleared')
     return parser.parse_args()
 
 
