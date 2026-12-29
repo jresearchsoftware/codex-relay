@@ -1,8 +1,14 @@
 # Task #417: interruptible hybrid Dispatcher
 
 [Issue #417](https://github.com/jresearchsoftware/codex-relay/issues/417) prepares
-`org.jresearch.ai/notification-dispatcher@1.2.0`, protocol 1. Accepted execution
-guidance stays `5ba1b9651132285c4e692dcfe13623c94704e89c`. Windows observations
+`org.jresearch.ai/notification-dispatcher@1.2.0`, protocol 1. Original execution
+guidance was `5ba1b9651132285c4e692dcfe13623c94704e89c`. The owner subsequently
+authorized an ordinary, non-force merge of accepted `main` into the existing
+task branch. This integration uses independently accepted source and guidance
+`ea2e041f6b25cffd7d6ac17ec56da446d85493b1`; merging the PR into `main` remains
+outside the assignment. The surviving Native candidate checks replace retired
+Controller/Rust checks. Earlier receipts retain their original source identities;
+the combined candidate receives fresh checks and source-bound archives. Windows observations
 below belong to candidate `613939aa39110f00de9d109375c5b946fdb62aff`; the revised
 head, checks, archive hashes and repeat Windows result belong to the PR.
 The 29 December correction cycle retained 1.2.0 before its first accepted main
