@@ -1,7 +1,7 @@
 # Native infrastructure boundary proofs
 
 These bounded observations support [Task 414](https://github.com/jresearchsoftware/codex-relay/issues/414).
-The implementation source is `0b34f283bbd40ea3c9ed7744fa087b3a83bf75d4`.
+The implementation source is `2656ac95754fc652e8db78ebd209b0e324f032e6`.
 The Task's execution guidance remains independently frozen at
 `c7460990234cd046b95fe33218a1c0fcc4d83c17`. Source acceptance, deployment and
 original operation settlement retain their separate authorities.
@@ -12,7 +12,7 @@ original operation settlement retain their separate authorities.
 | --- | --- |
 | Official Codex distribution | Actual official 0.180.0 installation, package guard, version, Unix App Server, JSONL and command execution checks. Binary SHA256 `046cfe6da4cb02263537141873d63f8a7b457062aabc4a47d99a08c37ccec51b`. No external model request or device authorization is claimed. |
 | Standard App Server | Real Debian systemd/NSS/Unix identities and official daemon; managed profile, command UID, requirements, control proxy, stale account view, recovery and neighbor process preservation. A prepared inactive service stays inactive. An active Standard with an omitted configured home retains its owning service binding; an explicit wrong home is rejected. |
-| Native Broker | Real installation/adoption/rollback, sockets, both Apps, leases, revocation, default/prefix namespace coexistence and independent credential ownership. GitHub App/API responses are synthetic loopback HTTPS. The bounded component proof uses source `54878957fb6700d3fa1ae78e8681edda4da37916`; its Broker and Standard role invariants remain unchanged in Core. |
+| Native Broker | Real installation/adoption/rollback, sockets, both Apps, leases, revocation, default/prefix namespace coexistence and independent credential ownership. GitHub App/API responses are synthetic loopback HTTPS. The bounded component proof uses source `54878957fb6700d3fa1ae78e8681edda4da37916`. Its lease/protocol and Standard role proofs remain applicable; the later public-directory correction has separate evidence below. |
 | Actions Runner | An actual official 2.338.2 package installation/version observation exists. Binary SHA256 `433782c36a44447fc19e541f786981ce222f78755345c59e02b50689ec2ad2ac`; archive SHA256 `baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40`. Integrated registration responses and long-lived listener processes are external models. Real GitHub job acceptance is unverified. |
 | Original baseline | The exact e75 product is installed by its original public installer and passes its original post-check, with actual Rust Reviewer/Controller/runtime composition. Configurations, three App APIs and Runner distribution/registration effects are synthetic TEST inputs. The historical production reference is [Apply 61.1](https://github.com/jresearchsoftware/codex-relay-deployment/actions/runs/51865491968); TEST does not read or reproduce that installation's private configuration. |
 
@@ -91,3 +91,51 @@ uncertain effects still require their actual original source/payload/receipt and
 recovery capability or a withdrawal hold; archived bytes alone do not provide
 an operational settlement route. Consumer workflow/ACL migration, actual
 installation inventory and owner-controlled deployment remain rollout work.
+
+## Nested cancellation and restrictive-umask closure
+
+The earlier `0b34f283bbd40ea3c9ed7744fa087b3a83bf75d4` historical recovery
+proved its original UUID/target/configuration continuation and resulting runtime.
+It did not prove that every backend descendant was gone before recovery. Its
+TEST callback deliberately stopped Ansible; the owner's five-second child
+cleanup killed the Native CLI before its backend's ten-second TERM escalation.
+The known stopped callback process was later killed without resuming it. That
+limitation remains part of the earlier result.
+
+The corrected owner gives only its public deployment primitive thirty seconds
+to unwind the Native backend's two bounded ten-second TERM/KILL waits. Generic
+child cleanup keeps its five-second default. The real owner handler → Native CLI
+handler → separate backend session regression stops the backend and includes a
+TERM-ignoring descendant. It fails on the earlier source and passes on the
+corrected source without sending SIGCONT.
+
+A fresh contour reuses the qualified original e75 image
+`sha256:bfaec582467df60563e3b17f2c01302853d0a683c7e49ef28061bceb5d49b888`.
+Only its two original-source `/run` directories and the external API fixture's
+loopback name mapping need reconstruction after Docker creates fresh temporary
+mounts. Its original public post-check passes. The real pre-current interruption
+then retains UUID `a81eb247-ce3c-4449-a124-dbb7af72b4bb`, target
+`2656ac95754fc652e8db78ebd209b0e324f032e6`, raw-config SHA256
+`4562782e9141173951b9b4f7bcf96d5ed64e355238c4dd64436a9c3470ef45ba`
+and record SHA256
+`ddabf7f7f2fd640258784ffb25e4a47fa6254788453f0d991fa345c51979c836`.
+After the owning SIGTERM, its exact stopped backend session and all active group
+members are gone before rebootstrap or recovery, without resumption. `current`
+still selects e75. Same-operation continuation and final whole-head results are
+reported in the Task PR; this interrupted-state observation alone is not recovery.
+
+Restrictive-umask adoption also exposed four public metadata directories left at
+0700. Root commands succeeded while the actual Standard UID could not select
+either App. Supported Apply at the corrected source repairs only the public
+registry, its instance directory and the installation's client-state ancestry to
+0755, retaining their inodes and the private Broker configuration's 0600 mode.
+Both Apps then work through the actual Broker under root and the Standard UID,
+and all four clients confirm lease retirement. App API replies remain modeled;
+no shared access setting or App permission is expanded.
+
+One later external-model restart imported Python modules from an installed
+source and created two bytecode files. The unchanged product source guard held
+the separate ordinary Apply before creating an operation. The fixture removed
+only those exact hashed extras after verifying every tracked byte and mode,
+moved imports to a separate working source and disabled bytecode. The original
+recovery had already completed before this fixture failure.
