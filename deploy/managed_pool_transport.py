@@ -11,8 +11,7 @@ from ansible_transport import TargetProcess
 from lifecycle import DRAIN_FAILURE, drain_observation, drain_observation_source, failure_reporting_source
 
 
-OWNER_POOL_SOURCES = ['managed_pool', 'pool_eligibility', 'config', 'pool_migration',
-                      'serial_pool_transition', 'serial_pool_host', 'serial_pool_installation', 'pool_authorization']
+OWNER_POOL_SOURCES = ['managed_pool', 'source_verification', 'pool_eligibility', 'config', 'pool_authorization']
 OWNER_POOL_INPUT_BYTES = 262144
 OWNER_POOL_OUTPUT_BYTES = 16384
 OWNER_POOL_PROGRESS_INPUT_BYTES = 2 * OWNER_POOL_INPUT_BYTES + 32768
@@ -24,8 +23,7 @@ try:
     if len(raw) > 262144 or os.geteuid() != 0:
         raise ValueError()
     payload = json.loads(raw)
-    for name in ['managed_pool', 'pool_eligibility', 'config', 'pool_migration',
-                 'serial_pool_transition', 'serial_pool_host', 'serial_pool_installation', 'pool_authorization']:
+    for name in ['managed_pool', 'source_verification', 'pool_eligibility', 'config', 'pool_authorization']:
         module = types.ModuleType(name)
         module.__file__ = '/owner-source/' + name + '.py'
         sys.modules[name] = module
@@ -33,7 +31,6 @@ try:
     pool = sys.modules['managed_pool']
     action = payload['action']
     pool.require(action in ['preflight', 'reconcile', 'pause', 'drain', 'restart', 'resume'], 'ACTION_UNSUPPORTED')
-    installation = sys.modules['serial_pool_installation']
     contract = payload['contract']
     pool.require(pool.pool_contract(payload['config']) == contract, 'TOKEN_BINDING_INVALID')
 
@@ -42,15 +39,15 @@ try:
 
     def host():
         return pool.Host(contract, payload['maintenanceReader']) if 'maintenanceReader' in payload else pool.Host(contract)
-    if action == 'preflight' and payload.get('checkAdmissions') is True:
+    if action == 'preflight' and payload.get('checkNativeIdle') is True:
         from pathlib import Path
         root = Path('/var/lib/codex-relay-pools') / contract['name']
         try:
             state_store = pool.State(root)
         except FileNotFoundError:
-            pass  # The ordinary preflight owns fresh/serial pool verification.
+            pass  # The ordinary preflight owns fresh pool verification.
         else:
-            pool.maintenance_admission_preflight(contract, state_store, host(), progress=progress)
+            pool.maintenance_native_preflight(contract, state_store, host(), progress=progress)
     auth = sys.modules['pool_authorization'].installation_authorization(payload['config'])
     pool.require(all(auth[key] == contract[key] for key in ['organization', 'appId', 'installationId']),
                  'TOKEN_BINDING_INVALID')
@@ -79,8 +76,9 @@ try:
         import hashlib, subprocess
         pool.require(re.fullmatch('[0-9a-f]{40}', payload['revision']), 'EXACT_REVISION_REQUIRED')
         helper = '/opt/' + payload['config']['environment']['namespace'] + '/relay-managed-pool'
-        auth['deploymentConfigSha256'] = hashlib.sha256((json.dumps(payload['config'], sort_keys=True,
-            separators=(',', ':'), ensure_ascii=False) + '\n').encode()).hexdigest()
+        digest = payload.get('deploymentConfigSha256')
+        pool.require(isinstance(digest, str) and re.fullmatch('[a-f0-9]{64}', digest), 'TARGET_CONFIG_BINDING_UNPROVEN')
+        auth['deploymentConfigSha256'] = digest
         result = subprocess.run([helper, payload['revision']], input=json.dumps(auth),
             text=True, capture_output=True, check=False)
         if result.returncode:
@@ -103,16 +101,7 @@ try:
         print('MANAGED_POOL_RESULT=' + json.dumps(public, sort_keys=True))
         sys.exit(0)
     pool.require(payload['action'] == 'preflight', 'ACTION_UNSUPPORTED')
-    git_desired = payload['config']['environment']['localApply'].get('source') == 'git'
-    digest = payload.get('targetDigest')
-    pool.require(git_desired and digest is None
-                 or isinstance(digest, str) and re.fullmatch('[a-f0-9]{64}', digest),
-                 'TARGET_DIGEST_UNPROVEN')
-    github.qualify(contract)
-    proof = installation.preflight(payload['config'], github, digest)
-    pool.require(proof is None or isinstance(proof, dict)
-                 and proof.get('phase') == 'retired'
-                 and not proof.get('completionRequired', False), 'SERIAL_TRANSITION_RETIRED')
+    github.qualify(contract, maintenance_reader=payload.get('maintenanceReader'))
     print('MANAGED_POOL_PREFLIGHT=PASS')
 except Exception as error:
     report_failure(error, 'managed-pool-owner-transport')
@@ -129,98 +118,24 @@ except Exception as error:
 '''
 
 
-def consumer_digest(consumer, source_root=None):
-    """Use the qualified current Node resolver, including execution defaults.
-
-    Do not import the Linux-only installed adapter on the owner workstation.
-    No hash or profile normalization is reimplemented in this transport.
-    """
-    source_root = Path(source_root) if source_root is not None else Path(__file__).resolve().parents[1]
-    code = ('import {consumerDigest,validateConsumer} from "./consumer/consumer-config.mjs";'
-            'let s="";for await(const b of process.stdin)s+=b;'
-            'console.log(JSON.stringify(consumerDigest(validateConsumer(JSON.parse(s)))));')
-    result = subprocess.run(['node', '--input-type=module', '-e', code],
-        input=json.dumps(consumer), cwd=source_root, text=True,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, check=False)
-    if result.returncode != 0:
-        try:
-            require(False, 'TARGET_DIGEST_UNPROVEN')
-        except Exception as error:
-            raise error from subprocess.CalledProcessError(result.returncode, 'consumer-digest',
-                output=result.stdout, stderr=result.stderr)
-    require(len(result.stdout) <= 128, 'TARGET_DIGEST_UNPROVEN')
-    try:
-        digest = json.loads(result.stdout)
-    except (ValueError, TypeError):
-        require(False, 'TARGET_DIGEST_UNPROVEN')
-    require(isinstance(digest, str) and re.fullmatch('[0-9a-f]{64}', digest), 'TARGET_DIGEST_UNPROVEN')
-    return digest
-
-
-def projected_consumer(config, source_root=None):
-    """Use the existing backend compiler/template before binding a NEW target.
-
-    The template's object order is part of the existing consumer digest ABI.
-    Invoke the already-required Ansible executable so its Python environment
-    need not be importable by the owner's separate Python interpreter.
-    """
-    from config import compile_inputs
-    source_root = Path(source_root) if source_root is not None else Path(__file__).resolve().parents[1]
-    backend = source_root / 'deploy/ansible'
-    with tempfile.TemporaryDirectory(prefix='relay-consumer-projection-') as temporary:
-        work = Path(temporary)
-        destination = work / 'consumer.json'
-        inventory = work / 'inventory.json'
-        playbook = work / 'projection.json'
-        inventory.write_text(json.dumps({'all': {'hosts': {'localhost': {
-            **compile_inputs(config), 'ansible_connection': 'local', 'ansible_become': False,
-            'ansible_remote_tmp': str(work / 'remote-tmp')}}}}))
-        playbook.write_text(json.dumps([{'hosts': 'localhost', 'gather_facts': False,
-            'become': False, 'tasks': [{'ansible.builtin.template': {
-                'src': str(backend / 'roles/relay_controller/templates/consumer.json.j2'),
-                'dest': str(destination), 'mode': '0600'}, 'no_log': True}]}]))
-        for path in [inventory, playbook]:
-            path.chmod(0o600)
-        env = {key: os.environ[key] for key in ['HOME', 'PATH', 'USER', 'LANG', 'LC_ALL'] if key in os.environ}
-        env.update(ANSIBLE_CONFIG=str(backend / 'ansible.cfg'), ANSIBLE_LOCAL_TEMP=str(work / 'local-tmp'))
-        result = subprocess.run(['ansible-playbook', '-i', str(inventory), str(playbook), '--limit', 'localhost'],
-            cwd=backend, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, timeout=60, check=False)
-        if result.returncode:
-            try:
-                require(False, 'TARGET_DIGEST_UNPROVEN')
-            except Exception as error:
-                raise error from subprocess.CalledProcessError(result.returncode, 'consumer-projection',
-                    output=result.stdout, stderr=result.stderr)
-        return json.loads(destination.read_text())
-
-
-def _owner_payload(config, action, revision=None, operation=None, owner_pid=None, *, check_admissions=False,
+def _owner_payload(config, action, revision=None, operation=None, owner_pid=None, *, check_native_idle=False,
                    maintenance_reader=None):
     from managed_pool import pool_contract
     contract = pool_contract(config)
     source_root = Path(__file__).parent
-    # The retained SERIAL reader uses the desired digest only for the
-    # non-Git preflight. Git desired mode proves the live gate against its
-    # installed consumer, and installed reconciliation authenticates its own
-    # exact snapshot when it loads the fixed helper.
-    digest = (consumer_digest(projected_consumer(config, source_root.parent), source_root.parent)
-              if action == 'preflight' and config['environment']['localApply'].get('source') != 'git' else None)
     payload = {'sources': {name: (source_root / (name + '.py')).read_text(encoding='utf-8')
                           for name in OWNER_POOL_SOURCES},
                'contract': contract, 'config': config, 'action': action, 'revision': revision}
-    if digest is not None:
-        payload['targetDigest'] = digest
     if operation is not None:
         payload.update(operation=operation, ownerPid=owner_pid)
-    if check_admissions:
-        payload['checkAdmissions'] = True
+    if check_native_idle:
+        payload['checkNativeIdle'] = True
     if maintenance_reader is not None:
         payload['maintenanceReader'] = maintenance_reader
     require(len(json.dumps(payload).encode()) <= OWNER_POOL_INPUT_BYTES - 8192, 'OWNER_PREFLIGHT_INPUT_SIZE')
     pending = json.dumps(payload)
     require(len(pending.encode()) <= OWNER_POOL_INPUT_BYTES, 'OWNER_PREFLIGHT_INPUT_SIZE')
-    return pending, digest
+    return pending, None
 
 
 def _owner_transport(target, key, pending, guard, *, local, extra_guard, progress=False):
@@ -275,23 +190,52 @@ def _owner_transport(target, key, pending, guard, *, local, extra_guard, progres
                 process.wait()
 
 
-def preflight_pool(target, key, config, guard=None, *, local=False, extra_guard=None, check_admissions=False,
+def preflight_pool(target, key, config, guard=None, *, local=False, extra_guard=None, check_native_idle=False,
                    maintenance_reader=None):
     """Read-only root preflight, including before an installed pool helper."""
     require(local or guard is not None and guard.poll() is None, 'HOST_GUARD_LOST')
     require(extra_guard is None or extra_guard.poll() is None, 'POOL_GUARD_LOST')
-    pending, _ = _owner_payload(config, 'preflight', check_admissions=check_admissions,
+    if isinstance(maintenance_reader, dict) and 'recoveryOperation' in maintenance_reader:
+        # Explicit root recovery already runs locally under both deployment
+        # locks. Use its reviewed implementation and bound original operation;
+        # the ordinary five-module remote transport has no recovery authority
+        # or dependencies and must retain its strict installed reader.
+        require(os.geteuid() == 0 and (target or {}).get('connection') == 'local'
+                and guard is not None and extra_guard is not None,
+                'RECOVERY_PREFLIGHT_LOCAL_GUARDS_REQUIRED')
+        import managed_pool as pool
+        from pool_authorization import installation_authorization
+        contract = pool.pool_contract(config)
+        pool.maintenance_reader_source(contract, maintenance_reader)
+        state = pool.State(Path('/var/lib/codex-relay-pools') / contract['name'])
+        intent = (state.read() or {}).get('maintenance')
+        require(isinstance(intent, dict)
+                and intent.get('operation') == maintenance_reader['recoveryOperation']
+                and isinstance(intent.get('nativeReservation'), dict),
+                'RECOVERY_PREFLIGHT_FENCED_INTENT_REQUIRED')
+        pool.maintenance_native_preflight(contract, state, pool.Host(contract, maintenance_reader))
+        auth = installation_authorization(config)
+        require(all(auth.get(field) == contract[field] for field in ['organization', 'appId', 'installationId']),
+                'TOKEN_BINDING_INVALID')
+        pool.GitHub(auth['installationToken'], contract['organization']).qualify(
+            contract, maintenance_reader=maintenance_reader)
+        return 'MANAGED_POOL_PREFLIGHT=PASS'
+    pending, _ = _owner_payload(config, 'preflight', check_native_idle=check_native_idle,
                                 maintenance_reader=maintenance_reader)
     output = _owner_transport(target, key, pending, guard, local=local, extra_guard=extra_guard,
-                              progress=check_admissions)
+                              progress=check_native_idle)
     require(output == 'MANAGED_POOL_PREFLIGHT=PASS\n', 'OWNER_PREFLIGHT_RESULT_UNPROVEN')
     return 'MANAGED_POOL_PREFLIGHT=PASS'
 
 
-def reconcile_pool(target, key, config, revision, guard=None, *, local=False, extra_guard=None):
+def reconcile_pool(target, key, config, revision, guard=None, *, config_digest, local=False, extra_guard=None):
     """Sign and invoke the installed reconciliation helper entirely on the target."""
     require(re.fullmatch('[0-9a-f]{40}', revision), 'EXACT_REVISION_REQUIRED')
     pending, _ = _owner_payload(config, 'reconcile', revision)
+    payload = json.loads(pending)
+    require(isinstance(config_digest, str) and re.fullmatch('[a-f0-9]{64}', config_digest), 'TARGET_CONFIG_BINDING_UNPROVEN')
+    payload['deploymentConfigSha256'] = config_digest
+    pending = json.dumps(payload)
     output = _owner_transport(target, key, pending, guard, local=local, extra_guard=extra_guard)
     require(output.startswith('MANAGED_POOL_RESULT=') and len(output) <= 16384,
             'RESULT_UNPROVEN_INSPECT_BEFORE_RETRY')
@@ -319,7 +263,7 @@ def maintain_pool(target, key, config, operation, action, guard=None, *, local=F
 
 
 def maintain_reserved_pool(config, operation, action, guard, pool_guard, source_root, workflow_run, token,
-                           *, maintenance_reader=None):
+                           *, maintenance_reader=None, released=False):
     """Preserve exact active listeners in a protected, reviewed local Apply."""
     import fcntl
     import pwd
@@ -327,8 +271,8 @@ def maintain_reserved_pool(config, operation, action, guard, pool_guard, source_
 
     import managed_pool as pool
     from pool_authorization import installation_authorization
-    from runner_reservation import verify_runner_reservation
-    from source_upgrade_proof import protected_read, require_unchanged_pool_plan
+    from runner_reservation import verify_runner_reservation, verify_released_reservation
+    from source_verification import protected_read, require_unchanged_pool_plan
 
     require(os.geteuid() == 0 and guard is not None and guard.poll() is None
             and pool_guard is not None and pool_guard.poll() is None, 'OWNER_LOCAL_GUARD_UNPROVEN')
@@ -364,6 +308,22 @@ def maintain_reserved_pool(config, operation, action, guard, pool_guard, source_
         return verify_runner_reservation(token=token, workflow_run=workflow_run, holders=holders,
                                          min_hold_seconds=7200 if action == 'pause' else 0)
 
+    def released_evidence(members, snapshots, proof):
+        require(released and workflow_run is None and token is None,
+                'MAINTENANCE_RELEASED_RESERVATION_AUTHORITY_UNPROVEN')
+        require(guard.poll() is None and pool_guard.poll() is None,
+                'OWNER_LOCAL_GUARD_UNPROVEN')
+        require(all(host.owner_transport(member, os.getpid()) is None
+                    for member in members.values()), 'MAINTENANCE_RECOVERY_INSIDE_RUNNER')
+        verify_released_reservation(members, snapshots, proof)
+        for slot in snapshots:
+            require(host.verify_idle_listener(members[slot]), 'MAINTENANCE_RECOVERY_LOCAL_IDLE_UNPROVEN')
+        remote = github.runners()
+        for slot, saved in snapshots.items():
+            matches = [item for item in remote if item.get('id') == saved['runnerId']]
+            require(len(matches) == 1 and matches[0].get('name') == members[slot]['name']
+                    and matches[0].get('busy') is False, 'MAINTENANCE_RECOVERY_RUNNER_BUSY')
+
     fd = os.open(root / 'pool.lock', os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         info = os.fstat(fd)
@@ -372,8 +332,15 @@ def maintain_reserved_pool(config, operation, action, guard, pool_guard, source_
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if action in ('pause', 'restart'):
             require_unchanged_pool_plan(pool.installation_plan(contract, template))
+        if released:
+            require(action in ['pause', 'drain', 'verify', 'recover-reservation'], 'MAINTENANCE_ACTION_INVALID')
+            if action == 'recover-reservation':
+                return pool.maintenance(contract, state_store, github, host, operation=operation, action=action,
+                                        check_released=released_evidence,
+                                        progress=lambda line: print(line, flush=True))
         return pool.maintenance(contract, state_store, github, host, operation=operation, action=action,
-                                owner_pid=os.getpid(), reservation=reservation,
+                                owner_pid=os.getpid(), reservation=None if released else reservation,
+                                released_reservation=released_evidence if released else None,
                                 progress=lambda line: print(line, flush=True))
     finally:
         os.close(fd)

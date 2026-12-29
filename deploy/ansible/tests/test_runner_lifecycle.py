@@ -15,9 +15,6 @@ RUNNER_TASKS = ROOT / "roles" / "relay_runner" / "tasks" / "main.yml"
 RUNNER_SERVICE = ROOT / "roles" / "relay_runner" / "templates" / "relay-runner.service.j2"
 RUNNER_REGISTRATION = ROOT / "roles" / "relay_runner" / "templates" / "relay-runner-registration.j2"
 RUNNER_ARCHIVE_CHECK = ROOT / "roles" / "relay_runner" / "files" / "relay-runner-archive-check.py"
-CONTROLLER_TASKS = ROOT / "roles" / "relay_controller" / "tasks" / "main.yml"
-WRITER_ENTRYPOINT_TASKS = ROOT / "roles" / "relay_controller" / "tasks" / "writer-entrypoint.yml"
-RUNTIME_TASKS = ROOT / "roles" / "relay_runtime" / "tasks" / "main.yml"
 
 
 def planned_service_action(check_mode, unit_exists):
@@ -29,37 +26,17 @@ def planned_service_action(check_mode, unit_exists):
 
 class RunnerLifecycleTests(unittest.TestCase):
     def setUp(self):
-        self.lifecycle_tasks = {
-            "runner": RUNNER_TASKS.read_text(encoding="utf-8"),
-            "controller": "\n".join(
-                (
-                    CONTROLLER_TASKS.read_text(encoding="utf-8"),
-                    WRITER_ENTRYPOINT_TASKS.read_text(encoding="utf-8"),
-                )
-            ),
-            "runtime": RUNTIME_TASKS.read_text(encoding="utf-8"),
-        }
+        self.lifecycle_tasks = {'runner': RUNNER_TASKS.read_text(encoding='utf-8')}
 
     def test_fresh_absent_unit_check_mode_validates_plan_without_systemd_call(self):
         self.assertEqual(planned_service_action(True, False), "VALIDATE_PLAN_ONLY")
-        for name, marker in (
-            ("runner", "RUNNER_CHECK_MODE_PLANNED_STATE"),
-            ("controller", "WRITER_HELPER_CHECK_MODE_PLAN"),
-            ("runtime", "RUNTIME_CHECK_MODE_PLANNED_STATE"),
-        ):
-            with self.subTest(role=name):
-                self.assertIn(marker, self.lifecycle_tasks[name])
-                self.assertIn("ansible.builtin.stat", self.lifecycle_tasks[name])
+        self.assertIn('RUNNER_CHECK_MODE_PLANNED_STATE', self.lifecycle_tasks['runner'])
+        self.assertIn('ansible.builtin.stat', self.lifecycle_tasks['runner'])
 
     def test_post_apply_reconcile_check_mode_enforces_existing_unit_state(self):
         self.assertEqual(planned_service_action(True, True), "ENFORCE_DESIRED_STATE")
         self.assertIn("relay_runner_unit.stat.exists", self.lifecycle_tasks["runner"])
-        self.assertIn("relay_controller_unit.stat.exists", self.lifecycle_tasks["controller"])
-        self.assertIn("relay_runtime_unit.stat.exists", self.lifecycle_tasks["runtime"])
-        self.assertNotIn("relay_runtime_units.results", self.lifecycle_tasks["runtime"])
         self.assertIn("relay_runner_service_enabled", self.lifecycle_tasks["runner"])
-        self.assertIn("relay_writer_claim_root", self.lifecycle_tasks["controller"])
-        self.assertIn("relay_service_enabled", self.lifecycle_tasks["runtime"])
 
     def test_registration_and_enablement_remain_gated(self):
         for marker in (
@@ -83,7 +60,7 @@ class RunnerLifecycleTests(unittest.TestCase):
         ):
             self.assertIn(marker, tasks)
         self.assertNotIn("current/bin/actions-runner", tasks)
-        self.assertIn("ReadWritePaths={{ relay_runner_root }} {{ relay_runner_work_root }} {{ relay_runner_home }} {{ relay_log_root }} {{ relay_writer_claim_root }} {{ relay_diagnostics_root }} {{ relay_codex_home }} {{ relay_dispatch_state_root }} {{ relay_dispatch_work_root }} {{ relay_dispatch_home }}", RUNNER_SERVICE.read_text(encoding="utf-8"))
+        self.assertIn("ReadWritePaths={{ relay_runner_root }} {{ relay_runner_work_root }} {{ relay_runner_home }} {{ relay_log_root }}", RUNNER_SERVICE.read_text(encoding="utf-8"))
 
     def test_runner_diagnostics_are_mutable_runner_owned_state(self):
         tasks = self.lifecycle_tasks["runner"]
@@ -96,7 +73,7 @@ class RunnerLifecycleTests(unittest.TestCase):
             '"0600" if item.mode == "0600" else "0640"',
         ):
             self.assertIn(marker, tasks)
-        self.assertIn("ReadWritePaths={{ relay_runner_root }} {{ relay_runner_work_root }} {{ relay_runner_home }} {{ relay_log_root }} {{ relay_writer_claim_root }} {{ relay_diagnostics_root }} {{ relay_codex_home }} {{ relay_dispatch_state_root }} {{ relay_dispatch_work_root }} {{ relay_dispatch_home }}", RUNNER_SERVICE.read_text(encoding="utf-8"))
+        self.assertIn("ReadWritePaths={{ relay_runner_root }} {{ relay_runner_work_root }} {{ relay_runner_home }} {{ relay_log_root }}", RUNNER_SERVICE.read_text(encoding="utf-8"))
         self.assertLess(tasks.index("Create runner diagnostic namespace"), tasks.index("Verify installed runner reports a valid native version"))
         self.assertIn("become_user: '{{ relay_runner_user }}'", tasks)
         self.assertLess(tasks.index("Enforce runner ownership of all diagnostic files after probes"), tasks.index("Install owner-mediated runner registration helper"))
@@ -110,15 +87,13 @@ class RunnerLifecycleTests(unittest.TestCase):
         self.assertNotIn("GITHUB_APP", helper)
         self.assertIn("unset registration_value ACTIONS_RUNNER_INPUT_TOKEN", helper)
 
-    def test_registration_targets_the_restricted_org_group_only_for_production(self):
+    def test_production_registration_targets_only_the_restricted_org_group(self):
         environment = Environment(undefined=StrictUndefined)
         template = environment.from_string(RUNNER_REGISTRATION.read_text(encoding="utf-8"))
         variables = yaml.safe_load((ROOT / "group_vars" / "all.yml").read_text(encoding="utf-8"))
         for profile, url, group_args in (
             ("production", "https://github.com/example",
              "registration_group_args=(--runnergroup 'relay-production')"),
-            ("qualification", "https://github.com/example/relay-consumer",
-             "registration_group_args=()"),
         ):
             with self.subTest(profile=profile):
                 helper = template.render(
@@ -146,7 +121,7 @@ class RunnerLifecycleTests(unittest.TestCase):
                        "Detect and validate factual runner registration completion")
         expressions = [Environment(undefined=StrictUndefined).compile_expression(expression)
                        for expression in binding["ansible.builtin.assert"]["that"]]
-        for profile in ("production", "qualification"):
+        for profile in ("production",):
             expected_url = ("https://github.com/example" if profile == "production"
                             else "https://github.com/example/relay-consumer")
             for url in ("https://github.com/example",
@@ -176,3 +151,33 @@ class RunnerLifecycleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+# Executing the actual fixed owner activation wrapper substitutes only its
+# service/registration I/O. It never invokes a real service manager or API.
+import tempfile
+import pytest
+@pytest.mark.skipif(os.name!='posix' or os.geteuid()!=0,reason='native protected owner fixture required')
+@pytest.mark.parametrize('failed',['none','maintenance','registration','systemctl'])
+def test_fixed_native_runner_activation_stops_at_first_failed_owner_boundary(failed):
+    with tempfile.TemporaryDirectory(prefix='relay-native-runner-enable-',dir='/run') as tmp:
+        root=Path(tmp)
+        trace=root/'trace'
+        for name in ('relay-native-maintenance','relay-runner-registration','systemctl'):
+            path=root/name
+            stage={'relay-native-maintenance':'maintenance','relay-runner-registration':'registration','systemctl':'systemctl'}[name]
+            path.write_text('#!/bin/bash\nset -eu\nprintf "%s\\n" "'+stage+':$*" >> '+str(trace)+'\n'+
+                ('exit 7\n' if failed==stage else 'if [[ "${1:-}" == is-active ]]; then printf "active\\n"; fi\n'))
+            path.chmod(0o750)
+        source=(ROOT/'roles/relay_runtime/templates/relay-runner-enable-start.j2').read_text()
+        helper=root/'enable'
+        helper.write_text(Environment(undefined=StrictUndefined).from_string(source).render(
+            relay_install_root=str(root),relay_production_operation_state_path=str(root/'operation'),
+            relay_production_runner_service_name='fixture-runner.service').replace('/usr/bin/systemctl',str(root/'systemctl')))
+        helper.chmod(0o750)
+        result=subprocess.run([str(helper)],capture_output=True,text=True)
+        calls=trace.read_text().splitlines()
+        all_calls=['maintenance:verify','registration:','systemctl:enable --now fixture-runner.service','systemctl:is-active fixture-runner.service']
+        expected={'maintenance':1,'registration':2,'systemctl':3,'none':4}[failed]
+        assert calls==all_calls[:expected]
+        assert (result.returncode==0)==(failed=='none'),result.stdout+result.stderr
+        assert ('RELAY_PRODUCTION_RUNNER_ACTIVE' in result.stdout)==(failed=='none')

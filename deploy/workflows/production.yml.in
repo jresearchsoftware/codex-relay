@@ -7,14 +7,14 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: Apply accepted Relay main, gracefully stop, or resume
+        description: Apply accepted Relay main, diagnose, or recover
         required: true
         default: apply
         type: choice
         options:
           - apply
-          - stop
-          - resume
+          - recover
+          - diagnose
 
 permissions:
   contents: read
@@ -30,8 +30,8 @@ jobs:
           github.event_name == 'workflow_dispatch' &&
           github.actor == '@@OWNER@@' && github.triggering_actor == '@@OWNER@@' &&
           github.ref == 'refs/heads/@@BASE_BRANCH@@' }}
-    # Use the separate general runner: Reviewer transitions can restart the
-    # dependent production runner. External scheduling policy remains required.
+    # Use the separate general runner: Native maintenance preserves the
+    # production runner transport. External scheduling policy remains required.
     runs-on: @@GENERAL_RUNS_ON_YAML@@
     timeout-minutes: 120
     steps:
@@ -56,24 +56,24 @@ jobs:
           const head = identity.revision;
           const compatibility = JSON.parse(await readFile(`${release}/reviewed-source/deploy/workflows/contract.json`, 'utf8'));
           if (!/^[0-9a-f]{40}$/.test(head ?? '') || release !== `/opt/@@NAMESPACE@@/releases/${head}` ||
-              compatibility[expectedContract === 'relay-workflows-v4' ? 'parallelWorkflowContract' : 'workflowContract'] !== expectedContract || !/^relay-workflows-v[1-9][0-9]*$/.test(expectedContract ?? '')) {
+              compatibility.parallelWorkflowContract !== expectedContract || !/^relay-workflows-v[1-9][0-9]*$/.test(expectedContract ?? '')) {
             throw new Error('INSTALLED_RELAY_IDENTITY_MISMATCH');
           }
           const consumerHead = process.env.GITHUB_SHA;
           if (!/^[0-9a-f]{40}$/.test(consumerHead ?? '')) throw new Error('CONSUMER_REVISION_INVALID');
           const action = process.env.RELAY_LIFECYCLE_ACTION;
-          if (!['apply', 'stop', 'resume'].includes(action)) throw new Error('LIFECYCLE_ACTION_INVALID');
+          if (!['apply', 'recover', 'diagnose'].includes(action)) throw new Error('LIFECYCLE_ACTION_INVALID');
           console.log(JSON.stringify({ action, installedRelayHead: head, workflowHead: consumerHead }));
           // Only the root-owned installed coordinator resolves accepted main.
-          // It freezes one exact target and verifies the reviewed consumer
-          // projection before quiescing or changing the installation.
-          const child = spawn('/usr/bin/sudo', ['-n', '/usr/local/sbin/@@NAMESPACE@@-owner-lifecycle', `${action}:${head}:${consumerHead}`],
-            { stdio: ['ignore', 'pipe', 'inherit'] });
+          // It freezes one exact target and verifies reviewed consumer
+          // inputs before changing the installation.
+          const child = spawn('/usr/bin/sudo', ['-n', '/usr/local/sbin/@@NAMESPACE@@-owner-lifecycle', action === 'diagnose' ? `diagnose:${head}` : `${action}:${head}:${consumerHead}`],
+            { env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' }, stdio: ['ignore', 'pipe', 'inherit'] });
           child.stdout.on('data', chunk => { process.stdout.write(chunk); report.observe(chunk); });
           child.stdout.on('error', error => { report.stopHelper(child, error, 'helper-output'); });
           await new Promise(resolve => {
             child.on('error', error => { report.transportFailed(error, 'helper-spawn'); process.exitCode = 1; report.finish(1); resolve(); });
-            child.on('close', code => { process.exitCode = report.transportFailure ? 1 : code ?? 1; report.finish(process.exitCode); resolve(); });
+            child.on('close', code => { process.exitCode = report.finish(code ?? 1); resolve(); });
           });
           } catch (error) { report.finish(1); throw error; }
           finally { await report.write(); }

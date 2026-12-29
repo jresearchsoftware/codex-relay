@@ -13,7 +13,6 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lifecycle import report_failure, failure_reporting_source, public_log_reference
-from host_preflight import require_probe, HostPreflightError
 
 
 def causal_error():
@@ -87,13 +86,6 @@ def test_embedded_reporter_reports_independent_unavailability_when_all_host_stor
     assert 'PRIVATE_LOG_FALLBACK_UNAVAILABLE' in capsys.readouterr().err
 
 
-def test_host_probe_keeps_classification_and_the_original_actionable_child_stderr():
-    child = subprocess.CompletedProcess(['fixed-host-probe'], 7, b'API failure body', b'loader: missing libssl.so')
-    with pytest.raises(HostPreflightError) as caught:
-        require_probe(child, False, 'HOST_TLS_MATERIAL_INVALID', 'tls-material')
-    assert str(caught.value) == 'HOST_TLS_MATERIAL_INVALID'
-    assert caught.value.__cause__.returncode == 7
-    assert caught.value.__cause__.stderr == b'loader: missing libssl.so'
 
 
 def test_public_log_reference_never_exposes_a_host_location():

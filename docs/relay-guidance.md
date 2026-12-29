@@ -10,7 +10,10 @@ own user actions. This document owns source maintenance and provenance;
 
 ## Version and provenance
 
-Guidance **13.0.0** is a candidate **MAJOR** from independently accepted **12.1.0**.
+Guidance **13.0.0** was accepted in increment B (#413) at
+`5ba1b9651132285c4e692dcfe13623c94704e89c` and published as the
+immutable Native distribution. Its original classification was **MAJOR** from
+independently accepted **12.1.0**.
 [Task #367](https://github.com/jresearchsoftware/codex-relay/issues/367), increment B,
 delivers the owner-selected Native workflow through one versioned
 `org.jresearch.ai/codex-relay` package using VibeVM. It supplies one portable
@@ -23,9 +26,9 @@ New releases have no standalone delivery or ChatGPT Projects control interface.
 Removing those supported paths and replacing the Controller-oriented portable
 workflow determines MAJOR under PV-002. Earlier immutable releases, standalone
 12.1.0, original attempts and consumer-owned files/settings/history retain their
-identities and original authority. This change neither retires a running service
-nor performs consumer migration. Runtime Broker, refresh workflow and deployment
-separation belong to increment C. Optional notifications use the separately
+identities and original authority. The guidance release performed no consumer rollout. Runtime Broker, refresh
+workflow and deployment separation belong to increment C; Controller, legacy
+Writer and Rust Reviewer MCP retirement belongs to #414. Optional notifications use the separately
 selected Dispatcher Skill and local permission; Relay bundles no Dispatcher
 runtime and requires no notification channel.
 
@@ -35,6 +38,26 @@ its PR and checks. Before integration, reconcile the package version against the
 then-current accepted baseline; concurrent Dispatcher work has its own package
 identity. See [compatibility and migration](relay-skill-compatibility.md#task-367-native-vibevm-only-delivery)
 and the [installation reference](../packages/codex-relay/skill/references/installation.md).
+
+### Task #414 continuation against published 13.0.0
+
+The continuation integrates accepted B while retaining its single Native Skill
+and six roles. Its public export has the same 22 paths, bytes and modes as the
+accepted package and published `v13.0.0`: annotated tag object
+`7225b673bda3afac5da4b1122ad502b5f4c3255b`, distribution commit
+`3d64267e2f61033111cbd57f24575fb2b971952b`, tree
+`0edd1948fdef4e7c1483572ec265aa565b099089`. Publisher's additional
+`DISTRIBUTION.json` is release metadata, with payload digest
+`f2a5f178a3f6fa7497e8af44cca6916cf1c31083aba03f76f3bab473612b3435`.
+
+The package impact relative to that accepted, published baseline is **NONE**:
+#414 changes local retirement, implementation, installation and qualification
+outside the unchanged portable export. Retain 13.0.0 and its original provenance;
+do not republish altered bytes under that identity. The earlier #414 MAJOR
+forecast compared against 12.1.0 and is superseded by this actual comparison.
+A later export change requires a fresh impact assessment and compatible version.
+The existing main-CI publication workflow remains unchanged; source approval
+alone authorizes no merge, release or consumer adoption.
 
 ### Earlier version-scoped classification
 
@@ -316,10 +339,10 @@ pool ABI remains `relay-workflows-v4`; SERIAL remains `relay-workflows-v3`.
 Current authority v4 and retained admitted v3/legacy attempts stay distinct.
 The guidance build and source acceptance do not activate the runtime changes.
 
-Those historical source releases do not establish acceptance of 13.0.0. Native
+Those historical source releases do not establish acceptance of later changes. Native
 source self-adoption travels with an accepted commit; it is neither external
 package publication nor another consumer's adoption. Frozen accepted registry
-payloads through 12.1.0 remain unchanged. New output does not rewrite historical
+payloads through 13.0.0 remain unchanged. New output does not rewrite historical
 admission, Outcome, review or publication identities.
 
 [guidance/source.json](../guidance/source.json) records the current version,

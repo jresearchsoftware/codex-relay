@@ -251,80 +251,67 @@ def check_landscape_package(directory, selection):
 
 
 def check_small_improvements_adoption(root):
-    """Offline route/binding checks, not live discovery or model-compliance proof."""
-    _, human = managed(read_file(root, "AGENTS.md"))
-    human = " ".join(human.decode().split())
-    policy = (SLOT / "vibevm/vibespecs/protocols/small-improvements.md").as_posix()
-    require(f"Relay explicitly adopts all eleven complete applicable Shared Governance **{VERSION}** protocols" in human
-            and all(f"({(SLOT / name).as_posix()})" in human for name in ADOPTED_PROTOCOLS),
-            "Human-owned adoption must select all eleven complete installed Shared protocols")
-    require("[Small improvements](" + policy + ")" in human,
-            "Human-owned adoption must select the complete installed Small Improvements protocol")
-    boot = " ".join(read_file(root, BOOT / "90-user.md").decode().split())
-    require("Small Improvements is adopted" in boot
-            and "Analysis-only work skips the scan" in boot
-            and LOCAL_GOVERNANCE.as_posix() in boot,
-            "Small Improvements boot must preserve conditional discovery and its local binding")
+    """Verify canonical topic routing; the complete protocol owns its semantics."""
+    _, human = managed(read_file(root, 'AGENTS.md'))
+    human = ' '.join(human.decode().split())
+    require('all eleven complete' in human and all((SLOT / name).as_posix() in human for name in ADOPTED_PROTOCOLS),
+            'Human-owned adoption must select all eleven complete installed Shared protocols')
+    boot = read_file(root, BOOT / '90-user.md').decode()
+    require('Small Improvements' in boot and 'analysis' in boot.lower() and LOCAL_GOVERNANCE.as_posix() in boot,
+            'Small Improvements boot must preserve conditional discovery and its local binding')
     binding = read_file(root, LOCAL_GOVERNANCE).decode()
-    match = re.search(r"^## Small Improvements binding\n(.*?)(?=^## |\Z)", binding, re.M | re.S)
-    require(match is not None, "Missing Small Improvements local binding")
-    binding = " ".join(match[1].split())
-    require("(../" + policy + ")" in binding
-            and "repo:jresearchsoftware/codex-relay is:issue is:open label:small-improvement" in binding,
-            "Small Improvements binding must retain the selected protocol and exact-label repository lookup")
-    require(all(phrase in binding for phrase in (
-        "normal independent exact-head acceptance and integration of this adoption",
-        "same-repository corrections, including unrelated topics",
-        "Writer verifies the native owner launch and snapshots its actual effective authority",
-        "honor the exclusion",
-        "Already admitted execution or already approved PR",
-        "first source Step after analysis, relevant CR or newly commencing PR",
-        "one independent review of the combined exact head",
-        "keep unfinished or partial work open and discoverable",
-        "Analysis-only Task or inner correction with unchanged scope | Skip the scan",
-        "no cross-repository or periodic queue scan",
-        "queue-empty gate, new runtime")),
-        "Small Improvements binding lost an activation, scope, review, discovery or closure boundary")
+    require('../' + (SLOT / 'vibevm/vibespecs/protocols/small-improvements.md').as_posix() in binding
+            and '## Small Improvements binding' in binding and '`small-improvement`' in binding
+            and 'standing delegation' in binding and 'protected' in binding,
+            'Small Improvements binding must retain discovery, delegation and protected authority')
+    compact = ' '.join(binding.split())
+    require(all(phrase in compact for phrase in (
+        'repo:jresearchsoftware/codex-relay is:issue is:open label:small-improvement',
+        'first suitable authorized source-changing opportunity', 'safe bounded eligible corrections',
+        'eligible unrelated topics', 'active execution or already approved PR stays excluded',
+        'honor every explicit exclusion', 'one independent review of the combined exact head',
+        'unfinished or partial work open and discoverable', 'Analysis-only work skips the scan',
+        'no cross-repository or periodic queue scan, queue-empty gate or runtime admission')),
+        'Small Improvements local scope, existing-work exclusion, review or discovery boundary changed')
+
 
 
 def check_landscape_adoption(root):
-    """Bounded routing/authority regressions; this does not assess policy semantics."""
-    _, human = managed(read_file(root, "AGENTS.md"))
+    _, human = managed(read_file(root, 'AGENTS.md'))
     human = human.decode()
-    defaults = re.search(r"the default model is\s+`([^`]+)`, the default reasoning effort is\s+`([^`]+)`"
-                         r" and the default Subagents\s+permission is\s+`([^`]+)`", human)
-    require(defaults is not None and defaults.groups() == ("gpt-6.1-sol", "xhigh", "On"),
-            "Landscape integration must preserve Relay development defaults")
-
-    def section(heading):
-        match = re.search(r"^## " + re.escape(heading) + r"\n(.*?)(?=^## |\Z)", human, re.M | re.S)
-        require(match is not None, "Missing human-owned Landscape section: " + heading)
-        return " ".join(match[1].split())
-
-    subagents, model = LANDSCAPE[1], LANDSCAPE[0]
-    subagent_section = section("Shared subagent workflow")
-    model_section = section("Model recommendation references")
-    for selection, content in ((subagents, subagent_section), (model, model_section)):
-        require("(" + (selection["slot"] / selection["policy"]).as_posix() + ")" in content,
-                selection["name"] + " human-owned route must select the installed complete policy")
-    require(all(phrase in subagent_section for phrase in (
-        "Relay explicitly adopts the installed passive `org.jresearch.ai/landscape-subagents` **1.1.0** flow",
-        "Task and runtime permit delegation", "Keep the adopted version and admitted profiles stable",
-        "Local Task/CR authority, execution boundaries and Writer/Reviewer separation")),
-        "Subagent adoption lost its explicit selection or local authority boundary")
-    require(all(phrase in model_section for phrase in (
-        "supplies advice for owner selection, not automatic adoption of recommendations",
-        "Unrelated work skips that detail", "policy/default change requires distinct explicit owner authority",
-        "Installation or reading never reselects an admitted parent or child")),
-        "Model recommendation route lost its optional or admitted-profile boundary")
+    require('`gpt-6.1-sol / xhigh / Subagents On`' in human,
+            'Landscape integration must preserve Relay development defaults')
+    for selection in LANDSCAPE:
+        require((selection['slot'] / selection['policy']).as_posix() in human,
+                selection['name'] + ' human-owned route must select the installed complete policy')
+    require('## Shared subagent workflow' in human and '## Model recommendation references' in human
+            and 'explicit owner authority' in human and 'unrelated' in human.lower(),
+            'Landscape routes must retain adoption, optionality and owner authority')
     binding = read_file(root, LOCAL_SUBAGENTS).decode()
-    relative_policy = "../../" + (subagents["slot"] / subagents["policy"]).as_posix()
-    require("(" + relative_policy + ")" in binding
-            and "not another maintained copy" in " ".join(binding.split())
-            and not any("## " + heading in binding for heading in (
-                "When to delegate", "Select a profile for each assignment",
-                "Give each helper a complete, bounded assignment", "Coordinate and verify")),
-            "Local subagent binding must route to the sole installed reusable policy")
+    require('../../' + (LANDSCAPE[1]['slot'] / LANDSCAPE[1]['policy']).as_posix() in binding
+            and 'not another maintained copy' in ' '.join(binding.split()),
+            'Local subagent binding must route to the sole installed reusable policy')
+    def section(heading):
+        match = re.search(r'^## ' + re.escape(heading) + r'\n(.*?)(?=^## |\Z)', human, re.M | re.S)
+        require(match is not None, 'Missing Landscape local binding: ' + heading)
+        return ' '.join(match[1].split())
+    subagents, model = section('Shared subagent workflow'), section('Model recommendation references')
+    require(all(phrase in subagents for phrase in (
+        'Relay adopts passive `org.jresearch.ai/landscape-subagents@1.1.0`',
+        'On and permitted delegation', 'Keep adopted versions and assigned profiles stable',
+        'Helpers supply evidence, not independent acceptance',
+        'no nested Relay execution, credentials, publication, deployment or new external authority')),
+        'Subagent local activation, profile or independence boundary changed')
+    require(all(phrase in model for phrase in (
+        'advises owner selection; it does not change defaults', 'Unrelated work skips it',
+        'policy/default change needs explicit owner authority',
+        'Reading never reselects an assigned participant or configures a runtime router')),
+        'Model recommendation optionality, owner or fixed-profile boundary changed')
+    require(not any('## ' + heading in binding for heading in (
+        'When to delegate', 'Select a profile for each assignment',
+        'Give each helper a complete, bounded assignment', 'Coordinate and verify')),
+        'Local subagent binding duplicates the installed reusable policy')
+
 
 
 HISTORICAL_SLOT = Path("vibevm/vibedeps/org.jresearch.ai.development-governance/7.0.0")

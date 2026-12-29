@@ -5,17 +5,19 @@ and [role guidance](../../packages/codex-relay/skill/references/roles.md) own th
 procedure. This file contains Relay-specific authority, client and operational
 bindings. Consumers select their own additions. The [four owner decisions in #301](https://github.com/jresearchsoftware/codex-relay/issues/301)
 and [increment A #407](https://github.com/jresearchsoftware/codex-relay/issues/407)
-authorize Relay's local Native route. Increment B #367 distributes that procedure;
-its candidate cannot govern its own execution or acceptance.
+authorize Relay's local Native route. Accepted increment B #413 distributes that procedure. The #414 continuation
+executes under independently accepted 5ba1b9651132285c4e692dcfe13623c94704e89c;
+its candidate cannot govern its own development or acceptance.
 
 ## Route and authority
 
-Native is the default and sole route for new owner-authorized Relay agent work.
-Read the portable route/authority procedure. Existing Controller/manual work
-retains its original frozen contract, including unresolved matching activity.
+Native is the sole current route for owner-authorized Relay agent work.
+Read the portable route/authority procedure. Controller execution, legacy Writer
+and Rust Reviewer MCP retire under #414. Unresolved old activity retains its
+exact frozen source/authority and must settle before shared withdrawal, as
+described in [transition obligations](../legacy-retirement.md).
 The [accepted pre-migration guide](https://github.com/jresearchsoftware/codex-relay/blob/aab3981e762ee5188041f4cc836076df5c1ed5cb/docs/codex/native-workflow.md)
-and immutable 12.1.0 package preserve historical mechanics. Retained services
-supply no fresh Controller route. Ordinary contributors use [CONTRIBUTING](../../CONTRIBUTING.md).
+and immutable 12.1.0 package preserve historical mechanics. No fresh Controller route is supplied. Ordinary contributors use [CONTRIBUTING](../../CONTRIBUTING.md).
 Relay Native is outside Shared Task Handoff under TH-001; other adopted Shared
 topics apply through [local ownership](../relay-guidance-ownership.md).
 
@@ -201,8 +203,7 @@ outside the ordinary preparation gate.
 
 Use the portable clarification procedure in the original PM/Coordinator
 assignment. Verify the responsible participant received and understood changed
-criteria; delivery and completion remain distinct. Preserve Controller's original
-input route for retained work.
+criteria; delivery and completion remain distinct. Preserve the original source and authority for unresolved old operations.
 
 ### Consultation
 
@@ -236,7 +237,7 @@ before final approval; correct/reassess on the same branch/PR by default.
 
 ### PM integration and completion
 
-PM has Relay-local standing authority for [guarded exact-head squash merge](../../contracts/README.md#authorized-continuation-after-independent-acceptance)
+PM has Relay-local standing authority under #301 for guarded exact-head squash merge
 after portable integration checks and absent owner holds. Account for actual merge
 effects; an unauthorized external effect or reserved choice goes to the owner.
 This permission is not exported to consumers by installing the Skill.
@@ -251,4 +252,5 @@ owned files or applicable adopted obligations.
 
 The [source walkthrough](native-workflow-test.md) distinguishes fixture checks
 from actual capability qualification. Runtime/Broker, refresh workflow and
-deployment separation remain stage C, outside increment B distribution.
+deployment separation remain stage C, separate from portable Skill distribution. #414 retires the old execution
+services while preserving these Native interfaces.

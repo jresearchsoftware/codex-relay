@@ -20,11 +20,11 @@ REPO = Path(__file__).resolve().parents[2]
 HEAD, OLD = 'a' * 40, 'b' * 40
 
 
-def test_render_preserves_regular_route_and_limits_bootstrap_to_recover():
+def test_render_preserves_regular_route_and_selects_bootstrap_for_git_lifecycle():
     normal = bootstrap.render(REPO, Path('/opt/example')).decode()
     recovered = bootstrap.render(REPO, Path('/opt/example'), '/var/lib/example/controllers/' + HEAD).decode()
     assert '--installed-source' not in normal
-    assert 'if [[ "$1" == git:recover:* ]]' in recovered
+    assert 'if [[ "$1" == git:* || "$1" == recover:* ]]' in recovered
     assert '--installed-source "$PRODUCT_ROOT"' in recovered
     assert 'root = release /' in recovered
     for content in [normal, recovered]:
@@ -66,8 +66,7 @@ def test_bootstrap_only_refreshes_transport_and_rejects_drift(
     template = installed_source / bootstrap.TEMPLATE
     template.parent.mkdir(parents=True)
     # The actual retained release cannot understand the new recover grammar.
-    template.write_bytes(subprocess.check_output(['git', '-C', str(REPO), 'show',
-        '5cac0e4973eaa945b90813ae831724456292a2e0:' + bootstrap.TEMPLATE]))
+    template.write_bytes((REPO / 'deploy/tests/fixtures/historical-5cac/relay-owner-lifecycle.j2').read_bytes())
     original_template = template.read_bytes()
     names = ['owner_lifecycle.py', 'lifecycle.py', 'lifecycle_process.py', 'timing.py', 'config.py', 'installed_config.py',
              'deployment_lock.py', 'git_intent.py', 'repository_source.py']
@@ -131,21 +130,28 @@ def test_bootstrap_only_refreshes_transport_and_rejects_drift(
         assert (install / 'current').readlink() == before
         controller = root / 'var/lib/fixture/owner-lifecycle-controllers' / HEAD
         assert final == bootstrap.render(controller, install, controller)
-        request = 'git:recover:' + OLD + ':' + HEAD + ':31'
-        selected = subprocess.run([str(helper), request], text=True, capture_output=True, timeout=15)
-        assert selected.returncode == 0, selected.stderr
-        assert json.loads(selected.stdout.removeprefix('BOOTSTRAP_SELECTED=')) == [
-            request, '--installed-source', str(installed_source)]
-        # A normal command still reaches installed code, never the bootstrap controller.
-        normal = subprocess.run([str(helper), 'stop:' + OLD + ':' + HEAD],
+        for action in ['apply', 'recover']:
+            request = 'git:' + action + ':' + OLD + ':' + HEAD + ':31'
+            selected = subprocess.run([str(helper), request], text=True, capture_output=True, timeout=15)
+            assert selected.returncode == 0, selected.stderr
+            assert json.loads(selected.stdout.removeprefix('BOOTSTRAP_SELECTED=')) == [
+                request, '--installed-source', str(installed_source)]
+        # Retired lifecycle verbs cannot select either executed source.
+        normal = subprocess.run([str(helper), 'git:stop:' + OLD + ':' + HEAD + ':31'],
                                 text=True, capture_output=True, timeout=15)
         assert 'BOOTSTRAP_SELECTED=' not in normal.stdout
         assert 'RELAY_OWNER_LIFECYCLE_BLOCKED=' in normal.stderr
         assert bootstrap.bootstrap(config, HEAD, filesystem_root=root) == HEAD
         assert helper.read_bytes() == final
+        # An interrupted full Apply may refresh its helper before current moves.
+        # Re-running the supported bootstrap reuses the already sealed source.
+        helper.write_bytes(bootstrap.render(REPO, install))
+        helper.chmod(0o750)
+        assert bootstrap.bootstrap(config, HEAD, filesystem_root=root) == HEAD
+        assert helper.read_bytes() == final and (install / 'current').readlink() == before
         expected_fetches = [('example/product', HEAD), ('example/product', OLD)]
-        assert fetches == (expected_fetches + [('example/product', prior_revision)] + expected_fetches
-                           if normal_helper_refreshed == 'prior' else expected_fetches * 2)
+        assert fetches == (expected_fetches + [('example/product', prior_revision)] + expected_fetches * 2
+                           if normal_helper_refreshed == 'prior' else expected_fetches * 3)
         (controller / 'deploy/owner_lifecycle.py').write_text('# modified\n')
         with pytest.raises(ValueError, match='bootstrap-controller-drift'):
             bootstrap.bootstrap(config, HEAD, filesystem_root=root)

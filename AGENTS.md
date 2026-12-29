@@ -72,334 +72,200 @@ no additional instruction sources or exceptions to required project reading.
 
 ## Conversation role at startup
 
-Resume the original role and assignment. Preserve explicit initial roles,
-bound handoffs, Controller admissions and caller-assigned child roles.
-
-For a fresh, unassigned Codex Relay root, use the actual project environment.
-
-| Project environment | Default role |
-| --- | --- |
-| Debian (Standard or Privileged) | [Task Coordinator](docs/codex/task-coordinator.md) |
-| Local Windows, other or unknown | [Project Manager](docs/codex/project-manager.md) |
-
-A Windows App connected to Debian uses the Debian default. WSL or SSH shell
-commands leave the role and assignment intact. Task Coordinator waits for one
-explicit work assignment; a routine inquiry needs no Issue. Project Manager
-stays the owner's single contact for delegated work and launches through the
-supported route, without directly dispatching a Task Developer or Reviewer.
-Preserve supplied exact titles. Role choice grants no execution, access,
-approval, publication or deployment authority.
+Preserve explicit initial roles, bound handoffs and caller-assigned child roles.
+For a fresh unassigned root, Debian (Standard or Privileged) defaults to
+[Task Coordinator](docs/codex/task-coordinator.md); local Windows, other or unknown
+environments default to [Project Manager](docs/codex/project-manager.md).
+A Windows App connected to Debian uses the Debian default. Shell transport does
+not change the role. Task Coordinator waits for one explicit assignment; routine
+inquiries need no Issue. PM stays the owner's single contact for delegated work
+and launches through the supported App route, without directly dispatching Task
+Developer or Reviewer. Preserve supplied exact titles. A role grants no execution,
+access, publication, approval, deployment, merge or closure authority.
 
 Use [Using FPF Library](docs/using-fpf-library.md) when framing or materially
-revising a Task, advising the owner on a substantive choice, making a significant
-design decision, or independently reviewing a material solution. Assess applicability
-and challenge the framing, alternatives and allocation of responsibility.
+revising a Task, advising on a substantive choice, making a significant design
+decision or independently reviewing a material solution. Assess applicability,
+challenge framing and compare alternatives and responsibility allocation.
 
-These instructions govern **owner-authorized Relay/Codex development**. The
-[product user manual](vibevm/vibepacks/org.jresearch.ai/codex-relay/v12.1.0/skill/references/workflow.md#owner-acceptance-and-execution-routes)
-also defines owner acceptance and ordinary authorized standalone/manual work;
-Controller admission/publication rules remain scoped to that retained route;
-new Relay work follows the local Native contract. Ordinary
-human contributors use [CONTRIBUTING.md](CONTRIBUTING.md); they do not need
-Task/Step admission, an installed Relay consumer or Codex UI tools to propose
-a change.
+## Native workflow and authority
 
-## Select the execution workflow
+The [Native contract](docs/codex/native-workflow.md#route-and-authority) is the
+sole current execution route. Current tracked requirements live in the Issue;
+preserve attributable owner choices, ordinary PR/review evidence and concise
+reports. No service fields, formal Decisions, Step allocation, admission,
+machine Outcome or executable CR are required. Discussion and preparation do
+not authorize execution. Ordinary human contributors use [CONTRIBUTING](CONTRIBUTING.md).
 
-Apply the [route and authority binding](docs/codex/native-workflow.md#route-and-authority)
-first. Native is the default and sole execution route for new Relay work. The accepted
-local Native contract is outside the Shared Task Handoff lifecycle under TH-001;
-Relay's [own generated ChatGPT Instructions integration](chatgpt/README.md) is
-retired under the explicit #407 owner amendment. Other consumers retain their
-applicable conditional TH-029 obligations.
-Preserve applicable common topics and existing Controller and standalone/manual
-assignments under their original frozen authority and recovery bindings. Retained
-runtime services do not offer a fresh Controller route. Discussion, authoring and
-preparation do not themselves authorize execution.
+Controller execution, legacy Writer publication and the Rust Reviewer MCP are
+retired under [#414](https://github.com/jresearchsoftware/codex-relay/issues/414).
+Both GitHub Apps and the Native Broker remain. Do not redispatch an unresolved
+old attempt as Native or fabricate a new result for it. Identify and settle
+outstanding operations through their exact frozen source and authority before
+withdrawing an existing shared installation; see [transition obligations](docs/legacy-retirement.md).
+An open historical PR alone does not establish an active attempt. Preserve
+historical evidence, released payloads and useful work. This source change
+performs no consumer rollout, Apply, release, shared access change or PROD action.
+Increment B #413 is accepted and its single Native Skill and six roles remain.
+External consumer migration under #367 remains separate.
 
 ## Shared governance and Relay routing
 
-Relay explicitly adopts all eleven complete applicable Shared Governance **12.5.2**
-protocols, accepted source `d17349760d881bad43d7e50f313ef8e53920b797`,
-distribution `ba48b4cd587c4d42a3241d7b85a115964964bb39`.
-Read each complete topic when triggered; conditional loading excludes no clauses:
+Relay adopts all eleven complete applicable Shared Governance **12.5.2** protocols,
+accepted source `d17349760d881bad43d7e50f313ef8e53920b797`, distribution
+`ba48b4cd587c4d42a3241d7b85a115964964bb39`. Read complete triggered topics;
+conditional loading excludes no clauses:
 
 - [Context loading](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/context-loading.md): startup, complete relevant context and mutable refresh.
-- [Task handoff](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/task-handoff.md): Task execution, results, acceptance and continuation.
+- [Task handoff](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/task-handoff.md): only where that lifecycle is adopted; local Native is outside it under TH-001.
 - [Independent review](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/independent-review.md): substantive assessment, evidence, findings and rereview.
 - [Contract/decision maintenance](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/contract-and-decision-maintenance.md): material operator changes, durable decisions and same-change guidance.
 - [Proportional controls](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/proportional-controls.md): controls, operator cost and existing proof.
 - [Requirement authority](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/requirement-authority.md): binding requirements versus engineering choices.
-- [Package versioning](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/package-versioning.md): Relay Skill/package release and dependency lifecycle.
-- [Producer self-adoption](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/self-adoption.md): Relay instruction, Skill and boot candidates.
-- [GitHub repository governance](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/github-repository-governance.md): workflow and protection decisions, including GH-014 for relevant optional settings choices.
-- [Small improvements](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/small-improvements.md): deferred capture, discovery and standing inclusion at the first suitable source-changing opportunity. Analysis-only work skips the scan.
-- [Human command interaction](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/human-command-interaction.md): one self-contained next action and one coherent copyback when asking a person to run commands or perform administration.
+- [Package versioning](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/package-versioning.md): package release and dependency lifecycle.
+- [Producer self-adoption](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/self-adoption.md): instruction, Skill and boot candidates.
+- [GitHub repository governance](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/github-repository-governance.md): workflow/protection decisions, including GH-014 for relevant optional settings.
+- [Small improvements](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/small-improvements.md): discovery and standing bounded inclusion at suitable source-changing opportunities; analysis-only work skips the scan.
+- [Human command interaction](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/human-command-interaction.md): one self-contained next human action and coherent copyback.
 
-These are the single portable rule owners. The
-[Relay bindings](docs/relay-guidance-ownership.md) retain native authority,
-actors and supported product behavior. Read [architecture](docs/architecture.md)
-for orchestration/trust changes, the affected component contract for API changes,
-[CONTRIBUTING](CONTRIBUTING.md) for validation, and deployment/subagent
-contracts when those surfaces are active. The canonical authored user manual is
-[the product Skill](packages/codex-relay/skill/SKILL.md).
-[Native self-adoption](docs/self-adoption.md) supplies committed ready files;
-freeze accepted source guidance independently of candidate routes.
-The [bounded legacy closure binding](docs/relay-guidance-ownership.md#temporary-legacy-closure-binding)
-separates this project adoption from installed product behavior. The
-[Small Improvements binding](docs/relay-guidance-ownership.md#small-improvements-binding)
-retains Relay's native scope, tracker and closure authority.
+These are the portable rule owners. [Local bindings](docs/relay-guidance-ownership.md)
+retain actors, Native authority and supported behavior. Read [architecture](docs/architecture.md)
+for orchestration/trust changes, affected component contracts for API changes,
+[CONTRIBUTING](CONTRIBUTING.md) for validation, and deployment/subagent contracts
+when active. The [product Skill](packages/codex-relay/skill/SKILL.md) owns the
+current product manual. [Self-adoption](docs/self-adoption.md) supplies committed
+ready files; freeze accepted guidance independently of candidate routes.
 
-For an already-admitted legacy operation, the live Issue body retains its original
-canonical Task role under that operation's frozen source contract. Keep current
-requirements, owner corrections, scope/boundary decisions and task status in
-that body. Comments hold discussion, evidence, Outcomes, handoffs and history;
-they must not become a competing current Task contract. Native Change Requests
-retain their existing remediation authority.
+RA-007 binds this conversation to Relay's declared project scope. In ChatGPT,
+route a bare project link with no established purpose before substantive
+inspection. For a foreign link, name both projects and stop. Explicit external
+reads, relevant evidence and ordinary contribution proposals remain permitted.
+Control of a separately governed project needs a compact handoff to its own
+context. Unqualified Task/status/priority queries default to Relay. Preserve
+explicit accepted multi-repository scope and already authorized local work.
 
-Apply Shared RA-007 to project context: this conversation acts for the declared
-Relay project scope. In ChatGPT, route a bare project link with no stated or
-established purpose before substantive inspection. For a foreign link, name
-both projects and stop there. Explicit cross-project reads, relevant external
-evidence and ordinary contribution proposals remain permitted within scope.
-Controlling a separately governed project requires a compact handoff to its own
-project context, even when requested.
-Unqualified Task/status/priority queries default to Relay. Preserve explicitly
-accepted multi-repository scope and already authorized local work.
-
-All human-readable GitHub publication for this repository is in English,
-including Issue and PR titles/bodies, Codex Outcomes and handoffs, ordinary
-comments, and native Reviewer APPROVE / REQUEST_CHANGES bodies. Interactive
-owner/ChatGPT discussion and review previews may use the owner's preferred
-language; do not copy that language into GitHub publication. Literal evidence,
-logs, identifiers and quoted external text may retain their original language
-when necessary.
+All human-readable GitHub publication is in English, including Issue/PR titles,
+bodies, ordinary comments, handoffs and Reviewer bodies. Interactive discussion
+may use the owner's language. Literal evidence and identifiers may retain their
+original language where necessary. Keep private routing IDs and histories out of public records.
 
 ## Relay-local Native overlay
 
-The single versioned Codex Relay Skill supplies portable Native workflow and role
-semantics. For this repository, also read [the local Native binding](docs/codex/native-workflow.md)
-and the assigned guide through [role cards](docs/codex/role-cards.md). These local
-additions retain Relay authority, FPF, validation, trusted publication, profiles
-and protected operations; consumers do not inherit them by installing the Skill.
-
-## Task identity and startup rename
-
-For new Native work, use the [Native authority and intake](docs/codex/native-workflow.md#route-and-authority):
-current Issue requirements for tracked work, attributable owner choices, ordinary
-PR/review evidence and concise reports. Short inquiries need no Issue; substantive
-research, operational results and multiple PRs use their actual deliverables.
-There are no mandatory Native service fields, formal Decisions, Step allocation,
-admission, machine Outcomes or executable CRs. PM maintains agreed Issue prose
-and closes verified completed Issues. Preserve private routing outside public
-records. The following retained route applies only to original Controller work and
-old manual handoffs.
-
-Retained Controller work must read the complete
-[Task identity and startup rename procedure](docs/codex/controller-identity.md)
-before authoring/using its identity, metadata, dispatch or manual handoff.
-That procedure preserves the original authority, closure, Step/title, launch
-readback and one-shot rename obligations. The root anchor remains navigation;
-this relocation changes neither admission nor existing assignment terms.
+The single versioned Codex Relay Skill supplies portable Native workflow and six
+role procedures. For this repository, also read the [local Native binding](docs/codex/native-workflow.md)
+and assigned guide through [role cards](docs/codex/role-cards.md). These additions
+retain Relay authority, FPF, validation, trusted publication, profiles and
+protected operations; consumers do not inherit them by installing the Skill.
 
 ## Canonical checkout and safe Git handoff
 
-For repository changes assigned to Codex, Codex owns the implementation branch,
-commit and PR flow. ChatGPT/owner orchestration must not create implementation
-branches, commits or PRs unless the owner explicitly requests it. Automatic
-workers still delegate GitHub publication to trusted Writer.
+Codex owns the assigned implementation branch, commits and PR flow. PM/owner
+orchestration must not create those unless the owner explicitly requests it.
+Developer publishes through the installed Native Writer client. Use a distinct
+branch per independent change and preserve every unrelated worktree.
 
-The canonical Task may authorize implementation continuation on an existing
-task branch and its current PR when one exists through the current charter and
-trusted Task Decisions resolved into the admission snapshot, as described in
-the [controller contract](controller/README.md#issue-authorized-implementation-continuation).
-This preserves Issue authority and implementation identity without a Reviewer
-CR or its integration-merge permission. Replay/recovery of an admitted attempt
-keeps Step; a genuinely new schema-v4 execution receives a fresh admitted Step.
-Exact already-admitted old operations retain their original source, authority
-and Step; they do not create a fresh legacy phase. Manual handoff retains its
-full copyable prompt and visible
-canonical identity/pointer; folding changes presentation only.
+For an existing PR, first read its live repository, branch, base and required
+SHA. Inspect checkout/worktrees, dirty state and unpublished commits. Safely
+fetch its canonical branch and switch only with local work preserved; a clean
+branch that only lags may fast-forward. Compare local canonical HEAD and refreshed
+remote with the required SHA. An incidental starting branch is not a mismatch.
+Never reset, force-push, discard, absorb unrelated work or replace branch/PR to
+satisfy a gate. A real mismatch or unsafe unpublished work is a boundary.
 
-Before applying an existing PR's starting-head gate, read its live repository,
-branch, base and required SHA. Inspect the current checkout, worktrees, dirty
-state and unpublished commits. Safely fetch the canonical branch and switch
-to it only when local work is preserved; a clean branch that only lags can be
-fast-forwarded. Then compare both local canonical HEAD and refreshed remote
-head with the required SHA. An incidental initial branch is not a mismatch.
-Never reset, force-push, discard, absorb unrelated work or replace the branch/PR
-to satisfy a gate. A real mismatch or unsafe unpublished work is a concrete
-boundary. Trusted normalization applies before worker access; a model-modified
-worker checkout must still use the trusted import boundary below.
+Before any terminal return, preserve useful task work in substantive commits
+and publish safe authorized unpushed commits to its branch. Leave unrelated
+changes untouched. Remove only confirmed disposable residue; ignore repeatable
+generated artifacts without hiding work. State wholly inside owned disposable
+TEST follows [TEST authority](docs/execution-policy.md#test-environment-authority).
+If safe commit/push is impossible, identify exactly what remains local and the
+branch, permission, authority or security boundary. Do not create empty or
+metadata-only status commits. Explain material warnings even for green results.
 
-Before any terminal result, including BLOCKED, reconcile task-owned changes
-and preserve useful progress in substantive commits. Publish safe, authorized
-unpushed task commits to the existing task branch; automatic workers hand them
-to Writer. Leave unrelated changes untouched. Remove only confirmed disposable
-residue; use ignores for repeatable generated artifacts without hiding work.
-State wholly inside owned disposable TEST follows
-[TEST Environment Authority](docs/execution-policy.md#test-environment-authority);
-cleanup there does not require individual-file ownership proof or preservation
-of disposable state. Preserve useful product-source work and ordinary
-worker/Writer collection and publication evidence.
-If a safe commit/push or clean handoff is impossible, report exactly what stays
-local and the authority, branch, permission or security boundary. Never create
-empty or metadata-only commits merely to record status. Explain material
-execution warnings even when the result is green.
+Scan every introduced path, mode and blob before publication. Keep the assigned
+repository and credential boundary explicit; never run a trusted privileged Git
+operation against untrusted model-modified metadata.
 
-## Execution context and shells
+## Execution context and protected effects
 
-Identify the actual execution environment and use the shortest qualified
-transport that preserves the admitted implementation and authority boundary.
-Read the detailed [execution environment and shell routing](CONTRIBUTING.md#execution-environment-and-shell-routing)
-rules just in time when command routing, WSL/native-filesystem behavior or
-PowerShell/native failure propagation matters. A transport choice grants no
-additional credential or production authority. Protected operations outside
-disposable TEST retain their source-controlled entrypoints; shell and tool
-choice inside its sandbox follows
-[TEST Environment Authority](docs/execution-policy.md#test-environment-authority).
+Use the actual environment and shortest qualified transport; read
+[shell routing](CONTRIBUTING.md#execution-environment-and-shell-routing) when
+command routing, native-filesystem behavior or failure propagation matters.
+Transport grants no credential or production authority. Protected operations
+outside disposable TEST use their source-controlled entrypoints.
 
-For manual Codex on the owner's workstation, including Windows or NFS-mounted
-local source files, ordinary source-file ACL inheritance, group permissions,
-ownership and best-effort file modes are outside the file-at-rest audit scope:
-do not block, warn, note or report them. Private copies and mode tightening are
-optional; failure to tighten local modes does not stop work. Do not change
-original owner-file permissions without authorization. Preserve protection
-against actual secret exposure, tampering, remote/protected operations and
-explicit security requirements. This exception does not extend to Debian/server,
-CI, shared or cloud execution.
+For manual Codex on the owner's workstation, including Windows/NFS source,
+ordinary source-file ACL inheritance, group permissions, ownership and best-effort
+modes are outside the file-at-rest audit scope. Do not block, warn or report them.
+Private copies/mode tightening are optional; do not change original owner-file
+permissions without authorization. Actual exposure, tampering and explicit
+security requirements still bind. This exception excludes Debian/server, CI,
+shared and cloud execution.
 
-## Work within the admitted goal
+For product changes needing a later owner-controlled Apply, check routine
+[Codex CLI maintenance](docs/codex/cli-integration.md#relay-development-maintenance-policy)
+once per implementation cycle even when Apply is outside completion scope.
+Compatible bumps belong in the same Task/PR; capability review is a separate
+owner choice. This grants no Apply authority.
 
-For Relay product changes that will require a subsequent owner-controlled Apply
-after accepted merge, check routine Codex CLI maintenance once per implementation
-cycle under the
-[CLI maintenance policy](docs/codex/cli-integration.md#relay-development-maintenance-policy).
-This applies even when Apply is not a Task completion action and grants no Apply
-authority. Compatible bumps belong in the same Task/PR under that standing
-authority;
-periodic capability review is a separate owner-selected process. This is Relay
-development policy, not a downstream consumer requirement.
+Follow [progress-bounded execution](docs/execution-policy.md): continue safe
+in-scope diagnosis, fixes and validation; stop affected actions on uncertain
+scope, protected effects or prior external mutation. Preserve useful progress.
+Keep required implementation and authorized qualification coherent before
+independent acceptance. Target choice does not expand permissions. Owned
+disposable TEST has operational control under its standing authority while
+preserving PROD, other users and shared services.
 
-Use the canonical [progress-bounded execution policy](docs/execution-policy.md)
-for correction, stop, prior-state and work-preservation decisions.
-
-For retained Controller work, its original contract selects automatic or
-admitted manual execution when available. New Relay work follows Native with
-Standard as the ordinary target. Existing expressly authorized standalone/manual assignments retain their
-route in the Task workflow guide. Manual work is especially useful for required
-capabilities unavailable to the worker, protected operations outside disposable
-TEST authority, or human judgment or choice. This includes protected root
-qualification and live host/environment mutation outside that sandbox.
-When implementation and protected/manual qualification are both required to
-accept one Task objective, keep implementation, tests, fixes and authorized qualification within one
-coherent assignment before independent acceptance. Native target selection
-follows the PM delegation; retained Controller work keeps its original Step. Preserve distinct owner,
-source-acceptance, installation, credential and original-attempt native
-authorization boundaries. Route selection never expands Task/CR authority or
-overrides the progress-bounded execution stops above. An
-execution that owns disposable TEST has full operational control over its TEST
-effects under the standing
-[TEST Environment Authority](docs/execution-policy.md#test-environment-authority).
-This can include TEST-specific configuration of shared services when the
-execution preserves PROD and other non-TEST users and operates within its
-established administrative authority.
-
-For ordinary owner-admitted Relay/Codex work, the default model is
-`gpt-6.1-sol`, the default reasoning effort is `xhigh` and the default Subagents
-permission is `On`. Explicit live Task or Change Request values override these
-defaults; explicit consumer configuration remains owner-controlled. Subagent use
-remains discretionary and evidence-driven; permission does not weaken scope,
-authority, exact-head, publication, production, credential or protected-boundary
-rules. These defaults do not authorize nested Relay execution or retry loops.
+The default requested profile is `gpt-6.1-sol / xhigh / Subagents On`. Explicit
+live assignment values prevail; consumer configuration remains owner-controlled.
+Report actual model/effort only when runtime telemetry exposes it, otherwise
+`UNAVAILABLE`. Requested values do not prove actual execution.
 
 ## Shared subagent workflow
 
-Relay explicitly adopts the installed passive `org.jresearch.ai/landscape-subagents`
-**1.1.0** flow for its own development guidance. When Subagents is On and the
-Task and runtime permit delegation, read its complete
-[policy](vibevm/vibedeps/org.jresearch.ai.landscape-subagents/1.1.0/vibevm/vibespecs/protocols/subagents.md)
-before substantial work. This continues the accepted useful proactive delegation
-policy at every supported parent effort, without a helper quota or an Ultra
-requirement. Zero helpers remains valid when useful independent work is absent.
-The [local binding](docs/codex/SUBAGENTS.md) retains Relay authority and the
-migration accounting; the installed flow is the sole reusable policy owner.
-Keep the adopted version and admitted profiles stable throughout the Task.
-Local Task/CR authority, execution boundaries and Writer/Reviewer separation
-override reusable recommendations. Delegation grants no nested Relay execution,
-publication, credentials, deployment or independent acceptance authority.
-An inner correction does not itself need a new Issue, Step or execution.
-A manual task may publish through its explicitly authorized owner channel;
-an automatic worker delegates publication to Writer.
+Relay adopts passive `org.jresearch.ai/landscape-subagents@1.1.0`. With Subagents
+On and permitted delegation, read the complete [policy](vibevm/vibedeps/org.jresearch.ai.landscape-subagents/1.1.0/vibevm/vibespecs/protocols/subagents.md)
+before substantial work. Use useful proactive delegation without a quota; zero
+helpers is valid where independent work adds no value. The [local binding](docs/codex/SUBAGENTS.md)
+retains scope, authority and independence. Keep adopted versions and assigned
+profiles stable. Helpers supply evidence, not independent acceptance. Delegation
+grants no nested Relay execution, credentials, publication, deployment or new
+external authority.
 
 ## Model recommendation references
 
-For Task model/effort recommendation or evidence assessment, consult the installed
-[selection guidance](vibevm/vibedeps/org.jresearch.ai.landscape-model-guidance/1.1.0/vibevm/vibespecs/protocols/model-selection.md)
-and, when assessing its factual basis, the
-[dated evidence](vibevm/vibedeps/org.jresearch.ai.landscape-model-guidance/1.1.0/vibevm/vibespecs/reference/evidence.md).
-This passive **1.1.0** reference supplies advice for owner selection, not automatic
-adoption of recommendations. Unrelated work skips that detail. Relay's existing
-`gpt-6.1-sol / xhigh / Subagents On` development defaults, explicit Task/CR
-profiles, consumer configuration and allowlists remain authoritative. Any actual
-policy/default change requires distinct explicit owner authority. Installation
-or reading never reselects an admitted parent or child, configures a client or
-enables a dynamic runtime router. See [VibeVM maintenance](docs/vibevm.md) for
-reviewed version selection, candidate separation and rollback.
+For model/effort advice read [selection guidance](vibevm/vibedeps/org.jresearch.ai.landscape-model-guidance/1.1.0/vibevm/vibespecs/protocols/model-selection.md),
+and its [dated evidence](vibevm/vibedeps/org.jresearch.ai.landscape-model-guidance/1.1.0/vibevm/vibespecs/reference/evidence.md)
+when assessing its factual basis. This passive 1.1.0 reference advises owner
+selection; it does not change defaults, assigned profiles, consumer configuration
+or allowlists. Unrelated work skips it. Any actual policy/default change needs
+explicit owner authority. Reading never reselects an assigned participant or
+configures a runtime router. See [VibeVM maintenance](docs/vibevm.md).
 
 ## Material User/Operator Contract Change Gate
 
-Apply the complete shared Contract/Decision Maintenance protocol. For Native,
-preserve explicit material owner choices and rationale in the current Issue and
-attributable ordinary discussion; PM cannot change the agreed goal, reserved
-product choices or protected boundaries. Retained Controller work records
-authorization in the original Issue/CR, or stable v4 charter and trusted
-Decision resolved into admission; retained v3 keeps its complete Request.
-Unauthorized material behavior is `OWNER_DECISION_REQUIRED` and blocks native
-approval. Review changed supported Relay commands, manual/automatic routes,
-actors, statuses, Outcomes and recovery through CD-003/004 and the native
-authority binding.
+Apply complete shared CD/RA/PC. Preserve material owner choices and rationale in
+current Issue prose and attributable discussion. PM cannot change the agreed
+goal, reserved choices or protected boundaries. Unauthorized material behavior
+is `OWNER_DECISION_REQUIRED` and blocks approval. Review changed commands,
+routes, actors, statuses and recovery through CD-003/004 and Native authority.
 
-## Independent review and finding provenance
+## Independent review and minimum sufficient ceremony
 
-For retained Controller review, read the canonical [review and finding-provenance
-contract](reviewer/README.md#independent-review-and-finding-provenance).
-Native review follows its [local review contract](docs/codex/native-workflow.md#review-and-integrate).
-Independent acceptance stays bound to the complete current result and agreed
-requirements; source PR approval uses the exact full head; implementation helpers and deterministic checks supply evidence.
-The material user/operator contract-change gate above remains binding.
+Native review follows its [local contract](docs/codex/native-workflow.md#review-and-integrate).
+Acceptance binds the complete current result and agreed requirements. A source
+PR needs independent approval of its exact full head; helpers and deterministic
+checks supply evidence. Follow [same-change documentation maintenance](CONTRIBUTING.md#keep-workflow-documentation-current)
+without a separate documentation approval process.
 
-## Minimum sufficient ceremony
+Developer owns validation and CI. Review may overlap CI, but required checks,
+material warnings and evidence gaps resolve before final approval. Reuse native
+CI/status records; do not post duplicate PASS comments. Use GH-011 and IR-007/008
+to establish checking obligations and assess optional-check failures and
+unsolicited App suites. Correct clear safe in-scope CI failures and rerun affected
+checks. Publish unavailable evidence, blockers and boundary changes.
 
-Follow the [same-Task documentation-maintenance rule](CONTRIBUTING.md#keep-workflow-documentation-current)
-when changing human-visible workflows or authority contracts. Use the existing
-Task/PR and review; do not introduce a separate documentation approval process.
-
-Use complete shared PC/RA/CD/IR for control proposals, existing proof,
-requirement origin, durable decisions and documentation maintenance. Concrete
-[Relay control bindings](docs/execution-policy.md#proportional-controls-and-operator-usability)
-retain required candidate checks and protected operations.
-
-Developer owns validation and CI; substantive Native review may overlap CI,
-but required checks, validation gaps and material warnings must resolve before
-final approval. Leave reconstructible CI/status results in
-their native records instead of posting another PASS comment or Outcome update.
-Use GH-011 and IR-007/008 to trace requirements, assess completed optional-check
-failures and handle unsolicited App suites under the existing review.
-If CI fails and the next correction is clear, safe and in scope, correct it and
-rerun the relevant validation. Publish material evidence unavailable from those
-records, blockers, authority/boundary changes and required handoff information.
-
-Aggregate related findings, use targeted checks while correcting them, and run
-the required full candidate set once before handoff unless a later change or
-new failure justifies repetition. Close active references when moving an
-entrypoint, identifier, shell or execution context. Deterministic PASS does not
-replace independent judgment. Keep inner corrections within the admitted goal
-and the progress-bounded stops above.
-
-CD-005–007 owns promotion and same-change documentation. Retained Controller executable
-Task authority uses its trusted Decision/legacy compatibility mechanisms;
-component policy belongs in the existing owning contract.
-
-For all Relay work, read the [product boundaries and validation handoff](vibevm/vibespecs/boot/90-user.md#preserve-the-product-boundaries)
-in the project boot lane. They continue this repository's development policy.
+Aggregate related findings, use targeted checks while correcting, then run the
+applicable full candidate set once before handoff unless later change/failure
+justifies repetition. Close active references when moving an entrypoint or
+identifier. Deterministic PASS does not replace independent judgment. Read the
+[product boundaries and validation handoff](vibevm/vibespecs/boot/90-user.md#preserve-the-product-boundaries).

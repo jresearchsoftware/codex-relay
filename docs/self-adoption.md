@@ -7,7 +7,7 @@ This document supplies the native materialization, accepted-source binding and
 recovery mechanics. [AGENTS](../AGENTS.md) and the
 [ownership mapping](relay-guidance-ownership.md) bind the other adopted topics.
 
-The first-party `org.jresearch.ai/codex-relay` **13.0.0** candidate uses the
+The first-party `org.jresearch.ai/codex-relay` **13.0.0** accepted distribution uses the
 single native export. Registry, slot, lock, boot index, projected native Skill
 and six thin Codex roles travel together. The same reviewed distribution serves
 Relay and ordinary consumers; local development additions remain separately
@@ -17,7 +17,7 @@ The native product's `>=12.1.0` floor covers GH-014 and HC-001–003. Current
 source-time Publisher evidence selects exact Shared 12.5.2 and is excluded from
 the thin public package. The
 [release classification](relay-guidance.md#version-and-provenance) explains
-the MAJOR from accepted 12.1.0. Frozen 12.1.0 and earlier registry payloads
+the MAJOR from accepted 12.1.0. Frozen 13.0.0 and earlier registry payloads
 and the historical standalone artifact preserve their bytes. Source acceptance, publication, installed activation
 and consumer adoption remain separate.
 
@@ -35,18 +35,17 @@ or additional owner command. Checkout/pull advances the accepted ready files.
 
 Relay's execution binding identifies the independently accepted source commit,
 separately from candidate root/nested AGENTS, boot, Skills and role definitions.
-Task #367 freezes increment A's accepted source
-`aab3981e762ee5188041f4cc836076df5c1ed5cb` before candidate routes. Its six-role
-Native distribution is a proposal until independent acceptance and integration;
-its files cannot govern their own development or assessment. The original
-28 December assignment held APPROVE for substantive owner discussion and
-authorized no integration or publication. The [29 December owner resolution](https://github.com/jresearchsoftware/codex-relay/issues/367#issuecomment-8179883982)
-records completed deliberation and bounded consumer qualification. The current
-Issue authorizes final independent acceptance if warranted, guarded PM merge
-and standard automatic Shared Publisher publication of Relay 13.0.0 after
-successful main CI. The Developer continuation still executes no merge,
-closure, release, Apply or consumer change; actual publication and remaining
-completion conditions require their own verified results.
+Task #367 increment B was accepted at
+`5ba1b9651132285c4e692dcfe13623c94704e89c` and its 13.0.0 Native package
+was published. Its original development binding was increment A
+`aab3981e762ee5188041f4cc836076df5c1ed5cb`; that provenance remains unchanged.
+The #414 continuation freezes accepted 5ba1b96 guidance independently of its
+candidate files, preserves the original #414 requirements and authority from
+`c7460990234cd046b95fe33218a1c0fcc4d83c17`, and integrates B's single Skill and
+six roles. The unchanged public export retains immutable 13.0.0; see the
+[byte comparison and package impact](relay-guidance.md#task-414-continuation-against-published-1300).
+Local integration and qualification perform no remote PR merge, release, shared
+installation withdrawal or external consumer migration.
 
 The following bindings preserve earlier source and attempt evidence; their
 historical delivery descriptions do not reactivate retired new-release paths.
@@ -208,7 +207,7 @@ verified projected files, and preserve local additions.
 stage/check only the **22-file** public inventory at
 `vibevm/vibepacks/org.jresearch.ai/codex-relay/v13.0.0`, excluding the source-time
 closure. It performs no resolution or Skill installation and preserves/reports
-unknown files. It does not rewrite frozen accepted versions through `v12.1.0`.
+unknown files. It does not rewrite frozen accepted versions through `v13.0.0`.
 Native VibeVM owns the consumer lock, installed slot/metadata, index, managed
 agent blocks and Skill projection/activation. The **17-file** projected Skill
 comes from that thin package; the bundled role helper owns the six project role
@@ -305,7 +304,7 @@ an authorized manual checkout. Do not change a retained attempt's permissions
 to bypass the failure. A nested disposable
 fixture can qualify projection without claiming checkout adoption. Existing
 projected guidance remains readable. The optional
-[native filesystem probe](codex/cli-integration.md#native-filesystem-probe)
+[native filesystem probe](codex/cli-integration.md#qualification-and-limits)
 distinguishes these cases without a model call.
 
 For planned removal, inspect and remove owned roles using the selected Skill's

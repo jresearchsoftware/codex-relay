@@ -1,120 +1,60 @@
----
-- name: Verify the frozen isolated Runner package before any live role mutation
-  ansible.builtin.command:
-    argv: [/usr/bin/python3, -I, -c, '{{ lookup("file", role_path + "/files/relay-intent-package.py") }}',
-           verify, runner, '{{ relay_intent_stage_root }}', '{{ relay_intent_stage_operation }}',
-           '{{ relay_runner_package_version }}', '{{ relay_runner_package_sha256 }}']
-    stdin: '{{ {"root": relay_runner_root, "archive": relay_runner_package_archive, "user": relay_runner_user, "service": relay_runner_service_name, "packageVersion": relay_runner_package_version} | to_json }}'
-  changed_when: false
-  check_mode: false
-  when: relay_intent_stage_root is defined
-
 - name: Require the pinned runner package and identity contract
   ansible.builtin.assert:
     that:
-      - relay_runner_package_version is match('^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$') and relay_runner_package_version | length <= 128
-      - relay_runner_package_platform == 'linux-x64'
-      - relay_runner_package_url == ('https://github.com/actions/runner/releases/download/v' ~ relay_runner_package_version ~ '/actions-runner-' ~ relay_runner_package_platform ~ '-' ~ relay_runner_package_version ~ '.tar.gz')
-      - relay_runner_package_sha256 is match('^[a-f0-9]{64}$')
-      - relay_runner_repository == relay_github_repository
-      - relay_runner_name in ([relay_general_runner_name, relay_production_runner_name] + (relay_execution_slots | default([]) | map(attribute='runnerName') | list))
-      - >-
-        (relay_runner_registration_scope == 'organization' and
-         relay_deployment_profile == 'production' and
-         relay_runner_name == relay_production_runner_name and
-         relay_runner_registration_group == relay_production_runner_registration_group) or
-        (relay_runner_name in ([relay_general_runner_name] + (relay_execution_slots | default([]) | map(attribute='runnerName') | list)) and
-         relay_runner_registration_scope == relay_general_runner_registration_scope and
-         relay_runner_registration_scope in ['repository', 'organization'] and
-         (relay_runner_registration_scope == 'repository' or
-          (relay_runner_registration_group == relay_general_runner_registration_group and
-           relay_runner_registration_group is match('^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$') and
-           relay_runner_registration_group | lower != relay_production_runner_registration_group | lower)))
-      - relay_runner_labels | length in [1, 2]
-      - relay_runner_labels | select('match', '^[A-Za-z0-9_.-]+$') | list | length == relay_runner_labels | length
-      - relay_runner_labels | unique | list | length == relay_runner_labels | length
-    fail_msg: 'RUNNER_PINNED_PACKAGE_OR_IDENTITY_CONTRACT_INVALID'
-
+    - relay_runner_package_version is match('^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$') and relay_runner_package_version
+      | length <= 128
+    - relay_runner_package_platform == 'linux-x64'
+    - relay_runner_package_url == ('https://github.com/actions/runner/releases/download/v' ~ relay_runner_package_version
+      ~ '/actions-runner-' ~ relay_runner_package_platform ~ '-' ~ relay_runner_package_version ~ '.tar.gz')
+    - relay_runner_package_sha256 is match('^[a-f0-9]{64}$')
+    - relay_runner_repository == relay_github_repository
+    - relay_runner_labels | length in [1, 2]
+    - relay_runner_labels | select('match', '^[A-Za-z0-9_.-]+$') | list | length == relay_runner_labels | length
+    - relay_runner_labels | unique | list | length == relay_runner_labels | length
+    - relay_runner_name == relay_production_runner_name
+    - relay_runner_registration_scope == 'organization'
+    - relay_runner_registration_group == relay_production_runner_registration_group
+    fail_msg: RUNNER_PINNED_PACKAGE_OR_IDENTITY_CONTRACT_INVALID
 - name: Require isolated namespaces for the general instance on a production host
   ansible.builtin.assert:
     that:
-      - relay_runner_user == relay_general_runner_user
-      - relay_runner_group == relay_general_runner_user
-      - relay_runner_root == (relay_install_root ~ '/general-runner')
-      - relay_runner_work_root == (relay_state_root ~ '/general-runner/work')
-      - relay_runner_home == (relay_state_root ~ '/general-runner/home')
-      - relay_runner_service_name == relay_general_runner_service_name
-      - relay_runner_registration_helper_path == (relay_install_root ~ '/relay-general-runner-registration')
+    - relay_runner_user == relay_general_runner_user
+    - relay_runner_group == relay_general_runner_user
+    - relay_runner_root == (relay_install_root ~ '/general-runner')
+    - relay_runner_work_root == (relay_state_root ~ '/general-runner/work')
+    - relay_runner_home == (relay_state_root ~ '/general-runner/home')
+    - relay_runner_service_name == relay_general_runner_service_name
+    - relay_runner_registration_helper_path == (relay_install_root ~ '/relay-general-runner-registration')
     fail_msg: RUNNER_GENERAL_PRODUCTION_NAMESPACE_COLLISION
   when:
-    - relay_deployment_profile == 'production'
-    - relay_runner_name == relay_general_runner_name
-
-- name: Require fixed isolated namespaces for an additional automatic slot
-  ansible.builtin.assert:
-    that:
-      - relay_execution_slot in (relay_execution_slots | map(attribute='id') | list)
-      - relay_execution_slot != 'primary'
-      - relay_runner_root == (relay_install_root ~ '/slots/' ~ relay_execution_slot ~ '/runner')
-      - relay_runner_work_root == (relay_state_root ~ '/slots/' ~ relay_execution_slot ~ '/runner/work')
-      - relay_runner_home == (relay_state_root ~ '/slots/' ~ relay_execution_slot ~ '/runner/home')
-      - relay_runner_service_name == (relay_namespace ~ '-slot-' ~ relay_execution_slot ~ '-runner.service')
-      - relay_runner_registration_helper_path == (relay_install_root ~ '/slots/' ~ relay_execution_slot ~ '/relay-runner-registration')
-    fail_msg: RUNNER_EXECUTION_SLOT_NAMESPACE_COLLISION
-  when: relay_execution_slot | default('primary') != 'primary'
-
+  - relay_deployment_profile == 'production'
+  - relay_runner_name == relay_general_runner_name
 - name: Inspect instance namespaces before changing their ownership
   ansible.builtin.stat:
     path: '{{ item }}'
     follow: false
   loop:
-    - '{{ relay_runner_root }}'
-    - '{{ relay_runner_work_root | dirname }}'
-    - '{{ relay_runner_work_root }}'
-    - '{{ relay_runner_home }}'
+  - '{{ relay_runner_root }}'
+  - '{{ relay_runner_work_root | dirname }}'
+  - '{{ relay_runner_work_root }}'
+  - '{{ relay_runner_home }}'
   register: relay_runner_namespace_paths
-
 - name: Refuse aliased or non-directory instance namespaces
   ansible.builtin.assert:
     that:
-      - not item.stat.exists or (item.stat.isdir and not item.stat.islnk)
+    - not item.stat.exists or (item.stat.isdir and not item.stat.islnk)
     fail_msg: RUNNER_NAMESPACE_UNSAFE
   loop: '{{ relay_runner_namespace_paths.results }}'
   loop_control:
     label: '{{ item.item }}'
-
-# Bootstrap recovery retains this root before check-mode account tasks can
-# materialize relay_group. Still check its type, root owner and mode, and
-# explicitly count the pending group assignment as drift.
-- name: Inspect shared state group in check mode
-  ansible.builtin.command:
-    argv: [getent, group, '{{ relay_group }}']
-  register: relay_runner_shared_state_group
-  changed_when: false
-  failed_when: relay_runner_shared_state_group.rc not in [0, 2]
-  check_mode: false
-  when: ansible_check_mode | bool
-
-- name: Reconcile root-owned shared runner state parent
+- name: Retain the protected Native state parent without a legacy service group
   ansible.builtin.file:
     path: '{{ relay_state_root }}'
     state: directory
     owner: root
-    group: '{{ omit if ansible_check_mode | bool and relay_runner_shared_state_group.rc == 2 else relay_group }}'
+    group: root
     mode: '0755'
     follow: false
-  register: relay_runner_shared_state_directory
-  changed_when: >-
-    relay_runner_shared_state_directory.changed or
-    (ansible_check_mode | bool and relay_runner_shared_state_group.rc == 2)
-
-- name: Report shared state ownership pending the planned relay group
-  ansible.builtin.debug:
-    msg: 'RUNNER_SHARED_STATE_CHECK_MODE_PLAN=group-pending; owner=root; mode=0755; group-enforcement=apply'
-  when:
-    - ansible_check_mode | bool
-    - relay_runner_shared_state_group.rc == 2
-
 - name: Create runner package cache and mutable namespaces
   ansible.builtin.file:
     path: '{{ item.path }}'
@@ -123,11 +63,13 @@
     group: '{{ item.group | default(relay_runner_group) }}'
     mode: '{{ item.mode | default("0750") }}'
   loop:
-    - {path: '{{ relay_runner_package_cache_root }}', owner: root, group: root, mode: '0755'}
-    - {path: '{{ relay_runner_root }}'}
-    - {path: '{{ relay_runner_work_root }}'}
-    - {path: '{{ relay_runner_home }}'}
-
+  - path: '{{ relay_runner_package_cache_root }}'
+    owner: root
+    group: root
+    mode: '0755'
+  - path: '{{ relay_runner_root }}'
+  - path: '{{ relay_runner_work_root }}'
+  - path: '{{ relay_runner_home }}'
 - name: Inspect runner root and registration markers before package reconciliation
   ansible.builtin.stat:
     path: '{{ item }}'
@@ -135,123 +77,99 @@
     get_checksum: false
     get_mime: false
   loop:
-    - '{{ relay_runner_root }}'
-    - '{{ relay_runner_root }}/config.sh'
-    - '{{ relay_runner_root }}/run.sh'
-    - '{{ relay_runner_root }}/bin/Runner.Listener'
-    - '{{ relay_runner_registration_marker }}'
-    - '{{ relay_runner_credentials_marker }}'
+  - '{{ relay_runner_root }}'
+  - '{{ relay_runner_root }}/config.sh'
+  - '{{ relay_runner_root }}/run.sh'
+  - '{{ relay_runner_root }}/bin/Runner.Listener'
+  - '{{ relay_runner_registration_marker }}'
+  - '{{ relay_runner_credentials_marker }}'
   register: relay_runner_initial_paths
   changed_when: false
-
 - name: Refuse ambiguous runner root or partial registration state
   ansible.builtin.assert:
     that:
-      - not relay_runner_initial_paths.results[0].stat.exists or relay_runner_initial_paths.results[0].stat.isdir
-      - not relay_runner_initial_paths.results[0].stat.islnk | default(false)
-      - not (relay_runner_initial_paths.results[4].stat.exists != relay_runner_initial_paths.results[5].stat.exists)
-      - not (relay_runner_initial_paths.results[4].stat.exists and (not relay_runner_initial_paths.results[4].stat.isreg or relay_runner_initial_paths.results[4].stat.islnk | default(false)))
-      - not (relay_runner_initial_paths.results[5].stat.exists and (not relay_runner_initial_paths.results[5].stat.isreg or relay_runner_initial_paths.results[5].stat.islnk | default(false)))
-    fail_msg: 'RUNNER_ROOT_OR_REGISTRATION_STATE_AMBIGUOUS'
-
+    - not relay_runner_initial_paths.results[0].stat.exists or relay_runner_initial_paths.results[0].stat.isdir
+    - not relay_runner_initial_paths.results[0].stat.islnk | default(false)
+    - not (relay_runner_initial_paths.results[4].stat.exists != relay_runner_initial_paths.results[5].stat.exists)
+    - not (relay_runner_initial_paths.results[4].stat.exists and (not relay_runner_initial_paths.results[4].stat.isreg
+      or relay_runner_initial_paths.results[4].stat.islnk | default(false)))
+    - not (relay_runner_initial_paths.results[5].stat.exists and (not relay_runner_initial_paths.results[5].stat.isreg
+      or relay_runner_initial_paths.results[5].stat.islnk | default(false)))
+    fail_msg: RUNNER_ROOT_OR_REGISTRATION_STATE_AMBIGUOUS
 - name: Validate contained native runner directory links before any live executable probe
-  ansible.builtin.command: &relay_runner_native_layout_probe
+  ansible.builtin.command: &id001
     argv:
-      - /usr/bin/python3
-      - -I
-      - -c
-      - |
-        import os, pathlib, re, stat, sys
-        root = pathlib.Path(sys.argv[1])
-        complete = True
-        for name in ('bin', 'externals'):
-            path = root / name
-            if not os.path.lexists(path):
-                complete = False
-                continue
-            if path.is_symlink():
-                target = os.readlink(path)
-                if os.path.isabs(target):
-                    if pathlib.Path(target).parent != root:
-                        raise SystemExit('RUNNER_NATIVE_LAYOUT_UNSAFE; RUNNER_REGISTERED_PACKAGE_REPAIR_REQUIRED; stopped-only')
-                    target = pathlib.Path(target).name
-                if not re.fullmatch(re.escape(name) + r'[.](?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)', target):
-                    raise SystemExit('RUNNER_NATIVE_LAYOUT_UNSAFE; RUNNER_REGISTERED_PACKAGE_REPAIR_REQUIRED; stopped-only')
-                path = root / target
-            if not path.exists() or not stat.S_ISDIR(path.lstat().st_mode):
-                raise SystemExit('RUNNER_NATIVE_LAYOUT_UNSAFE; RUNNER_REGISTERED_PACKAGE_REPAIR_REQUIRED; stopped-only')
-            if path.stat().st_mode & 0o500 != 0o500 or not os.access(path, os.R_OK | os.X_OK):
-                complete = False
-                continue
-            if name == 'externals':
-                runtimes = [child for child in path.iterdir() if re.fullmatch(r'node[0-9]+', child.name)]
-                if not runtimes:
-                    complete = False
-                for runtime in runtimes:
-                    for component in (runtime, runtime / 'bin', runtime / 'bin/node'):
-                        if not component.exists() or component.is_symlink():
-                            complete = False
-                            break
-                        mode = component.lstat().st_mode
-                        if component.name == 'node':
-                            complete = complete and stat.S_ISREG(mode) and mode & 0o500 == 0o500
-                        else:
-                            complete = complete and stat.S_ISDIR(mode) and mode & 0o500 == 0o500
-        print('complete' if complete else 'repair-required')
-      - '{{ relay_runner_root }}'
+    - /usr/bin/python3
+    - -I
+    - -c
+    - "import os, pathlib, re, stat, sys\nroot = pathlib.Path(sys.argv[1])\ncomplete = True\nfor name in ('bin',\
+      \ 'externals'):\n    path = root / name\n    if not os.path.lexists(path):\n        complete = False\n   \
+      \     continue\n    if path.is_symlink():\n        target = os.readlink(path)\n        if os.path.isabs(target):\n\
+      \            if pathlib.Path(target).parent != root:\n                raise SystemExit('RUNNER_NATIVE_LAYOUT_UNSAFE;\
+      \ RUNNER_REGISTERED_PACKAGE_REPAIR_REQUIRED; stopped-only')\n            target = pathlib.Path(target).name\n\
+      \        if not re.fullmatch(re.escape(name) + r'[.](?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)',\
+      \ target):\n            raise SystemExit('RUNNER_NATIVE_LAYOUT_UNSAFE; RUNNER_REGISTERED_PACKAGE_REPAIR_REQUIRED;\
+      \ stopped-only')\n        path = root / target\n    if not path.exists() or not stat.S_ISDIR(path.lstat().st_mode):\n\
+      \        raise SystemExit('RUNNER_NATIVE_LAYOUT_UNSAFE; RUNNER_REGISTERED_PACKAGE_REPAIR_REQUIRED; stopped-only')\n\
+      \    if path.stat().st_mode & 0o500 != 0o500 or not os.access(path, os.R_OK | os.X_OK):\n        complete\
+      \ = False\n        continue\n    if name == 'externals':\n        runtimes = [child for child in path.iterdir()\
+      \ if re.fullmatch(r'node[0-9]+', child.name)]\n        if not runtimes:\n            complete = False\n  \
+      \      for runtime in runtimes:\n            for component in (runtime, runtime / 'bin', runtime / 'bin/node'):\n\
+      \                if not component.exists() or component.is_symlink():\n                    complete = False\n\
+      \                    break\n                mode = component.lstat().st_mode\n                if component.name\
+      \ == 'node':\n                    complete = complete and stat.S_ISREG(mode) and mode & 0o500 == 0o500\n \
+      \               else:\n                    complete = complete and stat.S_ISDIR(mode) and mode & 0o500 ==\
+      \ 0o500\nprint('complete' if complete else 'repair-required')\n"
+    - '{{ relay_runner_root }}'
   become_user: '{{ relay_runner_user }}'
   register: relay_runner_native_layout
   changed_when: false
   check_mode: false
   when: relay_runner_initial_paths.results[0].stat.exists
-
 - name: Inspect the installed runner version before software reconciliation
   ansible.builtin.command:
-    # Runner.Listener creates diagnostics even for --version. Keep probes as
-    # private as the running service, including during read-only check mode.
-    argv: ['/bin/sh', '-c', 'umask 077; exec "$@"', 'relay-runner-version', '{{ relay_runner_root }}/bin/Runner.Listener', '--version']
+    argv:
+    - /bin/sh
+    - -c
+    - umask 077; exec "$@"
+    - relay-runner-version
+    - '{{ relay_runner_root }}/bin/Runner.Listener'
+    - --version
   become_user: '{{ relay_runner_user }}'
   register: relay_runner_package_existing_version
   changed_when: false
   failed_when: false
   check_mode: false
   when:
-    - relay_runner_native_layout.stdout | default('') | trim == 'complete'
-    - relay_runner_initial_paths.results[3].stat.exists
-    - relay_runner_initial_paths.results[3].stat.isreg | default(false)
-    - not relay_runner_initial_paths.results[3].stat.islnk | default(false)
-    - relay_runner_initial_paths.results[3].stat.executable | default(false)
-
+  - relay_runner_native_layout.stdout | default('') | trim == 'complete'
+  - relay_runner_initial_paths.results[3].stat.exists
+  - relay_runner_initial_paths.results[3].stat.isreg | default(false)
+  - not relay_runner_initial_paths.results[3].stat.islnk | default(false)
+  - relay_runner_initial_paths.results[3].stat.executable | default(false)
 - name: Determine whether runner software needs installation or repair
   ansible.builtin.set_fact:
-    relay_runner_package_install_needed: >-
-      {{ relay_runner_native_layout.stdout | default('') | trim != 'complete' or
-         not (relay_runner_initial_paths.results[1].stat.isreg | default(false) and
-                 not relay_runner_initial_paths.results[1].stat.islnk | default(false) and
-                 relay_runner_initial_paths.results[1].stat.executable | default(false)) or
-         not (relay_runner_initial_paths.results[2].stat.isreg | default(false) and
-                 not relay_runner_initial_paths.results[2].stat.islnk | default(false) and
-                 relay_runner_initial_paths.results[2].stat.executable | default(false)) or
-         not (relay_runner_initial_paths.results[3].stat.isreg | default(false) and
-                 not relay_runner_initial_paths.results[3].stat.islnk | default(false) and
-                 relay_runner_initial_paths.results[3].stat.executable | default(false)) or
-         relay_runner_package_existing_version.rc | default(1) != 0 or
-         relay_runner_package_existing_version.stdout | default('') | length > 128 or
-         not (relay_runner_package_existing_version.stdout | default('') | trim is match('^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$')) }}
-
+    relay_runner_package_install_needed: "{{ relay_runner_native_layout.stdout | default('') | trim != 'complete'\
+      \ or\n   not (relay_runner_initial_paths.results[1].stat.isreg | default(false) and\n           not relay_runner_initial_paths.results[1].stat.islnk\
+      \ | default(false) and\n           relay_runner_initial_paths.results[1].stat.executable | default(false))\
+      \ or\n   not (relay_runner_initial_paths.results[2].stat.isreg | default(false) and\n           not relay_runner_initial_paths.results[2].stat.islnk\
+      \ | default(false) and\n           relay_runner_initial_paths.results[2].stat.executable | default(false))\
+      \ or\n   not (relay_runner_initial_paths.results[3].stat.isreg | default(false) and\n           not relay_runner_initial_paths.results[3].stat.islnk\
+      \ | default(false) and\n           relay_runner_initial_paths.results[3].stat.executable | default(false))\
+      \ or\n   relay_runner_package_existing_version.rc | default(1) != 0 or\n   relay_runner_package_existing_version.stdout\
+      \ | default('') | length > 128 or\n   not (relay_runner_package_existing_version.stdout | default('') | trim\
+      \ is match('^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$')) }}"
 - name: Require explicit repair for damaged registered runner software
   ansible.builtin.assert:
     that:
-      - not (relay_runner_package_install_needed | bool and relay_runner_initial_paths.results[4].stat.exists)
-    fail_msg: 'RUNNER_REGISTERED_PACKAGE_REPAIR_REQUIRED; drain and stop the exact runner before bounded software repair'
-
+    - not (relay_runner_package_install_needed | bool and relay_runner_initial_paths.results[4].stat.exists)
+    fail_msg: RUNNER_REGISTERED_PACKAGE_REPAIR_REQUIRED; drain and stop the exact runner before bounded software
+      repair
 - name: Inspect an existing cached runner archive before package reconciliation
   ansible.builtin.stat:
     path: '{{ relay_runner_package_archive }}'
     follow: false
   register: relay_runner_existing_archive
   changed_when: false
-
 - name: Download the pinned official GitHub Actions Runner package
   ansible.builtin.get_url:
     url: '{{ relay_runner_package_url }}'
@@ -259,22 +177,10 @@
     owner: root
     group: root
     mode: '0644'
-    checksum: 'sha256:{{ relay_runner_package_sha256 }}'
+    checksum: sha256:{{ relay_runner_package_sha256 }}
   when:
-    - relay_runner_package_install_needed | bool
-    - relay_intent_stage_root is not defined
-    - not ansible_check_mode | bool or relay_runner_existing_archive.stat.exists
-
-- name: Consume the verified frozen Runner archive without network access
-  ansible.builtin.copy:
-    src: '{{ relay_intent_stage_root }}/runner-package/archive.tar.gz'
-    dest: '{{ relay_runner_package_archive }}'
-    remote_src: true
-    owner: root
-    group: root
-    mode: '0644'
-  when: relay_runner_package_install_needed | bool and relay_intent_stage_root is defined and not ansible_check_mode | bool
-
+  - relay_runner_package_install_needed | bool
+  - not ansible_check_mode | bool or relay_runner_existing_archive.stat.exists
 - name: Install runner archive safety validator
   ansible.builtin.copy:
     src: relay-runner-archive-check.py
@@ -282,60 +188,58 @@
     owner: root
     group: root
     mode: '0755'
-
 - name: Inspect downloaded runner archive
   ansible.builtin.stat:
     path: '{{ relay_runner_package_archive }}'
     follow: false
   register: relay_runner_archive_stat
   changed_when: false
-
 - name: Validate runner archive layout before extraction
   ansible.builtin.command:
     argv:
-      - /usr/bin/python3
-      - '{{ relay_install_root }}/relay-runner-archive-check.py'
-      - '{{ relay_runner_package_archive }}'
-      - '{{ relay_runner_package_version }}'
+    - /usr/bin/python3
+    - '{{ relay_install_root }}/relay-runner-archive-check.py'
+    - '{{ relay_runner_package_archive }}'
+    - '{{ relay_runner_package_version }}'
   register: relay_runner_archive_check
   changed_when: false
   check_mode: false
   when: relay_runner_package_install_needed | bool and relay_runner_archive_stat.stat.exists
-
 - name: Record fresh-host runner package check-mode plan
   ansible.builtin.debug:
-    msg: 'RUNNER_CHECK_MODE_PACKAGE_PLAN=download_verify_extract; version={{ relay_runner_package_version }}; platform={{ relay_runner_package_platform }}; mutable_root={{ relay_runner_root }}'
+    msg: RUNNER_CHECK_MODE_PACKAGE_PLAN=download_verify_extract; version={{ relay_runner_package_version }}; platform={{
+      relay_runner_package_platform }}; mutable_root={{ relay_runner_root }}
   when:
-    - ansible_check_mode | bool
-    - relay_runner_package_install_needed | bool
-    - not relay_runner_archive_stat.stat.exists
-
+  - ansible_check_mode | bool
+  - relay_runner_package_install_needed | bool
+  - not relay_runner_archive_stat.stat.exists
 - name: Refuse package drift or archive validation failure
   ansible.builtin.assert:
     that:
-      - relay_runner_archive_stat.stat.exists or ansible_check_mode | bool
-      - not relay_runner_archive_stat.stat.exists or relay_runner_archive_check.rc == 0
-      - not relay_runner_archive_stat.stat.exists or relay_runner_archive_check.stdout == ('RUNNER_ARCHIVE_VALID version=' ~ relay_runner_package_version ~ ' platform=' ~ relay_runner_package_platform)
-    fail_msg: 'RUNNER_PACKAGE_ARCHIVE_INVALID'
+    - relay_runner_archive_stat.stat.exists or ansible_check_mode | bool
+    - not relay_runner_archive_stat.stat.exists or relay_runner_archive_check.rc == 0
+    - not relay_runner_archive_stat.stat.exists or relay_runner_archive_check.stdout == ('RUNNER_ARCHIVE_VALID version='
+      ~ relay_runner_package_version ~ ' platform=' ~ relay_runner_package_platform)
+    fail_msg: RUNNER_PACKAGE_ARCHIVE_INVALID
   when: relay_runner_package_install_needed | bool
-
 - name: Inspect runner activity before replacing software files
   ansible.builtin.command:
-    argv: [systemctl, is-active, '{{ relay_runner_service_name }}']
+    argv:
+    - systemctl
+    - is-active
+    - '{{ relay_runner_service_name }}'
   register: relay_runner_package_active_state
   changed_when: false
   failed_when: false
   check_mode: false
   when: relay_runner_package_install_needed | bool
-
 - name: Refuse to replace software used by an active or ambiguous runner process
   ansible.builtin.assert:
     that:
-      - relay_runner_package_active_state.stdout | trim in ['inactive', 'failed', 'unknown']
-      - relay_runner_package_active_state.rc in [3, 4]
+    - relay_runner_package_active_state.stdout | trim in ['inactive', 'failed', 'unknown']
+    - relay_runner_package_active_state.rc in [3, 4]
     fail_msg: RUNNER_ACTIVE_PACKAGE_TRANSITION_REQUIRED
   when: relay_runner_package_install_needed | bool
-
 - name: Extract the verified runner package into the dedicated runner namespace
   ansible.builtin.unarchive:
     src: '{{ relay_runner_package_archive }}'
@@ -343,46 +247,40 @@
     remote_src: true
     owner: '{{ relay_runner_user }}'
     group: '{{ relay_runner_group }}'
-  # The instance can write its own root. Never follow its mutable descendants
-  # while extracting as root; package replacement has only instance authority.
   become_user: '{{ relay_runner_user }}'
   when:
-    - not ansible_check_mode | bool
-    - relay_runner_package_install_needed | bool
-
+  - not ansible_check_mode | bool
+  - relay_runner_package_install_needed | bool
 - name: Inspect installed runner entrypoints and version binary
   ansible.builtin.stat:
     path: '{{ item }}'
     follow: false
   loop:
-    - '{{ relay_runner_root }}/config.sh'
-    - '{{ relay_runner_root }}/run.sh'
-    - '{{ relay_runner_root }}/bin/Runner.Listener'
+  - '{{ relay_runner_root }}/config.sh'
+  - '{{ relay_runner_root }}/run.sh'
+  - '{{ relay_runner_root }}/bin/Runner.Listener'
   register: relay_runner_installed_paths
   changed_when: false
-
 - name: Verify complete runner directories after software reconciliation
-  ansible.builtin.command: *relay_runner_native_layout_probe
+  ansible.builtin.command: *id001
   become_user: '{{ relay_runner_user }}'
   register: relay_runner_final_layout
   changed_when: false
   check_mode: false
   failed_when: relay_runner_final_layout.stdout | trim != 'complete'
   when: not ansible_check_mode | bool or not relay_runner_package_install_needed | bool
-
 - name: Require installed runner entrypoints to be regular executable files
   ansible.builtin.assert:
     that:
-      - item.stat.exists
-      - item.stat.isreg
-      - not item.stat.islnk | default(false)
-      - item.stat.executable | default(false)
-    fail_msg: 'RUNNER_REQUIRED_ENTRYPOINT_MISSING_OR_UNSAFE'
+    - item.stat.exists
+    - item.stat.isreg
+    - not item.stat.islnk | default(false)
+    - item.stat.executable | default(false)
+    fail_msg: RUNNER_REQUIRED_ENTRYPOINT_MISSING_OR_UNSAFE
   loop: '{{ relay_runner_installed_paths.results }}'
   loop_control:
     label: '{{ item.item }}'
   when: not ansible_check_mode | bool or relay_runner_installed_paths.results[2].stat.exists
-
 - name: Create runner diagnostic namespace with runner ownership
   ansible.builtin.file:
     path: '{{ relay_runner_root }}/_diag'
@@ -391,7 +289,6 @@
     group: '{{ relay_runner_group }}'
     mode: '0750'
   when: relay_runner_installed_paths.results[2].stat.exists
-
 - name: Inspect existing runner diagnostic files
   ansible.builtin.find:
     paths: '{{ relay_runner_root }}/_diag'
@@ -400,52 +297,53 @@
   register: relay_runner_diagnostic_files
   changed_when: false
   when: relay_runner_installed_paths.results[2].stat.exists
-
 - name: Normalize runner diagnostic file ownership before package probes
   ansible.builtin.file:
     path: '{{ item.path }}'
     owner: '{{ relay_runner_user }}'
     group: '{{ relay_runner_group }}'
-    # Preserve private 0600 service logs; remove excess access without adding it.
     mode: '{{ "0600" if item.mode == "0600" else "0640" }}'
-  # Select repairs locally; compliant historical logs need no remote file call.
-  # Missing owner/group names are unknown metadata and must still be normalized.
-  loop: >-
-    {{ (
-      (relay_runner_diagnostic_files.files | default([]) | rejectattr('pw_name', 'defined') | list) +
-      (relay_runner_diagnostic_files.files | default([]) | selectattr('pw_name', 'defined') | rejectattr('pw_name', 'equalto', relay_runner_user) | list) +
-      (relay_runner_diagnostic_files.files | default([]) | rejectattr('gr_name', 'defined') | list) +
-      (relay_runner_diagnostic_files.files | default([]) | selectattr('gr_name', 'defined') | rejectattr('gr_name', 'equalto', relay_runner_group) | list) +
-      (relay_runner_diagnostic_files.files | default([]) | rejectattr('mode', 'in', ['0600', '0640']) | list)
-    ) | unique(case_sensitive=true, attribute='path') | list }}
+  loop: "{{ (\n  (relay_runner_diagnostic_files.files | default([]) | rejectattr('pw_name', 'defined') | list) +\n\
+    \  (relay_runner_diagnostic_files.files | default([]) | selectattr('pw_name', 'defined') | rejectattr('pw_name',\
+    \ 'equalto', relay_runner_user) | list) +\n  (relay_runner_diagnostic_files.files | default([]) | rejectattr('gr_name',\
+    \ 'defined') | list) +\n  (relay_runner_diagnostic_files.files | default([]) | selectattr('gr_name', 'defined')\
+    \ | rejectattr('gr_name', 'equalto', relay_runner_group) | list) +\n  (relay_runner_diagnostic_files.files |\
+    \ default([]) | rejectattr('mode', 'in', ['0600', '0640']) | list)\n) | unique(case_sensitive=true, attribute='path')\
+    \ | list }}"
   loop_control:
     label: '{{ item.path }}'
   when: relay_runner_installed_paths.results[2].stat.exists
-
 - name: Verify installed runner reports a valid native version
   ansible.builtin.command:
-    argv: ['/bin/sh', '-c', 'umask 077; exec "$@"', 'relay-runner-version', '{{ relay_runner_root }}/bin/Runner.Listener', '--version']
+    argv:
+    - /bin/sh
+    - -c
+    - umask 077; exec "$@"
+    - relay-runner-version
+    - '{{ relay_runner_root }}/bin/Runner.Listener'
+    - --version
   become_user: '{{ relay_runner_user }}'
   register: relay_runner_version_check
   changed_when: false
   check_mode: false
   failed_when: false
   when: relay_runner_installed_paths.results[2].stat.exists
-
 - name: Require a valid installed version and the exact distribution after bootstrap
   ansible.builtin.assert:
     that:
-      - relay_runner_installed_paths.results[2].stat.exists or ansible_check_mode | bool
-      - not relay_runner_installed_paths.results[2].stat.exists or relay_runner_version_check.rc == 0
-      - not relay_runner_installed_paths.results[2].stat.exists or (relay_runner_version_check.stdout | length <= 128 and relay_runner_version_check.stdout | trim is match('^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$'))
-      - not (relay_runner_package_install_needed | default(false) | bool) or ansible_check_mode | bool or relay_runner_version_check.stdout | trim == relay_runner_package_version
-    fail_msg: 'RUNNER_INSTALLED_VERSION_MISMATCH'
-
+    - relay_runner_installed_paths.results[2].stat.exists or ansible_check_mode | bool
+    - not relay_runner_installed_paths.results[2].stat.exists or relay_runner_version_check.rc == 0
+    - not relay_runner_installed_paths.results[2].stat.exists or (relay_runner_version_check.stdout | length <=
+      128 and relay_runner_version_check.stdout | trim is match('^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$'))
+    - not (relay_runner_package_install_needed | default(false) | bool) or ansible_check_mode | bool or relay_runner_version_check.stdout
+      | trim == relay_runner_package_version
+    fail_msg: RUNNER_INSTALLED_VERSION_MISMATCH
 - name: Report installed runner software under GitHub native update authority
   ansible.builtin.debug:
-    msg: 'RUNNER_NATIVE_SOFTWARE version={{ relay_runner_version_check.stdout | trim }}; bootstrap={{ relay_runner_package_version }}; native_update_needed={{ relay_runner_version_check.stdout | trim is version(relay_runner_package_version, "<") }}; health=version-probe-only; update_authority=github'
+    msg: RUNNER_NATIVE_SOFTWARE version={{ relay_runner_version_check.stdout | trim }}; bootstrap={{ relay_runner_package_version
+      }}; native_update_needed={{ relay_runner_version_check.stdout | trim is version(relay_runner_package_version,
+      "<") }}; health=version-probe-only; update_authority=github
   when: relay_runner_installed_paths.results[2].stat.exists
-
 - name: Reconcile runner diagnostic ownership after all package probes
   ansible.builtin.find:
     paths: '{{ relay_runner_root }}/_diag'
@@ -454,27 +352,22 @@
   register: relay_runner_post_probe_diagnostic_files
   changed_when: false
   when: relay_runner_installed_paths.results[2].stat.exists
-
 - name: Enforce runner ownership of all diagnostic files after probes
   ansible.builtin.file:
     path: '{{ item.path }}'
     owner: '{{ relay_runner_user }}'
     group: '{{ relay_runner_group }}'
     mode: '{{ "0600" if item.mode == "0600" else "0640" }}'
-  # Select repairs locally; compliant historical logs need no remote file call.
-  # Missing owner/group names are unknown metadata and must still be normalized.
-  loop: >-
-    {{ (
-      (relay_runner_post_probe_diagnostic_files.files | default([]) | rejectattr('pw_name', 'defined') | list) +
-      (relay_runner_post_probe_diagnostic_files.files | default([]) | selectattr('pw_name', 'defined') | rejectattr('pw_name', 'equalto', relay_runner_user) | list) +
-      (relay_runner_post_probe_diagnostic_files.files | default([]) | rejectattr('gr_name', 'defined') | list) +
-      (relay_runner_post_probe_diagnostic_files.files | default([]) | selectattr('gr_name', 'defined') | rejectattr('gr_name', 'equalto', relay_runner_group) | list) +
-      (relay_runner_post_probe_diagnostic_files.files | default([]) | rejectattr('mode', 'in', ['0600', '0640']) | list)
-    ) | unique(case_sensitive=true, attribute='path') | list }}
+  loop: "{{ (\n  (relay_runner_post_probe_diagnostic_files.files | default([]) | rejectattr('pw_name', 'defined')\
+    \ | list) +\n  (relay_runner_post_probe_diagnostic_files.files | default([]) | selectattr('pw_name', 'defined')\
+    \ | rejectattr('pw_name', 'equalto', relay_runner_user) | list) +\n  (relay_runner_post_probe_diagnostic_files.files\
+    \ | default([]) | rejectattr('gr_name', 'defined') | list) +\n  (relay_runner_post_probe_diagnostic_files.files\
+    \ | default([]) | selectattr('gr_name', 'defined') | rejectattr('gr_name', 'equalto', relay_runner_group) |\
+    \ list) +\n  (relay_runner_post_probe_diagnostic_files.files | default([]) | rejectattr('mode', 'in', ['0600',\
+    \ '0640']) | list)\n) | unique(case_sensitive=true, attribute='path') | list }}"
   loop_control:
     label: '{{ item.path }}'
   when: relay_runner_installed_paths.results[2].stat.exists
-
 - name: Converge runner root metadata after package reconciliation
   ansible.builtin.file:
     path: '{{ relay_runner_root }}'
@@ -484,7 +377,6 @@
     mode: '0750'
     follow: false
     recurse: false
-
 - name: Inspect final runner root without following links
   ansible.builtin.stat:
     path: '{{ relay_runner_root }}'
@@ -493,20 +385,17 @@
     get_mime: false
   register: relay_runner_final_root
   changed_when: false
-
 - name: Require the registration helper runner root contract after reconciliation
   ansible.builtin.assert:
     that:
-      - relay_runner_final_root.stat.exists
-      - relay_runner_final_root.stat.isdir
-      - not relay_runner_final_root.stat.islnk
-      - relay_runner_final_root.stat.pw_name == relay_runner_user
-      - relay_runner_final_root.stat.gr_name == relay_runner_group
-      - relay_runner_final_root.stat.mode == '0750'
+    - relay_runner_final_root.stat.exists
+    - relay_runner_final_root.stat.isdir
+    - not relay_runner_final_root.stat.islnk
+    - relay_runner_final_root.stat.pw_name == relay_runner_user
+    - relay_runner_final_root.stat.gr_name == relay_runner_group
+    - relay_runner_final_root.stat.mode == '0750'
     fail_msg: RUNNER_ROOT_OWNERSHIP_INVALID
-  # Check mode predicts file changes; stat still observes the unmodified host.
   when: not ansible_check_mode | bool
-
 - name: Install owner-mediated runner registration helper
   ansible.builtin.template:
     src: relay-runner-registration.j2
@@ -514,7 +403,6 @@
     owner: root
     group: root
     mode: '0750'
-
 - name: Create runner directories
   ansible.builtin.file:
     path: '{{ item }}'
@@ -523,155 +411,113 @@
     group: '{{ relay_runner_group }}'
     mode: '0750'
   loop:
-    - '{{ relay_runner_work_root | dirname }}'
-
+  - '{{ relay_runner_work_root | dirname }}'
 - name: Enforce runner registration and enablement gates for the admitted repository
   ansible.builtin.assert:
     that:
-      - not relay_runner_registration_enabled | bool or relay_runner_registration_authorized | bool
-      - not relay_runner_registration_enabled | bool or relay_runner_repository == relay_github_repository
-      - not relay_runner_service_enabled | bool or relay_runner_registration_enabled | bool
-      - not relay_runner_service_enabled | bool or relay_runner_registration_authorized | bool
-      - not relay_runner_registration_completed | bool or relay_runner_initial_paths.results[4].stat.exists
-      - not relay_runner_registration_enabled | bool or relay_runner_initial_paths.results[4].stat.exists
-      - not relay_runner_service_enabled | bool or relay_runner_initial_paths.results[4].stat.exists
-    fail_msg: 'RUNNER_REGISTRATION_COMPLETION_NOT_DETECTED'
-
+    - not relay_runner_registration_enabled | bool or relay_runner_registration_authorized | bool
+    - not relay_runner_registration_enabled | bool or relay_runner_repository == relay_github_repository
+    - not relay_runner_service_enabled | bool or relay_runner_registration_enabled | bool
+    - not relay_runner_service_enabled | bool or relay_runner_registration_authorized | bool
+    - not relay_runner_registration_completed | bool or relay_runner_initial_paths.results[4].stat.exists
+    - not relay_runner_registration_enabled | bool or relay_runner_initial_paths.results[4].stat.exists
+    - not relay_runner_service_enabled | bool or relay_runner_initial_paths.results[4].stat.exists
+    fail_msg: RUNNER_REGISTRATION_COMPLETION_NOT_DETECTED
 - name: Validate the runner service-state management contract
   ansible.builtin.assert:
     that:
-      - (relay_runner_service_state_management | default('enforce') | lower) in ['enforce', 'preserve']
-      - >-
-        (relay_runner_service_state_management | default('enforce') | lower) != 'preserve' or
-        not relay_runner_service_enabled | bool
-    fail_msg: 'RUNNER_SERVICE_STATE_MANAGEMENT_CONTRACT_INVALID'
-
+    - (relay_runner_service_state_management | default('enforce') | lower) in ['enforce', 'preserve']
+    - (relay_runner_service_state_management | default('enforce') | lower) != 'preserve' or not relay_runner_service_enabled
+      | bool
+    fail_msg: RUNNER_SERVICE_STATE_MANAGEMENT_CONTRACT_INVALID
 - name: Read non-secret runner registration marker when present
   ansible.builtin.slurp:
     src: '{{ relay_runner_registration_marker }}'
   register: relay_runner_registration_raw
   when: relay_runner_initial_paths.results[4].stat.exists
-
 - name: Parse non-secret runner registration marker
   ansible.builtin.set_fact:
-    relay_runner_registration_state: '{{ relay_runner_registration_raw.content | b64decode(encoding="utf-8-sig") | from_json }}'
+    relay_runner_registration_state: '{{ relay_runner_registration_raw.content | b64decode(encoding="utf-8-sig")
+      | from_json }}'
   when: relay_runner_initial_paths.results[4].stat.exists
-
 - name: Detect and validate factual runner registration completion
   ansible.builtin.assert:
     that:
-      # Group membership and workflow ACLs are GitHub-side owner authority.
-      # A local marker establishes registration identity, not scheduling trust.
-      - >-
-        relay_runner_registration_state.gitHubUrl ==
-        (('https://github.com/' ~ relay_github_repository.split('/')[0]) if relay_runner_registration_scope == 'organization'
-         else ('https://github.com/' ~ relay_github_repository))
-      - relay_runner_registration_state.agentName == relay_runner_name
-      - relay_runner_registration_state.workFolder == relay_runner_work_root
-    fail_msg: 'RUNNER_REGISTRATION_BINDING_INVALID'
+    - "relay_runner_registration_state.gitHubUrl == (('https://github.com/' ~ relay_github_repository.split('/')[0])\
+      \ if relay_runner_registration_scope == 'organization'\n else ('https://github.com/' ~ relay_github_repository))"
+    - relay_runner_registration_state.agentName == relay_runner_name
+    - relay_runner_registration_state.workFolder == relay_runner_work_root
+    fail_msg: RUNNER_REGISTRATION_BINDING_INVALID
   when: relay_runner_initial_paths.results[4].stat.exists
-
 - name: Inspect runner unit before enforcing its desired state
   ansible.builtin.stat:
     path: '{{ relay_runner_service_unit_path }}'
   register: relay_runner_unit
   changed_when: false
-
 - name: Inspect the existing runner active state for preserve mode
   ansible.builtin.command:
     argv:
-      - systemctl
-      - is-active
-      - '{{ relay_runner_service_name }}'
+    - systemctl
+    - is-active
+    - '{{ relay_runner_service_name }}'
   register: relay_runner_preserved_initial_active_state
   changed_when: false
   failed_when: false
   check_mode: false
   when:
-    - (relay_runner_service_state_management | default('enforce') | lower) == 'preserve'
-    - relay_runner_unit.stat.exists | default(false)
-
+  - (relay_runner_service_state_management | default('enforce') | lower) == 'preserve'
+  - relay_runner_unit.stat.exists | default(false)
 - name: Inspect the existing runner enabled state for preserve mode
   ansible.builtin.command:
     argv:
-      - systemctl
-      - is-enabled
-      - '{{ relay_runner_service_name }}'
+    - systemctl
+    - is-enabled
+    - '{{ relay_runner_service_name }}'
   register: relay_runner_preserved_initial_enabled_state
   changed_when: false
   failed_when: false
   check_mode: false
   when:
-    - (relay_runner_service_state_management | default('enforce') | lower) == 'preserve'
-    - relay_runner_unit.stat.exists | default(false)
-
+  - (relay_runner_service_state_management | default('enforce') | lower) == 'preserve'
+  - relay_runner_unit.stat.exists | default(false)
 - name: Require a safe persisted runner lifecycle state in preserve mode
   ansible.builtin.assert:
     that:
-      - relay_runner_preserved_initial_active_state.stdout | trim != 'active' or relay_runner_initial_paths.results[4].stat.exists
-      - >-
-        (relay_runner_preserved_initial_active_state.stdout | trim == 'active' and
-         relay_runner_preserved_initial_enabled_state.stdout | trim in ['enabled', 'enabled-runtime']) or
-        (relay_runner_preserved_initial_active_state.stdout | trim in ['inactive', 'failed'] and
-         relay_runner_preserved_initial_enabled_state.stdout | trim in ['enabled', 'enabled-runtime', 'disabled'])
-    fail_msg: 'RUNNER_SERVICE_STATE_AMBIGUOUS'
+    - relay_runner_preserved_initial_active_state.stdout | trim != 'active' or relay_runner_initial_paths.results[4].stat.exists
+    - "(relay_runner_preserved_initial_active_state.stdout | trim == 'active' and\n relay_runner_preserved_initial_enabled_state.stdout\
+      \ | trim in ['enabled', 'enabled-runtime']) or\n(relay_runner_preserved_initial_active_state.stdout | trim\
+      \ in ['inactive', 'failed'] and\n relay_runner_preserved_initial_enabled_state.stdout | trim in ['enabled',\
+      \ 'enabled-runtime', 'disabled'])"
+    fail_msg: RUNNER_SERVICE_STATE_AMBIGUOUS
   when:
-    - (relay_runner_service_state_management | default('enforce') | lower) == 'preserve'
-    - relay_runner_unit.stat.exists | default(false)
-
+  - (relay_runner_service_state_management | default('enforce') | lower) == 'preserve'
+  - relay_runner_unit.stat.exists | default(false)
 - name: Validate planned runner unit and state on a fresh host in check-mode
   ansible.builtin.assert:
     that:
-      - relay_runner_repository == relay_github_repository
-      - relay_runner_labels | length > 0
-      - not relay_runner_service_enabled | bool
-      - not relay_runner_registration_enabled | bool
-      - not relay_runner_registration_completed | bool
-    fail_msg: 'Fresh-host check-mode runner plan must remain unregistered, stopped, and disabled'
+    - relay_runner_repository == relay_github_repository
+    - relay_runner_labels | length > 0
+    - not relay_runner_service_enabled | bool
+    - not relay_runner_registration_enabled | bool
+    - not relay_runner_registration_completed | bool
+    fail_msg: Fresh-host check-mode runner plan must remain unregistered, stopped, and disabled
   when:
-    - ansible_check_mode | bool
-    - not relay_runner_unit.stat.exists
-
+  - ansible_check_mode | bool
+  - not relay_runner_unit.stat.exists
 - name: Record that an independently authorized runner service state is preserved
   ansible.builtin.debug:
-    msg: >-
-      RUNNER_SERVICE_STATE_PRESERVED=management={{ relay_runner_service_state_management | default('enforce') | lower }};
-      requested_enabled={{ relay_runner_service_enabled | bool }};
-      registered={{ relay_runner_initial_paths.results[4].stat.exists }}
+    msg: RUNNER_SERVICE_STATE_PRESERVED=management={{ relay_runner_service_state_management | default('enforce')
+      | lower }}; requested_enabled={{ relay_runner_service_enabled | bool }}; registered={{ relay_runner_initial_paths.results[4].stat.exists
+      }}
   when: (relay_runner_service_state_management | default('enforce') | lower) == 'preserve'
-
 - name: Record planned runner state on a fresh host in check-mode
   ansible.builtin.debug:
-    msg: 'RUNNER_CHECK_MODE_PLANNED_STATE=unit_will_be_created; repository={{ relay_runner_repository }}; registered={{ relay_runner_initial_paths.results[4].stat.exists }}; service_enabled={{ relay_runner_service_enabled | bool }}'
+    msg: RUNNER_CHECK_MODE_PLANNED_STATE=unit_will_be_created; repository={{ relay_runner_repository }}; registered={{
+      relay_runner_initial_paths.results[4].stat.exists }}; service_enabled={{ relay_runner_service_enabled | bool
+      }}
   when:
-    - ansible_check_mode | bool
-    - not relay_runner_unit.stat.exists
-
-- name: Read the active general transport unit before managed reconciliation
-  ansible.builtin.slurp:
-    src: '{{ relay_runner_service_unit_path }}'
-  register: relay_upgrade_lifecycle_general_unit
-  when:
-    - relay_upgrade_lifecycle_managed | default(false) | bool
-    - relay_runner_name != relay_production_runner_name
-    - relay_upgrade_lifecycle_general_was_active | default(false) | bool
-    - not ansible_check_mode | bool
-
-# Removing PartOf is a live dependency update after daemon-reload. Any other
-# unit change may require replacing this job's transport and needs recovery.
-- name: Refuse general transport changes that require process replacement
-  ansible.builtin.assert:
-    that:
-      - >-
-        (relay_upgrade_lifecycle_general_unit.content | b64decode | replace('PartOf=' ~ relay_reviewer_service_name ~ '\n', '')) ==
-        lookup('template', 'relay-runner.service.j2')
-    fail_msg: RELAY_UPGRADE_GENERAL_TRANSPORT_RESTART_REQUIRED
-  when:
-    - relay_upgrade_lifecycle_managed | default(false) | bool
-    - relay_runner_name != relay_production_runner_name
-    - relay_upgrade_lifecycle_general_was_active | default(false) | bool
-    - not ansible_check_mode | bool
-
+  - ansible_check_mode | bool
+  - not relay_runner_unit.stat.exists
 - name: Install runner service structure
   ansible.builtin.template:
     src: relay-runner.service.j2
@@ -680,22 +526,14 @@
     group: root
     mode: '0644'
   notify: Reload runner unit
-
 - name: Enforce runner service state only after factual registration
   ansible.builtin.systemd:
     name: '{{ relay_runner_service_name }}'
     enabled: '{{ relay_runner_service_enabled | bool and relay_runner_initial_paths.results[4].stat.exists }}'
-    state: >-
-      {{
-        'stopped'
-        if relay_runner_start_via_operation_helper | default(false) | bool
-        else (
-          'started'
-          if relay_runner_service_enabled | bool and relay_runner_initial_paths.results[4].stat.exists
-          else 'stopped'
-        )
-      }}
+    state: "{{\n  'stopped'\n  if relay_runner_start_via_operation_helper | default(false) | bool\n  else (\n  \
+      \  'started'\n    if relay_runner_service_enabled | bool and relay_runner_initial_paths.results[4].stat.exists\n\
+      \    else 'stopped'\n  )\n}}"
     daemon_reload: true
   when:
-    - not ansible_check_mode | bool or relay_runner_unit.stat.exists
-    - (relay_runner_service_state_management | default('enforce') | lower) == 'enforce'
+  - not ansible_check_mode | bool or relay_runner_unit.stat.exists
+  - (relay_runner_service_state_management | default('enforce') | lower) == 'enforce'

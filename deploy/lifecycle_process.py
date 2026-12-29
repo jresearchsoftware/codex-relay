@@ -24,7 +24,7 @@ def retain_failure(error, result):
 
 
 def run(argv, *, phase, dependency, timeout=None, interval=30, forward=None,
-        input=None, stdout_proofs=(), **options):
+        input=None, stdout_proofs=(), cleanup_timeout=5, **options):
     """Keep private bounded child evidence and report elapsed waits while quiet.
 
     Only an explicit caller validator forwards child lines. Capture keeps the
@@ -176,7 +176,7 @@ def run(argv, *, phase, dependency, timeout=None, interval=30, forward=None,
                             pass
                     stop_group(signal.SIGTERM)
                     try:
-                        process.wait(timeout=5)
+                        process.wait(timeout=cleanup_timeout)
                     except subprocess.TimeoutExpired:
                         stop_group(signal.SIGKILL)
                         process.wait(timeout=5)

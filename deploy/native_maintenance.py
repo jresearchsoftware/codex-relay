@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""Read actual installed Native infrastructure and pre-withdrawal obligations.
+
+The fixed installed wrapper exposes only verify/idle. The selected installer
+can inspect an original release through --installed-source during direct upgrade.
+No action launches work, creates admission or synthesizes execution readiness.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+
+if __name__ == '__main__':
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from native_operation import protected, require, stamp
+from source_verification import ProtectedFiles, git_tree_identity
+
+
+def command(argv, *, input=None, timeout=60, codes=(0,)):
+    result = subprocess.run(argv, input=input, capture_output=True, timeout=timeout,
+                            env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'})
+    require(result.returncode in codes, 'NATIVE_COMMAND_UNPROVEN')
+    return result
+
+
+def service(unit):
+    require(re.fullmatch(r'[A-Za-z0-9_.@-]+[.](?:service|socket|timer)', unit or ''), 'UNIT_INVALID')
+    result = command(['/usr/bin/systemctl', 'show', unit,
+        '--property=LoadState,ActiveState,SubState,MainPID,UnitFileState,FragmentPath,ControlGroup,ControlPID'], codes=(0, 4))
+    return dict(row.split('=', 1) for row in result.stdout.decode().splitlines() if '=' in row)
+
+
+def installed(source, *, current_required=True, recovery_operation=None):
+    """The installed source/configuration are evidence, never desired inputs."""
+    source = Path(source).resolve(strict=True)
+    revision, release = source.parent.name, source.parent
+    install = release.parent.parent
+    require(source.name == 'reviewed-source' and release.parent.name == 'releases'
+            and re.fullmatch('[a-f0-9]{40}', revision), 'INSTALLED_SOURCE_INVALID')
+    protected(install, directory=True)
+    current = install / 'current'
+    binding = current.lstat() if current_required else None
+    if current_required:
+        require(stat.S_ISLNK(binding.st_mode) and binding.st_uid == 0
+                and current.resolve(strict=True) == release, 'INSTALLED_CURRENT_CHANGED')
+    files = ProtectedFiles()
+    manifest_raw = files.read(str(release / 'artifact-manifest.json'))
+    source_raw = files.read(str(source / '.relay-source.json'))
+    config_raw = files.read(str(release / 'deployment-config.json'), modes={0o600})
+    manifest, identity, config = map(json.loads, (manifest_raw, source_raw, config_raw))
+    if recovery_operation is not None:
+        from native_operation import read, read_inputs
+        require(re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', recovery_operation),
+                'RECOVERY_OPERATION_INVALID')
+        operation_path = install.parent.parent / 'var/lib' / (install.name + '-production-operation.json')
+        operation = read(operation_path)
+        require(operation['operationId'] == recovery_operation
+                and revision in [operation['previousRevision'], operation['target_head']],
+                'RECOVERY_OPERATION_CHANGED')
+        original_inputs = read_inputs(operation_path, operation)
+        if manifest.get('deploymentConfigSha256') != hashlib.sha256(config_raw).hexdigest():
+            previous = operation['previousConfig']
+            require(manifest.get('runtime') == 'native'
+                    and operation['previousRevision'] == operation['target_head'] == revision
+                    and previous is not None and original_inputs is not None
+                    and config_raw == original_inputs['configRaw'].encode()
+                    and hashlib.sha256(config_raw).hexdigest() == operation['configSha256']
+                    and manifest.get('deploymentConfigSha256') == hashlib.sha256(previous.encode()).hexdigest(),
+                    'RECOVERY_PUBLICATION_PAIR_UNPROVEN')
+            # This exact interrupted source-owned write has the desired leaf
+            # and previous manifest. Read the verified previous context for
+            # inactivity; never publish a guessed manifest or report final health.
+            config_raw = previous.encode()
+            config = json.loads(previous)
+            if config['environment']['localApply'].get('source') == 'git':
+                from git_source_locator import operation_receipt
+                operation_receipt(config, revision, manifest.get('gitConfigReceipt'), config_raw)
+            else:
+                previous_receipt = manifest.get('gitConfigReceipt')
+                repository = config['source']['repository'].removeprefix('https://github.com/').removeprefix(
+                    'git@github.com:').removesuffix('.git')
+                require(isinstance(previous_receipt, dict)
+                        and previous_receipt.get('product_sha') == revision
+                        and previous_receipt.get('product_repository') == repository
+                        and previous_receipt.get('config_sha256') == hashlib.sha256(config_raw).hexdigest(),
+                        'RECOVERY_PUBLICATION_PAIR_UNPROVEN')
+    require(all(manifest.get(key) == revision for key in ['commit', 'installedRevision', 'resolvedRevision'])
+            and identity.get('revision') == revision and manifest.get('gitTree') == identity.get('tree')
+            and manifest.get('deploymentConfigSha256') == hashlib.sha256(config_raw).hexdigest()
+            and config.get('environment', {}).get('namespace') == install.name, 'INSTALLED_IDENTITY_UNPROVEN')
+    aliases = {alias: str(source / target)
+               for alias, target in config['environment'].get('compatibilityLinks', {}).items()}
+    require(git_tree_identity(files, str(source), aliases=aliases,
+                generated=historical_generated(files, source, config, manifest)) == identity['tree'],
+            'INSTALLED_SOURCE_TREE_CHANGED')
+    require(not current_required or stamp(current.lstat()) == stamp(binding), 'INSTALLED_CURRENT_CHANGED')
+    return {'install': install, 'release': release, 'source': source, 'revision': revision,
+            'manifest': manifest, 'config': config, 'configRaw': config_raw.decode()}
+
+
+def historical_generated(files, source, config, manifest):
+    """Prove the old consumer smoke as an exact data-only template projection.
+
+    The historical installer writes this one 0644 leaf beside its Git archive.
+    Its template remains in the verified Git tree. Never evaluate installed
+    Jinja/Python; only replace the three original literal path/user tokens.
+    """
+    name = 'consumer-general-runner-smoke.mjs'
+    if manifest.get('runtime') == 'native' or not os.path.lexists(source / name):
+        return {}
+    namespace = config['environment']['namespace']
+    user = config['environment']['generalRunner']['user']
+    require(re.fullmatch('[a-z][a-z0-9-]{0,30}', namespace)
+            and re.fullmatch('[a-z][a-z0-9-]{0,30}', user), 'LEGACY_GENERATED_BINDING_UNPROVEN')
+    template = files.read(str(source / 'deploy/ansible/roles/relay_controller/templates/general-runner-smoke.mjs.j2'))
+    for token, value in {'relay_general_runner_user': user, 'relay_install_root': '/opt/' + namespace,
+                         'relay_release_root': '/opt/' + namespace + '/releases'}.items():
+        template = template.replace(('{{ ' + token + ' }}').encode(), value.encode())
+    require(b'{{' not in template and b'{%' not in template, 'LEGACY_GENERATED_TEMPLATE_UNPROVEN')
+    return {name: template}
+
+
+def legacy_obligations(context):
+    """Only a genuine frozen installed reader can account for old attempts."""
+    source, install = context['source'], context['install']
+    legacy = source / 'controller/src/admission-cli.mjs'
+    if context['manifest'].get('runtime') == 'native' or not legacy.exists():
+        return None
+    protected(legacy)
+    # Native runtime convergence may already have published the new consumer
+    # while current still selects the original release. The original fixed
+    # helper follows current/global config, so use the same frozen parser and
+    # archived original consumer as the cutover itself.
+    from native_transition import legacy_call
+    value = legacy_call(context, 'status')
+    require(isinstance(value, dict) and value.get('phase') in ['open', 'quiesced', 'drained']
+            and all(isinstance(value.get(key), list) and all(type(run) is int and run > 0 for run in value[key])
+                    for key in ['active', 'unknown']), 'LEGACY_OBLIGATIONS_UNPROVEN')
+    require(not value['active'] and not value['unknown'], 'LEGACY_OBLIGATIONS_UNSETTLED')
+    # The deployment record independently protects an interrupted installation;
+    # a terminal/open historical Task inventory cannot waive it.
+    record = Path('/var/lib') / (install.name + '-production-operation.json')
+    if os.path.lexists(record):
+        from native_operation import read
+        operation = read(record)
+        require(operation['previousRevision'] == context['revision']
+                and (value['phase'] == 'open' or value.get('operationId') == operation['operationId']),
+                'LEGACY_DEPLOYMENT_OPERATION_UNSETTLED')
+    else:
+        require(value['phase'] == 'open', 'LEGACY_DEPLOYMENT_OPERATION_UNSETTLED')
+    return {'revision': context['revision'], 'phase': value['phase'], 'active': [], 'unknown': []}
+
+
+def transition_policy(context):
+    legacy = legacy_obligations(context)
+    # During this same direct upgrade the original verified release remains
+    # the policy source even after current selects Native. This uses the
+    # existing deployment operation's original revision, never another ledger.
+    if legacy is None:
+        record = Path('/var/lib') / (context['install'].name + '-production-operation.json')
+        if record.exists():
+            from native_operation import read
+            previous = read(record)['previousRevision']
+            if previous != 'none' and previous != context['revision']:
+                source = context['install'] / 'releases' / previous / 'reviewed-source'
+                files = ProtectedFiles()
+                old_config = files.read(str(source.parent / 'deployment-config.json'), modes={0o600})
+                old_manifest = json.loads(files.read(str(source.parent / 'artifact-manifest.json')))
+                identity = json.loads(files.read(str(source / '.relay-source.json')))
+                config = json.loads(old_config)
+                require(old_manifest.get('commit') == previous and identity.get('revision') == previous
+                        and old_manifest.get('gitTree') == identity.get('tree')
+                        and old_manifest.get('deploymentConfigSha256') == hashlib.sha256(old_config).hexdigest(),
+                        'LEGACY_WORKFLOW_BINDING_UNPROVEN')
+                aliases = {alias: str(source / target)
+                           for alias, target in config['environment'].get('compatibilityLinks', {}).items()}
+                require(git_tree_identity(files, str(source), aliases=aliases,
+                            generated=historical_generated(files, source, config, old_manifest)) == identity['tree'],
+                        'LEGACY_WORKFLOW_BINDING_UNPROVEN')
+                if old_manifest.get('runtime') != 'native' and (source / 'controller/src/admission-cli.mjs').exists():
+                    context = {**context, 'config': config}
+                    legacy = {'revision': previous}
+    refs = {}
+    if legacy is not None:
+        consumer = context['config']['consumer']
+        repositories = consumer.get('repositories', [consumer.get('repository')])
+        for repository in repositories:
+            require(isinstance(repository, str) and re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository),
+                    'LEGACY_WORKFLOW_BINDING_UNPROVEN')
+            refs[repository] = []
+            for key in ['routingWorkflow', 'recoveryWorkflow']:
+                workflow = consumer.get(key)
+                require(isinstance(workflow, str) and re.fullmatch(r'[.]github/workflows/[A-Za-z0-9_-]+[.]ya?ml', workflow),
+                        'LEGACY_WORKFLOW_BINDING_UNPROVEN')
+                refs[repository].append(repository + '/' + workflow + '@refs/heads/' + consumer['baseBranch'])
+    return {'revision': context['revision'], 'legacyWorkflowRefsByRepository': refs}
+
+
+def native_targets(context):
+    config = context['config']
+    namespace = config['environment']['namespace']
+    environment = config['environment']
+    standard = environment.get('appServer', False)
+    targets = []
+    if standard:
+        home = '/var/lib/' + namespace + '/app-server/codex-home'
+        targets.append({'unit': namespace + '-app-server.service',
+            'codexHome': home,
+            'nativeSocket': home + '/app-server-control/app-server-control.sock', 'node': '/usr/bin/node'})
+    # The owner daemon keeps its own lifecycle. Inspect the actual configured
+    # native endpoint, separately from the managed Standard service/proxy.
+    configured = config['consumer'].get('repositoryAppServerTargets', {})
+    for pair in configured.values():
+        for target in [pair, pair.get('privileged')] if isinstance(pair, dict) else []:
+            if not isinstance(target, dict) or not target.get('socketPath'):
+                continue
+            if standard and not target.get('codexHome') and target['socketPath'] == (
+                    '/run/' + namespace + '-app-server/control.sock'):
+                # This known proxy belongs to the managed endpoint above.
+                # Its home is installation-defined even when omitted by the
+                # caller; a newly prepared inactive service stays inactive.
+                continue
+            candidate = {'nativeSocket': target['socketPath'], 'node': '/usr/bin/node'}
+            if target.get('codexHome'):
+                candidate['codexHome'] = target['codexHome']
+            if not any(item['nativeSocket'] == candidate['nativeSocket'] or
+                    candidate.get('codexHome') and item.get('codexHome') == candidate['codexHome'] for item in targets):
+                targets.append(candidate)
+    return targets
+
+
+def standard_payload(context):
+    namespace = context['install'].name
+    state, settings = Path('/var/lib') / namespace / 'app-server', Path('/etc') / namespace / 'app-server'
+    from config import app_server_identity
+    return {'unit': namespace + '-app-server.service', 'proxyUnit': namespace + '-app-server-control.service',
+        'socketUnit': namespace + '-app-server-control.socket', 'user': app_server_identity(namespace),
+        'home': str(state / 'home'), 'codexHome': str(state / 'codex-home'),
+        'requirements': str(settings / 'requirements.toml'), 'alternatives': str(settings / 'alternatives'),
+        'controlSocket': '/run/' + namespace + '-app-server/control.sock',
+        'nativeSocket': str(state / 'codex-home/app-server-control/app-server-control.sock'),
+        'binary': str(context['install'] / 'codex-runtime/bin/codex'), 'node': '/usr/bin/node',
+        'clientModule': str(Path(__file__).with_name('app-server-connection.mjs'))}
+
+
+def idle(context, *, execute=command):
+    # Reuse the owning App Server protocol, including complete loaded-thread,
+    # pending-input and active-goal checks, through the extracted connection.
+    from app_server_adoption import IDLE_PROBE
+    client = Path(__file__).resolve().parent / 'app-server-connection.mjs'
+    for target in native_targets(context):
+        payload = {**target, 'clientModule': str(client)}
+        if 'unit' in target:
+            observed = service(target['unit'])
+            if observed.get('ActiveState') != 'active':
+                continue
+            pid = observed.get('MainPID', '')
+            require(re.fullmatch('[1-9][0-9]*', pid), 'APP_SERVER_PROCESS_UNPROVEN')
+            argv = ['/usr/bin/nsenter', '--target', pid, '--mount', '--', '/usr/bin/node']
+        else:
+            argv = ['/usr/bin/node']
+        result = execute([*argv, '--input-type=module', '--eval', IDLE_PROBE],
+                         input=json.dumps(payload).encode(), timeout=45, codes=(0, 1))
+        if result.returncode and b'NATIVE_MAINTENANCE_APP_SERVER_BUSY\n' in result.stderr.splitlines(keepends=True):
+            raise ValueError('NATIVE_MAINTENANCE_APP_SERVER_BUSY')
+        require(result.returncode == 0, 'APP_SERVER_NATIVE_WORK_OR_IDLE_UNPROVEN')
+        require(result.stdout == b'APP_SERVER_NATIVE_IDLE\n', 'APP_SERVER_NATIVE_WORK_OR_IDLE_UNPROVEN')
+    return {'status': 'NATIVE_RUNTIME_IDLE', 'revision': context['revision']}
+
+
+def verify_target(target):
+    """Qualify the configured endpoint, retaining any explicit home binding."""
+    import app_server_adoption as adoption
+    import pwd
+    # A Standard-only external target has always allowed omission of
+    # codexHome. In that case bind the command UID to the actual home
+    # returned by its configured owning App Server, without inventing one.
+    identity = {'discoverHome': True}
+    if target.get('codexHome'):
+        home = Path(target['codexHome'])
+        identity = {'home': str(home), 'uid': pwd.getpwuid(home.stat().st_uid).pw_uid}
+    result = command(['/usr/bin/node', '--input-type=module', '--eval', adoption.PROBE],
+        input=json.dumps({**target, **identity, 'direct': True,
+            'clientModule': str(Path(__file__).with_name('app-server-connection.mjs'))}).encode(), codes=(0, 1))
+    observed = json.loads(result.stdout) if result.returncode == 0 else {}
+    require(result.returncode == 0 and isinstance(observed.get('codexHome'), str)
+            and (not target.get('codexHome') or observed['codexHome'] == target['codexHome']),
+            'PAIRED_APP_SERVER_UNPROVEN')
+    return observed
+
+
+def verify(context):
+    install, config = context['install'], context['config']
+    namespace = install.name
+    binary = install / 'codex-runtime/bin/codex'
+    # The package guard validates the immutable official distribution before
+    # any executable probe; this readback alone is not model-access proof.
+    import runpy
+    package_guard = Path(__file__).resolve().parent / 'ansible/roles/relay_codex_runtime/files/relay-codex-package-guard.py'
+    protected(package_guard)
+    guard = runpy.run_path(str(package_guard))
+    guard['qualify'](str(install / 'codex-runtime/package-home'), str(binary), '0.180.0')
+    version = command([str(binary), '--version']).stdout.decode().strip()
+    require(version == 'codex-cli 0.180.0', 'CODEX_VERSION_UNPROVEN')
+    from config import app_server_identity, compile_inputs
+    from native_github_lifecycle import Installation
+    values = compile_inputs(config)
+    selection = config['environment'].get('nativeGithub', {})
+    users = selection.get('users', []) + ([app_server_identity(namespace)] if config['environment'].get('appServer') else [])
+    apps = {}
+    for role in ['writer', 'reviewer']:
+        apps[role] = {
+            'appId': str(values['relay_' + role + '_app_id']),
+            'installationId': str(values['relay_' + role + '_app_installation_id']),
+            'privateKeyFile': values.get('relay_' + role + '_credential_key_file') or
+                              '/etc/' + namespace + '/' + role + '-credentials/github-app-private-key.pem',
+            'repositories': values['relay_writer_repositories'] if role == 'writer' else values['relay_reviewer_repositories']}
+    Installation({'namespace': namespace, 'revision': context['revision'], 'source': str(context['source']),
+                  'enabled': selection.get('enabled', False), 'default': selection.get('default', False),
+                  'adoptLegacy': selection.get('adoptLegacy', False), 'users': sorted(set(users)), 'apps': apps}).verify()
+    import app_server_adoption as adoption
+    if config['environment'].get('appServer') and service(namespace + '-app-server.service').get('ActiveState') == 'active':
+        payload = standard_payload(context)
+        payload['socketActive'] = service(payload['socketUnit']).get('ActiveState') == 'active'
+        adoption.capture(payload)
+    for target in native_targets(context):
+        if 'unit' in target:
+            continue
+        verify_target(target)
+    record = Path('/var/lib') / (namespace + '-production-operation.json')
+    if record.exists() or record.is_symlink():
+        from native_operation import read
+        operation = read(record)
+        require(operation['target_head'] == context['revision'], 'OPERATION_TARGET_UNPROVEN')
+        for unit, previous in operation['previousActive'].items():
+            if previous['active'] and unit in [namespace + '-app-server.service', namespace + '-app-server-control.socket',
+                                               namespace + '-owner-app-server-proxy.socket']:
+                observed = service(unit)
+                require(observed.get('ActiveState') == 'active', 'PRESERVED_SERVICE_UNPROVEN')
+    return {'status': 'NATIVE_RUNTIME_VERIFIED', 'revision': context['revision']}
+
+
+def main(arguments=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=['verify', 'idle', 'transition-policy', 'legacy-obligations'])
+    parser.add_argument('--installed-source', type=Path)
+    parser.add_argument('--recovery-operation')
+    args = parser.parse_args(arguments)
+    require(os.geteuid() == 0, 'ROOT_REQUIRED')
+    require(args.recovery_operation is None or args.action in ['idle', 'transition-policy'],
+            'RECOVERY_READ_ONLY')
+    context = installed(args.installed_source or Path(__file__).resolve().parents[1],
+                        recovery_operation=args.recovery_operation)
+    actions = {'verify': verify, 'idle': idle, 'transition-policy': transition_policy,
+               'legacy-obligations': legacy_obligations}
+    result = actions[args.action](context)
+    print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception as error:
+        code = str(error)
+        print(code if re.fullmatch('[A-Z_]{1,120}', code) else 'NATIVE_MAINTENANCE_UNPROVEN', file=sys.stderr)
+        raise SystemExit(1)

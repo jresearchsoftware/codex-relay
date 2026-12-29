@@ -43,6 +43,7 @@ def test_two_roots_follow_remote_main_and_recover_one_dirty_root(monkeypatch):
         git(privileged, 'worktree', 'add', '-b', 'active-task', str(task))
         (task / 'ongoing').write_text('uncommitted work\n')
         for path in [standard, *standard.rglob('*')]:
+            path.chmod(0o755 if path.is_dir() else 0o644)
             os.chown(path, unprivileged.pw_uid, unprivileged.pw_gid)
         for file in ['coordinator.toml', 'developer.toml']:
             agents = source / '.codex' / 'agents'
@@ -56,6 +57,7 @@ def test_two_roots_follow_remote_main_and_recover_one_dirty_root(monkeypatch):
         git(root, 'clone', '--bare', str(remote), str(standard_remote))
         git(standard, 'remote', 'set-url', 'origin', str(standard_remote))
         for path in [standard_remote, *standard_remote.rglob('*')]:
+            path.chmod(0o755 if path.is_dir() else 0o644)
             os.chown(path, unprivileged.pw_uid, unprivileged.pw_gid)
         newest = git(source, 'rev-parse', 'HEAD')
         local_edit = privileged / 'local-owner-note'

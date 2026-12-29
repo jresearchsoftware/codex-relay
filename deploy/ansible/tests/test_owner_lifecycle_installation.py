@@ -14,7 +14,10 @@ import tempfile
 import pytest
 import yaml
 
-import installed_runtime_proof as proof
+from jinja2 import Environment, StrictUndefined
+
+def task(path, name):
+    return next(t for t in yaml.safe_load(path.read_text()) if t.get("name") == name)
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parents[1]
@@ -61,8 +64,11 @@ def test_installed_normalization_matches_the_fixed_bootstrap_import_closure():
                        [value.name for value in node.names] if isinstance(node, ast.Import) else [])
             pending.extend(imported for imported in imports
                            if (REPO / 'deploy' / (imported + '.py')).is_file())
-    assert set(names) == {name + '.py' for name in modules}
-    targets = proof.task(STAGE, CLOSURE)
+    imported = {name + '.py' for name in modules}
+    assert imported <= set(names)
+    # The fixed bootstrap also protects the lazily imported deployment mutex.
+    assert set(names) - imported <= {'deployment_lock.py'}
+    targets = task(STAGE, CLOSURE)
     assert set(targets['loop']) == set(names)
     assert targets['ansible.builtin.file']['owner'] == 'root'
     assert targets['ansible.builtin.file']['group'] == 'root'
@@ -80,15 +86,13 @@ def test_unprivileged_archive_modes_are_repaired_without_changing_other_source(t
         # Only our own tracked Git object is extracted. Preserve its archive
         # modes as the production root unarchive does, even under umask 0077.
         stream.extractall(source)
-    names = proof.task(STAGE, CLOSURE)['loop']
+    names = task(STAGE, CLOSURE)['loop']
     assert stat.S_IMODE((source / 'deploy').stat().st_mode) == 0o775
     assert all(stat.S_IMODE((source / 'deploy' / name).stat().st_mode) == 0o664 for name in names)
     before = {path.relative_to(source): (path.lstat().st_mode, path.read_bytes()
               if path.is_file() else None) for path in source.rglob('*')}
-    artifacts = ROOT / 'roles/relay_artifacts/tasks/main.yml'
-    tasks = [copy.deepcopy(proof.task(artifacts,
-             'Allow runtime traversal only to the reviewed release executable namespace')),
-             *[copy.deepcopy(proof.task(STAGE, name)) for name in [PARENTS, CLOSURE]]]
+    tasks = [copy.deepcopy(task(STAGE, name)) for name in [
+        'Remove non-owner write permissions from the complete installed source', PARENTS, CLOSURE]]
     for entry in tasks:
         # Substitute only identity in this ordinary-UID test. Root ownership
         # and the unchanged fixed helper are exercised by the native proof.
@@ -97,14 +101,13 @@ def test_unprivileged_archive_modes_are_repaired_without_changing_other_source(t
     values = {'relay_release_path': str(release), 'relay_group': grp.getgrgid(os.getgid()).gr_name,
               'ansible_remote_tmp': str(tmp_path / 'remote-tmp')}
     ansible(tmp_path, values, tasks)
-    allowed = {Path('deploy'), *[Path('deploy') / name for name in names]}
     for relative, (mode, content) in before.items():
         path = source / relative
-        assert path.lstat().st_mode == (stat.S_IFDIR | 0o755 if relative == Path('deploy') else
-            stat.S_IFREG | 0o644 if relative in allowed else mode), relative
+        assert not path.lstat().st_mode & 0o022, relative
         if content is not None:
             assert path.read_bytes() == content, relative
-    assert stat.S_IMODE(source.stat().st_mode) == 0o751
+            assert path.stat().st_mode & 0o111 == mode & 0o111, relative
+    assert stat.S_IMODE(source.stat().st_mode) == 0o755
     second, _ = ansible(tmp_path, values, tasks)
     assert 'changed=0' in second.stdout
 
@@ -125,10 +128,21 @@ def test_real_archive_install_reconcile_and_fixed_root_bootstrap():
             'relay_source_archive': str(source_archive), 'relay_source_identity': {'revision': head},
             'relay_release_manifest': {'stat': {'exists': False}},
             'ansible_remote_tmp': str(root / 'remote-tmp')}
-        artifacts = ROOT / 'roles/relay_artifacts/tasks/main.yml'
-        _, environment = ansible(root, values, [
-            proof.task(artifacts, 'Allow runtime traversal only to the reviewed release executable namespace'),
-            {'ansible.builtin.include_tasks': str(STAGE)},
-        ])
+        source.mkdir(parents=True)
+        ansible(root, values, [{'ansible.builtin.include_tasks': str(STAGE)}])
         (install / 'current').symlink_to(release)
-        proof.owner_lifecycle_trust_proof(root, values, environment, 0o077, source)
+        # Exercise only the actual protected shell bootstrap with a benign
+        # stand-in after the import closure. It cannot reach host lifecycle code.
+        recorder = source / 'deploy/owner_lifecycle.py'
+        recorder.write_text('from pathlib import Path\nPath(' + repr(str(root/'called')) + ').touch()\n')
+        recorder.chmod(0o644)
+        template=Environment(undefined=StrictUndefined).from_string((ROOT/'roles/relay_runner/templates/relay-owner-lifecycle.j2').read_text())
+        helper=root/'helper'
+        helper.write_text(template.render(relay_install_root=str(install)).replace('/usr/bin/nsenter --mount=/proc/1/ns/mnt --','/usr/bin/env'))
+        helper.chmod(0o750)
+        for unsafe in (False,True):
+            recorder.chmod(0o664 if unsafe else 0o644)
+            result=subprocess.run([str(helper),'diagnose:'+head],text=True,capture_output=True,timeout=15)
+            assert (result.returncode==0)==(not unsafe),result.stdout+result.stderr
+            if unsafe:assert 'INSTALLED_CODE_UNSAFE' in result.stderr
+        assert (root/'called').exists()

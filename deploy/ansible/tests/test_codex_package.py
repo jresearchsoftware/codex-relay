@@ -43,7 +43,8 @@ def package(request):
     (release / 'codex-path').mkdir()
     (release / 'codex-path/rg').symlink_to('../bin/codex')
     (home / 'packages/standalone/current').symlink_to(release)
-    (runtime / 'bin').mkdir()
+    (runtime / 'bin').mkdir(mode=0o755)
+    (runtime / 'bin').chmod(0o755)
     command = runtime / 'bin/codex'
     command.symlink_to(home / 'packages/standalone/current/bin/codex')
     return tmp_path, home, release, command, binary, auxiliary

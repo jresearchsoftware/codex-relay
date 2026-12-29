@@ -1,6 +1,6 @@
 import { isAbsolute, normalize } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { connectAppServer, verifyTargetIdentity } from '../controller/src/app-server-connection.mjs';
+import { connectAppServer, verifyTargetIdentity } from '../deploy/app-server-connection.mjs';
 
 const nativeId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const fullAccess = ':danger-full-access';

@@ -51,7 +51,7 @@ def host():
             'relay_runner_package_version': VERSION, 'relay_runner_package_platform': 'linux-x64',
             'relay_runner_package_sha256': hashlib.sha256(archive.read_bytes()).hexdigest(),
             'relay_runner_package_url': 'https://example.invalid/must-not-download',
-            'relay_intent_stage_root': str(base / 'frozen'), 'relay_install_root': str(base),
+            'relay_install_root': str(base),
             'ansible_python_interpreter': '/usr/bin/python3'}
         tasks = yaml.safe_load((ROLE / 'tasks/main.yml').read_text())
         start = next(index for index, task in enumerate(tasks) if task.get('name') ==
@@ -60,6 +60,13 @@ def host():
                    'Converge runner root metadata after package reconciliation')
         tasks = tasks[start:end]
         for task in tasks:
+            if 'ansible.builtin.get_url' in task:
+                download=task.pop('ansible.builtin.get_url')
+                assert download['checksum']=='sha256:{{ relay_runner_package_sha256 }}'
+                # Substitute only the checksum-bound network transport. The
+                # real archive validator/extraction/UID probes remain intact.
+                task['ansible.builtin.copy']={'src':str(archive),'dest':'{{ relay_runner_package_archive }}',
+                    'owner':'root','group':'root','mode':'0644'}
             if task.get('name') == 'Install runner archive safety validator':
                 task['ansible.builtin.copy']['src'] = str(ROLE / 'files/relay-runner-archive-check.py')
             if task.get('name') == 'Inspect runner activity before replacing software files':
@@ -167,18 +174,6 @@ def test_prepared_runnable_installation_is_preserved_without_a_version_floor(hos
     assert not Path(values['relay_runner_package_archive']).exists()
 
 
-@pytest.mark.parametrize('version,expected', [('2.335.0', 0), ('2.400.0', 0), ('2.400.0suffix', 2)])
-def test_production_enable_validates_native_version_without_a_bootstrap_floor(host, version, expected):
-    install(host, version)
-    base, root, user, values, tasks = host
-    production = yaml.safe_load((ANSIBLE / 'relay-production-runner-enable.yml').read_text())
-    probe = next(task for task in production[0]['pre_tasks'] if task.get('name') ==
-                 'Verify the installed production runner version without replacing software')
-    tasks[:] = [probe]
-    before = software(root)
-    result = reconcile(host)
-    assert result.returncode == expected, result.stdout + result.stderr
-    assert software(root) == before and not (base / 'activity-probed').exists()
 
 
 @pytest.mark.parametrize('name', ['bin', 'externals'])
@@ -254,14 +249,13 @@ def test_interrupted_external_relink_requires_stopped_repair_then_apply_preserve
 @pytest.mark.skipif(os.environ.get('RELAY_RUNNER_UPSTREAM_PROOF') != '1',
                     reason='explicit checksum-bound upstream shell download qualification')
 @pytest.mark.parametrize('interrupt', [False, True])
-def test_official_update_frontier_reaches_apply_and_staging_before_and_after_stopped_repair(host, monkeypatch, interrupt):
+def test_official_update_frontier_reaches_apply_before_and_after_stopped_repair(host, monkeypatch, interrupt):
     import importlib.util
     def load(name, path):
         spec = importlib.util.spec_from_file_location(name, path)
         module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
         return module
     proof = load('upstream_proof', ANSIBLE.parents[1] / 'scripts/qualify-runner-self-update.py')
-    stage = load('stage_guard', ROLE / 'files/relay-intent-package.py')
     base, old_root, user, values, tasks = host
     original_fixture, original_repair = proof.fixture, proof.stopped_repair
     def fixture(*args):
@@ -276,21 +270,16 @@ def test_official_update_frontier_reaches_apply_and_staging_before_and_after_sto
             user=user.pw_uid, group=user.pw_gid, extra_groups=(), start_new_session=True,
             text=True, capture_output=True, timeout=timeout)
     def observe(root, healthy):
-        # Normal Apply's intact task slice and the production staged-package
-        # transition guard inspect the actual updater-created frontier.
+        # Normal Apply's intact tasks inspect the actual updater-created frontier.
         observed_host = (base, root, user, values, tasks)
         before = software(root)
         result = reconcile(observed_host)
         assert software(root) == before
-        live = {'root': str(root), 'user': user.pw_name, 'service': values['relay_runner_service_name']}
         if healthy:
             assert result.returncode == 0, result.stdout + result.stderr
-            stage.runner_transition(None, live)
         else:
             assert result.returncode != 0 and 'RUNNER_REGISTERED_PACKAGE_REPAIR_REQUIRED' in result.stdout
-            with pytest.raises(ValueError, match='RUNNER_REGISTERED_PACKAGE_REPAIR_REQUIRED'):
-                stage.runner_transition(None, live)
-        assert software(root) == before
+            assert software(root) == before
     def repair(root):
         observe(root, False)
         original_repair(root)

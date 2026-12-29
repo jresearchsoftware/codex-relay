@@ -1,47 +1,26 @@
----
 - name: Require the pinned official Codex CLI contract
   ansible.builtin.assert:
     that:
-      - relay_codex_cli_version == '0.180.0'
-      - relay_codex_installer_url == 'https://chatgpt.com/codex/install.sh'
-      - relay_codex_user != 'root'
-      - relay_codex_group == relay_codex_user
-      - relay_codex_launcher_path == (relay_install_root ~ '/relay-codex')
-      - relay_codex_binary_path == (relay_install_root ~ '/codex-runtime/bin/codex')
-      - relay_codex_package_home == (relay_install_root ~ '/codex-runtime/package-home')
-      - relay_codex_package_install_dir == (relay_install_root ~ '/codex-runtime/package-bin')
-      - relay_codex_access_token_file == (relay_config_root ~ '/codex-credentials/access-token')
-      - relay_codex_work_group not in ['root', relay_codex_group]
-    fail_msg: 'CODEX_RUNTIME_PIN_OR_BOUNDARY_INVALID'
-
-- name: Verify the frozen isolated Codex package before any live role mutation
-  ansible.builtin.include_tasks: intent-verify-package.yml
-  when: relay_intent_stage_root is defined
-
-# The artifact role has installed the selected code. Observe the source App
-# Server before this role changes its package, unit or requirements.
-- name: Prepare the managed Standard Developer client before App Server changes
-  ansible.builtin.include_tasks: '{{ playbook_dir }}/tasks/preflight-developer-github.yml'
-  vars:
-    relay_developer_github_phase: prepare
-  when:
-    - not ansible_check_mode | bool
-    - relay_upgrade_lifecycle_managed | default(false) | bool
-    - relay_app_server_manage | default(false) | bool
-    - relay_repository_app_server_targets | default({}) | length > 0
-
+    - relay_codex_cli_version == '0.180.0'
+    - relay_codex_installer_url == 'https://chatgpt.com/codex/install.sh'
+    - relay_codex_user != 'root'
+    - relay_codex_group == relay_codex_user
+    - relay_codex_binary_path == (relay_install_root ~ '/codex-runtime/bin/codex')
+    - relay_codex_package_home == (relay_install_root ~ '/codex-runtime/package-home')
+    - relay_codex_package_install_dir == (relay_install_root ~ '/codex-runtime/package-bin')
+    - relay_codex_access_token_file == (relay_config_root ~ '/codex-credentials/access-token')
+    - relay_codex_work_group not in ['root', relay_codex_group]
+    fail_msg: CODEX_RUNTIME_PIN_OR_BOUNDARY_INVALID
 - name: Create the dedicated Codex primary group
   ansible.builtin.group:
     name: '{{ relay_codex_group }}'
     system: true
   register: relay_codex_group_reconciliation
-
 - name: Create the dedicated Codex work group
   ansible.builtin.group:
     name: '{{ relay_codex_work_group }}'
     system: true
   register: relay_codex_work_group_reconciliation
-
 - name: Inspect an existing Codex account before preserving its owner-managed settings
   ansible.builtin.getent:
     database: passwd
@@ -49,19 +28,20 @@
     fail_key: false
   register: relay_codex_existing_account
   changed_when: false
-
 - name: Create the non-login Codex execution identity
   ansible.builtin.user:
     name: '{{ relay_codex_user }}'
-    group: '{{ omit if relay_general_runner_pool is defined and (relay_codex_existing_account.ansible_facts.getent_passwd | default({})).get(relay_codex_user) else relay_codex_group }}'
+    group: '{{ omit if relay_general_runner_pool is defined and (relay_codex_existing_account.ansible_facts.getent_passwd
+      | default({})).get(relay_codex_user) else relay_codex_group }}'
     system: true
     create_home: false
-    home: '{{ omit if relay_general_runner_pool is defined and (relay_codex_existing_account.ansible_facts.getent_passwd | default({})).get(relay_codex_user) else relay_codex_home }}'
-    shell: '{{ omit if relay_general_runner_pool is defined and (relay_codex_existing_account.ansible_facts.getent_passwd | default({})).get(relay_codex_user) else "/usr/sbin/nologin" }}'
+    home: '{{ omit if relay_general_runner_pool is defined and (relay_codex_existing_account.ansible_facts.getent_passwd
+      | default({})).get(relay_codex_user) else relay_codex_home }}'
+    shell: '{{ omit if relay_general_runner_pool is defined and (relay_codex_existing_account.ansible_facts.getent_passwd
+      | default({})).get(relay_codex_user) else "/usr/sbin/nologin" }}'
   register: relay_codex_user_reconciliation
   when:
-    - not ansible_check_mode | bool or not relay_codex_group_reconciliation.changed | bool
-
+  - not ansible_check_mode | bool or not relay_codex_group_reconciliation.changed | bool
 - name: Inspect the relay runner identity without mutating the host
   ansible.builtin.getent:
     database: passwd
@@ -69,111 +49,58 @@
     fail_key: false
   register: relay_codex_runner_user_state
   changed_when: false
-
 - name: Derive materialized and planned Codex runtime prerequisites
   ansible.builtin.set_fact:
     relay_codex_primary_group_planned: '{{ relay_codex_group_reconciliation.changed | default(false) | bool }}'
     relay_codex_work_group_planned: '{{ relay_codex_work_group_reconciliation.changed | default(false) | bool }}'
     relay_codex_user_skipped: '{{ relay_codex_user_reconciliation.skipped | default(false) | bool }}'
-    relay_codex_user_planned: >-
-      {{ (relay_codex_group_reconciliation.changed | default(false) | bool)
-         or (relay_codex_user_reconciliation.changed | default(false) | bool)
-         or (relay_codex_user_reconciliation.skipped | default(false) | bool) }}
-    relay_codex_user_materialized: >-
-      {{ not ((relay_codex_group_reconciliation.changed | default(false) | bool)
-              or (relay_codex_user_reconciliation.changed | default(false) | bool)
-              or (relay_codex_user_reconciliation.skipped | default(false) | bool)) }}
-    relay_codex_runner_user_materialized: >-
-      {{ (((relay_codex_runner_user_state.ansible_facts.getent_passwd | default({})).get(relay_runner_user) | default([], true)) | length) > 0 }}
-
+    relay_codex_user_planned: "{{ (relay_codex_group_reconciliation.changed | default(false) | bool)\n   or (relay_codex_user_reconciliation.changed\
+      \ | default(false) | bool)\n   or (relay_codex_user_reconciliation.skipped | default(false) | bool) }}"
+    relay_codex_user_materialized: "{{ not ((relay_codex_group_reconciliation.changed | default(false) | bool)\n\
+      \        or (relay_codex_user_reconciliation.changed | default(false) | bool)\n        or (relay_codex_user_reconciliation.skipped\
+      \ | default(false) | bool)) }}"
+    relay_codex_runner_user_materialized: '{{ (((relay_codex_runner_user_state.ansible_facts.getent_passwd | default({})).get(relay_runner_user)
+      | default([], true)) | length) > 0 }}'
 - name: Record the dependency-aware Codex runtime plan in check-mode
   ansible.builtin.debug:
-    msg: >-
-      CODEX_RUNTIME_CHECK_MODE_PLAN=official-standalone;
-      primary_group={{ relay_codex_group }};
-      work_group={{ relay_codex_work_group }};
-      primary_group_planned={{ relay_codex_primary_group_planned | bool }};
-      work_group_planned={{ relay_codex_work_group_planned | bool }};
-      codex_user_skipped={{ relay_codex_user_skipped | bool }};
-      codex_user_planned={{ relay_codex_user_planned | bool }};
-      codex_user_materialized={{ relay_codex_user_materialized | bool }};
-      runner_user_materialized={{ relay_codex_runner_user_materialized | bool }};
-      dependent_memberships={{ 'deferred_until_dependencies_exist' if (relay_codex_primary_group_planned or relay_codex_work_group_planned or relay_codex_user_planned or not relay_codex_runner_user_materialized) else 'planned_against_existing_dependencies' }};
-      mutation=none
+    msg: CODEX_RUNTIME_CHECK_MODE_PLAN=official-standalone; primary_group={{ relay_codex_group }}; work_group={{
+      relay_codex_work_group }}; primary_group_planned={{ relay_codex_primary_group_planned | bool }}; work_group_planned={{
+      relay_codex_work_group_planned | bool }}; codex_user_skipped={{ relay_codex_user_skipped | bool }}; codex_user_planned={{
+      relay_codex_user_planned | bool }}; codex_user_materialized={{ relay_codex_user_materialized | bool }}; runner_user_materialized={{
+      relay_codex_runner_user_materialized | bool }}; dependent_memberships={{ 'deferred_until_dependencies_exist'
+      if (relay_codex_primary_group_planned or relay_codex_work_group_planned or relay_codex_user_planned or not
+      relay_codex_runner_user_materialized) else 'planned_against_existing_dependencies' }}; mutation=none
   when: ansible_check_mode | bool
-
-- name: Add the Codex execution identity to the shared Codex work group
+- name: Preserve the CLI identity work membership independently of General Runners
   ansible.builtin.user:
     name: '{{ relay_codex_user }}'
     groups:
-      - '{{ relay_codex_work_group }}'
-    append: true
-  register: relay_codex_user_work_group_membership
-  when:
-    - relay_execution_slots is not defined
-    - not ansible_check_mode | bool or not relay_codex_primary_group_planned | bool
-    - not ansible_check_mode | bool or not relay_codex_work_group_planned | bool
-    - not ansible_check_mode | bool or not relay_codex_user_planned | bool
-
-- name: Add the unprivileged relay runner to the shared Codex work group
-  ansible.builtin.user:
-    name: '{{ relay_runner_user }}'
-    groups:
-      - '{{ relay_codex_work_group }}'
-    append: true
-  register: relay_runner_codex_group_membership
-  when:
-    - relay_execution_slots is not defined
-    - not ansible_check_mode | bool or not relay_codex_work_group_planned | bool
-    - not ansible_check_mode | bool or relay_codex_runner_user_materialized | bool
-
-- name: Reconcile only the primary runtime work membership for an isolated pool
-  ansible.builtin.user:
-    name: '{{ relay_codex_user }}'
-    groups: ['{{ relay_codex_work_group }}']
+    - '{{ relay_codex_work_group }}'
     append: '{{ relay_general_runner_pool is defined }}'
   when:
-    - relay_execution_slots is defined
-    - not ansible_check_mode | bool or not relay_codex_work_group_planned | bool
-    - not ansible_check_mode | bool or not relay_codex_user_planned | bool
-
-- name: Inspect production supplementary groups before separating the automatic pool
+  - not ansible_check_mode | bool or not relay_codex_work_group_planned | bool
+  - not ansible_check_mode | bool or not relay_codex_user_planned | bool
+- name: Inspect Production Runner supplementary groups before preserving CLI isolation
   ansible.builtin.command:
-    argv: [/usr/bin/id, -Gn, '{{ relay_runner_user }}']
+    argv:
+    - /usr/bin/id
+    - -Gn
+    - '{{ relay_runner_user }}'
   register: relay_production_slot_groups
   changed_when: false
   check_mode: false
   when:
-    - relay_execution_slots is defined
-    - relay_codex_runner_user_materialized | bool
-
-- name: Remove only automatic work access from the separate production runner
+  - relay_codex_runner_user_materialized | bool
+- name: Remove only CLI work access from the separate Production Runner
   ansible.builtin.user:
     name: '{{ relay_runner_user }}'
-    groups: '{{ relay_production_slot_groups.stdout.split() | reject("equalto", relay_codex_work_group) | reject("equalto", relay_runner_group) | list }}'
+    groups: '{{ relay_production_slot_groups.stdout.split() | reject("equalto", relay_codex_work_group) | reject("equalto",
+      relay_runner_group) | list }}'
     append: false
   register: relay_runner_slot_group_membership
   when:
-    - relay_execution_slots is defined
-    - relay_codex_runner_user_materialized | bool
-    - relay_codex_work_group in relay_production_slot_groups.stdout.split()
-
-- name: Inspect the runner service before adopting the shared Codex work group
-  ansible.builtin.service_facts:
-
-- name: Restart the active relay runner through the governed service contract
-  ansible.builtin.systemd:
-    name: '{{ relay_production_runner_service_name }}'
-    state: restarted
-    daemon_reload: false
-  when:
-    - not ansible_check_mode | bool
-    - not relay_production_defer_lifecycle | default(false) | bool
-    - not relay_upgrade_lifecycle_managed | default(false) | bool
-    - relay_runner_codex_group_membership.changed | bool or relay_runner_slot_group_membership.changed | default(false) | bool
-    - ansible_facts.services[relay_production_runner_service_name] is defined
-    - ansible_facts.services[relay_production_runner_service_name].state == 'running'
-
+  - relay_codex_runner_user_materialized | bool
+  - relay_codex_work_group in relay_production_slot_groups.stdout.split()
 - name: Create the fixed Codex runtime and credential namespaces
   ansible.builtin.file:
     path: '{{ item.path }}'
@@ -182,67 +109,82 @@
     group: '{{ item.group }}'
     mode: '{{ item.mode }}'
   loop:
-    - {path: '{{ relay_codex_runtime_root }}', owner: root, group: root, mode: '0755'}
-    - {path: '{{ relay_codex_install_dir }}', owner: root, group: root, mode: '0755'}
-    - {path: '{{ relay_codex_home }}', owner: '{{ relay_codex_user }}', group: '{{ relay_codex_group }}', mode: '0700'}
-    - {path: '{{ relay_codex_access_token_root }}', owner: '{{ relay_codex_user }}', group: '{{ relay_codex_group }}', mode: '0700'}
-    - {path: '{{ relay_dispatch_work_root }}', owner: '{{ relay_dispatch_user }}', group: '{{ relay_codex_work_group }}', mode: '2770'}
-    - {path: '{{ relay_runner_package_cache_root }}', owner: root, group: root, mode: '0755'}
+  - path: '{{ relay_codex_runtime_root }}'
+    owner: root
+    group: root
+    mode: '0755'
+  - path: '{{ relay_codex_install_dir }}'
+    owner: root
+    group: root
+    mode: '0755'
+  - path: '{{ relay_codex_home }}'
+    owner: '{{ relay_codex_user }}'
+    group: '{{ relay_codex_group }}'
+    mode: '0700'
+  - path: '{{ relay_codex_access_token_root }}'
+    owner: '{{ relay_codex_user }}'
+    group: '{{ relay_codex_group }}'
+    mode: '0700'
+  - path: '{{ relay_runner_package_cache_root }}'
+    owner: root
+    group: root
+    mode: '0755'
   when: not ansible_check_mode | bool
-
-- name: Provision the optional protected repository runtime identities
-  ansible.builtin.include_tasks: repository-runtime-user.yml
-  loop: '{{ relay_additional_runtime_users | default([]) }}'
-  loop_control:
-    loop_var: relay_repository_runtime_user
-
 - name: Record the secret-free Codex runtime plan in check-mode
   ansible.builtin.debug:
-    msg: 'CODEX_RUNTIME_CHECK_MODE_PLAN=official-standalone; version={{ relay_codex_cli_version }}; binary={{ relay_codex_binary_path }}; launcher={{ relay_codex_launcher_path }}; token_destination={{ relay_codex_access_token_file }}; token_value=not-read'
+    msg: CODEX_RUNTIME_CHECK_MODE_PLAN=official-standalone; version={{ relay_codex_cli_version }}; binary={{ relay_codex_binary_path
+      }}; token_destination={{ relay_codex_access_token_file }}; token_value=not-read
   when: ansible_check_mode | bool
-
 - name: Inspect the existing Codex binary before installation
   ansible.builtin.stat:
     path: '{{ relay_codex_binary_path }}'
     follow: false
   register: relay_codex_existing_binary
   changed_when: false
-
 - name: Verify existing managed package metadata before any root CLI version probe
   ansible.builtin.command:
-    argv: ['/usr/bin/python3', '-I', '-c', '{{ lookup("file", role_path + "/files/relay-codex-package-guard.py") }}', '{{ relay_codex_package_home }}', '{{ relay_codex_binary_path }}', '{{ relay_codex_cli_version }}', check]
+    argv:
+    - /usr/bin/python3
+    - -I
+    - -c
+    - '{{ lookup("file", role_path + "/files/relay-codex-package-guard.py") }}'
+    - '{{ relay_codex_package_home }}'
+    - '{{ relay_codex_binary_path }}'
+    - '{{ relay_codex_cli_version }}'
+    - check
   changed_when: false
   when:
-    - not ansible_check_mode | bool
-    - relay_codex_existing_binary.stat.exists
-    - relay_codex_existing_binary.stat.islnk | default(false)
-    - relay_codex_existing_binary.stat.lnk_source | default('') is match('^' ~ (relay_codex_package_home | regex_escape) ~ '/packages/standalone/releases/' ~ (relay_codex_cli_version | regex_escape) ~ '-[a-z0-9_-]+/(bin/)?codex$')
-
+  - not ansible_check_mode | bool
+  - relay_codex_existing_binary.stat.exists
+  - relay_codex_existing_binary.stat.islnk | default(false)
+  - relay_codex_existing_binary.stat.lnk_source | default('') is match('^' ~ (relay_codex_package_home | regex_escape)
+    ~ '/packages/standalone/releases/' ~ (relay_codex_cli_version | regex_escape) ~ '-[a-z0-9_-]+/(bin/)?codex$')
 - name: Inspect the existing Codex CLI version before installation
   ansible.builtin.command:
-    argv: ['{{ relay_codex_binary_path }}', '--version']
+    argv:
+    - '{{ relay_codex_binary_path }}'
+    - --version
   register: relay_codex_existing_version
   changed_when: false
   failed_when: false
   check_mode: false
   when:
-    - not ansible_check_mode | bool
-    - relay_codex_existing_binary.stat.exists
-    - relay_codex_existing_binary.stat.islnk | default(false)
-    - relay_codex_existing_binary.stat.lnk_source | default('') is match('^' ~ (relay_codex_package_home | regex_escape) ~ '/packages/standalone/releases/' ~ (relay_codex_cli_version | regex_escape) ~ '-[a-z0-9_-]+/(bin/)?codex$')
-
+  - not ansible_check_mode | bool
+  - relay_codex_existing_binary.stat.exists
+  - relay_codex_existing_binary.stat.islnk | default(false)
+  - relay_codex_existing_binary.stat.lnk_source | default('') is match('^' ~ (relay_codex_package_home | regex_escape)
+    ~ '/packages/standalone/releases/' ~ (relay_codex_cli_version | regex_escape) ~ '-[a-z0-9_-]+/(bin/)?codex$')
+  environment:
+    HOME: '{{ relay_codex_home }}'
+    CODEX_HOME: '{{ relay_codex_home }}'
 - name: Determine whether the pinned Codex CLI needs installation
   ansible.builtin.set_fact:
-    relay_codex_install_needed: >-
-      {{
-        not relay_codex_existing_binary.stat.exists
-        or not (relay_codex_existing_binary.stat.lnk_source | default('') is match('^' ~ (relay_codex_package_home | regex_escape) ~ '/packages/standalone/releases/' ~ (relay_codex_cli_version | regex_escape) ~ '-[a-z0-9_-]+/(bin/)?codex$'))
-        or (relay_codex_existing_version.rc | default(1)) != 0
-        or not (((relay_codex_existing_version.stdout | default('')) ~
-        (relay_codex_existing_version.stderr | default(''))) is search(relay_codex_cli_version))
-      }}
+    relay_codex_install_needed: "{{\n  not relay_codex_existing_binary.stat.exists\n  or not (relay_codex_existing_binary.stat.lnk_source\
+      \ | default('') is match('^' ~ (relay_codex_package_home | regex_escape) ~ '/packages/standalone/releases/'\
+      \ ~ (relay_codex_cli_version | regex_escape) ~ '-[a-z0-9_-]+/(bin/)?codex$'))\n  or (relay_codex_existing_version.rc\
+      \ | default(1)) != 0\n  or not (((relay_codex_existing_version.stdout | default('')) ~\n  (relay_codex_existing_version.stderr\
+      \ | default(''))) is search(relay_codex_cli_version))\n}}"
   when: not ansible_check_mode | bool
-
 - name: Create the private immutable package staging namespace before official installation
   ansible.builtin.file:
     path: '{{ item }}'
@@ -250,9 +192,10 @@
     owner: root
     group: root
     mode: '0700'
-  loop: ['{{ relay_codex_package_home }}', '{{ relay_codex_package_install_dir }}']
-  when: relay_intent_stage_root is not defined and not ansible_check_mode | bool and relay_codex_install_needed | bool
-
+  loop:
+  - '{{ relay_codex_package_home }}'
+  - '{{ relay_codex_package_install_dir }}'
+  when: not ansible_check_mode | bool and relay_codex_install_needed | bool
 - name: Download the official Codex installer
   ansible.builtin.get_url:
     url: '{{ relay_codex_installer_url }}'
@@ -261,17 +204,15 @@
     group: root
     mode: '0755'
   when:
-    - relay_intent_stage_root is not defined
-    - not ansible_check_mode | bool
-    - relay_codex_install_needed | bool
-
+  - not ansible_check_mode | bool
+  - relay_codex_install_needed | bool
 - name: Install the pinned official Codex CLI into the relay namespace
   ansible.builtin.command:
     argv:
-      - /bin/sh
-      - '{{ relay_codex_installer_path }}'
-      - --release
-      - '{{ relay_codex_cli_version }}'
+    - /bin/sh
+    - '{{ relay_codex_installer_path }}'
+    - --release
+    - '{{ relay_codex_cli_version }}'
   environment:
     HOME: '{{ relay_codex_package_home }}'
     CODEX_HOME: '{{ relay_codex_package_home }}'
@@ -280,133 +221,127 @@
   register: relay_codex_install
   changed_when: relay_codex_install.stdout is search('Codex CLI')
   when:
-    - relay_intent_stage_root is not defined
-    - not ansible_check_mode | bool
-    - relay_codex_install_needed | bool
-
-- name: Consume the verified complete Codex distribution without installer or network access
-  ansible.builtin.command:
-    argv: [/usr/bin/python3, -I, -c, '{{ lookup("file", role_path + "/../relay_runner/files/relay-intent-package.py") }}',
-           consume, codex, '{{ relay_intent_stage_root }}', '{{ relay_intent_stage_operation }}', '{{ relay_codex_cli_version }}', '-']
-    stdin: '{{ {"home": relay_codex_package_home, "installDir": relay_codex_package_install_dir, "binary": relay_codex_binary_path, "installer": relay_codex_installer_path} | to_json }}'
-  changed_when: true
-  when: relay_intent_stage_root is defined and not ansible_check_mode | bool
-
-- name: Normalize the consumed Codex payload through the existing package contract
-  ansible.builtin.set_fact:
-    relay_codex_install_needed: true
-  when: relay_intent_stage_root is defined and not ansible_check_mode | bool
-
+  - not ansible_check_mode | bool
+  - relay_codex_install_needed | bool
 - name: Reconcile the Codex temporary roots after runtime installation
   ansible.builtin.include_tasks: runtime-namespace.yml
-
 - name: Reconcile installed Codex package traversal for its execution identity
   ansible.builtin.include_tasks: package-access.yml
   when: not ansible_check_mode | bool
-
 - name: Inspect the installed Codex binary without authentication
   ansible.builtin.stat:
     path: '{{ relay_codex_binary_path }}'
     follow: false
   register: relay_codex_binary
   changed_when: false
-
 - name: Verify the pinned Codex CLI version
   ansible.builtin.command:
-    argv: ['{{ relay_codex_binary_path }}', '--version']
+    argv:
+    - '{{ relay_codex_binary_path }}'
+    - --version
   register: relay_codex_version
   changed_when: false
   check_mode: false
   when: not ansible_check_mode | bool and relay_codex_binary.stat.exists
-
+  environment:
+    HOME: '{{ relay_codex_home }}'
+    CODEX_HOME: '{{ relay_codex_home }}'
 - name: Require the pinned Codex CLI version after installation
   ansible.builtin.assert:
     that:
-      - relay_codex_binary.stat.exists or ansible_check_mode | bool
-      - ansible_check_mode | bool or relay_codex_binary.stat.islnk | default(false)
-      - ansible_check_mode | bool or relay_codex_binary.stat.lnk_source.startswith(relay_codex_package_home ~ '/packages/standalone/releases/' ~ relay_codex_cli_version ~ '-')
-      - ansible_check_mode | bool or relay_codex_version.rc == 0
-      - ansible_check_mode | bool or (relay_codex_version.stdout ~ relay_codex_version.stderr) is search(relay_codex_cli_version)
-    fail_msg: 'CODEX_RUNTIME_VERSION_MISMATCH'
-
-- name: Install the fixed Codex execution launcher
-  ansible.builtin.include_tasks: launcher.yml
-
+    - relay_codex_binary.stat.exists or ansible_check_mode | bool
+    - ansible_check_mode | bool or relay_codex_binary.stat.islnk | default(false)
+    - ansible_check_mode | bool or relay_codex_binary.stat.lnk_source.startswith(relay_codex_package_home ~ '/packages/standalone/releases/'
+      ~ relay_codex_cli_version ~ '-')
+    - ansible_check_mode | bool or relay_codex_version.rc == 0
+    - ansible_check_mode | bool or (relay_codex_version.stdout ~ relay_codex_version.stderr) is search(relay_codex_cli_version)
+    fail_msg: CODEX_RUNTIME_VERSION_MISMATCH
 - name: Install the optional independent persistent App Server without activation
   ansible.builtin.include_tasks: app-server.yml
   when: relay_app_server_manage | bool
-
-- name: Verify managed Rust tools through the Codex Unix identity without credentials
+- name: Verify the explicitly supplied protected Codex token source
   ansible.builtin.command:
-    argv: [/usr/sbin/runuser, -u, '{{ relay_codex_user }}', --, '{{ relay_rust_toolchain_root }}/bin/{{ item }}', --version]
-  loop: [cargo, rustc, rustfmt]
-  changed_when: false
-  when: not ansible_check_mode | bool
-
-- name: Install the dedicated Codex sudoers boundary
-  ansible.builtin.template:
-    src: relay-codex.sudoers.j2
-    dest: '{{ relay_codex_sudoers_file }}'
-    owner: root
-    group: root
-    mode: '0440'
-
-- name: Validate the installed Codex sudoers boundary
-  ansible.builtin.command:
-    argv: ['/usr/sbin/visudo', '-cf', '{{ relay_codex_sudoers_file }}']
-  register: relay_codex_sudoers_check
+    argv:
+    - /usr/bin/python3
+    - -I
+    - -c
+    - "import os,stat,sys\nfrom pathlib import Path\np=Path(sys.argv[1])\nfor parent in p.parents:\n i=parent.lstat();assert\
+      \ stat.S_ISDIR(i.st_mode) and i.st_uid==0 and not i.st_mode&0o022\ni=p.lstat();assert stat.S_ISREG(i.st_mode)\
+      \ and i.st_uid==0 and i.st_nlink==1 and stat.S_IMODE(i.st_mode) in [0o400,0o600] and 0<i.st_size<=16384\n"
+    - '{{ relay_codex_credential_source_file }}'
   changed_when: false
   check_mode: false
-  when: not ansible_check_mode | bool
-
+  no_log: true
+  when: relay_codex_credential_source_file | default('') | length > 0
+- name: Provision the explicit owner-held Codex access token
+  ansible.builtin.copy:
+    src: '{{ relay_codex_credential_source_file }}'
+    dest: '{{ relay_codex_access_token_file }}'
+    remote_src: true
+    owner: '{{ relay_codex_user }}'
+    group: '{{ relay_codex_group }}'
+    mode: '0600'
+  no_log: true
+  diff: false
+  when: relay_codex_credential_source_file | default('') | length > 0
 - name: Provision a supplied Codex access token into the protected destination
   ansible.builtin.copy:
-    content: "{{ lookup('env', 'CODEX_ACCESS_TOKEN') }}\n"
+    content: '{{ lookup(''env'', ''CODEX_ACCESS_TOKEN'') }}
+
+      '
     dest: '{{ relay_codex_access_token_file }}'
     owner: '{{ relay_codex_user }}'
     group: '{{ relay_codex_group }}'
     mode: '0600'
   no_log: true
   when:
-    - not ansible_check_mode | bool
-    - lookup('env', 'CODEX_ACCESS_TOKEN') | length > 0
-
+  - not ansible_check_mode | bool
+  - lookup('env', 'CODEX_ACCESS_TOKEN') | length > 0
+  - relay_codex_credential_source_file | default('') | length == 0
 - name: Inspect the Codex token destination without reading its contents
   ansible.builtin.stat:
     path: '{{ relay_codex_access_token_file }}'
     follow: false
   register: relay_codex_access_token
   changed_when: false
-
 - name: Require a protected non-empty token destination for authenticated execution
   ansible.builtin.assert:
     that:
-      - ansible_check_mode | bool or not relay_codex_token_required | bool or relay_codex_access_token.stat.exists
-      - ansible_check_mode | bool or not relay_codex_token_required | bool or relay_codex_access_token.stat.isreg
-      - ansible_check_mode | bool or not relay_codex_token_required | bool or relay_codex_access_token.stat.pw_name == relay_codex_user
-      - ansible_check_mode | bool or not relay_codex_token_required | bool or relay_codex_access_token.stat.gr_name == relay_codex_group
-      - ansible_check_mode | bool or not relay_codex_token_required | bool or relay_codex_access_token.stat.mode == '0600'
-      - ansible_check_mode | bool or not relay_codex_token_required | bool or relay_codex_access_token.stat.size > 0
-    fail_msg: 'CODEX_ACCESS_TOKEN_DESTINATION_NOT_PROVISIONED_OR_UNSAFE'
-
+    - ansible_check_mode | bool or not relay_codex_token_required | bool or relay_codex_access_token.stat.exists
+    - ansible_check_mode | bool or not relay_codex_token_required | bool or relay_codex_access_token.stat.isreg
+    - ansible_check_mode | bool or not relay_codex_token_required | bool or relay_codex_access_token.stat.pw_name
+      == relay_codex_user
+    - ansible_check_mode | bool or not relay_codex_token_required | bool or relay_codex_access_token.stat.gr_name
+      == relay_codex_group
+    - ansible_check_mode | bool or not relay_codex_token_required | bool or relay_codex_access_token.stat.mode ==
+      '0600'
+    - ansible_check_mode | bool or not relay_codex_token_required | bool or relay_codex_access_token.stat.size >
+      0
+    fail_msg: CODEX_ACCESS_TOKEN_DESTINATION_NOT_PROVISIONED_OR_UNSAFE
 - name: Probe token visibility as the unprivileged relay runner without reading it
   ansible.builtin.command:
-    argv: ['/usr/sbin/runuser', '-u', '{{ relay_runner_user }}', '--', '/usr/bin/test', '-r', '{{ relay_codex_access_token_file }}']
+    argv:
+    - /usr/sbin/runuser
+    - -u
+    - '{{ relay_runner_user }}'
+    - --
+    - /usr/bin/test
+    - -r
+    - '{{ relay_codex_access_token_file }}'
   become: true
   register: relay_codex_runner_token_read_probe
   changed_when: false
   failed_when: false
   check_mode: false
   when: not ansible_check_mode | bool
-
 - name: Require the runner to be unable to read the Codex access token
   ansible.builtin.assert:
     that:
-      - relay_codex_runner_token_read_probe.rc != 0
-    fail_msg: 'CODEX_ACCESS_TOKEN_VISIBLE_TO_RELAY_RUNNER'
+    - relay_codex_runner_token_read_probe.rc != 0
+    fail_msg: CODEX_ACCESS_TOKEN_VISIBLE_TO_RELAY_RUNNER
   when: not ansible_check_mode | bool
-
 - name: Record Codex runtime reconciliation success without secret material
   ansible.builtin.debug:
-    msg: 'CODEX_RUNTIME_PASS=version={{ relay_codex_cli_version }}; binary={{ relay_codex_binary_path }}; launcher={{ relay_codex_launcher_path }}; token_owner={{ relay_codex_user }}; token_mode=0600; token_contents=not-read'
+    msg: CODEX_RUNTIME_PASS=version={{ relay_codex_cli_version }}; binary={{ relay_codex_binary_path }}; token_owner={{
+      relay_codex_user }}; token_mode=0600; token_contents=not-read
   when: not ansible_check_mode | bool

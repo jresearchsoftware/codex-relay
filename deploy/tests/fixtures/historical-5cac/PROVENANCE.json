@@ -1,0 +1,7 @@
+{
+  "repository": "https://github.com/jresearchsoftware/codex-relay",
+  "revision": "5cac0e4973eaa945b90813ae831724456292a2e0",
+  "path": "deploy/ansible/roles/relay_runner/templates/relay-owner-lifecycle.j2",
+  "sha256": "2b97cf0303cd51936080d0e5fa0126dc1475fc549e0a2a22c92721f2119ec786",
+  "purpose": "Exact historical fixed owner helper grammar for bootstrap compatibility; no test-time Git/network dependency"
+}

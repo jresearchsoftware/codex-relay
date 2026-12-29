@@ -58,6 +58,16 @@ def expected_locator(config, revision, receipt=None, config_raw=None):
     return locator
 
 
+def operation_receipt(config, revision, receipt, config_raw):
+    """The caller verified an immutable record-bound deployment input snapshot.
+
+    This is distinct from the installed manifest, which can still describe the
+    previous configuration when a same-product Apply has not reached its backend.
+    """
+    _bound_pair(config, revision, receipt, config_raw)
+    return dict(receipt)
+
+
 def resume_receipt(config, revision, manifest, verified_snapshot_digest, config_raw):
     """Recover original evidence after the caller verifies installed state.
 

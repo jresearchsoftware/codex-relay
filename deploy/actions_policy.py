@@ -1,6 +1,6 @@
 """Owner-only Actions event-policy proposal/read-back; never mutates GitHub.
 
-The worker and runtime Apps do not receive administration permissions. The
+The Writer and Reviewer Apps do not receive administration permissions. The
 owner runs this locally with an independently authenticated GitHub CLI.
 """
 import argparse
@@ -9,7 +9,7 @@ import re
 import subprocess
 
 
-ROUTING_EVENTS = ('issues', 'pull_request_target', 'workflow_dispatch')
+LIFECYCLE_EVENTS = ('workflow_dispatch',)
 API_VERSION = '2026-03-10'
 
 
@@ -27,21 +27,19 @@ def target(repository, workflow):
     require(isinstance(workflow, str) and re.fullmatch(r'\.github/workflows/[A-Za-z0-9_-]+\.ya?ml', workflow), 'workflow-invalid')
 
 
-def required_events(with_project_root_refresh, refresh_only=False):
-    if refresh_only:
-        return ('push',)
-    return (*ROUTING_EVENTS, 'push') if with_project_root_refresh else ROUTING_EVENTS
+def required_events(refresh_only=False):
+    return ('push',) if refresh_only else LIFECYCLE_EVENTS
 
 
-def proposal(repository, workflow, organization=False, *, with_project_root_refresh=True, refresh_only=False):
+def proposal(repository, workflow, organization=False, *, refresh_only=False):
     target(repository, workflow)
     conditions = {'workflow_path': {'include': [workflow], 'exclude': []}}
     if organization:
         conditions['repository_name'] = {'include': [repository.split('/')[1]], 'exclude': []}
-    return {'name': 'Relay Project Root refresh events' if refresh_only else 'Relay routing events',
+    return {'name': 'Relay Project Root refresh events' if refresh_only else 'Relay owner lifecycle events',
             'enforcement': 'active', 'conditions': conditions,
             'rules': [{'type': 'restrict_action_events', 'parameters': {
-                'allowed_events': list(required_events(with_project_root_refresh, refresh_only))}}]}
+                'allowed_events': list(required_events(refresh_only))}}]}
 
 
 def github_get(path):
@@ -79,9 +77,9 @@ def workflow_applies(policy, workflow):
     return workflow not in exclude and (not include or '~ALL' in include or workflow in include)
 
 
-def read_back(repository, workflow, get=github_get, *, with_project_root_refresh=True, refresh_only=False):
+def read_back(repository, workflow, get=github_get, *, refresh_only=False):
     target(repository, workflow)
-    required = set(required_events(with_project_root_refresh, refresh_only))
+    required = set(required_events(refresh_only))
     prefix = f'repos/{repository}/actions/policies'
     rows = []; expected = None
     for page in range(1, 11):
@@ -134,7 +132,7 @@ def read_back(repository, workflow, get=github_get, *, with_project_root_refresh
             'eventPolicy': 'BLOCKED' if blocked else 'QUALIFIED' if allowed else 'UNVERIFIED',
             'activeAllowPolicies': allowed, 'blockingPolicies': blocked, 'evaluatePolicies': evaluated,
             'actorPoliciesRequireOwnerVerification': sorted(set(actor_policies)),
-            ('representativePushTrigger' if refresh_only else 'representativeOwnerLabelTrigger'):
+            ('representativePushTrigger' if refresh_only else 'representativeDispatchTrigger'):
                 'REQUIRED_AFTER_INDEPENDENT_ACCEPTANCE',
             'scope': 'event-policy-read-back-only'}
 
@@ -145,20 +143,17 @@ def main():
     parser.add_argument('--workflow', required=True)
     parser.add_argument('--proposal', action='store_true', help='Print proposal only; no GitHub request')
     parser.add_argument('--organization', action='store_true', help='Scope proposal to this organization repository')
-    events = parser.add_mutually_exclusive_group()
-    events.add_argument('--without-project-root-refresh', action='store_false',
-                        dest='with_project_root_refresh', help='Use only for a routing workflow with no push trigger')
-    events.add_argument('--project-root-refresh-only', action='store_true', dest='refresh_only',
+    parser.add_argument('--project-root-refresh-only', action='store_true', dest='refresh_only',
                         help='Use for the dedicated Project Root refresh workflow (push only)')
     args = parser.parse_args()
     try:
         require(not args.organization or args.proposal, 'organization-is-proposal-only')
         if args.proposal:
             result = proposal(args.repository, args.workflow, args.organization,
-                              with_project_root_refresh=args.with_project_root_refresh, refresh_only=args.refresh_only)
+                              refresh_only=args.refresh_only)
         else:
             result = read_back(args.repository, args.workflow,
-                               with_project_root_refresh=args.with_project_root_refresh, refresh_only=args.refresh_only)
+                               refresh_only=args.refresh_only)
         print(json.dumps(result, indent=2, sort_keys=True))
         return 0 if args.proposal or result['eventPolicy'] == 'QUALIFIED' else 1
     except PolicyEvidenceUnavailable as error:

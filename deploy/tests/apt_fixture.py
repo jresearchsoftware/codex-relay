@@ -5,6 +5,8 @@ import gzip
 import hashlib
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import subprocess
+import tempfile
+from pathlib import Path
 import threading
 
 
@@ -14,6 +16,7 @@ def signed_repository(tmp_path):
     index.mkdir(parents=True)
     package = tmp_path / 'package'
     (package / 'DEBIAN').mkdir(parents=True)
+    (package / 'DEBIAN').chmod(0o755)
     name = 'relay-recovery-acquisition-fixture'
     (package / 'DEBIAN/control').write_text('Package: ' + name + '\nVersion: 1.0\nArchitecture: all\n'
         'Maintainer: Fixture <test@example.invalid>\nDescription: disposable recovery proof\n')
@@ -33,7 +36,10 @@ def signed_repository(tmp_path):
         + '\nArchitectures: amd64 all\nComponents: main\nSHA256:\n'
         + ''.join(' ' + hashlib.sha256(data).hexdigest() + ' ' + str(len(data)) + ' main/binary-amd64/'
                   + name + '\n' for name, data in [('Packages', packages), ('Packages.gz', compressed)]))
-    home = tmp_path / 'gpg'; home.mkdir(mode=0o700)
+    # gpg-agent Unix sockets must fit sockaddr_un even with a long pytest root.
+    home_directory = tempfile.TemporaryDirectory(prefix='relay-apt-gpg-', dir='/tmp')
+    home = Path(home_directory.name)
+    home.chmod(0o700)
     gpg = ['gpg', '--batch', '--homedir', str(home), '--pinentry-mode', 'loopback', '--passphrase', '']
     subprocess.run([*gpg, '--quick-generate-key', 'Recovery Fixture <test@example.invalid>',
                     'rsa2048', 'sign', '0'], capture_output=True, check=True)
@@ -62,3 +68,4 @@ def signed_repository(tmp_path):
     finally:
         server.shutdown(); server.server_close(); thread.join(timeout=5)
         subprocess.run(['gpgconf', '--homedir', str(home), '--kill', 'gpg-agent'], capture_output=True)
+        home_directory.cleanup()

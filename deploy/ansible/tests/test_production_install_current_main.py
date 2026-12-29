@@ -115,71 +115,9 @@ class ProductionInstallCompositionTests(unittest.TestCase):
             self.assertEqual(install.stat().st_gid, runtime_gid)
 
 
-    def test_check_plans_general_software_before_identity_or_work_group_exists(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            (directory / 'vars').mkdir()
-            shutil.copy(ROOT / 'vars/general-runner.yml', directory / 'vars')
-            for filename in ('main.yml', 'general-runtime.yml'):
-                write_yaml(directory / 'roles/relay_runner/tasks' / filename,
-                           [{'ansible.builtin.fail': {'msg': 'unmaterialized dependency was used'}}])
-            tasks = [{'ansible.builtin.include_tasks': str(ROOT / 'tasks/production-general-runner.yml')}]
-            for identity, group_planned in ((False, False), (True, True)):
-                result = run_play(directory, tasks, {
-                    'relay_deployment_profile': 'production', 'relay_production_exact_head': HEAD,
-                    'relay_dispatch_identity_materialized': identity,
-                    'relay_codex_work_group_planned': group_planned,
-                }, check=True)
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn('GENERAL_RUNNER_CHECK_MODE_PLAN=', result.stdout)
-                self.assertNotIn('GENERAL_RUNNER_INSTALLED_STATE=', result.stdout)
 
-    def test_owner_lifecycle_paths_cannot_become_second_installers(self):
-        runner_enable = (ROOT / 'relay-production-runner-enable.yml').read_text()
-        self.assertFalse((ROOT / 'relay-general-runner.yml').exists())
-        activation = (ROOT / 'relay-reviewer-activation.yml').read_text()
-        for source in (runner_enable,):
-            self.assertIn('INSTALL_CURRENT_MAIN_FIRST', source)
-            self.assertNotIn('ansible.builtin.unarchive', source)
-            self.assertNotIn('ansible.builtin.get_url', source)
-        production_roles = [task.get('ansible.builtin.include_role')
-                            for task in yaml.safe_load(runner_enable)[0]['tasks']]
-        self.assertNotIn({'name': 'relay_runner'}, production_roles)
-        self.assertIn('relay_production_reviewer_bind_refresh: false', runner_enable)
-        self.assertIn('relay_production_reviewer_bind_refresh: false', activation)
 
-    def test_all_reviewer_restarts_and_codex_group_restart_defer_for_local_apply(self):
-        for role in ('relay_runtime', 'relay_artifacts', 'relay_reviewer_bind'):
-            for handler in yaml.safe_load((ROOT / 'roles' / role / 'handlers/main.yml').read_text()):
-                if 'ansible.builtin.command' in handler:
-                    self.assertIn('not relay_production_defer_lifecycle | default(false) | bool', handler['when'])
-        codex = yaml.safe_load((ROOT / 'roles/relay_codex_runtime/tasks/main.yml').read_text())
-        restart = next(task for task in codex if task.get('ansible.builtin.systemd', {}).get('state') == 'restarted')
-        self.assertIn('not relay_production_defer_lifecycle | default(false) | bool', restart['when'])
-        handlers = yaml.safe_load((ROOT / 'roles/relay_runner/handlers/main.yml').read_text())
-        self.assertEqual([h['ansible.builtin.systemd'] for h in handlers], [{'daemon_reload': True}])
 
-    def test_live_pid_or_enablement_change_prevents_final_proof(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            stub = directory / 'systemctl'
-            stub.write_text('#!/bin/sh\nprintf "MainPID=123\\nActiveState=active\\nSubState=running\\nUnitFileState=enabled\\n"\n')
-            stub.chmod(0o755)
-            source = (ROOT / 'tasks/production-live-lifecycle.yml').read_text().replace('/bin/systemctl', str(stub))
-            path = directory / 'lifecycle.yml'
-            path.write_text(source)
-            include = {'ansible.builtin.include_tasks': str(path)}
-            before = 'MainPID=123\nActiveState=active\nSubState=running\nUnitFileState=enabled'
-            for changed in (None, 'MainPID=124', 'UnitFileState=disabled'):
-                observed = before
-                if changed:
-                    key = changed.split('=')[0]
-                    observed = '\n'.join(changed if line.startswith(key + '=') else line for line in before.splitlines())
-                values = {'relay_production_exact_head': HEAD, 'relay_production_lifecycle_verify': True,
-                          'relay_production_lifecycle_before': [observed, before]}
-                result = run_play(directory, [include], values)
-                self.assertEqual(result.returncode == 0, changed is None, result.stdout + result.stderr)
-                self.assertEqual('PRODUCTION_LIFECYCLE_PRESERVED=' in result.stdout, changed is None)
 
 
 class RunnerPackageFixture:
@@ -241,6 +179,9 @@ class RunnerPackageFixture:
         (directory / 'units').mkdir()
         runner = directory / 'runner'
         values = {
+            'relay_deployment_profile': 'production',
+            'relay_runner_name': 'fixture-production', 'relay_production_runner_name': 'fixture-production',
+            'relay_production_runner_user': 'root', 'relay_runner_registration_scope': 'organization',
             'relay_runner_user': 'root', 'relay_runner_group': 'root',
             'relay_user': 'root', 'relay_group': 'root', 'relay_runner_root': str(runner),
             'relay_install_root': str(directory / 'install'), 'relay_state_root': str(directory / 'state-root'),
@@ -297,8 +238,8 @@ class RunnerInstalledStateExecutionTests(unittest.TestCase):
             self.assertFalse((runner / '.runner').exists())
             self.assertFalse((runner / '.credentials').exists())
             # Synthetic registration models existing state, without any real credential.
-            marker = {'gitHubUrl': 'https://github.com/example/relay-consumer',
-                      'agentName': 'relay-general', 'workFolder': values['relay_runner_work_root']}
+            marker = {'gitHubUrl': 'https://github.com/example',
+                      'agentName': 'fixture-production', 'workFolder': values['relay_runner_work_root']}
             (runner / '.runner').write_text(json.dumps(marker))
             credential = runner / '.credentials'
             credential.write_bytes(b'synthetic-instance-state-not-a-credential\n')
@@ -450,52 +391,15 @@ class RunnerInstalledStateExecutionTests(unittest.TestCase):
                     before = snapshot()
                     result = fixture.run(check=True)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertIn('RUNNER_SHARED_STATE_CHECK_MODE_PLAN=', result.stdout)
+                    self.assertNotIn('RUNNER_SHARED_STATE_CHECK_MODE_PLAN=', result.stdout)
                     self.assertIn('RUNNER_CHECK_MODE_PACKAGE_PLAN=', result.stdout)
-                    parent_task = result.stdout.split('TASK [relay_runner : Reconcile root-owned shared runner state parent]', 1)[1].split('TASK [', 1)[0]
-                    self.assertIn('changed: [localhost]', parent_task)
+                    parent_task = result.stdout.split('TASK [relay_runner : Retain the protected Native state parent without a legacy service group]', 1)[1].split('TASK [', 1)[0]
+                    self.assertEqual('changed: [localhost]' in parent_task, mode == 0o700)
                     self.assertEqual(snapshot(), before)
                     self.assertFalse(fixture.runner.exists())
                     self.assertFalse(Path(fixture.values['relay_runner_service_unit_path']).exists())
                     self.assertNotIn('lifecycle', fixture.trace.read_text())
 
-    def test_shared_state_planning_preserves_failure_boundaries(self):
-        for case in ('apply-missing-group', 'lookup-error', 'file', 'symlink'):
-            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
-                directory = Path(tmp)
-                names = {
-                    'Inspect shared state group in check mode',
-                    'Reconcile root-owned shared runner state parent',
-                    'Report shared state ownership pending the planned relay group',
-                }
-                tasks = [task for task in yaml.safe_load((ROOT / 'roles/relay_runner/tasks/main.yml').read_text())
-                         if task['name'] in names]
-                self.assertEqual(len(tasks), 3)
-                state = directory / 'state'
-                target = directory / 'target'
-                target.mkdir(mode=0o700)
-                sentinel = target / 'preserved'
-                sentinel.write_bytes(b'preserved evidence\n')
-                if case == 'symlink':
-                    state.symlink_to(target)
-                elif case == 'file':
-                    state.write_bytes(b'not a directory\n')
-                else:
-                    state.mkdir(mode=0o700)
-                if case == 'lookup-error':
-                    tasks[0]['ansible.builtin.command']['argv'][0] = '/bin/false'
-                before, target_before = state.lstat(), target.stat()
-                result = run_play(directory, tasks, {
-                    'relay_state_root': str(state), 'relay_group': 'relay-planned-state-group',
-                }, check=case != 'apply-missing-group')
-                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                for field in ('st_ino', 'st_uid', 'st_gid', 'st_mode', 'st_mtime_ns', 'st_ctime_ns'):
-                    self.assertEqual(getattr(state.lstat(), field), getattr(before, field), field)
-                    self.assertEqual(getattr(target.stat(), field), getattr(target_before, field), field)
-                self.assertEqual(sentinel.read_bytes(), b'preserved evidence\n')
-                self.assertNotIn('RUNNER_SHARED_STATE_CHECK_MODE_PLAN=', result.stdout)
-                if case == 'apply-missing-group':
-                    self.assertIn('chgrp failed', result.stdout)
 
     def test_shared_state_apply_enforces_root_ownership_real_group_and_mode(self):
         import grp
@@ -509,11 +413,7 @@ class RunnerInstalledStateExecutionTests(unittest.TestCase):
             evidence.write_bytes(b'original archive\n')
             evidence.chmod(0o600)
             before = evidence.stat()
-            names = {
-                'Inspect shared state group in check mode',
-                'Reconcile root-owned shared runner state parent',
-                'Report shared state ownership pending the planned relay group',
-            }
+            names = {'Retain the protected Native state parent without a legacy service group'}
             tasks = [task for task in yaml.safe_load((ROOT / 'roles/relay_runner/tasks/main.yml').read_text())
                      if task['name'] in names]
             values = {'relay_state_root': str(state), 'relay_group': 'nogroup'}
@@ -522,32 +422,9 @@ class RunnerInstalledStateExecutionTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 info = state.stat()
                 self.assertEqual((info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)),
-                                 (0, grp.getgrnam('nogroup').gr_gid, 0o755))
+                                 (0, 0, 0o755))
                 self.assertEqual(evidence.read_bytes(), b'original archive\n')
                 for field in ('st_ino', 'st_uid', 'st_gid', 'st_mode', 'st_mtime_ns', 'st_ctime_ns'):
                     self.assertEqual(getattr(evidence.stat(), field), getattr(before, field), field)
                 if check:
                     self.assertRegex(result.stdout, r'changed=0\s')
-
-    def test_declared_retired_component_is_removed_by_the_ordinary_controller_role(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            unit = directory / 'relay-controller.service'
-            unit.write_text('historical managed component\n')
-            source = yaml.safe_load((ROOT / 'roles/relay_controller/tasks/main.yml').read_text())
-            tasks = [task for task in source if 'historical Controller daemon' in task['name']]
-            self.assertEqual(len(tasks), 3)
-            for task in tasks:
-                spec = task.get('ansible.builtin.stat') or task.get('ansible.builtin.file')
-                if spec:
-                    spec['path'] = str(unit)
-                if 'ansible.builtin.systemd' in task:
-                    self.assertEqual(task.pop('ansible.builtin.systemd')['state'], 'stopped')
-                    task['ansible.builtin.debug'] = {'msg': 'fixture stop-and-disable before removal'}
-                task.pop('notify', None)
-            result = run_play(directory, tasks, {})
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertFalse(unit.exists())
-            result = run_play(directory, tasks, {})
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertRegex(result.stdout, r'changed=0\s+unreachable=0\s+failed=0')
