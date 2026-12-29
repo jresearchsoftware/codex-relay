@@ -1,10 +1,10 @@
 """Deterministic checks for the bounded production operator boundary."""
 
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import shutil
 import subprocess
-import tempfile
 import unittest
 
 from jinja2 import Environment, StrictUndefined, meta
@@ -29,6 +29,22 @@ def privileged_linux_fixture_available():
         subprocess.run(["sudo", "-n", "true"], check=False, capture_output=True).returncode == 0
         and subprocess.run(["id", "nobody"], check=False, capture_output=True).returncode == 0
     )
+
+
+@contextmanager
+def protected_fixture_directory():
+    """Use a fixed protected ancestor even when pytest itself is unprivileged."""
+    directory = Path(subprocess.check_output(
+        ["sudo", "-n", "mktemp", "-d", "/run/relay-production-boundary-XXXXXXXX"], text=True).strip())
+    try:
+        subprocess.run(["sudo", "-n", "chown", f"{os.getuid()}:{os.getgid()}", str(directory)], check=True)
+        directory.chmod(0o755)
+        yield directory
+    finally:
+        subprocess.run(["sudo", "-n", "chown", "-R", "--no-dereference",
+                        f"{os.getuid()}:{os.getgid()}", str(directory)], check=True)
+        subprocess.run(["sudo", "-n", "chmod", "-R", "u+rwX", str(directory)], check=True)
+        shutil.rmtree(directory)
 
 
 
@@ -116,12 +132,9 @@ class ProductionBoundaryTests(unittest.TestCase):
         self.run_local_apply_fixture(sandbox=True)
 
     def run_local_apply_fixture(self, *, sandbox):
-        # The staged runner must reach its checkout through all fixture
-        # ancestors. Leave the entrypoint's general scratch permissions intact.
-        scratch = '/run' if os.geteuid() == 0 else None
-        with tempfile.TemporaryDirectory(prefix='relay-production-boundary-', dir=scratch) as temporary_directory:
-            fixture_root = Path(temporary_directory)
-            fixture_root.chmod(0o755)
+        # All code ancestors are genuinely protected. The runner can traverse
+        # the fixture and owns only its checkout; root owns the selected release.
+        with protected_fixture_directory() as fixture_root:
             checkout_root = fixture_root / "checkout"
             stage_root = fixture_root / "stage"
             audit_root = fixture_root / "audit"
@@ -132,22 +145,54 @@ class ProductionBoundaryTests(unittest.TestCase):
             runner_script.parent.mkdir(parents=True)
             runner_script.write_text('{}\n')
             product = fixture_root / 'product'
-            (product / 'current/reviewed-source/deploy').mkdir(parents=True)
-            probe = product / 'current/reviewed-source/deploy/relay-deploy.py'
+            product_input = fixture_root / 'product-input'
+            probe = product_input / 'deploy/relay-deploy.py'
+            probe.parent.mkdir(parents=True)
             probe.write_text(
                 'import os,sys,subprocess\n'
                 'from pathlib import Path\n'
                 'assert os.geteuid()==0 and os.environ["HOME"]=="/root" and os.environ["PATH"]=="/usr/bin:/bin"\n'
                 'assert "ANSIBLE_CONFIG" not in os.environ\n'
-                'head=sys.argv[-1]\n'
-                'os.chdir(Path(sys.argv[sys.argv.index("--config")+1]).parent.parent)\n'
+                'source=Path(__file__).resolve().parents[1]\n'
+                'product_head=source.parent.name\n'
+                f'assert source==Path({str(product)!r})/"releases"/product_head/"reviewed-source"\n'
+                'assert len(product_head)==40 and all(c in "0123456789abcdef" for c in product_head)\n'
+                'config=Path(sys.argv[2]);head=sys.argv[-1]\n'
+                'assert sys.argv[1:]==["--config",str(config),"--phase","apply","--local-reconcile",'
+                '"--expected-installed-head",product_head,"--workflow-consumer-revision",head,"--consumer-revision",head]\n'
+                'assert config.name=="relay.json" and config.parent.name=="deploy"\n'
+                'stage=config.parent.parent\n'
+                f'assert stage.parent==Path({str(stage_root)!r}) and stage.name.startswith(head+".")\n'
+                'assert stage.stat().st_uid==0 and stage.stat().st_mode & 0o777==0o700\n'
+                'marker=stage/".production-local-apply-head"\n'
+                'assert marker.read_text()==head+"\\n" and marker.stat().st_mode & 0o777==0o400\n'
+                'os.chdir(stage)\n'
                 'assert subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()==head\n'
                 'assert subprocess.check_output(["git","rev-list","--count","HEAD"],text=True).strip()=="1"\n'
                 'assert not subprocess.run(["git","config","--get","core.fsmonitor"],capture_output=True).stdout\n'
                 'assert Path(".git/config").stat().st_uid==0 and not Path(".git/objects/info/alternates").exists()\n'
                 f'Path({str(audit_root / "staged-execution-identity")!r}).write_text("root")\n'
                 f'Path({str(audit_root / "staged-tree-identity")!r}).write_text(subprocess.check_output(["git","ls-tree","-r",head,"--","deploy/relay.json"],text=True))\n'
+                f'Path({str(audit_root / "product-execution-identity")!r}).write_text(product_head)\n'
                 'print("PRODUCTION_APPLY_VALIDATED="+head)\n')
+            # Only the final product callee is a probe. The generated shell,
+            # protected source checks, Git export and kernel transport are real.
+            for name in ['deploy/config.py', 'deploy/installed_config.py', 'deploy/deployment_lock.py',
+                         'deploy/ansible_transport.py', 'consumer/consumer-config.mjs',
+                         'deploy/native_installation.py', 'deploy/native_maintenance.py']:
+                path = product_input / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('/* protected fixture */\n' if name.endswith('.mjs') else '# protected fixture\n')
+            for command in [
+                ['git', 'init', '-q', '--template='], ['git', 'add', '.'],
+                ['git', '-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid',
+                 'commit', '-qm', 'fixed protected product probe'],
+            ]:
+                subprocess.run(command, cwd=product_input, check=True)
+            product_head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=product_input, text=True).strip()
+            release = product / 'releases' / product_head
+            shutil.copytree(product_input, release / 'reviewed-source', ignore=shutil.ignore_patterns('.git'))
+            (product / 'current').symlink_to(release)
             for command in (
                 ["git", "init", "-q"],
                 ["git", "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-qm", "parent omitted from staging"],
@@ -196,48 +241,48 @@ class ProductionBoundaryTests(unittest.TestCase):
                 "if touch \"$fixture/audit/after-helper\"; then exit 94; fi\n",
                 encoding="utf-8",
             )
-            fsmonitor_identity = audit_root / "fsmonitor-identity"
+            # This location is writable by both identities: execution as either
+            # runner or root must leave observable evidence, rather than EACCES.
+            fsmonitor_identity = checkout_root / "fsmonitor-identity"
             fsmonitor = fixture_root / "hostile-fsmonitor"
             fsmonitor.write_text("#!/bin/sh\n/usr/bin/id -u > " + str(fsmonitor_identity) + "\n", encoding="utf-8")
             fsmonitor.chmod(0o755)
             subprocess.run(["git", "config", "core.fsmonitor", str(fsmonitor)], cwd=checkout_root, check=True)
-            try:
-                subprocess.run(["sudo", "-n", "chown", "-R", "nobody:nogroup", str(checkout_root)], check=True)
-                subprocess.run(["sudo", "-n", "chown", "root:root", str(stage_root)], check=True)
-                subprocess.run(["sudo", "-n", "chmod", "0700", str(stage_root)], check=True)
-                command = ["sudo", "-n", str(helper_path), actual_head]
-                if sandbox:
-                    command = ["sudo", "-n", "unshare", "--mount", "/bin/bash", str(sandbox_path),
-                               str(fixture_root), str(stage_root), str(helper_path), actual_head]
-                result = subprocess.run(command, capture_output=True, text=True, timeout=60)
-                self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
-                self.assertIn(f"PRODUCTION_APPLY_VALIDATED={actual_head}", result.stdout)
-                self.assertEqual(result.stdout.count(f"PRODUCTION_APPLY_VALIDATED={actual_head}"), 1)
-                if sandbox:
-                    self.assertIn("ORIGINAL_STAGING_EROFS_REPRODUCED", result.stdout)
-                    self.assertIn("RUNNER_DAC_AND_SIBLING_READ_ONLY_VALIDATED", result.stdout)
-                self.assertFalse(fsmonitor_identity.exists(), "runner Git config executed during the root helper path")
-                # The staged root script inherits umask 077; keep its evidence private.
-                identity = subprocess.run(
-                    ["sudo", "-n", "cat", str(audit_root / "staged-execution-identity")],
-                    capture_output=True, text=True, check=True,
-                ).stdout
-                self.assertEqual(identity, "root")
-                tree_identity = subprocess.run(
-                    ["sudo", "-n", "cat", str(audit_root / "staged-tree-identity")],
-                    capture_output=True, text=True, check=True,
-                ).stdout
-                self.assertEqual(tree_identity, expected_tree)
-            finally:
-                # Reclaim checkout, audit, stage and any partial state before ordinary cleanup.
-                subprocess.run(
-                    ["sudo", "-n", "chown", "-R", "--no-dereference", f"{os.getuid()}:{os.getgid()}", str(fixture_root)],
-                    check=True,
-                )
-                subprocess.run(
-                    ["sudo", "-n", "chmod", "-R", "u+rwX", str(fixture_root)],
-                    check=True,
-                )
+            for path in [fixture_root, *fixture_root.rglob('*')]:
+                if not path.is_symlink():
+                    path.chmod(0o755 if path.is_dir() else 0o644)
+            helper_path.chmod(0o750)
+            fsmonitor.chmod(0o755)
+            subprocess.run(["sudo", "-n", "chown", "-R", "--no-dereference", "root:root", str(fixture_root)], check=True)
+            subprocess.run(["sudo", "-n", "chown", "-R", "nobody:nogroup", str(checkout_root)], check=True)
+            subprocess.run(["sudo", "-n", "chown", "root:root", str(stage_root)], check=True)
+            subprocess.run(["sudo", "-n", "chmod", "0700", str(stage_root)], check=True)
+            command = ["sudo", "-n", str(helper_path), actual_head]
+            if sandbox:
+                command = ["sudo", "-n", "unshare", "--mount", "/bin/bash", str(sandbox_path),
+                           str(fixture_root), str(stage_root), str(helper_path), actual_head]
+            result = subprocess.run(command, capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+            self.assertIn(f"PRODUCTION_APPLY_VALIDATED={actual_head}", result.stdout)
+            self.assertEqual(result.stdout.count(f"PRODUCTION_APPLY_VALIDATED={actual_head}"), 1)
+            if sandbox:
+                self.assertIn("ORIGINAL_STAGING_EROFS_REPRODUCED", result.stdout)
+                self.assertIn("RUNNER_DAC_AND_SIBLING_READ_ONLY_VALIDATED", result.stdout)
+            self.assertFalse(fsmonitor_identity.exists(), "runner Git config executed during the root helper path")
+            # The staged root script inherits umask 077; keep its evidence private.
+            identity = subprocess.run(
+                ["sudo", "-n", "cat", str(audit_root / "staged-execution-identity")],
+                capture_output=True, text=True, check=True,
+            ).stdout
+            self.assertEqual(identity, "root")
+            tree_identity = subprocess.run(
+                ["sudo", "-n", "cat", str(audit_root / "staged-tree-identity")],
+                capture_output=True, text=True, check=True,
+            ).stdout
+            self.assertEqual(tree_identity, expected_tree)
+            product_identity = subprocess.check_output(
+                ["sudo", "-n", "cat", str(audit_root / "product-execution-identity")], text=True)
+            self.assertEqual(product_identity, product_head)
 
 
 
