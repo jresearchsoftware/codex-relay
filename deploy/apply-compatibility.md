@@ -61,6 +61,27 @@ Names below describe actual contracts, not only `relay-workflows-v5` labels:
 | N2 caller / N1 helper, or N2 helper / target without N2 capability | Refuse before installer invocation. Coordinate the optional caller/helper upgrade through its owner; keep the existing N1 route available. No workflow-byte equality gate. | [Available Apply tests](tests/test_native_apply_plan.py). |
 | N2 / N2 / N2, unchanged General resources | Supported ordinary Apply without pool holders, label withdrawal or runner restarts. Fresh installed readback emits the same receipt-v1. Runner drift requires explicit administrative maintenance. | Available Apply and its separately reported installed qualification. |
 
+N2 adoption also includes the receiving reconciliation implementation. An
+unchanged 17-field receipt does not prove that a receiver recognizes the caller's
+invocation. The receiver inspected at
+[Deployment receiver](https://github.com/jresearchsoftware/codex-relay-deployment/blob/4e1d55c474f1f759bcd37d9fe6d25d5da087733c/scripts/reconcile_workflows.py#L78),
+head `4e1d55c474f1f759bcd37d9fe6d25d5da087733c`, recognizes N1 through the literal
+`git-result-v1:${action}:${installed}:${sha}:${run}:${attempt}` expression. The
+new conditional N2 Apply/N1 Recover expression does not match that recognizer.
+Deployment must separately review and qualify its receiving/reconciliation
+adoption before publishing the N2 caller. Preserve the selected N1 workflow and
+helper until then. Relay's isolated fixed-helper/receipt proof is not receiver
+end-to-end qualification and changes no Deployment source or workflow.
+
+Keep the first Native-only transition in
+[Deployment #77](https://github.com/jresearchsoftware/codex-relay-deployment/issues/77)
+bound to its separately selected accepted product, workflow, fixed helper and
+reviewed configuration. A fixed caller/helper producer does not freeze a
+configuration whose product selector is still `main`; that selector resolves
+current accepted product main. Defer F2.1 integration until the first transition
+is verified unless Deployment separately establishes a compatible immutable
+tuple through supported selection. Source work may proceed during that hold.
+
 The fixtures execute Bash/Node/Python and modeled installed/API boundaries on
 Standard. They do not prove private workflow publication, shared permissions or
 live rollout. #415 separately accepted both fresh Recover windows, including
@@ -118,7 +139,7 @@ The [negative fixtures](tests/test_lifecycle_summary.py) cover those cases,
 wrong action/config/product, mixed legacy markers, child/transport failure and
 pending runtime preparation. A failed result after any possible effect requires
 inspection of the original operation, not a second Apply to recover evidence.
-Deployment #77 owns full receiver tests and isolated published-workflow
+[Deployment #77](https://github.com/jresearchsoftware/codex-relay-deployment/issues/77) owns full receiver tests and isolated published-workflow
 qualification; this product does not reinterpret its historical v4 receipts.
 
 Administrative Repair reuses the terminal channel with a distinct

@@ -360,7 +360,8 @@ withdrawal, changed external registrations or unknown resource/schema changes.
 Preserve evidence and block an unproven restoration; use the actual supported
 administrative recovery or a separately authorized migration.
 
-Before the first Native-only PROD Apply, Deployment #77 must have the independently
+Before the first Native-only PROD Apply,
+[Deployment #77](https://github.com/jresearchsoftware/codex-relay-deployment/issues/77) must have the independently
 accepted/integrated #119 and #262 product results, their isolated qualification,
 the actual reviewed caller/helper/receiver, verified source/configuration and
 both real App installations/access, runner/workflow readiness, original-operation
@@ -547,6 +548,11 @@ The fixed owner helper accepts
 The prefix explicitly selects the [structured terminal result ABI](apply-compatibility.md#terminal-success-receipt).
 Legacy `git:` calls and receipt-v1 calls to older wrappers refuse before helper
 execution. An older Native v5 label alone does not establish this ABI.
+Optional available-pool caller adoption also requires Deployment's separately
+reviewed receiving/reconciliation support: an N1 recognizer may reject its new
+invocation expression before reading the unchanged receipt. Keep the separately
+selected N1 caller/helper until that adoption is qualified; see the
+[compatibility prerequisites](apply-compatibility.md#compatibility-matrix).
 The non-Git installed interface accepts `apply:<installed>:<consumer-head>` and
 `recover:<installed>:<consumer-head>`. `diagnose:<installed>` returns bounded
 Native installation identity. The old stop/resume commands controlled Controller
