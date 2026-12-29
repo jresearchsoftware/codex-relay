@@ -30,8 +30,9 @@ For governed task execution, handoff or continuation, read
 explicitly adopted it through human-owned AGENTS or equivalent guidance.
 Installing/updating this package does not activate the topic or replace local
 Task authority, authorization, review or execution mechanisms. Adopted bindings
-implement its shared Step semantics and selected acceptance strategy. Unrelated tasks
-skip it; client adapters and product-version compatibility remain project-owned.
+use its shared authority, handoff, assessment and completion principles.
+Unrelated work skips it. Client adapters, retained assignments and product
+compatibility remain project-owned.
 
 Where a producer consumes guidance or Skills it authors, read
 [self-adoption](../protocols/self-adoption.md) only when its owning project has
@@ -73,8 +74,8 @@ installation/update does not activate it. It adds no runtime retrieval or boot
 command and grants no new authority.
 
 For capturing deferred small source corrections and preparing the first suitable
-authorized source-changing Task, first source-changing Step after analysis,
-relevant CR or new source-changing PR opportunity, read
+authorized source-changing Task, first implementation after analysis,
+relevant correction or new source-changing PR opportunity, read
 [small improvements](../protocols/small-improvements.md) only when the owning
 project separately adopts that topic. Use its exact Issue label for discovery
 and automatically include all bounded eligible same-repository candidates under

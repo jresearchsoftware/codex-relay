@@ -111,22 +111,22 @@ External consumer migration under #367 remains separate.
 
 ## Shared governance and Relay routing
 
-Relay adopts all eleven complete applicable Shared Governance **12.5.2** protocols,
-accepted source `d17349760d881bad43d7e50f313ef8e53920b797`, distribution
-`ba48b4cd587c4d42a3241d7b85a115964964bb39`. Read complete triggered topics;
+Relay adopts all eleven complete applicable Shared Governance **13.0.0** protocols,
+accepted source `b117bae263402b4b62ab676ae96a057b5504dce9`, distribution
+`057baca7d0c9859d5d2fdd68e1797e294577ce1b`. Read complete triggered topics;
 conditional loading excludes no clauses:
 
-- [Context loading](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/context-loading.md): startup, complete relevant context and mutable refresh.
-- [Task handoff](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/task-handoff.md): only where that lifecycle is adopted; local Native is outside it under TH-001.
-- [Independent review](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/independent-review.md): substantive assessment, evidence, findings and rereview.
-- [Contract/decision maintenance](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/contract-and-decision-maintenance.md): material operator changes, durable decisions and same-change guidance.
-- [Proportional controls](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/proportional-controls.md): controls, operator cost and existing proof.
-- [Requirement authority](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/requirement-authority.md): binding requirements versus engineering choices.
-- [Package versioning](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/package-versioning.md): package release and dependency lifecycle.
-- [Producer self-adoption](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/self-adoption.md): instruction, Skill and boot candidates.
-- [GitHub repository governance](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/github-repository-governance.md): workflow/protection decisions, including GH-014 for relevant optional settings.
-- [Small improvements](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/small-improvements.md): discovery and standing bounded inclusion at suitable source-changing opportunities; analysis-only work skips the scan.
-- [Human command interaction](vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/human-command-interaction.md): one self-contained next human action and coherent copyback.
+- [Context loading](vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/context-loading.md): startup, complete relevant context and mutable refresh.
+- [Task handoff](vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/task-handoff.md): Native scope, assignment, actual result, review, recovery and completion; local actors and permissions remain Relay-owned.
+- [Independent review](vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/independent-review.md): substantive assessment, evidence, findings and rereview.
+- [Contract/decision maintenance](vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/contract-and-decision-maintenance.md): material operator changes, durable decisions and same-change guidance.
+- [Proportional controls](vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/proportional-controls.md): controls, operator cost and existing proof.
+- [Requirement authority](vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/requirement-authority.md): binding requirements versus engineering choices.
+- [Package versioning](vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/package-versioning.md): package release and dependency lifecycle.
+- [Producer self-adoption](vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/self-adoption.md): instruction, Skill and boot candidates.
+- [GitHub repository governance](vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/github-repository-governance.md): workflow/protection decisions, including GH-014 for relevant optional settings.
+- [Small improvements](vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/small-improvements.md): discovery and standing bounded inclusion at suitable source-changing opportunities; analysis-only work skips the scan.
+- [Human command interaction](vibevm/vibedeps/org.jresearch.ai.development-governance/13.0.0/vibevm/vibespecs/protocols/human-command-interaction.md): one self-contained next human action and coherent copyback.
 
 These are the portable rule owners. [Local bindings](docs/relay-guidance-ownership.md)
 retain actors, Native authority and supported behavior. Read [architecture](docs/architecture.md)
@@ -136,8 +136,8 @@ when active. The [product Skill](packages/codex-relay/skill/SKILL.md) owns the
 current product manual. [Self-adoption](docs/self-adoption.md) supplies committed
 ready files; freeze accepted guidance independently of candidate routes.
 
-RA-007 binds this conversation to Relay's declared project scope. In ChatGPT,
-route a bare project link with no established purpose before substantive
+RA-007 binds this conversation to Relay's declared project scope. In every bound
+client conversation, route a bare project link with no established purpose before substantive
 inspection. For a foreign link, name both projects and stop. Explicit external
 reads, relevant evidence and ordinary contribution proposals remain permitted.
 Control of a separately governed project needs a compact handoff to its own

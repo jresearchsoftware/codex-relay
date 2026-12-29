@@ -15,11 +15,12 @@ import tomllib
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+TOOL_VERSION = json.loads((ROOT / "toolchain/vibevm-development.json").read_text())["version"]
 BOOT = Path("vibevm/vibespecs/boot")
 AGENTS = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
 SOURCES = ("00-core.md", "90-user.md")
 COORDINATE = "org.jresearch.ai/development-governance"
-VERSION = "12.5.2"
+VERSION = "13.0.0"
 SLOT = Path("vibevm/vibedeps/org.jresearch.ai.development-governance") / VERSION
 SELF_COORDINATE = "org.jresearch.ai/codex-relay"
 SELF_VERSION = "13.0.0"
@@ -34,6 +35,7 @@ PROJECTION = Path(".agents/skills/codex-relay")
 SKILL_RECEIPT = Path(".agents/skills/.codex-relay.vibe-skill-receipt.toml")
 ROLE_NAMES = ("project_manager", "coordinator", "developer", "reviewer", "architect", "bigboss")
 ROLE_RECEIPT = Path(".codex/.codex-relay-roles.json")
+PROJECTED_EXECUTABLE_MODES = {"scripts/roles.py": 0o755}
 PACKAGE_BOOT = "vibevm/vibespecs/boot/development-governance.md"
 PROTOCOLS = tuple("vibevm/vibespecs/protocols/" + name + ".md" for name in
                   ("package-versioning", "proportional-controls", "requirement-authority",
@@ -47,20 +49,30 @@ HISTORICAL_PAYLOAD = {"LICENSE", "README.md", "CHANGELOG.md", "vibe.toml", PACKA
            "tools/chatgpt/README.md", "tools/chatgpt/base.md", "tools/chatgpt/project.py",
            *PROTOCOLS, *GUIDES, "vibevm/vibespecs/protocols/small-improvements.md",
            "vibevm/vibespecs/guides/small-improvements.md"}
-PAYLOAD = HISTORICAL_PAYLOAD | {"vibevm/vibespecs/protocols/human-command-interaction.md",
-                                "vibevm/vibespecs/guides/human-command-interaction.md"}
+RELEASE_PAYLOAD = HISTORICAL_PAYLOAD | {"vibevm/vibespecs/protocols/human-command-interaction.md",
+                                        "vibevm/vibespecs/guides/human-command-interaction.md"}
+PAYLOAD = RELEASE_PAYLOAD - {"tools/chatgpt/README.md", "tools/chatgpt/base.md", "tools/chatgpt/project.py"}
 # Accepted producer exports omit only their generated local client routes.
 SOURCE_ONLY = {"AGENTS.md", "CLAUDE.md", "GEMINI.md", "vibevm/vibespecs/boot/INDEX.md",
                "vibevm/vibespecs/boot/.vibe-boot-artifacts.lock"}
 RECEIPT = "DISTRIBUTION.json"
 MARKER = ".vibe-slot.toml"
 DISTRIBUTION_REPOSITORY = "https://github.com/jrs-vibevm/org.jresearch.ai.development-governance.git"
-DISTRIBUTION_REVISION = "ba48b4cd587c4d42a3241d7b85a115964964bb39"
+DISTRIBUTION_REVISION = "057baca7d0c9859d5d2fdd68e1797e294577ce1b"
 SOURCE_REPOSITORY = "https://github.com/jresearchsoftware/shared-governance"
-SOURCE_REVISION = "d17349760d881bad43d7e50f313ef8e53920b797"
-PAYLOAD_HASH = "e69876dab2748fd884262ffff519f624c66a12f3ebc3fff889e666b1f36e5e2f"
-RECEIPT_HASH = "49ccbcbe65f9ee3f66f7a7c8dfa9423559b39bbf7043df63beeafb2408e37a53"
-TREE_HASH = "sha256:7a12844e5fe394ab4f0b747922fc4849ef95f0674e6b20b81c716a131f27819a"
+SOURCE_REVISION = "b117bae263402b4b62ab676ae96a057b5504dce9"
+PAYLOAD_HASH = "8f02eeb3c2da645898242fe2fe47a9c51528933daaebc8cc7fa9bc6c030f98e0"
+RECEIPT_HASH = "948f3e817725f64835c1a1934d019f47b06ed7cc4a4775698da37acb70e94e7e"
+TREE_HASH = "sha256:3cb32916b8d32dd5d47f2b8295127549a6d3b9f6de6e70a21be36aa7b8899447"
+# Published Relay 13.0.0 source-time proof is immutable and excluded from its
+# public export. Its identity must never follow the active root selection.
+RELEASE_VERSION = "12.5.2"
+RELEASE_SLOT = Path("vibevm/vibedeps/org.jresearch.ai.development-governance") / RELEASE_VERSION
+RELEASE_DISTRIBUTION_REVISION = "ba48b4cd587c4d42a3241d7b85a115964964bb39"
+RELEASE_SOURCE_REVISION = "d17349760d881bad43d7e50f313ef8e53920b797"
+RELEASE_PAYLOAD_HASH = "e69876dab2748fd884262ffff519f624c66a12f3ebc3fff889e666b1f36e5e2f"
+RELEASE_RECEIPT_HASH = "49ccbcbe65f9ee3f66f7a7c8dfa9423559b39bbf7043df63beeafb2408e37a53"
+RELEASE_TREE_HASH = "sha256:7a12844e5fe394ab4f0b747922fc4849ef95f0674e6b20b81c716a131f27819a"
 # The Relay package's published surface has its own immutable selection.
 # Admitted baseline 9c01c5d; native block also reproduced by the pinned generator.
 CORE_HASH = "7ee75b41d178fd639d3bc97521cf950a96915ba0bfae29269b564e9ea515df3a"
@@ -179,7 +191,7 @@ def read_file(root, relative):
     return path.read_bytes()
 
 
-def files_in(directory, ignore_git=False):
+def files_in(directory, ignore_git=False, *, executable_modes=None):
     require(directory.is_dir() and not directory.is_symlink(), "Expected ordinary payload directory")
     result = {}
     for current, directories, files in os.walk(directory, followlinks=False):
@@ -193,8 +205,14 @@ def files_in(directory, ignore_git=False):
             require(not path.is_symlink(), "Symlink in passive payload: " + relative)
             require(path.is_dir() or path.is_file(), "Non-ordinary payload entry: " + relative)
             if path.is_file():
-                require(not path.stat().st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH),
-                        "Executable file in passive payload: " + relative)
+                mode = path.stat().st_mode
+                expected_mode = (executable_modes or {}).get(relative)
+                if expected_mode is None or not mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH):
+                    require(not mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH),
+                            "Executable file in passive payload: " + relative)
+                else:
+                    require(stat.S_IMODE(mode) == expected_mode,
+                            "Unexpected native projection mode: " + relative)
                 result[relative] = path.read_bytes()
     return result
 
@@ -318,10 +336,13 @@ HISTORICAL_SLOT = Path("vibevm/vibedeps/org.jresearch.ai.development-governance/
 PREVIOUS_SHARED_SLOT = Path("vibevm/vibedeps/org.jresearch.ai.development-governance/7.0.1")
 
 
-def check_package(directory, *, historical=False):
+def check_package(directory, *, historical=False, release=False):
     # Build/release evidence is a separate frozen delivery, never a policy fallback.
     version, source_revision, payload_hash_expected, receipt_hash, tree_hash_expected = (
         VERSION, SOURCE_REVISION, PAYLOAD_HASH, RECEIPT_HASH, TREE_HASH)
+    if release:
+        version, source_revision, payload_hash_expected, receipt_hash, tree_hash_expected = (
+            RELEASE_VERSION, RELEASE_SOURCE_REVISION, RELEASE_PAYLOAD_HASH, RELEASE_RECEIPT_HASH, RELEASE_TREE_HASH)
     if historical:
         version, source_revision, payload_hash_expected, receipt_hash, tree_hash_expected = (
             "7.0.0", "bee96f1715142fde598318e7db402168dcfabf5f",
@@ -334,7 +355,7 @@ def check_package(directory, *, historical=False):
             "af758c7c375f54741e46b8c0bfa1ea5311d315839aeae385b3d0ffd468473c36",
             "f4a568278ba45cc6bd64280f4fae74a337de3d3c9384e0e72bd5912e74487c61",
             "sha256:9dc1463bb4c130282e5ac332e0d7f4c18502d950b85e2015d04d5b9634589c3f")
-    payload = HISTORICAL_PAYLOAD if historical else PAYLOAD
+    payload = HISTORICAL_PAYLOAD if historical else RELEASE_PAYLOAD if release else PAYLOAD
     files = files_in(directory)
     require(set(files) == payload | {RECEIPT, MARKER}, "Unexpected or missing passive slot files")
     hashes = {name: hashlib.sha256(files[name]).hexdigest() for name in sorted(payload)}
@@ -495,18 +516,18 @@ def public_export(root):
             and ".." not in Path(n).parts for n in names), "Unsafe or duplicate public export path")
     exported = {name: read_file(package, name) for name in names}
     all_files = files_in(package)
-    closure = check_package(package / SLOT)
+    closure = check_package(package / RELEASE_SLOT, release=True)
     require(set(all_files) == set(exported) | {"vibe.lock"} | {
-        (SLOT / name).as_posix() for name in closure}, "Unexpected source-time package content")
+        (RELEASE_SLOT / name).as_posix() for name in closure}, "Unexpected source-time package content")
     required = {"LICENSE", "LICENSES.json", "README.md", "vibe.toml", SELF_BOOT} | {
         name for name in all_files if name.startswith("skill/")}
     require(set(exported) == required, "Public export must contain the complete thin Skill package")
     lock = tomllib.loads(read_file(package, "vibe.lock").decode())
     selected = lock.get("package", [])
     require(len(selected) == 1 and selected[0].get("name") == "development-governance"
-            and selected[0].get("group") == "org.jresearch.ai" and selected[0].get("version") == VERSION
-            and selected[0].get("content_hash") == TREE_HASH
-            and selected[0].get("resolved_commit") == DISTRIBUTION_REVISION,
+            and selected[0].get("group") == "org.jresearch.ai" and selected[0].get("version") == RELEASE_VERSION
+            and selected[0].get("content_hash") == RELEASE_TREE_HASH
+            and selected[0].get("resolved_commit") == RELEASE_DISTRIBUTION_REVISION,
             "Frozen source-time dependency closure differs from native selected identity")
     return exported
 
@@ -536,7 +557,8 @@ def check_first_party(root):
             "Native Skill must route to consumer-selected protocols, not bundle them")
     require("consumer-vibe-lock" == json.loads(skill["PROVENANCE.json"])["protocol_source"],
             "Native provenance must identify consumer lock routing")
-    require(files_in(root / PROJECTION) == skill, "Codex project Skill differs from native package")
+    require(files_in(root / PROJECTION, executable_modes=PROJECTED_EXECUTABLE_MODES) == skill,
+            "Codex project Skill differs from native package")
     receipt = tomllib.loads(read_file(root, SKILL_RECEIPT).decode())
     require(type(receipt.get("schema")) is int and receipt == {
         "schema": 1, "skill": "codex-relay",
@@ -601,7 +623,7 @@ def check_project(root):
     first = next((entry for entry in packages if entry.get("name") == "codex-relay"), None)
     require(set(lock) == {"meta", "package"} and set(lock["meta"]) == {
         "generated_by", "generated_at", "schema_version", "root_dependencies"}
-        and lock["meta"]["generated_by"] == "vibe 1.0.12"
+        and lock["meta"]["generated_by"] == "vibe " + TOOL_VERSION
         and type(lock["meta"]["schema_version"]) is int and lock["meta"]["schema_version"] == 7
         and isinstance(lock["meta"]["generated_at"], str)
         and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", lock["meta"]["generated_at"])
@@ -641,7 +663,7 @@ def check_project(root):
              (SELF_SLOT / SELF_BOOT).as_posix(),
              *((selection["slot"] / selection["boot"]).as_posix() for selection in LANDSCAPE),
              (BOOT / SOURCES[1]).as_posix()]
-    # Native v1.0.12 emits static here despite boot_snippet.link = "dynamic".
+    # The qualified development tool emits static despite boot_snippet.link = "dynamic".
     require(type(index.get("schema")) is int
             and index == {"schema": 1, "entry": [{"path": name, "kind": "static"} for name in paths]},
             "Generated INDEX differs from the actual native route")
@@ -706,7 +728,8 @@ def copy_project(source, destination):
     for relative in ("guidance/artifacts", "vibevm/vibedeps", "vibevm/vibepacks",
                      "vibevm/vibespecs/boot", PROJECTION):
         files.update({str(Path(relative) / name): data
-                      for name, data in files_in(source / relative).items()
+                      for name, data in files_in(source / relative, executable_modes=(
+                          PROJECTED_EXECUTABLE_MODES if relative == PROJECTION else None)).items()
                       if name != ".vibe-boot-artifacts.lock"})
     for name, data in files.items():
         target = destination / name
@@ -731,13 +754,14 @@ def probe(vibe, pin, project_root=ROOT):
         reports = {}
 
         def run(project, label, *arguments, collision=False, incomplete=False,
-                hash_mismatch=False, source_mismatch=False, offline=True, expected_warning=""):
+                hash_mismatch=False, source_mismatch=False, missing_index=False, offline=True, expected_warning=""):
             result = subprocess.run([str(vibe), *(["--offline"] if offline else []), "--json", *arguments], cwd=project, env=env,
                                     text=True, capture_output=True, timeout=120)
-            if collision or incomplete or hash_mismatch or source_mismatch:
+            if collision or incomplete or hash_mismatch or source_mismatch or missing_index:
                 evidence = ("malformed <vibevm> block" if collision else
                             "lock_slot_hash" if hash_mismatch else
-                            "lock_hash_mismatch" if source_mismatch else "slot missing")
+                            "lock_hash_mismatch" if source_mismatch else
+                            "boot_index_missing_entry" if missing_index else "slot missing")
                 require(result.returncode != 0 and evidence in result.stdout + result.stderr,
                         label + " did not refuse the expected malformed/incomplete state")
                 reports[label] = {"exit": result.returncode, "refused": evidence}
@@ -849,14 +873,20 @@ def probe(vibe, pin, project_root=ROOT):
         require((relocated / SKILL_RECEIPT).exists() and not local_receipt.exists(),
                 "Dry-run changed committed Skill seed or created local receipt state")
 
-        def unchanged_skill(label):
+        def unchanged_skill(label, status="unchanged"):
             result, = run(relocated, label, *skill_args)
-            require([entry["status"] for entry in result["results"]] == ["unchanged"],
-                    label + " did not preserve the projected Skill")
-            require(files_in(relocated / PROJECTION) == files_in(project / PROJECTION),
+            require([entry["status"] for entry in result["results"]] == [status],
+                    label + " has an unexpected native projection status")
+            require(files_in(relocated / PROJECTION, executable_modes=PROJECTED_EXECUTABLE_MODES)
+                    == files_in(project / PROJECTION),
                     label + " changed projected Skill bytes")
+            require(stat.S_IMODE((relocated / PROJECTION / "scripts/roles.py").stat().st_mode) == 0o755,
+                    label + " did not apply native shebang mode")
 
-        unchanged_skill("skill-migrate")
+        # 1.0.15 heals Unix shebang scripts to 0755, reporting updated despite
+        # identical bytes. Passive source/slot guards above remain unchanged.
+        # Later projections must still be unchanged.
+        unchanged_skill("skill-migrate", "updated")
         require(not (relocated / SKILL_RECEIPT).exists(), "Skill projection did not consume the portable seed")
         activation = local_receipt.read_bytes()
         receipt = tomllib.loads(activation.decode())
@@ -894,7 +924,7 @@ def probe(vibe, pin, project_root=ROOT):
         index = project / BOOT / "INDEX.md"
         index.unlink()
         rejected("missing-index")
-        run(project, "missing-index-upstream-check", "check", "--path", ".")
+        run(project, "missing-index-upstream-check", "check", "--path", ".", missing_index=True)
         (project / "GEMINI.md").unlink()
         run(project, "repair-generated-files", "reinstall", ".", "--assume-yes")
         block, _ = managed(original["GEMINI.md"])
@@ -956,7 +986,7 @@ def probe(vibe, pin, project_root=ROOT):
                           "global_registry_isolation": "PASS",
                           "offline_file_reads": "PASS", "exact_regeneration": "PASS",
                           "overlays_and_collisions": "PASS",
-                          "upstream_check_limitations": "accepts missing INDEX/payload; rejects divergent remote lock/slot hash",
+                          "upstream_check_limitations": "accepts missing passive payload; rejects missing INDEX and divergent remote lock/slot hash",
                           "upstream_acquisition_limitations": "offline reinstall needs an existing slot; upstream install/check is not accepted-source verification",
                           "model_behavior": "UNVERIFIED: no Codex/provider execution", "reports": reports}))
 
@@ -965,7 +995,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=ROOT,
                         help="complete ready checkout/isolated fixture to verify (default: this checkout)")
-    parser.add_argument("--vibe", type=Path, help="already acquired, hash-pinned Linux x86_64 musl v1.0.12 binary")
+    parser.add_argument("--vibe", type=Path, help="already acquired Linux x86_64 musl binary matching the development pin")
     parser.add_argument("--source-dir", type=Path, help="optional accepted source package directory for whole-payload byte comparison")
     parser.add_argument("--distribution-dir", type=Path, help="optional acquired public distribution directory for whole-payload/receipt byte comparison")
     args = parser.parse_args()

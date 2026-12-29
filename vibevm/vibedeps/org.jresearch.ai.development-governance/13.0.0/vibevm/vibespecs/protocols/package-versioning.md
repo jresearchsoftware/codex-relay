@@ -55,7 +55,7 @@ release decision; multiple edits require at least the highest-impact category.
 At ordinary independent review, classify the complete result under PV-002–004.
 If the category differs from a prior forecast in either direction, explain the
 difference and its cause in the owner-facing assessment. A revised estimate
-alone does not block acceptance, require a CR or change any review condition.
+alone does not block acceptance, require a formal correction or change any review condition.
 Reconcile the numeric version against the then-current accepted baseline at
 integration under [PV-009](#PV-009). Apply proportional controls to new release
 gates. Do not disguise mandatory operator controls as fixes. Versioned

@@ -1,16 +1,27 @@
 {
-  "version": "1.0.12",
+  "version": "1.0.15",
   "source_repository": "https://github.com/vibevm/vibevm",
-  "source_revision": "98a9716d93ec9a9f3ea07084c0f9a370df38466e",
-  "release_id": 455111490,
+  "source_revision": "399df2babfabc586bfb1070aa972a7d6d78b81a6",
+  "release_id": 471678890,
+  "release_immutable": false,
   "distribution_manifest": {
-    "asset_id": 782191260,
-    "url": "https://github.com/vibevm/vibevm/releases/download/v1.0.12/DISTRIBUTIONS.json",
-    "sha256": "6500b1c57a2c03373de446dd16308bd50faec5f6f94b8bc53c9324acb356a3b1"
+    "asset_id": 843491411,
+    "url": "https://github.com/vibevm/vibevm/releases/download/v1.0.15/DISTRIBUTIONS.json",
+    "sha256": "a13c30069579404719b0003cd49df1f31b9bbd3204093e4f0bdff6087577ecac"
   },
   "linux_x86_64_musl_binary": {
-    "asset_id": 782179347,
-    "url": "https://github.com/vibevm/vibevm/releases/download/v1.0.12/vibe-bootstrap-x86_64-unknown-linux-musl",
-    "sha256": "6be1555e2b526167d94d9ae9527bc6d2b638089cf24c89b441dd3f741bb1b097"
+    "asset_id": 843475145,
+    "url": "https://github.com/vibevm/vibevm/releases/download/v1.0.15/vibe-bootstrap-x86_64-unknown-linux-musl",
+    "sha256": "a58c03fc47609112544f214e77ef69a7af30d44ccf334c5b6146e2de85ce21a8"
+  },
+  "linux_x86_64_gnu_binary": {
+    "asset_id": 843475671,
+    "url": "https://github.com/vibevm/vibevm/releases/download/v1.0.15/vibe-bootstrap-x86_64-unknown-linux-gnu",
+    "sha256": "9c796139d061dfe3d2178b8aed5f7526cf21f5d186cb5524db9d777453bf1e92"
+  },
+  "linux_x86_64_gnu": {
+    "asset_id": 843475260,
+    "url": "https://github.com/vibevm/vibevm/releases/download/v1.0.15/vibevm-1.0.15-x86_64-unknown-linux-gnu.zip",
+    "sha256": "82f0f00aac1a72ee34669350ee01ab61428a9a8f5e95e4df183457bf502ab165"
   }
 }

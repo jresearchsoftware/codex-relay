@@ -18,8 +18,16 @@ exact frozen source/authority and must settle before shared withdrawal, as
 described in [transition obligations](../legacy-retirement.md).
 The [accepted pre-migration guide](https://github.com/jresearchsoftware/codex-relay/blob/aab3981e762ee5188041f4cc836076df5c1ed5cb/docs/codex/native-workflow.md)
 and immutable 12.1.0 package preserve historical mechanics. No fresh Controller route is supplied. Ordinary contributors use [CONTRIBUTING](../../CONTRIBUTING.md).
-Relay Native is outside Shared Task Handoff under TH-001; other adopted Shared
-topics apply through [local ownership](../relay-guidance-ownership.md).
+Relay adopts Shared 13.0.0 Native Task Handoff principles through
+[local ownership](../relay-guidance-ownership.md). The frozen portable Skill's
+consumer-binding extension allows this local adoption without changing its
+published bytes. Shared owns scope, assignment, result, review, recovery and
+completion principles; this binding retains Relay actors, permissions, trusted
+clients, holds and guarded PM integration. No service fields, numbered Steps,
+machine Outcome, executable CR or replacement workflow engine are introduced.
+Earlier assignments and outstanding effects retain their original frozen
+authority, participants, records and recovery capabilities until settled or
+their withdrawal is separately authorized.
 
 The Issue is current agreed work in ordinary prose. Under #301 PM may maintain
 it with attributable owner choices, clarify within the goal and close after

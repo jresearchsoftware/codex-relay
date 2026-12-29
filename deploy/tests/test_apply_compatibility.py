@@ -72,7 +72,7 @@ def v4_caller(tmp_path):
 
 def test_frozen_v4_reader_accepts_its_own_unchanged_success_and_full_required(v4_caller):
     old = [f'RELAY_GIT_PAIR={{"product_sha":"{HEAD}","config_sha":"{CONFIG}"}}',
-           f'RELAY_GIT_APPLY_VERIFIED={{"product_sha":"{HEAD}","config_sha":"{CONFIG}"}}',
+           f'RELAY_GIT_APPLY_VERIFIED={HEAD};config={CONFIG}',
            f'RELAY_OWNER_LIFECYCLE_RESULT=OPEN;requested={HEAD};config={CONFIG};installed={HEAD};installed_config={CONFIG}']
     result, summary, output = v4_caller(old, 'component_apply')
     assert result.returncode == 0, result.stderr
