@@ -54,8 +54,16 @@ to perform commands. Keep accepted package versions and assigned profiles stable
 ## Validate and hand off
 
 Use Linux for runtime/filesystem boundaries. Stage intended new files before
-candidate scanning; leave unrelated work untouched. Run affected checks while
-correcting and the applicable full candidate set before handoff:
+candidate scanning; leave unrelated work untouched. Use
+[scope and evidence](../../../docs/validation.md) for conservative affected
+checks and equivalent trusted exact-published-revision CI reuse. Developer owns
+coverage/CI remediation, Coordinator resolves gaps and independent review may
+overlap CI; final approval waits for required proof and warning disposition.
+Unknown/sensitive changes and shared validation or selection changes retain full
+ordinary coverage. Proven component-specific checks and known documentation
+combinations retain their complete check union.
+Run focused feedback while correcting and satisfy the complete applicable set
+before handoff, reusing adequate current proof:
 
 ```sh
 git diff --check

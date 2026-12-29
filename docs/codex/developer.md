@@ -6,7 +6,11 @@ The [Relay binding](native-workflow.md#route-and-authority) supplies local autho
 client interfaces and protected operations. Profiles come from root AGENTS and
 explicit assignment, never the role definition.
 
-Use the assigned checkout. Own source, tests, validation and CI. Follow the local Native Writer publication/readback example and required full candidate set. Preserve useful commits and safe authorized publication before terminal return.
+Use the assigned checkout. Own source, tests, validation and CI. Follow the local
+Native Writer publication/readback example and complete applicable checks. Use
+[scope and evidence](../validation.md) to reuse equivalent trusted exact-revision
+CI and supplement missing coverage; own CI remediation through the same assignment.
+Preserve useful commits and safe authorized publication before terminal return.
 
 Apply [Using FPF Library](../using-fpf-library.md) at substantive framing, design,
 advice and independent review decisions. Read complete applicable Shared protocols
