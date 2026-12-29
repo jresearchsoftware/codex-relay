@@ -72,7 +72,7 @@ def test_no_default_is_actionable_without_discovering_other_sockets(dispatcher):
         module.select([], {}, Path('/registry'))
 
 
-@pytest.mark.parametrize('fault', [None, 'writer', 'reviewer', 'wrong-repository'])
+@pytest.mark.parametrize('fault', [None, 'writer', 'reviewer', 'wrong-repository', 'case-variant'])
 def test_repair_qualifies_each_app_through_the_installed_client_and_requires_retirement(monkeypatch, fault):
     apps={'writer':{'repositories':['example/one','example/two']},
           'reviewer':{'repositories':['example/one']}}
@@ -86,10 +86,11 @@ def test_repair_qualifies_each_app_through_the_installed_client_and_requires_ret
         assert argv[5:]==['gh','api','--method','GET','repos/'+repository,'--jq','.full_name']
         assert kwargs['env']=={'PATH':'/usr/bin:/bin','HOME':'/nonexistent','LANG':'C.UTF-8'}
         return SimpleNamespace(returncode=1 if fault==role else 0,
-            stdout=(b'example/other' if fault=='wrong-repository' else repository.encode())+b'\n',
+            stdout=(b'example/other' if fault=='wrong-repository' else repository.upper().encode()
+                    if fault=='case-variant' else repository.encode())+b'\n',
             stderr=b'NATIVE_GITHUB_REVOCATION_PENDING\n' if fault==role else b'')
     monkeypatch.setattr(lifecycle.subprocess,'run',run)
-    if fault:
+    if fault in ['writer','reviewer','wrong-repository']:
         with pytest.raises(ValueError):selected.verify_access()
     else:
         assert selected.verify_access()=={'writer':'verified','reviewer':'verified'}

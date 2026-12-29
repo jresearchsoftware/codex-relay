@@ -124,7 +124,11 @@ class Binding:
         allowed = {self.original['previousRevision'], *[value['target_head'] for value in operation.lineage(self.original)]}
         if self.value is not None:
             allowed.add(self.value['target_head'])
-        operation.require(current['install'] == self.install and current['revision'] in allowed,
+        evidence = operation.configuration_evidence(self.path, self.original)
+        operation.require(current['install'] == self.install and current['revision'] in allowed
+            and (current['revision'], current['configRaw']) in evidence
+            and (not self.completed or current['revision'] == self.identity['revision']
+                 and current['configRaw'].encode() == self.raw),
                           'REPAIR_INSTALLED_STATE_UNPROVEN')
         return current
 

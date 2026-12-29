@@ -105,6 +105,20 @@ def test_interrupted_repair_input_drift_is_refused_without_new_uuid(helper_conto
     assert operation.read(case.record_path)==corrected
 
 
+def test_internally_consistent_but_unrelated_installed_configuration_holds_repair(helper_contour):
+    case=helper_contour
+    foreign=json.loads(case.inputs['configRaw'])
+    foreign['consumer']['validationWorkflow']='.github/workflows/unrelated-change.yml'
+    raw=(json.dumps(foreign)+'\n').encode()
+    case.selected['snapshot'].write_bytes(raw)
+    manifest=copy.deepcopy(case.selected['manifest'])
+    manifest['deploymentConfigSha256']=hashlib.sha256(raw).hexdigest()
+    manifest['gitConfigReceipt']['config_sha256']=manifest['deploymentConfigSha256']
+    case.selected['manifestPath'].write_text(json.dumps(manifest))
+    with pytest.raises(ValueError,match='REPAIR_INSTALLED_STATE_UNPROVEN'):bind(case)
+    case.unchanged()
+
+
 def test_archive_readback_requires_exact_child_uuid_and_no_competing_pending(helper_contour):
     case=helper_contour
     binding=bind(case)

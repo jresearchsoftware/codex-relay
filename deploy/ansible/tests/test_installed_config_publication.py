@@ -98,6 +98,28 @@ def test_check_mode_missing_release_reports_plan_without_publishing(publication)
     assert metadata(publication['source']) == source_before
 
 
+def test_check_mode_plans_locator_without_creating_the_active_configuration_parent(publication):
+    publication['release'].mkdir(parents=True)
+    active = publication['root'] / 'new-etc'
+    result = run_publication(publication, check=True, variables={
+        'relay_native_phase':'apply', 'relay_config_root':str(active),
+        'relay_deployment_source':{'repository':'example/private','configPath':'prod.json'}})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'INSTALLED_DEPLOYMENT_SOURCE_CHECK_MODE_PLAN=protected-locator-pending' in result.stdout
+    assert not active.exists() and not publication['snapshot'].exists()
+
+
+def test_stage_preserves_existing_active_locator_bytes_and_parent_metadata(publication):
+    publication['release'].mkdir(parents=True)
+    active = publication['root'] / 'active-etc';active.mkdir(mode=0o751)
+    locator=active/'deployment-source.json';locator.write_bytes(b'old protected locator\n');locator.chmod(0o600)
+    before=metadata(active),metadata(locator),locator.read_bytes()
+    result=run_publication(publication,variables={'relay_config_root':str(active),
+        'relay_deployment_source':{'repository':'example/private','configPath':'changed.json'}})
+    assert result.returncode == 0,result.stdout+result.stderr
+    assert (metadata(active),metadata(locator),locator.read_bytes())==before
+
+
 @pytest.mark.parametrize('alias', ['symlink', 'hardlink'])
 def test_aliased_destination_is_rejected_without_residue_or_source_mutation(publication, alias):
     publication['release'].mkdir(parents=True)

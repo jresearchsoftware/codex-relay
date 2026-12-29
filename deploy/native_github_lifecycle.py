@@ -523,7 +523,7 @@ WantedBy=sockets.target
                     raise ValueError('NATIVE_GITHUB_' + role.upper() + '_ACCESS_OR_RETIREMENT_UNPROVEN') from subprocess.CalledProcessError(
                         observed.returncode, 'installed-native-' + role + '-read',
                         output=observed.stdout, stderr=observed.stderr)
-                require(observed.stdout.strip() == repository.encode(), role.upper() + '_REPOSITORY_READBACK_UNPROVEN')
+                require(observed.stdout.strip().lower() == repository.encode().lower(), role.upper() + '_REPOSITORY_READBACK_UNPROVEN')
             result[role] = 'verified'
         return result
 

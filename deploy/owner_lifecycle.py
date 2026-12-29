@@ -268,6 +268,7 @@ def run_git(request, token, *, installed_source=None):
         from native_reservation_recovery import desired_pair
         recovery_path = Path('/var/lib') / (install.name + '-production-operation.json')
         recovery = read(recovery_path)
+        require(recovery['schemaVersion'] == '2', 'native-repair-explicit-continuation-required')
         retained = inspect(install / 'releases' / recovery['target_head'] / 'reviewed-source', current_required=False)
         retained_inputs = desired_pair(recovery_path, recovery, retained)
         raw = retained_inputs['configRaw'].encode()
@@ -378,6 +379,7 @@ def run(request, *, installed_source=None):
         from native_operation import read
         recovery_path = Path('/var/lib') / (context['install'].name + '-production-operation.json')
         recovery = read(recovery_path)
+        require(recovery['schemaVersion'] == '2', 'native-repair-explicit-continuation-required')
         target = recovery['target_head']
         desired = inspect(context['install'] / 'releases' / target / 'reviewed-source', current_required=False)
         from native_reservation_recovery import desired_pair

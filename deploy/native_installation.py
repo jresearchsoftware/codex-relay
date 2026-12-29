@@ -361,7 +361,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         from apt_preflight import __file__ as apt_source
         print('RELAY_NATIVE_PROGRESS=package-preflight;target=' + revision, flush=True)
         apt = target_command(['/usr/bin/python3', '-I', '-c', Path(apt_source).read_text()],
-                             {'packages': defaults['relay_base_packages']}, timeout=570)
+                             {'packages': list(dict.fromkeys([*defaults['relay_base_packages'], 'python3-apt']))}, timeout=570)
         require(apt.get('status') == 'PASS', 'APT_PREREQUISITES_UNPROVEN')
         if apt.get('warningCount'):
             print('RELAY_DEPLOYMENT_WARNING=apt-acquisition-warnings;count=' + str(apt['warningCount']), flush=True)
@@ -402,6 +402,13 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                     require(guard.poll() is None and pool_guard.poll() is None, 'DEPLOYMENT_GUARD_LOST')
                     values['relay_native_phase'] = selected
                     host = {**connection_vars(target, key), **values}
+                    if check:
+                        # The signed APT acquisition above owns package proof,
+                        # including apt's implicitly bootstrapped Python binding.
+                        # Ansible apt --check cannot bootstrap that binding on a
+                        # supported fresh Debian host. Keep preview read-only;
+                        # ordinary Apply retains its existing automatic setup.
+                        host['relay_manage_base_packages'] = False
                     inventory_path = work / 'inventory.json'
                     inventory_path.write_text(json.dumps({'all': {'children': {'relay': {'hosts': {target['host']: host}}}}}))
                     env = {**os.environ, 'ANSIBLE_CONFIG': str(root / 'deploy/ansible/ansible.cfg'),

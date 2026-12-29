@@ -65,6 +65,7 @@ def bind(args, helper_root, *, filesystem_root=Path('/')):
     install = filesystem_root / Path(compile_inputs(config)['relay_install_root']).relative_to('/')
     path = filesystem_root / 'var/lib' / (install.name + '-production-operation.json')
     operation = read(path)
+    require(operation['schemaVersion'] == '2', 'REPAIR_EXPLICIT_CONTINUATION_REQUIRED')
     before = path.read_bytes()
     require(operation['operationId'] == args.install_recovery_operation
             and operation['target_head'] == args.install_recovery_target,

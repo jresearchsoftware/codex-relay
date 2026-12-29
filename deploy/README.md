@@ -223,6 +223,12 @@ original Recover only with its original exact UUID/product/raw configuration.
 `RUNTIME_PREPARED;deployment=pending` keeps its existing meaning. An intrinsically
 broken target needs the separate explicitly authorized Repair below.
 
+Signed APT acquisition also covers the normal Ansible apt module's implicit
+`python3-apt` binding. The later role preview leaves package management to that
+owning preflight, so it remains read-only on a fresh Debian host lacking the
+binding; actual Apply retains normal automatic apt setup. No extra manual
+`python3-apt` installation step is required by this preview.
+
 ### Explicit administrative Repair
 
 Repair is a root/local operation from a clean, protected standalone checkout of
