@@ -79,7 +79,8 @@ def bootstrap(config, revision, *, filesystem_root=Path('/')):
             # Apply may have refreshed the normal fixed helper before APT
             # failed, while current still selects the old release. Its exact
             # accepted template is also a valid bootstrap starting point.
-            recognized = previous in [*original, desired, *recognized_renders(selected, install)]
+            recognized = previous in [*original, desired, *recognized_renders(selected, install),
+                *recognized_renders(selected, install, install / 'releases' / revision / 'reviewed-source')]
             if not recognized:
                 prior = set(re.findall(re.escape(str(stage)).encode()
                     + rb'/([0-9a-f]{40})/deploy/owner_lifecycle[.]py', previous))
@@ -99,24 +100,24 @@ def bootstrap(config, revision, *, filesystem_root=Path('/')):
             owner.require(recognized, 'bootstrap-existing-helper-unrecognized')
             if destination.exists() or destination.is_symlink():
                 # An interrupted bootstrap is observable, never overwritten.
-                # Only an already published exact helper is idempotently reused.
-                owner.require(previous == desired, 'bootstrap-stage-exists-inspect-before-retry')
+                # A recognized exact normal helper may have been published by
+                # an interrupted Apply before current moved; safely rebind it.
                 for name in ['owner_lifecycle.py', 'lifecycle.py', 'lifecycle_process.py', 'timing.py', 'config.py', 'installed_config.py',
                              'deployment_lock.py', 'git_intent.py', 'repository_source.py']:
                     raw, _ = read_protected(destination / 'deploy' / name, {0o644, 0o755, 0o600, 0o700}, group=0)
                     owner.require(raw == (selected / 'deploy' / name).read_bytes(), 'bootstrap-controller-drift')
-                return revision
-            for path in [selected, *selected.rglob('*')]:
-                metadata = path.lstat()
-                owner.require(metadata.st_uid == 0 and (stat.S_ISDIR(metadata.st_mode)
-                    or stat.S_ISREG(metadata.st_mode) and metadata.st_nlink == 1), 'bootstrap-source-unsafe')
-                path.chmod(stat.S_IMODE(metadata.st_mode) & ~0o022)
-            os.rename(selected, destination)
-            directory = os.open(stage, os.O_RDONLY | os.O_DIRECTORY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
+            else:
+                for path in [selected, *selected.rglob('*')]:
+                    metadata = path.lstat()
+                    owner.require(metadata.st_uid == 0 and (stat.S_ISDIR(metadata.st_mode)
+                        or stat.S_ISREG(metadata.st_mode) and metadata.st_nlink == 1), 'bootstrap-source-unsafe')
+                    path.chmod(stat.S_IMODE(metadata.st_mode) & ~0o022)
+                os.rename(selected, destination)
+                directory = os.open(stage, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    os.fsync(directory)
+                finally:
+                    os.close(directory)
             # The operation reserves the new immutable controller before helper
             # publication. An interrupted publication keeps it for diagnosis.
             fd, temporary_helper = tempfile.mkstemp(prefix=helper.name + '.', dir=helper.parent)

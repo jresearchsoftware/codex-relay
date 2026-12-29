@@ -17,8 +17,8 @@ class Host(ExistingHost):
         self.transport = None
         self.starts = []
         self.labels_at_start = []
-        self.admission_observations = []
-        self.closed_admissions = set()
+        self.runtime_verifications = []
+        self.unverified_runtimes = set()
 
     def service(self, member):
         active = member['id'] in self.services
@@ -29,21 +29,14 @@ class Host(ExistingHost):
     def owner_transport(self, member, pid):
         return self.transport if member['id'] == 'primary' else None
 
-    def check_readiness(self):
-        pass
+    def verify_runtime(self, consumers=None):
+        endpoints = {consumer.get('maintenance') for consumer in (consumers or {}).values()}
+        self.runtime_verifications.append(endpoints)
+        pool.require(not endpoints & self.unverified_runtimes, 'NATIVE_RUNTIME_UNVERIFIED')
 
-    def admission_open(self, consumers):
-        endpoints = {consumer['admission'] for consumer in consumers.values()}
-        self.admission_observations.append(endpoints)
-        return not endpoints & self.closed_admissions
-
-    def admission_statuses(self, consumers):
+    def native_idle(self, consumers):
         assert consumers
-        yield {'active': [123] if self.pending_attempts else [], 'unknown': []}
-
-    def admission_activity(self, consumers, *, unresolved=None, diagnostic_repository=None):
-        return pool.Host.admission_activity(self, consumers, unresolved=unresolved,
-                                            diagnostic_repository=diagnostic_repository)
+        return not self.pending_attempts
 
     def start(self, member, *, enable=True):
         self.starts.append((member['id'], enable))
@@ -95,9 +88,9 @@ def test_recover_cancelled_reservation_reconnects_after_labels(capacity, selecte
 
 
 @pytest.mark.parametrize('blocker, code', [
-    ('gate', 'ADMISSION_NOT_OPEN'),
+    ('gate', 'NATIVE_RUNTIME_UNVERIFIED'),
     ('busy', 'RECOVERY_RUNNER_BUSY'),
-    ('attempt', 'ADMISSION_DRAIN_TIMEOUT'),
+    ('attempt', 'MAINTENANCE_NATIVE_IDLE_TIMEOUT'),
     ('receipt', 'RECOVERY_HOLDER_STILL_LIVE'),
     ('operation', 'OPERATION_CONFLICT'),
 ])
@@ -107,7 +100,7 @@ def test_recover_cancelled_reservation_preserves_fence_on_unproven_state(blocker
     maintain(values, 'pause', reservation=lambda *_: {'primary': {}, 'pool-2': {}})
     github.label_mutations.clear()
     if blocker == 'gate':
-        host.closed_admissions.add(contract['admission'])
+        host.unverified_runtimes.add(contract['maintenance'])
     elif blocker == 'busy':
         github.values[host.local['pool-2']]['busy'] = True
     elif blocker == 'attempt':
@@ -162,7 +155,7 @@ def test_labels_withdraw_before_drain_preserving_ids_enablement_and_inactive_ser
     assert host.starts == []
     assert all(value['labels'] == [] for value in github.values.values())
     maintain(values, 'resume')
-    assert host.admission_observations == [{contract['admission']}]
+    assert {contract['maintenance']} in host.runtime_verifications
     assert 'maintenance' not in state.value
     assert host.starts == [('primary', False)]
     assert host.labels_at_start[-1] == original_labels[original_ids['primary']]
@@ -238,19 +231,19 @@ def test_lost_pause_response_keeps_durable_original_labels_and_reconciles_exact_
     assert len(github.label_mutations) == 2
 
 
-def test_resume_requires_open_gate_and_observes_prior_partial_restoration_without_duplicate_put():
+def test_resume_requires_verified_runtime_and_observes_prior_partial_restoration_without_duplicate_put():
     values = fixture()
     _, state, github, host = values
-    peer_admission = '/opt/relay-peer/relay-admission'
-    state.value['consumers']['example/peer'] = {'namespace': 'relay-peer', 'admission': peer_admission}
+    peer_admission = '/opt/relay-peer/relay-native-maintenance'
+    state.value['consumers']['example/peer'] = {'namespace': 'relay-peer', 'maintenance': peer_admission}
     for action in ['pause', 'drain', 'restart']:
         maintain(values, action)
-    host.closed_admissions.add(peer_admission)
-    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_NOT_OPEN'):
+    host.unverified_runtimes.add(peer_admission)
+    with pytest.raises(pool.PoolError, match='NATIVE_RUNTIME_UNVERIFIED'):
         maintain(values, 'resume')
     assert all(value['labels'] == [] for value in github.values.values())
-    assert peer_admission in host.admission_observations[-1]
-    host.closed_admissions.clear()
+    assert peer_admission in host.runtime_verifications[-1]
+    host.unverified_runtimes.clear()
     github.lose_labels_response = True
     with pytest.raises(pool.PoolError, match='UNKNOWN_LABEL'):
         maintain(values, 'resume')
@@ -409,223 +402,23 @@ def test_changed_owner_transport_is_preserved_as_actionable_blocker():
     assert host.stops == []
 
 
-def test_bound_consumer_activity_prevents_pool_stop_even_when_runners_look_idle():
-    values = fixture()
-    _, state, _, host = values
-    peer = {'namespace': 'relay-peer', 'admission': '/opt/relay-peer/relay-admission'}
-    state.value['consumers']['example/peer'] = peer
-    calls = []
-
-    def admission_statuses(consumers):
-        assert consumers['example/peer'] == peer
-        calls.append(True)
-        yield {'active': [123] if len(calls) == 1 else [], 'unknown': []}
-
-    maintain(values, 'pause')
-    host.admission_statuses = admission_statuses
-    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_DRAIN_TIMEOUT'):
-        maintain(values, 'drain', timeout=0)
-    assert host.stops == []
-    assert maintain(values, 'drain', timeout=0)['stopped'] == ['primary', 'pool-2']
 
 
-def test_drain_timeout_reuses_one_blocking_inventory_and_looks_up_only_its_bound_run():
-    values = fixture()
-    contract, _, github, host = values
-    own = {'repository': contract['repository'], 'task': 42, 'step': 3, 'runId': 79,
-           'inventoryState': 'active', 'controllerLifecycle': 'active', 'outcome': 'absent'}
-    inventory_reads = []
-
-    def admission_statuses(_):
-        inventory_reads.append(True)
-        yield {'active': [78, 79], 'unknown': [], 'pending': [
-            {**own, 'repository': 'private/peer', 'runId': 78}, {**own, 'raw': 'private-host-transcript'}]}
-
-    host.admission_statuses = admission_statuses
-    observed = []
-
-    def workflow_status(repository, run_id):
-        observed.append((repository, run_id))
-        return {'workflowStatus': 'completed', 'workflowConclusion': 'failure'}
-
-    github.workflow_status = workflow_status
-    maintain(values, 'pause')
-    inventory_reads.clear()
-    with pytest.raises(pool.PoolError, match=DRAIN_FAILURE) as failure:
-        maintain(values, 'drain', timeout=2, now=iter([0, 0, 2]).__next__, wait=lambda _: pytest.fail('late wait'))
-    assert inventory_reads == [True]
-    assert observed == [(contract['repository'], 79)]
-    assert failure.value.observation == {'elapsedSeconds': 2, 'active': 2, 'unknown': 0,
-        'blocker': {**own, 'workflowStatus': 'completed', 'workflowConclusion': 'failure'}}
-    assert host.stops == []
 
 
-@pytest.mark.parametrize('matches', [True, False])
-@pytest.mark.parametrize('cleanup_warning', [True, False])
-def test_target_transport_binds_drain_evidence_to_the_failed_operation(monkeypatch, matches, cleanup_warning):
-    import managed_pool_transport as transport
-
-    operation = '01234567-abcd-4123-8123-0123456789ab'
-    receipt = {'operation': operation if matches else 'foreign-operation', 'observation': {
-        'active': 1, 'unknown': 0, 'elapsedSeconds': 1800, 'private': 'synthetic-private-log',
-        'blocker': {'repository': 'example/peer', 'task': 42, 'step': 2, 'runId': 79}}}
-    errors = f'MANAGED_POOL_DRAIN_OBSERVATION={json.dumps(receipt)}\n{DRAIN_FAILURE}\n'
-    if cleanup_warning:
-        errors += 'ANSIBLE_PROGRESS_CHANNEL_CLEANUP_UNPROVEN\n'
-
-    class FailedTarget:
-        returncode = 1
-
-        def communicate(self, **_options):
-            return '', errors
-
-        def poll(self):
-            return self.returncode
-
-    monkeypatch.setattr(transport, 'TargetProcess', lambda *_a, **_kw: FailedTarget())
-    request = json.dumps({'action': 'drain', 'operation': operation, 'contract': {'repository': 'example/relay'}})
-    with pytest.raises(pool.PoolError, match=DRAIN_FAILURE) as failure:
-        transport._owner_transport(None, None, request, None, local=True, extra_guard=None, progress=True)
-    assert getattr(failure.value, 'observation', None) == (
-        {'active': 1, 'unknown': 0, 'elapsedSeconds': 1800} if matches else None)
-    assert failure.value.__cause__.stderr == errors
 
 
-def test_native_run_state_read_uses_no_runner_credential_and_requires_exact_identity(monkeypatch):
-    observed = []
-    row = {'id': 42, 'run_attempt': 1, 'repository': {'full_name': 'example/relay'},
-           'status': 'completed', 'conclusion': 'failure'}
-
-    def request(http_request, *, timeout):
-        observed.append((http_request.get_method(), http_request.full_url, timeout))
-        assert http_request.get_header('Authorization') is None
-        from io import BytesIO
-        return BytesIO(json.dumps(row).encode())
-
-    monkeypatch.setattr(pool.urllib.request, 'urlopen', request)
-    github = pool.GitHub('synthetic-runner-token', 'example')
-    assert github.workflow_status('example/relay', 42) == {
-        'workflowStatus': 'completed', 'workflowConclusion': 'failure'}
-    row['repository']['full_name'] = 'example/peer'
-    assert github.workflow_status('example/relay', 42) == {}
-    row.update(repository={'full_name': 'example/relay'}, run_attempt=2)
-    assert github.workflow_status('example/relay', 42) == {}
-    assert observed == [('GET', 'https://api.github.com/repos/example/relay/actions/runs/42/attempts/1', 5)] * 3
 
 
-def test_admission_observation_reads_each_validated_endpoint_once(monkeypatch):
-    host = object.__new__(pool.Host)
-    host.maintenance_reader = None
-    checked = []
-    monkeypatch.setattr(pool, 'protected', checked.append)
-    primary = '/opt/relay-primary/relay-admission'
-    peer = '/opt/relay-peer/relay-admission'
-    host.command = lambda argv, **kwargs: {
-        primary: '{"phase":"open","active":[],"unknown":[]}',
-        peer: '{"phase":"quiesced","active":[],"unknown":[123]}'
-    }[argv[0]]
-    consumers = {
-        'example/a': {'namespace': 'relay-primary', 'admission': primary},
-        'example/b': {'namespace': 'relay-primary', 'admission': primary},
-        'example/c': {'namespace': 'relay-peer', 'admission': peer},
-    }
-    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_UNRESOLVED') as error:
-        host.attempts_idle(consumers)
-    assert error.value.observation == {'unknownRuns': [123]}
-    assert checked == [peer]
-    host.command = lambda argv, **kwargs: '{"phase":"open","active":[],"unknown":[]}'
-    checked.clear()
-    assert host.admission_open(consumers)
-    assert checked == [peer, primary]
-    consumers['example/c']['admission'] = primary
-    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_BINDING_UNPROVEN'):
-        host.attempts_idle(consumers)
 
 
-def test_staged_pool_reader_uses_each_original_consumer_and_cleans_private_views(tmp_path, monkeypatch):
-    stage = tmp_path / '.stage-12345678-1234-1234-1234-123456789abc'
-    reader = stage / 'release/reviewed-source/controller/src/consumer-preflight-cli.mjs'
-    reader.parent.mkdir(parents=True)
-    reader.touch()
-    protected = []
-    monkeypatch.setattr(pool, 'protected', protected.append)
-    monkeypatch.setattr(pool, 'protected_parents', protected.append)
-    host = object.__new__(pool.Host)
-    desired = 'a' * 64
-    host.maintenance_reader = (str(stage), desired)
-    consumers = {
-        'example/a': {'namespace': 'relay-primary', 'admission': '/opt/relay-primary/relay-admission'},
-        'example/b': {'namespace': 'relay-peer', 'admission': '/opt/relay-peer/relay-admission'},
-    }
-    observed = {}
-
-    def command(argv, *, text, timeout):
-        assert argv[:2] == ['/usr/bin/node', str(reader)] and text and timeout == 210
-        args = dict(zip(argv[2::2], argv[3::2], strict=True))
-        repo = args['--repository']
-        namespace = consumers[repo]['namespace']
-        assert args['--config'] == f'/etc/{namespace}/consumer.json'
-        assert args['--install-root'] == f'/opt/{namespace}'
-        assert args['--desired-digest'] == desired
-        scratch = Path(args['--stage-root'])
-        assert scratch.parent == stage
-        (scratch / 'consumer.json').touch()
-        observed[repo] = scratch
-        return '{"phase":"open","active":[],"unknown":[]}'
-
-    host.command = command
-    assert host.attempts_idle(consumers)
-    assert set(observed) == consumers.keys()
-    assert all(not scratch.exists() for scratch in observed.values())
-    assert protected.count(reader) == 2
 
 
-def test_admission_disposition_controls_pool_wait_before_runner_changes():
-    values = fixture()
-    _, _, _, host = values
-    status = {'active': [], 'unknown': []}
-    host.admission_statuses = lambda consumers: iter([status])
-    maintain(values, 'pause')
-
-    def unexpected_wait(_):
-        pytest.fail('A settled or unknown attempt must not consume the drain timeout')
-
-    status = {'active': [], 'unknown': [123]}
-    progress = []
-    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_UNRESOLVED'):
-        maintain(values, 'drain', timeout=1800, wait=unexpected_wait, progress=progress.append)
-    assert host.stops == []
-    assert 'active=0 unknown=1 busy=UNAVAILABLE ready=UNAVAILABLE runnerUnknown=2' in progress[-1]
-    assert progress[-1].endswith('reason=unresolved-admissions')
-    status = {'active': [], 'unknown': []}
-    assert maintain(values, 'drain', timeout=1800, wait=unexpected_wait)['stopped'] == ['primary', 'pool-2']
 
 
-def test_unresolved_in_preflight_and_intake_preserves_native_labels_and_maintenance_state():
-    contract, state, github, host = values = fixture()
-    before = copy.deepcopy(github.values)
-    github.qualify = lambda _: pytest.fail('Known unresolved admission must refuse before App qualification')
-    repository = contract['repository']
-    observations = []
-    host.admission_statuses = lambda consumers: iter([{
-        'active': [], 'unknown': [123],
-        'pending': [{'repository': repository, 'task': 259, 'step': 2, 'runId': 123,
-                     'private': 'private-fixture'},
-                    {'repository': 'foreign/private', 'task': 259, 'step': 2, 'runId': 123}],
-    }])
-    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_UNRESOLVED'):
-        pool.maintenance_admission_preflight(contract, state, host, progress=observations.append)
-    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_UNRESOLVED'):
-        maintain(values, 'pause', progress=observations.append)
-    assert len(observations) == 2 and 'general-runner-preflight' in observations[0]
-    assert 'general-runner-intake' in observations[1]
-    assert all(f'pending=Task-259/Step-2/run-123[repository={repository}]' in line
-               and 'private' not in line for line in observations)
-    assert 'maintenance' not in state.value
-    assert github.values == before and not github.label_mutations and not host.stops
 
 
-def test_pool_progress_distinguishes_controller_wait_and_runner_observations():
+def test_pool_progress_distinguishes_native_idle_and_runner_observations():
     contract, _, github, host = values = fixture()
     maintain(values, 'pause')
     host.pending_attempts = True
@@ -647,11 +440,11 @@ def test_pool_progress_distinguishes_controller_wait_and_runner_observations():
     assert len(progress) == 4
     from lifecycle import POOL_DRAIN_PROGRESS_PATTERN
     assert all(pool.re.fullmatch(POOL_DRAIN_PROGRESS_PATTERN, line) for line in progress)
-    assert 'active=1 unknown=0 busy=UNAVAILABLE ready=UNAVAILABLE runnerUnknown=2' in progress[1]
-    assert progress[1].endswith('waiting-for-controllers')
-    assert 'active=0 unknown=0 busy=1 ready=0 runnerUnknown=1' in progress[2]
+    assert 'nativeIdle=false busy=UNAVAILABLE ready=UNAVAILABLE runnerUnknown=2' in progress[1]
+    assert progress[1].endswith('waiting-for-native-work')
+    assert 'nativeIdle=true busy=1 ready=0 runnerUnknown=1' in progress[2]
     assert progress[2].endswith('waiting-for-runners')
-    assert 'active=0 unknown=0 busy=0 ready=0 runnerUnknown=0' in progress[3]
+    assert 'nativeIdle=true busy=0 ready=0 runnerUnknown=0' in progress[3]
     assert progress[3].endswith('drained')
 
 
@@ -676,7 +469,7 @@ def test_owner_transport_requires_current_ancestor_and_exact_service_cgroup(monk
         host.owner_transport(member, 2147483647)
 
 
-def test_native_reservation_preserves_busy_listeners_until_admission_reopens():
+def test_native_reservation_preserves_busy_listeners_until_runtime_verifies():
     values = fixture()
     contract, state, github, host = values
     original_labels = {key: copy.deepcopy(value['labels']) for key, value in github.values.items()}
@@ -693,11 +486,11 @@ def test_native_reservation_preserves_busy_listeners_until_admission_reopens():
     assert maintain(values, 'drain', reservation=reservation)['preserved'] == list(host.local)
     assert maintain(values, 'verify', reservation=reservation)['preserved'] == list(host.local)
     maintain(values, 'restart', reservation=reservation)
-    host.closed_admissions.add(contract['admission'])
-    with pytest.raises(pool.PoolError, match='MAINTENANCE_ADMISSION_NOT_OPEN'):
+    host.unverified_runtimes.add(contract['maintenance'])
+    with pytest.raises(pool.PoolError, match='NATIVE_RUNTIME_UNVERIFIED'):
         maintain(values, 'resume', reservation=reservation)
     assert all(value['labels'] == [] for value in github.values.values())
-    host.closed_admissions.clear()
+    host.unverified_runtimes.clear()
     maintain(values, 'resume', reservation=reservation)
     assert 'maintenance' not in state.value
     assert {key: value['labels'] for key, value in github.values.items()} == original_labels
@@ -743,18 +536,18 @@ def test_reservation_rolls_back_partial_pause_without_stopping_runners():
 
 @pytest.mark.parametrize(('blocker', 'code'), [
     ('lost-holder', 'NATIVE_RESERVATION_CHANGED'),
-    ('closed-peer', 'ADMISSION_NOT_OPEN'),
+    ('closed-peer', 'NATIVE_RUNTIME_UNVERIFIED'),
 ])
 def test_reservation_rollback_preserves_fence_when_proof_is_lost(blocker, code):
     values = fixture()
     _, state, github, host = values
-    peer = '/opt/relay-peer/relay-admission'
-    state.value['consumers']['example/peer'] = {'namespace': 'relay-peer', 'admission': peer}
+    peer = '/opt/relay-peer/relay-native-maintenance'
+    state.value['consumers']['example/peer'] = {'namespace': 'relay-peer', 'maintenance': peer}
     proof = lambda *_: {'primary': {'jobId': 1}, 'pool-2': {'jobId': 2}}
     maintain(values, 'pause', reservation=proof)
     retained = state.read()
     if blocker == 'closed-peer':
-        host.closed_admissions.add(peer)
+        host.unverified_runtimes.add(peer)
     changed = proof if blocker == 'closed-peer' else lambda *_: None
     with pytest.raises(pool.PoolError, match=code):
         maintain(values, 'rollback', reservation=changed)
@@ -778,3 +571,113 @@ def test_reservation_rollback_reconciles_uncertain_restore_without_duplicate_put
     assert maintain(values, 'rollback', reservation=proof)['ready'] == ['primary']
     assert github.label_mutations == mutations
     assert not host.stops and not host.starts and 'maintenance' not in state.value
+
+
+def test_active_native_work_refuses_intake_before_labels_or_maintenance_intent():
+    contract, state, github, host = values = fixture()
+    host.pending_attempts = True
+    original = state.read()
+    before = copy.deepcopy(github.values)
+    with pytest.raises(pool.PoolError, match='MAINTENANCE_NATIVE_WORK_ACTIVE'):
+        pool.maintenance_native_preflight(contract, state, host)
+    with pytest.raises(pool.PoolError, match='MAINTENANCE_NATIVE_WORK_ACTIVE'):
+        maintain(values, 'pause')
+    assert state.read() == original and github.values == before
+    assert not github.label_mutations and not host.stops
+
+
+def test_migration_of_own_old_pool_binding_verifies_real_native_runtime_and_preserves_peer():
+    contract, state, github, host = fixture()
+    old_members = copy.deepcopy(state.value['members'])
+    own = contract['repository']
+    peer = {'namespace': 'peer-relay', 'admission': '/opt/peer-relay/relay-admission'}
+    state.value['consumers'][own] = {'namespace': contract['namespace'],
+        'admission': '/opt/' + contract['namespace'] + '/relay-admission'}
+    state.value['consumers']['example-org/peer'] = peer.copy()
+    calls = []
+    host.native_status = lambda consumers, action: calls.append((copy.deepcopy(consumers), action)) or True
+    pool.reconcile(contract, state, github, host)
+    assert calls == [({own: {'namespace': contract['namespace'], 'maintenance': contract['maintenance']}}, 'verify')]
+    assert state.value['consumers'][own]['maintenance'] == contract['maintenance']
+    assert state.value['consumers']['example-org/peer'] == peer
+    assert state.value['members'] == old_members and state.value['desiredCapacity'] == contract['desiredCapacity']
+
+
+def test_native_helper_receipt_and_endpoint_binding_are_checked_before_runner_mutation(monkeypatch):
+    from types import SimpleNamespace
+    host = object.__new__(pool.Host)
+    host.maintenance_reader = None
+    host.contract = {'namespace': 'relay-primary'}
+    checked = []
+    monkeypatch.setattr(pool, 'protected', checked.append)
+    endpoint = '/opt/relay-primary/relay-native-maintenance'
+    consumers = {'example-org/project': {'namespace': 'relay-primary', 'maintenance': endpoint}}
+    calls = []
+    response = SimpleNamespace(returncode=0, stdout=json.dumps({'status': 'NATIVE_RUNTIME_IDLE', 'revision': 'a' * 40}), stderr='')
+    monkeypatch.setattr(pool.subprocess, 'run', lambda argv, **kwargs: calls.append(argv) or response)
+    assert host.native_idle(consumers)
+    assert calls == [[endpoint, 'idle']] and checked == [endpoint]
+    response.stdout = json.dumps({'status': 'NATIVE_RUNTIME_VERIFIED', 'revision': 'a' * 40})
+    with pytest.raises(pool.PoolError, match='NATIVE_MAINTENANCE_RECEIPT_UNPROVEN'):
+        host.native_idle(consumers)
+    response.returncode, response.stderr = 1, 'NATIVE_MAINTENANCE_APP_SERVER_BUSY'
+    assert host.native_idle(consumers) is False
+    response.stderr = 'NATIVE_OPERATION_INSTALLED_SOURCE_TREE_CHANGED'
+    with pytest.raises(pool.PoolError, match='NATIVE_MAINTENANCE_UNPROVEN'):
+        host.native_idle(consumers)
+    consumers['example-org/project']['maintenance'] = '/opt/foreign/relay-native-maintenance'
+    count = len(calls)
+    with pytest.raises(pool.PoolError, match='NATIVE_MAINTENANCE_BINDING_UNPROVEN'):
+        host.native_idle(consumers)
+    assert len(calls) == count
+
+
+def test_staged_native_reader_source_requires_exact_namespace_revision_and_full_tree(monkeypatch):
+    import source_verification
+    contract = {'namespace': 'relay-primary'}
+    source = '/opt/relay-primary/releases/' + 'a' * 40 + '/reviewed-source'
+    monkeypatch.setattr(pool, 'protected_parents', lambda _: None)
+    class Files:
+        def read(self, path, **kwargs):
+            assert path == source + '/.relay-source.json'
+            return json.dumps({'revision': 'a' * 40, 'tree': 'b' * 40}).encode()
+    monkeypatch.setattr(source_verification, 'ProtectedFiles', Files)
+    monkeypatch.setattr(source_verification, 'git_tree_identity', lambda files, path: 'b' * 40)
+    assert pool.maintenance_reader_source(contract, {'source': source}) == Path(source)
+    monkeypatch.setattr(source_verification, 'git_tree_identity', lambda files, path: 'c' * 40)
+    with pytest.raises(pool.PoolError, match='NATIVE_MAINTENANCE_SOURCE_UNPROVEN'):
+        pool.maintenance_reader_source(contract, {'source': source})
+    for selection in [{'source': source.replace('/relay-primary/', '/foreign/')},
+                      {'source': source + '/../reviewed-source'}, {'source': source, 'digest': 'untrusted'}]:
+        with pytest.raises(pool.PoolError, match='NATIVE_MAINTENANCE_BINDING_UNPROVEN'):
+            pool.maintenance_reader_source(contract, selection)
+
+
+def test_legacy_peer_keeps_binding_and_must_settle_before_native_idle_probe(monkeypatch):
+    from types import SimpleNamespace
+    host = object.__new__(pool.Host)
+    host.contract = {'namespace': 'relay-primary'}
+    host.maintenance_reader = {'source': '/selected/immutable-source'}
+    source = Path('/verified-immutable-source')
+    monkeypatch.setattr(pool, 'maintenance_reader_source', lambda contract, selected: source)
+    monkeypatch.setattr(pool, 'protected', lambda _: None)
+    consumers = {'example-org/peer': {'namespace': 'legacy-peer', 'admission': '/opt/legacy-peer/relay-admission'}}
+    before = copy.deepcopy(consumers)
+    calls = []
+    failed_legacy = [False]
+    def run(argv, **kwargs):
+        calls.append(argv)
+        if argv[3] == 'legacy-obligations':
+            return SimpleNamespace(returncode=int(failed_legacy[0]), stdout='null', stderr='')
+        return SimpleNamespace(returncode=0, stdout=json.dumps({'status': 'NATIVE_RUNTIME_IDLE', 'revision': 'a' * 40}), stderr='')
+    monkeypatch.setattr(pool.subprocess, 'run', run)
+    assert host.native_idle(consumers)
+    assert [row[3] for row in calls] == ['legacy-obligations', 'idle']
+    assert all(row[-1] == '/opt/legacy-peer/current/reviewed-source' for row in calls)
+    assert consumers == before
+    calls.clear()
+    failed_legacy[0] = True
+    with pytest.raises(pool.PoolError, match='PEER_LEGACY_OBLIGATIONS_UNSETTLED'):
+        host.native_idle(consumers)
+    assert len(calls) == 1 and calls[0][3] == 'legacy-obligations'
+    assert consumers == before

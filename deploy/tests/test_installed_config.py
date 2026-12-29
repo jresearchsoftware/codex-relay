@@ -42,8 +42,7 @@ def installed():
         current.symlink_to(release)
         # Exercise the real consumer/schema validator, including its shared
         # execution defaults; no second validator or canned validation result.
-        for name in ['consumer/consumer-config.mjs', 'contracts/src/execution-defaults.mjs',
-                     'reviewer/src/executable-cr-v2.json', 'deploy/config.py',
+        for name in ['consumer/consumer-config.mjs', 'deploy/config.py',
                      'deploy/installed_config.py']:
             target = source / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -115,7 +114,6 @@ def external_pool_installed(installed):
     config['consumer']['repository'] = 'example/consumer'
     config['consumer']['generalRunnerPool'] = {'desiredCapacity': 2}
     config['environment']['localApply'] = {'configPath': 'deploy/relay.json'}
-    config['environment']['instance'] = {'reviewerPort': 18787, 'publicationEnabled': False}
     config['environment']['generalRunner'].update(scope='organization', group='example-general', poolApp={
         'appId': '101', 'installationId': '201', 'privateKeyFile': '/owner-private/app.pem'})
     save_config(installed)
@@ -186,95 +184,44 @@ def test_owner_pool_verification_preserves_all_snapshot_boundaries(external_pool
     assert_rejected(fixture, capsys, require_local_apply=False)
 
 
-def test_local_cli_keeps_consumer_provenance_and_emits_product_receipts(installed, capsys, monkeypatch):
-    import deployment_lock
-    import managed_pool_transport
-    spec = importlib.util.spec_from_file_location('installed_cli_fixture', ROOT / 'deploy/relay-deploy.py')
-    cli = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cli)
-    raw = json.dumps(installed['config'], sort_keys=True, separators=(',', ':'), ensure_ascii=False) + '\n'
-    installed['snapshot'].write_text(raw)
-    digest = hashlib.sha256(raw.encode()).hexdigest()
-    installed['manifest']['deploymentConfigSha256'] = digest
-    write_json(installed['manifest_path'], installed['manifest'], 0o640)
-    state = installed['base'] / 'state'
-    state.mkdir()
-    original_compile, original_acquire = cli.compile_inputs, deployment_lock.acquire
-    expected_locks = ['/var/lib/codex-relay-deployment.lock',
-                      '/var/lib/codex-relay-pool-relay-general-deployment.lock']
-    observed_locks = []
-    pool_calls = []
-
-    def compile_fixture(config):
-        values = original_compile(config)
-        values.update(relay_release_root=str(installed['release'].parent), relay_state_root=str(state))
-        return values
-
-    def acquire_fixture(path):
-        assert path in expected_locks
-        observed_locks.append(path)
-        return original_acquire(installed['base'] / Path(path).name)
-
-    def backend(argv, cwd, env, log, guard, pool_guard=None):
-        assert pool_guard is None
-        assert observed_locks == expected_locks
-        for path in expected_locks:
-            with pytest.raises(ValueError, match='deployment-lock-busy'):
-                with original_acquire(installed['base'] / Path(path).name):
-                    pytest.fail('local reconciliation released its host or pool mutex')
-        values = json.loads(Path(argv[argv.index('-i') + 1]).read_text())['all']['children']['relay']['hosts']
-        values = next(iter(values.values()))
-        assert values['ansible_connection'] == 'local'
-        assert values['relay_consumer_revision'] == CONSUMER_HEAD != HEAD
-        assert values['relay_workflow_consumer_revision'] == WORKFLOW_HEAD
-        assert values['relay_installed_config_expected_sha256'] == digest
-        assert not values['relay_installed_config_recovery_authorized']
-        assert values['relay_installed_deployment_config'] == raw
-        log.write(f'failed=0\nPRODUCTION_APPLY_VALIDATED={HEAD}\n'
-                  f'RELAY_INSTALLED_REVISION={HEAD};consumer={CONSUMER_HEAD};previous=none\n'
-                  f'PRODUCTION_LIFECYCLE_PRESERVED={HEAD};activation=owner-after-job\n')
-        return 0
-
-    # This adapter test uses an inert Ansible backend. Keep the equally
-    # external pool adapter inert while asserting its canonical input/order;
-    # target-local signing has separate real-transport qualification.
-    def pool_preflight(target, key, config, guard, *, local, extra_guard):
-        assert config == installed['config'] and local and guard is None and extra_guard is None
-        assert observed_locks == expected_locks
-        pool_calls.append('preflight')
-        return 'MANAGED_POOL_PREFLIGHT=PASS'
-
-    def pool_reconcile(target, key, config, revision, guard, *, local, extra_guard):
-        assert revision == HEAD
-        assert config == installed['config'] and local and guard is None and extra_guard is None
-        assert pool_calls == ['preflight']
-        pool_calls.append('reconcile')
-        return 'MANAGED_POOL_RESULT={"capacity":1}'
-
-    monkeypatch.setattr(cli, 'ROOT', installed['source'])
-    monkeypatch.setattr(cli, 'compile_inputs', compile_fixture)
-    monkeypatch.setattr(cli, 'run_backend', backend)
-    monkeypatch.setattr(deployment_lock, 'acquire', acquire_fixture)
-    monkeypatch.setattr(managed_pool_transport, 'preflight_pool', pool_preflight)
-    monkeypatch.setattr(managed_pool_transport, 'reconcile_pool', pool_reconcile)
-    monkeypatch.setattr(sys, 'argv', ['relay-deploy', '--config', str(installed['snapshot']),
-                        '--phase', 'apply', '--local-reconcile', '--expected-installed-head', HEAD,
-                        '--workflow-consumer-revision', WORKFLOW_HEAD,
-                        '--log-root', str(installed['base'] / 'logs')])
-    # The public CLI normally exits its process with a restrictive mask. This
-    # in-process adapter test must not change later native filesystem fixtures.
-    previous_umask = os.umask(0o077)
-    try:
-        cli.run(cli.arguments())
-    finally:
-        os.umask(previous_umask)
-    output = capsys.readouterr().out
-    assert pool_calls == ['preflight', 'reconcile']
-    assert f'consumer_revision={CONSUMER_HEAD}' in output
-    assert f'PRODUCTION_APPLY_VALIDATED={HEAD}' in output
-    assert f'PRODUCTION_LIFECYCLE_PRESERVED={HEAD};' in output
-    assert f'PRODUCTION_APPLY_VALIDATED={CONSUMER_HEAD}' not in output
-    assert installed['snapshot'].read_text() == raw
+@pytest.mark.parametrize('fault', [None, 'head', 'snapshot', 'consumer', 'workflow', 'connection', 'consumer-root'])
+def test_local_native_interface_binds_original_snapshot_and_separate_workflow(installed, monkeypatch, capsys, fault):
+    import native_installation
+    import native_maintenance
+    from types import SimpleNamespace
+    original = installed['snapshot'].read_bytes()
+    context = {'revision': HEAD, 'manifest': installed['manifest']}
+    monkeypatch.setattr(native_maintenance, 'installed', lambda root: context)
+    observed = []
+    monkeypatch.setattr(installed_config, 'check_public_main', lambda repo, head: observed.append((repo, head)))
+    args = SimpleNamespace(config=installed['snapshot'], local_reconcile=True,
+        expected_installed_head='c'*40 if fault == 'head' else HEAD,
+        workflow_consumer_revision=WORKFLOW_HEAD, consumer_revision=None,
+        resolved_revision=HEAD, phase='validate')
+    if fault == 'snapshot':
+        alternate = installed['base'] / 'alternate.json'
+        alternate.write_bytes(original);alternate.chmod(0o600);args.config=alternate
+    elif fault == 'consumer':
+        args.consumer_revision = WORKFLOW_HEAD
+    elif fault == 'workflow':
+        args.workflow_consumer_revision = 'main'
+    elif fault == 'connection':
+        args.connection = 'ssh'
+    elif fault == 'consumer-root':
+        args.consumer_root = installed['base']
+    options = dict(source_identity=lambda *_: pytest.fail('must use installed source identity'),
+        apply_guard=lambda *_: pytest.fail('validation must not enter mutation'),
+        release_guard=lambda *_: None, run_backend=lambda *_: pytest.fail('must not start backend'))
+    if fault:
+        with pytest.raises(ValueError, match='LOCAL_RECONCILE_BINDING_INVALID'):
+            native_installation.run(args, installed['source'], **options)
+        assert observed == []
+    else:
+        native_installation.run(args, installed['source'], **options)
+        assert observed == [('example/codex-relay', WORKFLOW_HEAD)]
+        assert installed['manifest']['consumerRevision'] == CONSUMER_HEAD != WORKFLOW_HEAD
+        assert 'CONFIG=PASS' in capsys.readouterr().out
+    assert installed['snapshot'].read_bytes() == original
 
 
 def test_nonroot_caller_is_rejected_before_reading_inputs(installed, capsys):

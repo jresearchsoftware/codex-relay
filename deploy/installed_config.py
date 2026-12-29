@@ -102,7 +102,8 @@ def verify(product_root, expected_head, expected_digest=None,
         require(isinstance(manifest, dict) and all(manifest.get(key) == expected_head
                 for key in ['commit', 'resolvedRevision', 'installedRevision']), 'installed-manifest-head')
         consumer_revision = manifest.get('consumerRevision')
-        require(isinstance(consumer_revision, str) and re.fullmatch('[0-9a-f]{40}', consumer_revision),
+        require(manifest.get('runtime') == 'native' and consumer_revision is None
+                or isinstance(consumer_revision, str) and re.fullmatch('[0-9a-f]{40}', consumer_revision),
                 'installed-consumer-revision')
         digest = hashlib.sha256(config_raw).hexdigest()
         require(manifest.get('deploymentConfigSha256') == digest

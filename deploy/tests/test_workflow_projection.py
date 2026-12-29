@@ -27,7 +27,15 @@ class ProjectionTests(unittest.TestCase):
         source = tempfile.TemporaryDirectory(prefix='relay-projection-source-')
         self.addCleanup(source.cleanup)
         self.source = copy_workflow_source(Path(source.name))
-        self.config = json.loads((ROOT / 'deploy/example.json').read_text())
+        self.config = self_config()
+        repository = self.config['consumer']['repository']
+        def target(prefix):
+            return {'socketPath': '/run/' + prefix + '/control.sock',
+                    'workspaceRoot': '/srv/' + prefix + '/work', 'codexHome': '/srv/' + prefix + '/home',
+                    'projectRoot': '/srv/' + prefix + '/project', 'teamWorkflow': 'coordinator-developer-v1'}
+        standard = target('example-standard')
+        standard['privileged'] = target('example-owner')
+        self.config['consumer']['repositoryAppServerTargets'] = {repository: standard}
         self.rendered = projection.render(self.config, HEAD, ROOT)
 
     def project(self, revision=HEAD, **kwargs):
@@ -36,55 +44,8 @@ class ProjectionTests(unittest.TestCase):
     def verify(self, revision=HEAD):
         return projection.verify(self.config, revision, ROOT, self.root)
 
-    def test_external_projection_is_deterministic_and_preserves_consumer_files(self):
-        workflows = self.root / '.github/workflows'
-        workflows.mkdir(parents=True)
-        checks = workflows / 'relay-exact-head-validation.yml'
-        checks.write_text('consumer-owned checks\n')
-        validate(json.loads(json.dumps(self.config)), ROOT)
-        first = self.project()
-        self.assertEqual(self.verify(), first)
-        contents = {str(path.relative_to(self.root)): path.read_bytes()
-                    for path in self.root.rglob('*') if path.is_file()}
-        self.assertEqual(len(first['files']), 2)
-        self.assertEqual(first['workflowContract'], 'relay-workflows-v4')
-        self.assertEqual(first['consumerRepository'], 'example-org/sample-project')
-        self.assertEqual(self.project(), first)
-        self.assertEqual(contents, {str(path.relative_to(self.root)): path.read_bytes()
-                                   for path in self.root.rglob('*') if path.is_file()})
-        self.assertEqual(checks.read_text(), 'consumer-owned checks\n')
-        for path, raw in self.rendered.items():
-            self.assertEqual((self.root / path).read_bytes(), raw)
-            value = yaml.safe_load(raw)
-            job, = value['jobs'].values()
-            step, = job['steps']
-            self.assertIn("github.repository == 'example-org/sample-project'", job['if'])
-            self.assertIn("github.actor == 'example-owner'", job['if'])
-            self.assertEqual(job['runs-on'], {'group': self.config['environment']['generalRunner']['group'],
-                'labels': ['self-hosted', 'Linux', 'X64', projection.general_pool_label(self.config)]})
-            self.assertEqual(step['env']['EXPECTED_WORKFLOW_CONTRACT'], 'relay-workflows-v4')
-            self.assertEqual(os.stat(self.root / path).st_mode & 0o777, 0o644)
 
-    def test_general_runner_group_and_non_main_base_are_projected(self):
-        self.config['consumer']['baseBranch'] = 'stable/release'
-        self.config['environment']['generalRunner'].update(scope='organization', group='general-only')
-        validate(json.loads(json.dumps(self.config)), ROOT)
-        rendered = projection.render(self.config, HEAD, ROOT)
-        routing = yaml.safe_load(rendered[self.config['consumer']['routingWorkflow']])
-        self.assertEqual(routing[True]['pull_request_target']['branches'], ['stable/release'])
-        self.assertEqual(routing['jobs']['route']['runs-on'], {
-            'group': 'general-only', 'labels': ['self-hosted', 'Linux', 'X64', projection.general_pool_label(self.config)]})
-        self.assertIn("github.ref == 'refs/heads/stable/release'", routing['jobs']['route']['if'])
 
-    def test_routing_without_project_root_refresh_ends_with_one_newline(self):
-        consumer = self.config['consumer']
-        routing_bytes = self.rendered[consumer['routingWorkflow']]
-        self.assertTrue(routing_bytes.endswith(b'          NODE\n'))
-        routing = yaml.safe_load(routing_bytes)
-        self.assertNotIn('push', routing[True])
-        event_policy = proposal(consumer['repository'], consumer['routingWorkflow'], with_project_root_refresh=False)
-        self.assertEqual(set(event_policy['rules'][0]['parameters']['allowed_events']), set(routing[True]))
-        self.assertEqual(list(routing['jobs']), ['route'])
 
     def test_project_root_refresh_uses_existing_primary_runner_and_fixed_protected_operation(self):
         consumer = self.config['consumer']
@@ -105,13 +66,12 @@ class ProjectionTests(unittest.TestCase):
         }}
         validate(json.loads(json.dumps(self.config)), ROOT)
         rendered = projection.render(self.config, HEAD, ROOT)
-        routing = yaml.safe_load(rendered[consumer['routingWorkflow']])
-        self.assertNotIn('push', routing[True])
-        self.assertEqual(list(routing['jobs']), ['route'])
+        self.assertNotIn('.github/workflows/codex-relay-routing.yml', rendered)
+        self.assertNotIn('.github/workflows/manual-writer-publication-recovery.yml', rendered)
         dedicated = yaml.safe_load(rendered[projection.PROJECT_ROOT_REFRESH_WORKFLOW])
         self.assertEqual(dedicated[True], {'push': {'branches': ['main']}})
         self.assertEqual(dedicated['concurrency'], {
-            'group': 'codex-relay-project-root-refresh-example-org-sample-project',
+            'group': 'codex-relay-project-root-refresh-' + repository.replace('/', '-'),
             'cancel-in-progress': False, 'queue': 'max'})
         refresh = dedicated['jobs']['refresh_project_roots']
         self.assertIn("github.event_name == 'push'", refresh['if'])
@@ -123,7 +83,6 @@ class ProjectionTests(unittest.TestCase):
         self.assertIn('unset GITHUB_TOKEN', step['run'])
         self.assertIn('printf "%s\\n" "$refresh_token" | /usr/bin/sudo -n', step['run'])
         self.assertIn(f'-owner-lifecycle refresh-project-roots:{repository}', step['run'])
-        self.assertIn('app-server-privileged', routing[True]['workflow_dispatch']['inputs']['route']['options'])
 
     def previous_refresh(self):
         fixture = json.loads((ROOT / 'deploy/tests/fixtures/project-root-refresh-before.json').read_text())
@@ -135,38 +94,7 @@ class ProjectionTests(unittest.TestCase):
             target.write_text(content)
         return fixture
 
-    def test_complete_projection_extracts_refresh_without_a_runtime_contract_change(self):
-        fixture = self.previous_refresh()
-        routing = self.config['consumer']['routingWorkflow']
-        old_job = yaml.safe_load(fixture['files'][routing])['jobs']['refresh_project_roots']
-        old_manifest = json.loads(fixture['files'][projection.MANIFEST])
-        # Both runtime-first and projection-first retain the same protected ABI.
-        # Native runner-group/event permissions are separate deployment inputs.
-        result = projection.project_result(self.config, HEAD, ROOT, self.root)
-        self.assertEqual(result['compatibility'], 'stale-compatible')
-        self.assertEqual(result['manifest']['workflowContract'], old_manifest['workflowContract'])
-        self.assertEqual(set(result['manifest']['files']) - set(old_manifest['files']),
-                         {projection.PROJECT_ROOT_REFRESH_WORKFLOW})
-        projected = {path: yaml.safe_load((self.root / path).read_bytes())
-                     for path in result['manifest']['files']}
-        push = [value for value in projected.values() if 'push' in value[True]]
-        self.assertEqual(len(push), 1)
-        self.assertNotIn('refresh_project_roots', projected[routing]['jobs'])
-        self.assertEqual(push[0]['jobs']['refresh_project_roots'], old_job)
-        self.assertFalse(projection.project_result(self.config, HEAD, ROOT, self.root)['changed'])
-        self.assertEqual(self.verify(), result['manifest'])
 
-    def test_install_integration_and_prepare_accept_the_complete_additive_transition(self):
-        fixture = self.previous_refresh()
-        before = {path: (self.root / path).read_bytes() for path in fixture['files']}
-        with tempfile.TemporaryDirectory() as output:
-            proposal = projection.integration(self.config, HEAD, ROOT, self.root, Path(output) / 'integration')
-            self.assertEqual(proposal['compatibility'], 'stale-compatible')
-            self.assertIn(projection.PROJECT_ROOT_REFRESH_WORKFLOW, proposal['files'])
-            prepared = projection.prepare(self.config, HEAD, ROOT, self.root, Path(output) / 'prepare')
-            self.assertEqual(prepared['state'], 'workflow-review-required')
-            self.assertIn(projection.PROJECT_ROOT_REFRESH_WORKFLOW, prepared['files'])
-        self.assertEqual(before, {path: (self.root / path).read_bytes() for path in before})
 
     def test_extracting_refresh_never_adopts_an_unowned_collision_or_drift(self):
         fixture = self.previous_refresh()
@@ -178,7 +106,7 @@ class ProjectionTests(unittest.TestCase):
         for path, content in fixture['files'].items():
             self.assertEqual((self.root / path).read_text(), content)
         collision.unlink()
-        routing = self.root / self.config['consumer']['routingWorkflow']
+        routing = self.root / '.github/workflows/codex-relay-routing.yml'
         routing.write_text(routing.read_text() + '# consumer edit\n')
         with self.assertRaisesRegex(ValueError, 'workflow-drift:'):
             projection.project_result(self.config, HEAD, ROOT, self.root)
@@ -197,7 +125,7 @@ class ProjectionTests(unittest.TestCase):
         self.assertIn('/usr/local/sbin/codex-relay-owner-lifecycle', step['run'])
         self.assertIn('codex-relay-general-runner:codex-relay-general-runner) export RELAY_EXECUTION_SLOT=primary', step['run'])
         self.assertEqual(lifecycle[True]['workflow_dispatch']['inputs']['action']['options'],
-                         ['apply', 'stop', 'resume'])
+                         ['apply', 'recover', 'diagnose'])
 
     def test_lifecycle_projection_change_requires_consumer_review_before_target_verification(self):
         self.config = self_config()
@@ -235,32 +163,6 @@ class ProjectionTests(unittest.TestCase):
             self.assertEqual(projection.prepare(self.config, next_head, self.source, self.root, output)['state'], 'ready')
             self.assertEqual(list(Path(output).iterdir()), [])
 
-    def test_managed_queue_change_requires_projection_review_without_a_contract_bump(self):
-        with tempfile.TemporaryDirectory(prefix='relay-single-pending-source-') as source:
-            templates = Path(source) / 'deploy/workflows'
-            shutil.copytree(ROOT / 'deploy/workflows', templates)
-            for name in ('routing.yml.in', 'recovery.yml.in'):
-                template = templates / name
-                template.write_text(template.read_text().replace('  queue: max\n', ''))
-            previous = projection.project(self.config, HEAD, source, self.root)
-        before = {path: (self.root / path).read_bytes()
-                  for path in [*previous['files'], projection.MANIFEST]}
-        with tempfile.TemporaryDirectory(prefix='relay-managed-queue-proposal-') as output:
-            proposal = projection.prepare(self.config, 'b' * 40, self.source, self.root, output)
-            self.assertEqual(proposal['state'], 'workflow-review-required')
-            proposed = projection.verify(self.config, 'b' * 40, ROOT, output)
-            self.assertEqual(proposed['workflowContract'], previous['workflowContract'])
-            self.assertEqual(before, {path: (self.root / path).read_bytes() for path in before})
-            groups = set()
-            for path in proposed['files']:
-                workflow = yaml.safe_load((Path(output) / path).read_bytes())
-                concurrency = workflow['concurrency']
-                groups.add(concurrency['group'])
-                self.assertIs(concurrency['cancel-in-progress'], False)
-                self.assertEqual(concurrency['queue'], 'max')
-            self.assertEqual(len(groups), 2)
-            with self.assertRaisesRegex(InvalidConfig, 'workflow-projection-target-mismatch'):
-                projection.verify(self.config, 'b' * 40, ROOT, self.root)
 
     def test_content_and_contract_changes_require_review_without_mutating_consumer(self):
         self.project()
@@ -270,7 +172,7 @@ class ProjectionTests(unittest.TestCase):
                 templates = Path(source) / 'deploy/workflows'
                 shutil.copytree(ROOT / 'deploy/workflows', templates)
                 if mode == 'content':
-                    with (templates / 'routing.yml.in').open('a') as stream:
+                    with (templates / 'production.yml.in').open('a') as stream:
                         stream.write('# actual workflow content change\n')
                 else:
                     (templates / 'contract.json').write_text('{"workflowContract":"relay-workflows-v3","parallelWorkflowContract":"relay-workflows-v9"}')
@@ -280,7 +182,7 @@ class ProjectionTests(unittest.TestCase):
                 self.assertEqual(before, {path: (self.root / path).read_bytes() for path in before})
 
     def test_sha_bound_manifest_migrates_once_after_drift_verification(self):
-        legacy = {path: raw.replace(b'relay-workflows-v4', HEAD.encode()) for path, raw in self.rendered.items()}
+        legacy = {path: raw.replace(b'relay-workflows-v5', HEAD.encode()) for path, raw in self.rendered.items()}
         for path, raw in legacy.items():
             destination = self.root / path
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -297,11 +199,9 @@ class ProjectionTests(unittest.TestCase):
             self.assertEqual(projection.prepare(self.config, 'b' * 40, self.source, self.root, output)['state'], 'ready')
 
     def test_equivalent_source_transports_allow_reviewable_managed_updates(self):
-        https = 'https://github.com/example/codex-relay.git'
-        ssh = 'git@github.com:example/codex-relay.git'
-        transitions = [(ssh, https), (https, ssh),
-                       ('git@github.com:EXAMPLE/CODEX-RELAY', https),
-                       (https, 'https://github.com/EXAMPLE/CODEX-RELAY')]
+        https = 'https://github.com/jresearchsoftware/codex-relay.git'
+        ssh = 'git@github.com:jresearchsoftware/codex-relay.git'
+        transitions = [(ssh, https), (https, ssh)]
         for previous_locator, target_locator in transitions:
             with self.subTest(previous=previous_locator, target=target_locator):
                 with tempfile.TemporaryDirectory() as consumer, tempfile.TemporaryDirectory() as output, \
@@ -351,14 +251,14 @@ class ProjectionTests(unittest.TestCase):
             'ssh://git@github.com/example/codex-relay.git',
             'https://github.com:443/example/codex-relay.git',
             'https://github.com@untrusted.invalid/example/codex-relay.git',
-            'https://github.com/example/codex-relay.git?ref=main',
-            'https://github.com/example/codex-relay.git#main',
+            'https://github.com/jresearchsoftware/codex-relay.git?ref=main',
+            'https://github.com/jresearchsoftware/codex-relay.git#main',
             'https://github.com/example/%63odex-relay.git',
             'https://github.com/example/../codex-relay.git',
-            'https://github.com/example/codex-relay.git/',
+            'https://github.com/jresearchsoftware/codex-relay.git/',
             'https://github.com/./codex-relay.git',
             'git@github.com:example/...git',
-            None, ['https://github.com/example/codex-relay.git'],
+            None, ['https://github.com/jresearchsoftware/codex-relay.git'],
         ]
         for locator in locators:
             with self.subTest(locator=locator), tempfile.TemporaryDirectory() as output:
@@ -385,9 +285,9 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()), [])
 
     def test_transport_transition_retains_managed_drift_and_concurrent_manifest_checks(self):
-        self.config['source']['repository'] = 'git@github.com:example/codex-relay.git'
+        self.config['source']['repository'] = 'git@github.com:jresearchsoftware/codex-relay.git'
         self.project()
-        self.config['source']['repository'] = 'https://github.com/example/codex-relay.git'
+        self.config['source']['repository'] = 'https://github.com/jresearchsoftware/codex-relay.git'
         path = self.root / next(iter(self.rendered))
         raw = path.read_bytes()
         path.write_bytes(raw + b'# owner edit\n')
@@ -440,15 +340,6 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(path.read_text(), 'direct edit\n')
         self.assertEqual(other.read_bytes(), previous)
 
-    def test_paths_cannot_be_silently_reassigned_to_another_consumer_or_role(self):
-        self.project()
-        self.config['consumer']['repository'] = 'other/project'
-        with self.assertRaisesRegex(InvalidConfig, 'workflow-consumer-binding'):
-            self.project()
-        self.config['consumer']['repository'] = 'example-org/sample-project'
-        self.config['consumer']['routingWorkflow'] = '.github/workflows/renamed.yml'
-        with self.assertRaisesRegex(InvalidConfig, 'workflow-path-migration-required'):
-            self.project()
 
     def test_symlink_and_hardlink_paths_fail_without_modifying_the_target(self):
         outside = self.root / 'outside'
@@ -571,6 +462,38 @@ class ProjectionTests(unittest.TestCase):
             self.project('b' * 40)
         self.config['environment']['generalRunner']['name'] = original_name
         self.verify()
+
+
+    def test_retirement_removes_only_drift_checked_old_managed_execution_workflows(self):
+        fixture = self.previous_refresh()
+        original = json.loads(fixture['files'][projection.MANIFEST])
+        retired = {self.config['consumer']['routingWorkflow'], self.config['consumer']['recoveryWorkflow']}
+        self.assertTrue(retired <= set(original['files']))
+        self.assertTrue(all((self.root / path).exists() for path in retired))
+        proposal_root = self.root.parent / (self.root.name + '-native-proposal')
+        try:
+            evidence = projection.integration(self.config, HEAD, ROOT, self.root, proposal_root)
+            self.assertEqual(evidence['compatibility'], 'incompatible')
+            self.assertTrue(all((self.root / path).exists() for path in retired))
+            result = projection.project_result(self.config, HEAD, ROOT, self.root)
+            self.assertEqual(result['retired'], sorted(retired))
+            self.assertTrue(all(not (self.root / path).exists() for path in retired))
+            self.assertTrue((self.root / projection.PROJECT_ROOT_REFRESH_WORKFLOW).exists())
+            self.assertEqual(result['manifest']['workflowContract'], 'relay-workflows-v5')
+            self.assertFalse(projection.project_result(self.config, HEAD, ROOT, self.root)['changed'])
+        finally:
+            shutil.rmtree(proposal_root, ignore_errors=True)
+
+    def test_empty_native_projection_preserves_unmanaged_consumer_workflows(self):
+        self.config['environment']['localApply'] = {'source': 'disabled'}
+        self.config['consumer'].pop('repositoryAppServerTargets', None)
+        managed = self.root / '.github/workflows/consumer-owned.yml'
+        managed.parent.mkdir(parents=True)
+        managed.write_text('consumer-owned workflow\n')
+        result = projection.project_result(self.config, HEAD, ROOT, self.root)
+        self.assertEqual(result['manifest']['files'], {})
+        self.assertEqual(managed.read_text(), 'consumer-owned workflow\n')
+        self.assertEqual(projection.verify(self.config, HEAD, ROOT, self.root), result['manifest'])
 
 
 if __name__ == '__main__':

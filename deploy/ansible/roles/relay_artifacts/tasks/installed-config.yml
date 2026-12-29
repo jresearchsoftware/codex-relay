@@ -66,4 +66,6 @@
     unsafe_writes: false
   no_log: true
   diff: false
-  when: relay_deployment_source | default({}) | length > 0
+  when:
+    - relay_native_phase == 'apply'
+    - relay_deployment_source | default({}) | length > 0

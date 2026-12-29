@@ -34,11 +34,10 @@ def selected(tmp_path, monkeypatch):
     Path(payload['alternatives']).mkdir()
     Path(payload['alternatives'], 'cc').symlink_to('/usr/bin/gcc')
     payload.update(operationLock=str(tmp_path / 'operation.lock'), operationRecord=str(tmp_path / 'operation.json'),
-                   operation='fixture-operation', target='a' * 40, admission=['fixture-admission'],
+                   operation='fixture-operation', target='a' * 40,
                    wasActive=True, socketWasActive=True)
     Path(payload['operationLock']).write_bytes(b'')
-    Path(payload['operationRecord']).write_text(json.dumps({'state': 'RECOVERY_REQUIRED', 'phase': 'apply',
-                                                           'target_head': payload['target']}))
+    Path(payload['operationRecord']).write_text(json.dumps(operation(payload)))
     if os.geteuid() != 0:
         # These tests model the protected installation and use real file/lock
         # operations. Supply root ownership only for this fixture's descriptors.
@@ -130,40 +129,39 @@ def test_added_changed_and_deleted_effective_dropins_are_detected_but_token_is_n
         assert adoption.fingerprint(selected) == first
 
 
-def gate(payload):
-    return {'operationId': payload['operation'], 'target': payload['target'], 'phase': 'applying',
-            'active': [], 'unknown': [], 'previousActive': {'appServer': {'active': payload['wasActive']},
-                                                         'appServerSocket': {'active': payload['socketWasActive']}}}
+def operation(payload):
+    return {'schemaVersion': '2', 'operationId': payload['operation'], 'target_head': payload['target'],
+            'state': 'RECOVERY_REQUIRED', 'phase': 'apply',
+            'previousActive': {payload['unit']: {'active': payload['wasActive'], 'enabled': True},
+                               payload['socketUnit']: {'active': payload['socketWasActive'], 'enabled': True}}}
 
 
-def test_admission_reuses_exact_existing_operation_and_rejects_live_or_unknown_work(selected):
-    value = gate(selected)
-    with patch.object(adoption.subprocess, 'run', side_effect=lambda *a, **k: SimpleNamespace(stdout=json.dumps(value).encode())):
-        assert adoption.admission(selected) == value
-        for key, changed in [('active', [42]), ('unknown', [42]), ('operationId', 'foreign'),
-                             ('target', 'b' * 40), ('phase', 'quiesced')]:
-            old = value[key]
-            value[key] = changed
-            with pytest.raises(ValueError):
-                adoption.admission(selected)
-            value[key] = old
+def test_maintenance_reuses_existing_deployment_record_and_rejects_wrong_binding(selected):
+    value = operation(selected)
+    assert adoption.maintenance_operation(selected) == value
+    for key, changed in [('operationId', 'foreign'), ('target_head', 'b' * 40),
+                         ('phase', 'activate'), ('schemaVersion', '1')]:
+        Path(selected['operationRecord']).write_text(json.dumps({**value, key: changed}))
+        with pytest.raises(ValueError, match='APP_SERVER_OPERATION_BINDING_UNPROVEN'):
+            adoption.maintenance_operation(selected)
 
 
-def test_absent_optional_legacy_snapshot_only_retains_inactive_intent(selected):
-    value = gate(selected)
+def test_missing_or_changed_native_service_intent_cannot_be_invented(selected):
+    value = operation(selected)
     value['previousActive'] = {}
-    with patch.object(adoption.subprocess, 'run', side_effect=lambda *a, **k: SimpleNamespace(stdout=json.dumps(value).encode())):
-        assert adoption.admission({**selected, 'wasActive': False, 'socketWasActive': False}) == value
-        with pytest.raises(ValueError):
-            adoption.admission(selected)
-        value['previousActive']['appServer'] = {'active': False}
-        with pytest.raises(ValueError):
-            adoption.admission({**selected, 'wasActive': False, 'socketWasActive': False})
+    Path(selected['operationRecord']).write_text(json.dumps(value))
+    with pytest.raises(ValueError, match='APP_SERVER_OPERATION_BINDING_UNPROVEN'):
+        adoption.maintenance_operation(selected)
+    value = operation(selected)
+    value['previousActive'][selected['unit']]['active'] = False
+    Path(selected['operationRecord']).write_text(json.dumps(value))
+    with pytest.raises(ValueError, match='APP_SERVER_OPERATION_BINDING_UNPROVEN'):
+        adoption.maintenance_operation(selected)
 
 
 def activate(selected, observations, *, native_matches=False):
     calls = []
-    with patch.object(adoption, 'admission', return_value=gate(selected)), \
+    with patch.object(adoption, 'maintenance_operation', return_value=operation(selected)), \
          patch.object(adoption, 'native_idle'), \
          patch.object(adoption, 'observe', side_effect=observations), \
          patch.object(adoption, 'native_loaded', return_value=native_matches), \
@@ -201,7 +199,7 @@ def test_changed_proxy_rejoins_native_namespace_without_restarting_daemon(select
 
 
 def test_failed_control_endpoint_never_becomes_an_accepted_activation(selected):
-    with patch.object(adoption, 'admission', return_value=gate(selected)), \
+    with patch.object(adoption, 'maintenance_operation', return_value=operation(selected)), \
          patch.object(adoption, 'native_idle'), \
          patch.object(adoption, 'observe', return_value={'eligible': False}), \
          patch.object(adoption, 'native_loaded', return_value=True), \
@@ -218,7 +216,7 @@ def test_inactive_daemon_intent_never_probes_or_activates_native_server(selected
     selected.update(wasActive=False, socketWasActive=socket_active)
     states = {'unit': {'ActiveState': 'inactive', 'SubState': 'dead'},
               'socketUnit': {'ActiveState': 'active' if socket_active else 'inactive', 'SubState': 'listening'}}
-    with patch.object(adoption, 'admission', return_value=gate(selected)), \
+    with patch.object(adoption, 'maintenance_operation', return_value=operation(selected)), \
          patch.object(adoption, 'observe') as observed, patch.object(adoption, 'probe') as probe, \
          patch.object(adoption, 'service', side_effect=lambda p, key: states[key]), \
          patch.object(adoption, 'socket_loaded', return_value=socket_active), \
@@ -252,7 +250,7 @@ def test_native_config_rpc_tracks_managed_policy_across_project_trust_changes(tm
         requirements = {'defaultPermissions': ':danger-full-access',
                         'allowedPermissionProfiles': {':danger-full-access': True}, **requirements}
         config = {'default_permissions': ':danger-full-access', **config}
-        shared = Path(__file__).parents[2] / 'controller/src/app-server-connection.mjs'
+        shared = Path(__file__).parents[2] / 'deploy/app-server-connection.mjs'
         client.write_text('export { MANAGED_PERMISSION_PROFILE, PREDECESSOR_PERMISSION_PROFILE, verifyManagedTarget } from '
             + json.dumps(shared.as_uri()) + ';\n'
             + 'export async function connectAppServer() { return { codexHome: "/fixture/codex-home", '
@@ -301,24 +299,15 @@ def test_unchanged_input_metadata_does_not_change_loaded_runtime_fingerprint(sel
         assert adoption.fingerprint(selected) == first
 
 
-def test_bounded_recovery_uses_existing_native_continuation_reader_for_original_target(selected):
-    selected.update(recovery=True, boundedRecovery='/fixture/deploy/bounded_recovery.py')
-    record = json.loads(Path(selected['operationRecord']).read_text())
+def test_recovery_cannot_retarget_the_original_deployment_record(selected):
+    selected['recovery'] = True
+    record = operation(selected)
     record['target_head'] = 'b' * 40
     Path(selected['operationRecord']).write_text(json.dumps(record))
-    proof = {'operationId': selected['operation'], 'originalTarget': record['target_head'],
-             'desiredTarget': selected['target']}
-    with patch.object(adoption, 'admission', return_value=gate(selected)), \
-         patch.object(adoption, 'observe', return_value={'eligible': True, 'proof': {}}), \
-         patch.object(adoption, 'systemctl'), \
-         patch.object(adoption.subprocess, 'run', return_value=SimpleNamespace(stdout=json.dumps(proof).encode())) as reader:
-        assert adoption.activate(selected)['restarted'] is False
-        assert reader.call_args.args[0] == ['/usr/bin/python3', '-I', selected['boundedRecovery'],
-            'backend-validate-applying', selected['operationRecord'], selected['target'], selected['operation']]
-        proof['operationId'] = 'foreign'
-        reader.return_value = SimpleNamespace(stdout=json.dumps(proof).encode())
-        with pytest.raises(ValueError):
+    with patch.object(adoption, 'systemctl') as services:
+        with pytest.raises(ValueError, match='APP_SERVER_OPERATION_BINDING_UNPROVEN'):
             adoption.activate(selected)
+        services.assert_not_called()
 
 
 def test_busy_existing_transition_lock_prevents_any_service_mutation(selected):
@@ -333,7 +322,7 @@ def test_busy_existing_transition_lock_prevents_any_service_mutation(selected):
 
 def test_unchanged_native_direct_endpoint_failure_leaves_daemon_and_control_intact(selected):
     selected['socketWasActive'] = False
-    with patch.object(adoption, 'admission', return_value=gate(selected)), \
+    with patch.object(adoption, 'maintenance_operation', return_value=operation(selected)), \
          patch.object(adoption, 'observe', return_value={'eligible': False}), \
          patch.object(adoption, 'native_loaded', return_value=True), \
          patch.object(adoption, 'systemctl') as ctl:
@@ -375,7 +364,7 @@ def test_native_bind_identity_detects_atomic_replacement_without_hashing_public_
 
 
 def test_failed_native_activation_is_contained_for_existing_snapshot_recovery(selected):
-    with patch.object(adoption, 'admission', return_value=gate(selected)), \
+    with patch.object(adoption, 'maintenance_operation', return_value=operation(selected)), \
          patch.object(adoption, 'native_idle'), \
          patch.object(adoption, 'observe', return_value={'eligible': False}), \
          patch.object(adoption, 'native_loaded', return_value=False), \

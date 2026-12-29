@@ -98,16 +98,6 @@ class TransportTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, 'proof-unproven'):
                     self.invoke()
 
-    def test_general_helper_and_repository_identity_are_selected(self):
-        self.values['relay_runner_name'] = '{{ relay_general_runner_name }}'
-        self.values['relay_runner_labels'] = ['general']
-        self.process.communicate.return_value = ('RUNNER_REGISTRATION_PASS url=https://github.com/example/consumer '
-                                                'name=general-runner label=general '
-                                                'version=2.336.0 state=registered group=- '
-                                                'work=/var/lib/example-relay/general-runner/work\n', '')
-        _, popen = self.invoke()
-        self.assertTrue(__import__('shlex').join(popen.call_args.args[2]).startswith('/opt/example-relay/relay-general-runner-registration --expect-binding '))
-
     def test_raw_errors_and_token_are_never_reemitted(self):
         self.process.returncode = 1
         self.process.communicate.return_value = ('sensitive runner output', 'secret input\nRUNNER_REGISTRATION_FAIL code=FRESH_REGISTRATION_TOKEN_REQUIRED\n')

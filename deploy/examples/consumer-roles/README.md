@@ -7,7 +7,7 @@ migration evidence, not the installation route for a new Relay release. Preserve
 the two TOML files and original proof below; file presence does not establish
 effective role discovery in another checkout or runtime.
 
-New delivery is the **13.0.0** candidate `org.jresearch.ai/codex-relay` through
+New delivery is the **13.0.0** distribution `org.jresearch.ai/codex-relay` through
 VibeVM: one portable Native Skill and six model-neutral roles from the same
 resolved distribution. Follow the [canonical installation reference](../../../packages/codex-relay/skill/references/installation.md)
 and [compatibility/migration order](../../../docs/relay-skill-compatibility.md#upgrade-order-and-recovery).
@@ -57,7 +57,7 @@ To roll back, revert the installation commit or restore the previous definitions
 from version control, then start a fresh session. Leave active attempts bound to
 their original source. Managed distribution and migration were assigned to
 [Task #367](https://github.com/jresearchsoftware/codex-relay/issues/367), whose
-Native VibeVM-only candidate supersedes this temporary delivery procedure.
+accepted Native VibeVM-only distribution supersedes this temporary delivery procedure.
 
 ## Qualification for Task #366
 

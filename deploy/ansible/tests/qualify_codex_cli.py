@@ -2,7 +2,7 @@
 """Credential-free qualification of the exact official release in temporary homes.
 
 Only a loopback deterministic Responses service is used; no model is called. The
-separate installed_runtime_proof.py exercises real launcher/users/sudo with a
+separate installed_runtime_proof.py exercises real Native helpers/users/sudo with a
 deterministic child; this probe exercises the official release itself.
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -62,17 +62,9 @@ def qualify_execution(binary, root, version, requirements):
     Rollouts verify effective policy, not OS enforcement;
     privileged containment and cleanup retain their separate qualification.
     """
-    node = shutil.which("node")
-    assert node, "Node is required for the actual Relay schema/parser"
-    schema_module = (REPO / "runtime/src/codex-result-schema.mjs").as_uri()
-    schema = json.loads(subprocess.run(
-        [node, "--input-type=module", "-e",
-         "const m = await import(process.argv[1]); console.log(JSON.stringify(m.CODEX_RESULT_SCHEMA));",
-         schema_module], check=True, capture_output=True, text=True, timeout=30,
-        env={"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"}).stdout)
-    consumer = root / "fixture-consumer.json"
-    consumer.write_bytes((REPO / "consumer/fixtures/example.json").read_bytes())
-    consumer.chmod(0o600)
+    import sys
+    sys.path.insert(0,str(REPO / 'deploy'))
+    from codex_smoke import MARKER, parse_events
     requests = []
     mcp_requests = []
     response_events = []
@@ -122,8 +114,6 @@ def qualify_execution(binary, root, version, requirements):
             sandbox = work / ".codex-sandbox"
             env = isolated_environment(sandbox)
             subprocess.run(["git", "init", "-q", str(work)], env=env, check=True)
-            schema_path = sandbox / "codex-result-schema.json"
-            schema_path.write_text(json.dumps(schema))
             prompt = "Synthetic smoke input: Unicode \u041c\u0430\u0440\u043a\u0435\u0440, literal $() and `quotes`.\n"
             input_path = sandbox / "task-input.md"
             input_path.write_text(prompt)
@@ -135,7 +125,7 @@ def qualify_execution(binary, root, version, requirements):
                     "id": "resp-fixture", "error": {"code": "insufficient_quota",
                     "message": "Synthetic provider refusal"}}})
             else:
-                final_text = "not valid semantic JSON" if mode == "invalid-result" else json.dumps(RESULT)
+                final_text = "not valid semantic JSON" if mode == "invalid-result" else MARKER
                 response = {"id": "resp-fixture"}
                 if mode != "missing-usage":
                     response["usage"] = {"input_tokens": 100, "output_tokens": 30, "total_tokens": 130,
@@ -151,7 +141,6 @@ def qualify_execution(binary, root, version, requirements):
             # A conflicting user default ensures the rollout tests the override.
             (sandbox / "home/config.toml").write_text('approval_policy = "on-request"\n')
             argv = [str(binary), "exec", "--json", "--sandbox", "danger-full-access",
-                    "--output-schema", str(schema_path),
                     "--model", "gpt-6-astra", "-c", f"model_reasoning_effort={effort}",
                     "-c", 'approval_policy="never"',
                     "--cd", str(work),
@@ -172,8 +161,6 @@ def qualify_execution(binary, root, version, requirements):
             # this observation is not proof of a live provider's model support.
             expected_effort = "xhigh" if effort == "ultra" else effort
             assert request["reasoning"]["effort"] == expected_effort, (effort, request["reasoning"])
-            assert request["text"]["format"] == {
-                "name": "codex_output_schema", "type": "json_schema", "strict": True, "schema": schema}
             assert any(item.get("role") == "user" and item.get("content") == [
                 {"type": "input_text", "text": prompt}] for item in request["input"])
             events = [json.loads(line) for line in child.stdout.splitlines()]
@@ -197,51 +184,13 @@ def qualify_execution(binary, root, version, requirements):
                 messages = [event["item"]["text"] for event in events if event["type"] == "item.completed"
                             and event["item"]["type"] == "agent_message"]
                 assert messages == [final_text]
-                # Schema is an upstream request, not local validation: exercise
-                # Relay's actual semantic parser against the real JSONL stream.
-                parsed = subprocess.run([node, "--input-type=module", "-e", """
-import { readFileSync } from 'node:fs';
-const { parseCodexJsonLines } = await import(process.argv[1]);
-try { console.log(JSON.stringify(parseCodexJsonLines(readFileSync(0, 'utf8')))); }
-catch { process.exitCode = 2; }
-""", (REPO / "runtime/src/codex-runtime.mjs").as_uri()], input=child.stdout,
-                    capture_output=True, text=True, timeout=30,
-                    env={**env, "RELAY_CONSUMER_CONFIG": str(consumer)})
                 if mode == "invalid-result":
-                    assert parsed.returncode == 2
+                    try:parse_events(child.stdout.encode())
+                    except ValueError:pass
+                    else:raise AssertionError("Unexpected smoke result was accepted")
                 else:
-                    assert parsed.returncode == 0, parsed.stderr
-                    assert json.loads(parsed.stdout) == {**RESULT, "threadId": identifier, "sessionId": identifier}
-
-            if optional_mcp:
-                # A failed optional MCP transport can coexist with either a
-                # successful turn or a distinct provider failure. Its stderr
-                # log alone therefore cannot establish the CLI exit's cause.
-                assert mcp_requests == ["/mcp"], mcp_requests
-                assert ('server_name="qualification_optional" reason="HTTP response error"' in child.stderr
-                        or ("HTTP 401" in child.stderr and "no_matching_rule" in child.stderr))
-                projected = subprocess.run([node, "--input-type=module", "-e", """
-import { readFileSync } from 'node:fs';
-const { createExecutionDiagnostic } = await import(process.argv[1]);
-console.log(JSON.stringify(createExecutionDiagnostic({mode: 'normal', stdout: readFileSync(0, 'utf8')})));
-""", (REPO / "controller/src/diagnostics.mjs").as_uri()], input=child.stdout,
-                    capture_output=True, text=True, check=True, timeout=30,
-                    env={**env, "RELAY_CONSUMER_CONFIG": str(consumer)})
-                diagnostic = json.loads(projected.stdout)
-                assert "stdout" not in diagnostic
-                errors = diagnostic["codexErrors"]
-                assert errors["source"] == "codex-jsonl" and errors["stdoutTruncated"] is False
-                assert errors["omittedEvents"] == 0
-                if mode == "failure":
-                    assert [event["type"] for event in errors["events"]] == ["error", "turn.failed"]
-                    native_messages = [event["message"] if event["type"] == "error" else event["error"]["message"]
-                        for event in events if event["type"] in ("error", "turn.failed")]
-                    assert [event["message"]["text"] for event in errors["events"]] == native_messages
-                    assert all("MCP" not in message for message in native_messages)
-                else:
-                    assert errors["events"] == []
-            else:
-                assert mcp_requests == []
+                    assert parse_events(child.stdout.encode()) == MARKER
+            assert mcp_requests == (["/mcp"] if optional_mcp else [])
 
             rollouts = list((sandbox / "home/sessions").rglob("*.jsonl"))
             assert len(rollouts) == 1
@@ -565,7 +514,7 @@ async function checkTurn(threadId, turnId) {
   assert.equal(input.content[0].text, 'Managed fixture input');
   assert.equal(items.find(item => item.type === 'agentMessage').text, 'Managed fixture result');
 }
-""", (REPO / "controller/src/app-server-connection.mjs").as_uri(),
+""", (REPO / "deploy/app-server-connection.mjs").as_uri(),
                         str(physical_socket), env["CODEX_HOME"], str(work), profile_mode,
                         str(root / "completed-turn.json"), json.dumps(linked)],
                        env=env, cwd=work, check=True, timeout=90 if profile_mode.endswith("-worktrees") else 40)
@@ -642,7 +591,7 @@ def qualify(managed_etc):
     qualify_execution(binary, root, version, requirements)
     assert (home / "config.toml").read_text() == "invalid = [\n"
     assert not (home / "sessions").exists()
-    (managed_etc.parent / "result").write_text(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; schema-request-and-semantic-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; explicit-approval-and-sandbox-policy; nonzero-exit; optional-mcp-401-success-and-provider-failure; protected-native-errors; native-app-server-unix-managed-profile-trust-turn-and-restart-readback; dynamic-linked-worktrees-standard-and-privileged-rpc-fixtures; model-call=none")
+    (managed_etc.parent / "result").write_text(f"CODEX_CLI_QUALIFICATION_PASS=version={version}; official-installer; release-symlink; deploy-umask=0077; package-roots=0700; real-jsonl; native-fixed-smoke-marker-parser; thread-id; native-usage-and-zero-default; model-effort-request; stdin; isolated-home; explicit-approval-and-sandbox-policy; nonzero-exit; optional-mcp-401-success-and-provider-failure;  native-app-server-unix-managed-profile-trust-turn-and-restart-readback; dynamic-linked-worktrees-standard-and-privileged-rpc-fixtures; model-call=none")
 
 
 if __name__ == "__main__":

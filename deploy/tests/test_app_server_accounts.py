@@ -58,6 +58,7 @@ def test_root_snapshot_lifetime_permissions_and_large_nss():
         own, foreign = root / 'installation', root / 'foreign'
         own.mkdir(mode=0o700)
         foreign.mkdir(mode=0o755)
+        foreign.chmod(0o755)
         (own / 'accounts').symlink_to(foreign, target_is_directory=True)
         tasks = yaml.safe_load((FILE.parent.parent / 'tasks/app-server.yml').read_text())
         task = next(row for row in tasks if row['name'] ==

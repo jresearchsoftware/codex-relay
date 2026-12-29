@@ -5,7 +5,8 @@ Relay selects Shared Governance **12.5.2** for project-wide adoption under
 Human-owned [AGENTS](../AGENTS.md) adopts all eleven complete topics and the
 [ownership mapping](relay-guidance-ownership.md) retains native actors, trust
 boundaries, local-only SI adoption and the qualified legacy transition.
-Relay **13.0.0** is the Native, VibeVM-only candidate from frozen 12.1.0,
+Relay **13.0.0** is the accepted, published Native, VibeVM-only distribution,
+originally classified from frozen 12.1.0,
 with a native Shared floor of **`>=12.1.0`**. Source-time Publisher proof selects
 exact Shared 12.5.2 and is excluded from the public package; standalone 12.1.0
 and older registry snapshots remain historical. The
@@ -121,7 +122,7 @@ Markdown reading supplies the relevant detail, not an executable loader:
 | Substantial Relay work, Subagents On, Task/runtime permit delegation | Complete adopted subagent policy before substantial work; setup/runtime notes only when assessing adoption/client support |
 | Task model/effort recommendation or evidence assessment | [Selection guidance](../vibevm/vibedeps/org.jresearch.ai.landscape-model-guidance/1.1.0/vibevm/vibespecs/protocols/model-selection.md), then [dated evidence](../vibevm/vibedeps/org.jresearch.ai.landscape-model-guidance/1.1.0/vibevm/vibespecs/reference/evidence.md) when the factual basis matters |
 
-The [task authoring route](task-workflow.md#relay-development-model-recommendations)
+The [task authoring route](../AGENTS.md#model-recommendation-references)
 and root model reference make `landscape-model-guidance@1.1.0` available as
 recommendation/evidence reading. This does not adopt new recommendations or change
 `gpt-6.1-sol / xhigh / Subagents On`, explicit Task/CR profiles, allowlists,
@@ -212,7 +213,7 @@ The public receipt's payload digest and native tree hash use different recipes.
 The native tree also covers the receipt. Verify the complete file set and all
 payload bytes against the accepted producer path
 `packages/development-governance`. The enclosing accepted Relay commit identifies
-its guidance release. Frozen versioned registry payloads through 12.1.0 and the
+its guidance release. Frozen versioned registry payloads through 13.0.0 and the
 historical Git revision preserve reproducible rollback. The project version
 `0.0.0` identifies the VibeVM consumer, while the release package has its own
 version.
@@ -229,8 +230,10 @@ bound does not guarantee arbitrary future compatibility.
 The historical assessments in [compatibility](relay-skill-compatibility.md)
 retain earlier migration evidence. Task 273 changed the product snapshot,
 release-evidence lock, requirement and payload as well as root project policy.
-Task 367 changes portable delivery and prepares 13.0.0 without rewriting that
-history. Accepted source, external publication and installed runtime qualification
+Task 367 increment B accepted and published 13.0.0 without rewriting that
+history. Task #414 retains its identical 22-file public export and six roles;
+its [continuation impact](relay-guidance.md#task-414-continuation-against-published-1300)
+is NONE relative to accepted and published B. Accepted source, external publication and installed runtime qualification
 remain separate.
 
 The [development tool pin](../toolchain/vibevm-development.json) selects

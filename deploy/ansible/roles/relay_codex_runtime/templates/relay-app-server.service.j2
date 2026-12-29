@@ -16,7 +16,7 @@ Environment=HOME={{ relay_app_server_home }}
 Environment=CODEX_HOME={{ relay_app_server_codex_home }}
 Environment=CODEX_NON_INTERACTIVE=1
 Environment=RELAY_NATIVE_GITHUB_INSTANCE={{ relay_namespace }}
-Environment=PATH={{ relay_codex_install_dir }}:{{ relay_rust_toolchain_root }}/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PATH={{ relay_codex_install_dir }}:/usr/local/bin:/usr/bin:/bin
 # Use the root-owned launch definition to select the profile over user/project
 # config while retaining the host administrator's managed policy.
 ExecStart={{ relay_codex_binary_path }} app-server --listen unix:// --remote-control --config default_permissions=:danger-full-access

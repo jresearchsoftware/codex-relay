@@ -51,7 +51,8 @@ def stage(root=ROOT, check=False):
         qualification.check_first_party_registry(root, packages[SELF_SOURCE])
         return {"native_registry": "PASS", "files": len(expected_files)}
     # Do not delete unknown files or version history to make a candidate pass.
-    # Repeated edits of this unpublished candidate may replace known export files.
+    # Published versions retain their accepted bytes; assess any export change
+    # and select a compatible new version before staging altered release content.
     for package, files in packages.items():
         target = root / package
         qualification.require(not target.is_symlink(), "Native registry target is a symlink")

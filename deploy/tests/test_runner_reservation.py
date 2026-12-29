@@ -203,3 +203,27 @@ def test_live_process_identity_must_match_native_holder(local, field, value, err
     (proc / '21' / field).write_bytes(value)
     with pytest.raises(reservation.RunnerReservationError, match=error):
         read()
+
+@pytest.mark.parametrize('fault,code', [
+    (None,None), ('worker','FOREIGN_WORKER'), ('child-worker','FOREIGN_WORKER'),
+    ('incomplete-child','CGROUP_INCOMPLETE'), ('foreign-process','FOREIGN_PROCESS'),
+    ('no-listener','LISTENER_UNPROVEN'), ('unfrozen','UNIT_NOT_FROZEN'),
+])
+def test_released_repair_reads_complete_frozen_runner_tree(local, fault, code):
+    _,proc,unit,binding=local
+    (unit/'cgroup.events').write_text('populated 1\nfrozen 1\n')
+    (unit/'cgroup.procs').write_text('1\n')
+    if fault=='worker':(unit/'cgroup.procs').write_text('1\n20\n')
+    elif fault in ['child-worker','incomplete-child']:
+        child=unit/'job-child';child.mkdir()
+        if fault=='child-worker':(child/'cgroup.procs').write_text('20\n')
+    elif fault=='foreign-process':
+        (unit/'cgroup.procs').write_text('1\n21\n')
+    elif fault=='no-listener':(unit/'cgroup.procs').write_text('')
+    elif fault=='unfrozen':(unit/'cgroup.events').write_text('populated 1\nfrozen 0\n')
+    args=dict(proc_root=proc,cgroup_root=unit.parents[1])
+    if code:
+        with pytest.raises(reservation.RunnerReservationError,match=code):
+            reservation.verify_idle_listener(binding,'pool-2',**args)
+    else:
+        assert reservation.verify_idle_listener(binding,'pool-2',**args)

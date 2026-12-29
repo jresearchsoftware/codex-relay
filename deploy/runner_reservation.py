@@ -100,6 +100,71 @@ def runner_binary(path, holder, name):
             and re.fullmatch(r'bin(?:\.[0-9]+\.[0-9]+\.[0-9]+)?', binary.parent.name) is not None)
 
 
+def verify_idle_listener(holder, slot, *, proc_root=Path('/proc'), cgroup_root=Path('/sys/fs/cgroup')):
+    """Inspect the complete frozen unit; unknown/foreign job children hold repair.
+
+    The caller owns the original pool fence and thaws the unit on every exit.
+    This is no job reservation and grants no operation authority.
+    """
+    group = service_cgroup(holder)
+    unit = cgroup_root / group.lstrip('/')
+    try:
+        require(b'frozen 1' in read_bounded(unit / 'cgroup.events', 4096).splitlines(),
+                'RECOVERY_UNIT_NOT_FROZEN', slot)
+        pending, directories, processes, listeners = [unit], {}, {}, set()
+        while pending:
+            directory = pending.pop()
+            require(len(directories) < MAX_UNIT_PROCESSES and not directory.is_symlink(),
+                    'RECOVERY_CGROUP_INCOMPLETE', slot)
+            raw = read_bounded(directory / 'cgroup.procs', 4096)
+            pids = raw.split()
+            require(all(pid.isdigit() for pid in pids), 'RECOVERY_CGROUP_INCOMPLETE', slot)
+            children = list(directory.iterdir())
+            directories[directory] = (raw, {child.name for child in children if child.is_dir()})
+            for child in children:
+                require(not child.is_symlink(), 'RECOVERY_CGROUP_INCOMPLETE', slot)
+                if child.is_dir():
+                    pending.append(child)
+            for value in pids:
+                pid = int(value)
+                require(pid not in processes and len(processes) < MAX_UNIT_PROCESSES,
+                        'RECOVERY_CGROUP_INCOMPLETE', slot)
+                root = proc_root / str(pid)
+                identity = process_identity(root)
+                if identity is None:
+                    continue
+                executable = os.readlink(root / 'exe')
+                require(not Path(executable).name.startswith('Runner.Worker'), 'RECOVERY_FOREIGN_WORKER', slot)
+                expected_group = '/' + directory.relative_to(cgroup_root).as_posix()
+                verify_process_binding(root, holder, expected_group, slot)
+                listener = runner_binary(executable, holder, 'Runner.Listener')
+                if listener:
+                    listeners.add(pid)
+                shell = False
+                if Path(executable).name in ['bash', 'sh']:
+                    argv = read_bounded(root / 'cmdline', 4096).split(b'\0')
+                    if len(argv) > 1:
+                        script = Path(os.fsdecode(argv[1]))
+                        script = script if script.is_absolute() else Path(os.readlink(root / 'cwd')) / script
+                        shell = script.parent == Path(holder['runnerRoot']) and script.name in ['run.sh', 'run-helper.sh']
+                require(listener or shell, 'RECOVERY_FOREIGN_PROCESS', slot)
+                processes[pid] = identity
+        require(len(listeners) == 1, 'RECOVERY_LISTENER_UNPROVEN', slot)
+        require(b'frozen 1' in read_bounded(unit / 'cgroup.events', 4096).splitlines(),
+                'RECOVERY_UNIT_NOT_FROZEN', slot)
+        for directory, (raw, children) in directories.items():
+            require(read_bounded(directory / 'cgroup.procs', 4096) == raw
+                    and {child.name for child in directory.iterdir() if child.is_dir()} == children,
+                    'RECOVERY_CGROUP_CHANGED', slot)
+        for pid, identity in processes.items():
+            require(process_identity(proc_root / str(pid)) == identity, 'RECOVERY_PROCESS_CHANGED', slot)
+    except (OSError, ValueError) as error:
+        if isinstance(error, RunnerReservationError):
+            raise
+        raise RunnerReservationError('RUNNER_RESERVATION_RECOVERY_CGROUP_INCOMPLETE') from None
+    return True
+
+
 def observe_holder(slot, holder, expected_environment, *, proc_root=Path('/proc'),
                    cgroup_root=Path('/sys/fs/cgroup'), min_hold_seconds=0):
     """Corroborate a native job with one exact live Worker and its fixed child."""

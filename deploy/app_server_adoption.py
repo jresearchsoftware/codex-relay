@@ -2,7 +2,7 @@
 
 The launch fingerprint is a systemd Environment drop-in, not an update receipt.
 No journal, version selection or admission policy is created here. Existing
-operation/admission locks own the drained activation and its recovery.
+deployment operation lock and record own activation and its recovery.
 """
 import fcntl
 import hashlib
@@ -191,7 +191,7 @@ class ProbeFailure(ValueError):
 
 
 PROBE = r'''
-import { realpath } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 let text = ''; for await (const chunk of process.stdin) text += chunk;
@@ -206,7 +206,10 @@ try {
   process.exit(1);
 }
 try {
-  if (connection.codexHome !== p.codexHome) throw new Error('APP_SERVER_HOME_MISMATCH');
+  if (p.codexHome !== undefined && connection.codexHome !== p.codexHome) throw new Error('APP_SERVER_HOME_MISMATCH');
+  const home = p.home ?? (p.discoverHome ? connection.codexHome : undefined);
+  const owner = p.uid ?? (p.discoverHome ? (await stat(connection.codexHome)).uid : undefined);
+  if (home === undefined || owner === undefined) throw new Error('APP_SERVER_IDENTITY_UNPROVEN');
   const requirements = await verifyManagedTarget(connection);
   const config = await connection.request('config/read', { includeLayers: false });
   const defaultPermissions = config?.config?.default_permissions;
@@ -217,10 +220,10 @@ try {
   if (config.config.sandbox_mode != null && config.config.sandbox_mode !== 'danger-full-access')
     throw new Error('APP_SERVER_CONFIG_UNPROVEN');
   const identity = await connection.request('command/exec', {
-    cwd: p.home, permissionProfile: defaultPermissions, timeoutMs: 5000,
+    cwd: home, permissionProfile: defaultPermissions, timeoutMs: 5000,
     outputBytesCap: 128, command: ['/usr/bin/id', '-u']
   });
-  if (identity.exitCode !== 0 || identity.stdout !== `${p.uid}\n` || identity.stderr !== '') {
+  if (identity.exitCode !== 0 || identity.stdout !== `${owner}\n` || identity.stderr !== '') {
     throw new Error('APP_SERVER_IDENTITY_UNPROVEN');
   }
   const canonical = value => Array.isArray(value) ? value.map(canonical) :
@@ -397,17 +400,20 @@ def observe(payload):
         return {'eligible': False, 'reason': 'APP_SERVER_LOADED_INPUTS_UNPROVEN'}
 
 
-def admission(payload):
-    result = subprocess.run([*payload['admission'], 'status', '--operation', payload['operation']],
-                            capture_output=True, check=True, timeout=60)
-    gate = json.loads(result.stdout)
-    require(gate['operationId'] == payload['operation'] and gate['target'] == payload['target']
-            and gate['phase'] == 'applying' and gate['active'] == [] and gate['unknown'] == [])
-    previous = gate['previousActive']
-    require(('appServer' in previous) == ('appServerSocket' in previous))
-    require(previous.get('appServer', {'active': False})['active'] == payload['wasActive']
-            and previous.get('appServerSocket', {'active': False})['active'] == payload['socketWasActive'])
-    return gate
+def maintenance_operation(payload):
+    """The existing deployment record owns preserved service intent."""
+    record = json.loads(protected(payload['operationRecord']))
+    require(isinstance(record, dict) and record.get('schemaVersion') == '2'
+            and record.get('state') == 'RECOVERY_REQUIRED' and record.get('phase') == 'apply'
+            and record.get('operationId') == payload['operation']
+            and record.get('target_head') == payload['target'], 'APP_SERVER_OPERATION_BINDING_UNPROVEN')
+    previous = record.get('previousActive')
+    require(isinstance(previous, dict) and all(key in previous for key in [payload['unit'], payload['socketUnit']]),
+            'APP_SERVER_OPERATION_BINDING_UNPROVEN')
+    require(previous[payload['unit']].get('active') is payload['wasActive']
+            and previous[payload['socketUnit']].get('active') is payload['socketWasActive'],
+            'APP_SERVER_OPERATION_BINDING_UNPROVEN')
+    return record
 
 
 IDLE_PROBE = r'''
@@ -418,8 +424,9 @@ const p = JSON.parse(input);
 const { connectAppServer } = await import(pathToFileURL(p.clientModule).href);
 const c = await connectAppServer(await realpath(p.nativeSocket),
   { onNotification() {}, ownsRequest() { return false; } });
+const busy = () => { process.stderr.write('NATIVE_MAINTENANCE_APP_SERVER_BUSY\n'); throw Error('Native work is active'); };
 try {
-  if (c.codexHome !== p.codexHome) throw Error();
+  if (p.codexHome !== undefined && c.codexHome !== p.codexHome) throw Error();
   let cursor;
   const seen = new Set();
   do {
@@ -429,14 +436,16 @@ try {
       if (typeof id !== 'string' || seen.has(id)) throw Error();
       seen.add(id);
       const { thread } = await c.request('thread/read', { threadId: id });
-      if (thread?.id !== id || thread.status?.type !== 'idle' || thread.status.activeFlags?.length)
-        throw Error();
+      if (thread?.id !== id || typeof thread.status?.type !== 'string') throw Error();
+      if (thread.status.type !== 'idle' || thread.status.activeFlags?.length) busy();
       const queue = await c.request('thread/queue/list', { threadId: id, limit: 1 });
-      if (!Array.isArray(queue?.data) || queue.data.length || queue.nextCursor !== null) throw Error();
+      if (!Array.isArray(queue?.data) || !('nextCursor' in queue)) throw Error();
+      if (queue.data.length || queue.nextCursor !== null) busy();
       if (!thread.ephemeral) {
         try {
           const { goal } = await c.request('thread/goal/get', { threadId: id });
-          if (goal !== null && (!goal || !['complete', 'paused', 'blocked', 'usageLimited', 'budgetLimited'].includes(goal.status))) throw Error();
+          if (goal !== null && (!goal || typeof goal.status !== 'string')) throw Error();
+          if (goal !== null && !['complete', 'paused', 'blocked', 'usageLimited', 'budgetLimited'].includes(goal.status)) busy();
         } catch (error) {
           if (error.code !== 'APP_SERVER_GOALS_DISABLED') throw error;
           let found = false, featureCursor;
@@ -464,7 +473,7 @@ try {
 
 
 def native_idle(payload):
-    """Controller drain does not account for direct Native users of this daemon."""
+    """Observe loaded Native threads, input queues and active goals."""
     state = service(payload, 'unit')
     if not active(state):
         return
@@ -501,8 +510,8 @@ def replace_active(payload, native_matches):
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError):
         # A failed native launch can otherwise remain in systemd auto-restart
         # and prevent the existing recovery snapshot from observing stable
-        # intent. Contain only this helper's attempted activation; the retained
-        # first admission snapshot still owns subsequent recovery activity.
+        # intent. Contain only this helper's attempted activation; the original
+        # deployment activity snapshot still owns subsequent recovery activity.
         try:
             systemctl('stop', payload['socketUnit'], payload['proxyUnit'],
                       *([payload['unit']] if native_attempted else []))
@@ -517,20 +526,7 @@ def activate(payload):
         info = os.fstat(lock.fileno())
         require(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022 and info.st_nlink == 1)
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        gate = admission(payload)
-        if payload.get('recovery', False):
-            record = json.loads(protected(payload['operationRecord']))
-            require(record['state'] == 'RECOVERY_REQUIRED' and record['phase'] == 'apply')
-            if record['target_head'] != payload['target']:
-                # Reuse the protected operation's existing bounded continuation
-                # reader when its immutable original target differs from Apply.
-                result = subprocess.run(['/usr/bin/python3', '-I', payload['boundedRecovery'],
-                    'backend-validate-applying', payload['operationRecord'], payload['target'], payload['operation']],
-                    capture_output=True, check=True, timeout=60)
-                proof = json.loads(result.stdout)
-                require(proof.get('operationId') == payload['operation']
-                        and proof.get('originalTarget') == record['target_head']
-                        and proof.get('desiredTarget') == payload['target'])
+        operation = maintenance_operation(payload)
         restarted = False
         systemctl('daemon-reload')
         observed = observe({**payload, 'socketActive': payload['socketWasActive']}) if payload['wasActive'] else None
@@ -555,7 +551,7 @@ def activate(payload):
                 require(socket_loaded(payload, socket_state), 'APP_SERVER_SOCKET_ACTIVATION_UNPROVEN')
             else:
                 require(not active(socket_state, socket=True), 'APP_SERVER_SOCKET_INTENT_CHANGED')
-        require(admission(payload) == gate)
+        require(maintenance_operation(payload) == operation)
         current = os.lstat(payload['operationLock'])
         require((current.st_dev, current.st_ino) == (info.st_dev, info.st_ino))
         return {'restarted': restarted, **(observed or {'eligible': True, 'proof': None})}

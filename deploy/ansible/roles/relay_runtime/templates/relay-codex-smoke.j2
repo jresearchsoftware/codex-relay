@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+test "$(/usr/bin/id -u)" -eq 0 || exit 40
+test "$#" -eq 1 || exit 40
+case "$1" in --owner-smoke|--check-runtime) ;; *) exit 40 ;; esac
+exec /usr/bin/python3 -I -B '{{ relay_install_root }}/current/reviewed-source/deploy/codex_smoke.py' "$1"

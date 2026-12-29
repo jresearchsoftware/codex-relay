@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -15,7 +16,15 @@ import threading
 import time
 
 
-VERSION = "codex-cli 0.162.1"
+def codex_version():
+    variables = (Path(__file__).resolve().parents[1] / "deploy/ansible/group_vars/all.yml").read_text()
+    match = re.search(r"(?m)^relay_codex_cli_version:\s*[\"']?([0-9]+[.][0-9]+[.][0-9]+)[\"']?\s*$", variables)
+    if match is None:
+        raise RuntimeError("Pinned Codex CLI version unavailable")
+    return "codex-cli " + match[1]
+
+
+VERSION = codex_version()
 NAME = "codex-relay"
 
 
@@ -242,7 +251,7 @@ def qualify(binary, skill):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--codex", required=True, type=Path, help="native Codex 0.162.1 executable")
+    parser.add_argument("--codex", required=True, type=Path, help=f"native {VERSION} executable")
     parser.add_argument("--skill", required=True, type=Path, help="VibeVM-resolved/projected codex-relay Skill directory")
     args = parser.parse_args()
     try:

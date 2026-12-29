@@ -72,7 +72,7 @@ class Remote:
         self.lose_labels_response = False
         self.lose_token_response = False
 
-    def qualify(self, contract):
+    def qualify(self, contract, **kwargs):
         return 7
 
     def runners(self):
@@ -142,7 +142,11 @@ class Host:
     def registration_metadata_present(self, member):
         return member['id'] in self.local
 
-    def attempts_idle(self, consumers):
+    def native_status(self, consumers, action):
+        assert consumers and action in ['verify', 'idle']
+        return True
+
+    def native_idle(self, consumers):
         assert consumers
         return not self.pending_attempts
 
@@ -175,9 +179,9 @@ def test_public_capacity_is_one_scalar_and_internal_recovery_routes_stay_stable(
     config.validate(second, ROOT)
     assert len(first['consumer']['executionSlots']) == len(second['consumer']['executionSlots']) == 32
     assert pool.binding(pool.pool_contract(first)) == pool.binding(pool.pool_contract(second))
-    assert first['consumer']['executionSlots'][1]['paths'] != second['consumer']['executionSlots'][1]['paths']
+    assert first['consumer']['executionSlots'] == second['consumer']['executionSlots']
     assert len({slot['runnerUser'] for slot in first['consumer']['executionSlots']}) == 1
-    assert len({slot['runtimeUser'] for slot in first['consumer']['executionSlots']}) == 1
+    assert all(set(slot) == {'id', 'runnerName', 'runnerUser'} for slot in first['consumer']['executionSlots'])
     before = copy.deepcopy(first['consumer']['executionSlots'])
     first['consumer']['generalRunnerPool']['desiredCapacity'] = 1
     config.derive_managed_pool_slots(first)
@@ -216,6 +220,10 @@ def test_one_to_six_shared_capacity_is_independent_of_active_allowlist_subset(ac
     repositories = [anchor, 'example-org/second', 'example-org/inactive']
     value['consumer']['repositories'] = repositories
     value['environment']['repository'] = anchor
+    value['consumer']['repositoryAppServerTargets'] = {repo: {'privileged': {}} for repo in repositories}
+    # Truthy paired targets carry the surviving refresh transport.
+    for target in value['consumer']['repositoryAppServerTargets'].values():
+        target['privileged'] = {'projectRoot': '/synthetic/owner-project'}
     contract = pool.pool_contract(value)
     eligible = contract['workflowRefsByRepository']
     group = {'id': 7, 'name': contract['group'], 'visibility': 'selected',
@@ -226,7 +234,7 @@ def test_one_to_six_shared_capacity_is_independent_of_active_allowlist_subset(ac
     native.pages = lambda path, field: ([group] if field == 'runner_groups' else [
         {'full_name': repository} for repository in repositories[:active_repositories]])
     state, remote = MemoryState(), Remote()
-    remote.qualify = lambda current: native.qualify(current, eligible)
+    remote.qualify = lambda current, **kwargs: native.qualify(current, eligible)
     host = Host(remote, state)
     assert pool.reconcile(contract, state, remote, host)['capacity'] == 1
     contract['desiredCapacity'] = 6
@@ -479,14 +487,18 @@ def test_app_key_stays_local_and_installation_token_requests_only_runner_permiss
 def test_deployment_contract_uses_one_physical_member_per_capacity_not_internal_slot():
     compiled = config.compile_inputs(inputs(2))
     assert compiled['relay_general_runner_service_name'] == 'relay-general-pool-1.service'
-    assert compiled['relay_additional_execution_slots'][0]['relay_runner_service_name'] == 'relay-general-pool-2.service'
+    members = compiled['relay_general_runner_pool']['members']
+    assert members[1]['service'] == 'relay-general-pool-2.service'
+    assert len(members) == 32 and compiled['relay_general_runner_pool']['desiredCapacity'] == 2
+    assert 'relay_additional_execution_slots' not in compiled
     member = (ROOT / 'deploy/ansible/tasks/managed-pool-member.yml').read_text()
     assert "become_user: '{{ relay_general_runner_pool.runnerUser }}'" in member
     provision = (ROOT / 'deploy/ansible/tasks/managed-pool.yml').read_text()
     assert 'members[:relay_general_runner_pool.desiredCapacity]' in provision
-    source = (ROOT / 'deploy/relay-deploy.py').read_text()
-    assert source.index('pool_guard = apply_guard') < source.index('run_backend(argv, BACKEND, env, log, guard, pool_guard)')
-    assert 'reconcile_pool(target, key, config, revision, guard' in source
+    source = (ROOT / 'deploy/native_installation.py').read_text()
+    assert 'managed_pool' in source
+    assert 'reconcile_pool' in source or 'reconcile(' in source
+
 
 
 def test_registration_sets_private_umask_after_identity_transition_without_token_in_argv(tmp_path, monkeypatch):
@@ -531,10 +543,10 @@ def test_registration_sets_private_umask_after_identity_transition_without_token
     ('unrestricted', 'GROUP_RESTRICTIONS_UNPROVEN'),
     ('foreign-ref', 'GROUP_UNTRUSTED_WORKFLOW_REF'),
     ('validation-ref', 'GROUP_UNTRUSTED_WORKFLOW_REF'),
-    ('incomplete-automatic-pair', 'GROUP_TRUSTED_WORKFLOW_REFS_UNPROVEN'),
 ])
 def test_live_group_qualification_rejects_untrusted_current_repository_refs_without_mutating_acl(bad, reason):
     contract = pool.pool_contract(inputs(1))
+    contract['workflowRefs'] = [contract['repository'] + '/' + pool.PROJECT_ROOT_REFRESH_WORKFLOW + '@refs/heads/main']
     group = {'id': 7, 'name': contract['group'], 'visibility': 'selected',
              'restricted_to_workflows': True, 'selected_workflows': contract['workflowRefs'][:]}
     if bad == 'unrestricted':

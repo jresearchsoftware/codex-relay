@@ -41,15 +41,14 @@ def test_project_defines_six_distinct_roles_without_profiles():
         assert re.search(rf"\]\({guide}\.md\) \| `{role}` \|", cards)
 
 
-def test_controller_coordinator_entrypoint_keeps_its_compatibility_route():
-    controller_source = (ROOT / "controller/src/app-server-team.mjs").read_text(encoding="utf-8")
-    assert "docs/codex/coordinator.md" in controller_source
-    compat = (ROOT / "docs/codex/coordinator.md").read_text(encoding="utf-8")
-    anchor = "#enter-an-admitted-app-server-attempt"
-    assert f"/blob/aab3981e762ee5188041f4cc836076df5c1ed5cb/docs/codex/task-coordinator.md{anchor})" in compat
+def test_retired_controller_has_no_current_role_entrypoint():
+    assert not (ROOT / "controller/src/app-server-team.mjs").exists()
+    assert not (ROOT / "docs/codex/coordinator.md").exists()
     current = (ROOT / "docs/codex/task-coordinator.md").read_text(encoding="utf-8")
-    assert "retained Controller/manual work" in current
     assert "/blob/aab3981e762ee5188041f4cc836076df5c1ed5cb/docs/codex/task-coordinator.md" in current
+    binding = (ROOT / "docs/codex/native-workflow.md").read_text(encoding="utf-8")
+    assert "No fresh Controller route" in binding
+    assert "legacy-retirement.md" in binding
 
 
 @pytest.mark.parametrize(
@@ -60,26 +59,21 @@ def test_controller_coordinator_entrypoint_keeps_its_compatibility_route():
     ],
 )
 def test_fresh_unassigned_root_uses_project_binding(project_binding, role):
-    guidance = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    startup = guidance.split("## Conversation role at startup\n", 1)[1].split("\n## ", 1)[0]
-    defaults = dict(re.findall(r"^\| ([^|]+) \| \[([^\]]+)\]\(docs/codex/[^)]+\) \|$",
-                               startup, re.MULTILINE))
-    assert defaults[project_binding] == role
+    guidance = " ".join((ROOT / "AGENTS.md").read_text(encoding="utf-8").split())
+    if role == "Task Coordinator":
+        assert "Debian (Standard or Privileged) defaults to [Task Coordinator]" in guidance
+    else:
+        assert "local Windows, other or unknown environments default to [Project Manager]" in guidance
 
 
 def test_explicit_and_resumed_roles_precede_the_fresh_default():
     guidance = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    startup = guidance.split("## Conversation role at startup\n", 1)[1].split("\n## ", 1)[0]
-    precedence, defaults = startup.split("| Project environment | Default role |", 1)
-    precedence = " ".join(precedence.split())
-    assert "Resume the original role and assignment." in precedence
-    assert "Preserve explicit initial roles, bound handoffs, Controller admissions" in precedence
-    assert "caller-assigned child roles" in precedence
-    assert "For a fresh, unassigned Codex Relay root, use the actual project environment." in precedence
-    defaults = " ".join(defaults.split())
+    startup = " ".join(guidance.split("## Conversation role at startup\n", 1)[1].split("\n## ", 1)[0].split())
+    precedence, defaults = startup.split("For a fresh unassigned root", 1)
+    assert "Preserve explicit initial roles, bound handoffs and caller-assigned child roles" in precedence
     assert "A Windows App connected to Debian uses the Debian default." in defaults
-    assert "WSL or SSH shell commands leave the role and assignment intact." in defaults
-    assert "Role choice grants no execution, access, approval, publication or deployment authority." in defaults
+    assert "Shell transport does not change the role." in defaults
+    assert "A role grants no execution, access, publication, approval, deployment, merge or closure authority." in defaults
 
 
 def test_unassigned_task_coordinator_waits_before_workflow_actions():

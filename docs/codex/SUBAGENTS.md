@@ -10,17 +10,17 @@ and prohibited delegation skip the detailed policy.
 
 ## Relay-owned boundaries
 
-The [execution policy](../execution-policy.md) and admitted Task/CR retain scope,
+The [execution policy](../execution-policy.md) and explicit assignment retain scope,
 profile, permission, protected operations and evidence authority. Keep the
-admitted parent profile unchanged; child choices remain within consumer/task
+assigned parent profile unchanged; child choices remain within consumer/task
 permissions and available runtime controls. Requested profiles are not actual
 runtime telemetry. No recommendation expands an allowlist or substitutes a
-locked profile. Preserve owner, worker, trusted Writer and independent Reviewer
+fixed profile. Preserve owner, Developer, Native Writer App and independent Reviewer
 separation: helper checks supply implementation evidence, never native
 independent acceptance. No nested Relay workers, execution fan-out, publication,
 credentials or production authority follows from adoption.
 
-Use the reviewed lock and installed snapshot throughout an admitted Task.
+Use the reviewed lock and installed snapshot throughout an assigned Task.
 [Version maintenance](../vibevm.md#landscape-flows-and-local-adoption) deliberately
 updates source-controlled dependencies between tasks; no moving upstream
 `SUBAGENTS.md` read is required. Installation alone does not adopt policy, alter
