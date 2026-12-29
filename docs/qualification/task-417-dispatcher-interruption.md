@@ -165,7 +165,8 @@ actual results and candidate comparison belong to the final PR/report. Earlier
 WATCH/OBSERVE translation probes retain their original scope; they do not qualify
 this changed consent interpretation. Requested probe profile is
 `gpt-6.1-sol / xhigh`; exposed actual model/cache telemetry may be UNAVAILABLE.
-It is not the working Dispatcher profile `gpt-6-luna / low`. The synthetic grants
+The previously tested Skill/ND8 profile was `gpt-6-luna / low`; the actual #77
+incident profile is UNAVAILABLE from this evidence. The synthetic grants
 are explicit full-scope directions, not a reconstruction of terse incident #77
 wording. Finite synthetic success is neither a reliability estimate nor proof
 against that installed incident.
