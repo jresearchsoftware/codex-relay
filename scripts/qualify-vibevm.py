@@ -15,6 +15,7 @@ import tomllib
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+TOOL_VERSION = json.loads((ROOT / "toolchain/vibevm-development.json").read_text())["version"]
 BOOT = Path("vibevm/vibespecs/boot")
 AGENTS = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
 SOURCES = ("00-core.md", "90-user.md")
@@ -34,6 +35,7 @@ PROJECTION = Path(".agents/skills/codex-relay")
 SKILL_RECEIPT = Path(".agents/skills/.codex-relay.vibe-skill-receipt.toml")
 ROLE_NAMES = ("project_manager", "coordinator", "developer", "reviewer", "architect", "bigboss")
 ROLE_RECEIPT = Path(".codex/.codex-relay-roles.json")
+PROJECTED_EXECUTABLE_MODES = {"scripts/roles.py": 0o755}
 PACKAGE_BOOT = "vibevm/vibespecs/boot/development-governance.md"
 PROTOCOLS = tuple("vibevm/vibespecs/protocols/" + name + ".md" for name in
                   ("package-versioning", "proportional-controls", "requirement-authority",
@@ -179,7 +181,7 @@ def read_file(root, relative):
     return path.read_bytes()
 
 
-def files_in(directory, ignore_git=False):
+def files_in(directory, ignore_git=False, *, executable_modes=None):
     require(directory.is_dir() and not directory.is_symlink(), "Expected ordinary payload directory")
     result = {}
     for current, directories, files in os.walk(directory, followlinks=False):
@@ -193,8 +195,14 @@ def files_in(directory, ignore_git=False):
             require(not path.is_symlink(), "Symlink in passive payload: " + relative)
             require(path.is_dir() or path.is_file(), "Non-ordinary payload entry: " + relative)
             if path.is_file():
-                require(not path.stat().st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH),
-                        "Executable file in passive payload: " + relative)
+                mode = path.stat().st_mode
+                expected_mode = (executable_modes or {}).get(relative)
+                if expected_mode is None or not mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH):
+                    require(not mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH),
+                            "Executable file in passive payload: " + relative)
+                else:
+                    require(stat.S_IMODE(mode) == expected_mode,
+                            "Unexpected native projection mode: " + relative)
                 result[relative] = path.read_bytes()
     return result
 
@@ -536,7 +544,8 @@ def check_first_party(root):
             "Native Skill must route to consumer-selected protocols, not bundle them")
     require("consumer-vibe-lock" == json.loads(skill["PROVENANCE.json"])["protocol_source"],
             "Native provenance must identify consumer lock routing")
-    require(files_in(root / PROJECTION) == skill, "Codex project Skill differs from native package")
+    require(files_in(root / PROJECTION, executable_modes=PROJECTED_EXECUTABLE_MODES) == skill,
+            "Codex project Skill differs from native package")
     receipt = tomllib.loads(read_file(root, SKILL_RECEIPT).decode())
     require(type(receipt.get("schema")) is int and receipt == {
         "schema": 1, "skill": "codex-relay",
@@ -601,7 +610,7 @@ def check_project(root):
     first = next((entry for entry in packages if entry.get("name") == "codex-relay"), None)
     require(set(lock) == {"meta", "package"} and set(lock["meta"]) == {
         "generated_by", "generated_at", "schema_version", "root_dependencies"}
-        and lock["meta"]["generated_by"] == "vibe 1.0.12"
+        and lock["meta"]["generated_by"] == "vibe " + TOOL_VERSION
         and type(lock["meta"]["schema_version"]) is int and lock["meta"]["schema_version"] == 7
         and isinstance(lock["meta"]["generated_at"], str)
         and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", lock["meta"]["generated_at"])
@@ -641,7 +650,7 @@ def check_project(root):
              (SELF_SLOT / SELF_BOOT).as_posix(),
              *((selection["slot"] / selection["boot"]).as_posix() for selection in LANDSCAPE),
              (BOOT / SOURCES[1]).as_posix()]
-    # Native v1.0.12 emits static here despite boot_snippet.link = "dynamic".
+    # The qualified development tool emits static despite boot_snippet.link = "dynamic".
     require(type(index.get("schema")) is int
             and index == {"schema": 1, "entry": [{"path": name, "kind": "static"} for name in paths]},
             "Generated INDEX differs from the actual native route")
@@ -706,7 +715,8 @@ def copy_project(source, destination):
     for relative in ("guidance/artifacts", "vibevm/vibedeps", "vibevm/vibepacks",
                      "vibevm/vibespecs/boot", PROJECTION):
         files.update({str(Path(relative) / name): data
-                      for name, data in files_in(source / relative).items()
+                      for name, data in files_in(source / relative, executable_modes=(
+                          PROJECTED_EXECUTABLE_MODES if relative == PROJECTION else None)).items()
                       if name != ".vibe-boot-artifacts.lock"})
     for name, data in files.items():
         target = destination / name
@@ -731,13 +741,14 @@ def probe(vibe, pin, project_root=ROOT):
         reports = {}
 
         def run(project, label, *arguments, collision=False, incomplete=False,
-                hash_mismatch=False, source_mismatch=False, offline=True, expected_warning=""):
+                hash_mismatch=False, source_mismatch=False, missing_index=False, offline=True, expected_warning=""):
             result = subprocess.run([str(vibe), *(["--offline"] if offline else []), "--json", *arguments], cwd=project, env=env,
                                     text=True, capture_output=True, timeout=120)
-            if collision or incomplete or hash_mismatch or source_mismatch:
+            if collision or incomplete or hash_mismatch or source_mismatch or missing_index:
                 evidence = ("malformed <vibevm> block" if collision else
                             "lock_slot_hash" if hash_mismatch else
-                            "lock_hash_mismatch" if source_mismatch else "slot missing")
+                            "lock_hash_mismatch" if source_mismatch else
+                            "boot_index_missing_entry" if missing_index else "slot missing")
                 require(result.returncode != 0 and evidence in result.stdout + result.stderr,
                         label + " did not refuse the expected malformed/incomplete state")
                 reports[label] = {"exit": result.returncode, "refused": evidence}
@@ -849,14 +860,20 @@ def probe(vibe, pin, project_root=ROOT):
         require((relocated / SKILL_RECEIPT).exists() and not local_receipt.exists(),
                 "Dry-run changed committed Skill seed or created local receipt state")
 
-        def unchanged_skill(label):
+        def unchanged_skill(label, status="unchanged"):
             result, = run(relocated, label, *skill_args)
-            require([entry["status"] for entry in result["results"]] == ["unchanged"],
-                    label + " did not preserve the projected Skill")
-            require(files_in(relocated / PROJECTION) == files_in(project / PROJECTION),
+            require([entry["status"] for entry in result["results"]] == [status],
+                    label + " has an unexpected native projection status")
+            require(files_in(relocated / PROJECTION, executable_modes=PROJECTED_EXECUTABLE_MODES)
+                    == files_in(project / PROJECTION),
                     label + " changed projected Skill bytes")
+            require(stat.S_IMODE((relocated / PROJECTION / "scripts/roles.py").stat().st_mode) == 0o755,
+                    label + " did not apply native shebang mode")
 
-        unchanged_skill("skill-migrate")
+        # 1.0.15 heals Unix shebang scripts to 0755, reporting updated despite
+        # identical bytes. Passive source/slot guards above remain unchanged.
+        # Later projections must still be unchanged.
+        unchanged_skill("skill-migrate", "updated")
         require(not (relocated / SKILL_RECEIPT).exists(), "Skill projection did not consume the portable seed")
         activation = local_receipt.read_bytes()
         receipt = tomllib.loads(activation.decode())
@@ -894,7 +911,7 @@ def probe(vibe, pin, project_root=ROOT):
         index = project / BOOT / "INDEX.md"
         index.unlink()
         rejected("missing-index")
-        run(project, "missing-index-upstream-check", "check", "--path", ".")
+        run(project, "missing-index-upstream-check", "check", "--path", ".", missing_index=True)
         (project / "GEMINI.md").unlink()
         run(project, "repair-generated-files", "reinstall", ".", "--assume-yes")
         block, _ = managed(original["GEMINI.md"])
@@ -956,7 +973,7 @@ def probe(vibe, pin, project_root=ROOT):
                           "global_registry_isolation": "PASS",
                           "offline_file_reads": "PASS", "exact_regeneration": "PASS",
                           "overlays_and_collisions": "PASS",
-                          "upstream_check_limitations": "accepts missing INDEX/payload; rejects divergent remote lock/slot hash",
+                          "upstream_check_limitations": "accepts missing passive payload; rejects missing INDEX and divergent remote lock/slot hash",
                           "upstream_acquisition_limitations": "offline reinstall needs an existing slot; upstream install/check is not accepted-source verification",
                           "model_behavior": "UNVERIFIED: no Codex/provider execution", "reports": reports}))
 
@@ -965,7 +982,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=ROOT,
                         help="complete ready checkout/isolated fixture to verify (default: this checkout)")
-    parser.add_argument("--vibe", type=Path, help="already acquired, hash-pinned Linux x86_64 musl v1.0.12 binary")
+    parser.add_argument("--vibe", type=Path, help="already acquired Linux x86_64 musl binary matching the development pin")
     parser.add_argument("--source-dir", type=Path, help="optional accepted source package directory for whole-payload byte comparison")
     parser.add_argument("--distribution-dir", type=Path, help="optional acquired public distribution directory for whole-payload/receipt byte comparison")
     args = parser.parse_args()

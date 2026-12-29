@@ -18,6 +18,37 @@ SPEC.loader.exec_module(QUALIFICATION)
 
 
 class ProbeIsolationTests(unittest.TestCase):
+    def test_native_script_mode_does_not_weaken_passive_payload_checks(self):
+        with tempfile.TemporaryDirectory(prefix="relay-projection-mode-") as temporary:
+            root = Path(temporary)
+            script = root / "scripts/roles.py"
+            script.parent.mkdir()
+            script.write_bytes(b"#!/usr/bin/env python3\n")
+            script.chmod(0o755)
+            with self.assertRaisesRegex(RuntimeError, "Executable file in passive payload"):
+                QUALIFICATION.files_in(root)
+            self.assertEqual(QUALIFICATION.files_in(root, executable_modes={"scripts/roles.py": 0o755}),
+                             {"scripts/roles.py": script.read_bytes()})
+            script.chmod(0o777)
+            with self.assertRaisesRegex(RuntimeError, "Unexpected native projection mode"):
+                QUALIFICATION.files_in(root, executable_modes={"scripts/roles.py": 0o755})
+            script.chmod(0o755)
+            unexpected = root / "SKILL.md"
+            unexpected.write_bytes(b"Skill\n")
+            unexpected.chmod(0o755)
+            with self.assertRaisesRegex(RuntimeError, "Executable file in passive payload"):
+                QUALIFICATION.files_in(root, executable_modes={"scripts/roles.py": 0o755})
+
+    def test_wrong_binary_is_rejected_before_native_execution(self):
+        with tempfile.TemporaryDirectory(prefix="relay-wrong-tool-") as temporary:
+            binary = Path(temporary) / "vibe"
+            binary.write_bytes(b"unqualified executable")
+            pin = {"linux_x86_64_musl_binary": {"sha256": "0" * 64}}
+            with patch.object(QUALIFICATION.subprocess, "check_output") as child:
+                with self.assertRaisesRegex(RuntimeError, "differs from the pinned release"):
+                    QUALIFICATION.probe(binary, pin)
+            child.assert_not_called()
+
     def test_probe_disables_global_registry_seeding_in_every_child(self):
         # Stop at the first child boundary, after observing the real probe env.
         # No network or external Vibe configuration is needed by this check.

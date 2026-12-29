@@ -34,7 +34,7 @@ def materialize(inventory, root):
 def qualify(vibe, keep=None):
     pin = json.loads((ROOT / 'toolchain/vibevm-development.json').read_bytes())
     require(hashlib.sha256(vibe.read_bytes()).hexdigest() == pin['linux_x86_64_musl_binary']['sha256'],
-            'VibeVM differs from pinned 1.0.12')
+            'VibeVM differs from the development pin')
     with tempfile.TemporaryDirectory(prefix='relay-native-delivery-') as temporary:
         scratch = Path(temporary)
         project = keep.absolute() if keep else scratch / 'consumer'
@@ -55,6 +55,8 @@ def qualify(vibe, keep=None):
             env[name] = str(path)
         env.update(VIBE_NO_DEFAULT_REGISTRY='1', GIT_TERMINAL_PROMPT='0', GIT_CONFIG_NOSYSTEM='1',
                    VIBEVM_USER_CONFIG=str(scratch / 'settings/config.toml'), PYTHONDONTWRITEBYTECODE='1')
+        tool_version = subprocess.check_output([str(vibe), '--version'], env=env, text=True).strip()
+        require(tool_version == 'vibe ' + pin['version'], 'VibeVM version differs from the development pin')
         reports = []
 
         def run(label, command, ok=True):
@@ -177,7 +179,7 @@ auth = "none"
             run('retained-git-add', ['git', 'add', '.'])
             run('retained-git-commit', ['git', '-c', 'user.name=Native fixture',
                 '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'Retain the resolved Native fixture'])
-        return {'delivery': 'PASS', 'runtime': 'vibe 1.0.12', 'package': 'org.jresearch.ai/codex-relay@13.0.0',
+        return {'delivery': 'PASS', 'runtime': tool_version, 'package': 'org.jresearch.ai/codex-relay@13.0.0',
                 'fixture': 'clean non-Relay project; no Relay development docs', 'cases': reports,
                 'role_discovery': 'UNAVAILABLE: supported fresh fixture session launch/discovery interface absent',
                 'requested_profile': 'gpt-6.1-sol/xhigh', 'actual_child_profile': 'UNAVAILABLE',

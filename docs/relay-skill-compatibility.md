@@ -48,7 +48,7 @@ attempts keep their frozen source, permissions, result and recovery obligations.
 New package availability does not migrate an active attempt or authorize
 decommissioning a service it still needs.
 
-The pinned VibeVM **1.0.12** source,
+The original qualified VibeVM **1.0.12** source,
 `98a9716d93ec9a9f3ea07084c0f9a370df38466e`, supports native Skill projection
 into `.agents/skills/codex-relay` but has no `.codex/agents` projection. The
 supported fallback is the bounded `scripts/roles.py` in that actual selected
@@ -59,6 +59,11 @@ That bounded maintenance step adds a Python **3.11 or newer** standard-library
 prerequisite; use the platform's equivalent `python3` command. It needs no
 separate Relay checkout, Node, Broker or administrative access. Ordinary reading
 of committed ready files does not execute the helper.
+
+Current development also qualifies VibeVM **1.0.15** without changing the
+published package. See [#419 tool compatibility](qualification/task-419-vibevm-shared.md)
+for native generation, shebang projection modes, delivery and Dispatcher proof.
+The frozen package's 1.0.12 installation guidance retains its original bytes.
 
 The role projector's file inventory, receipt and TOML validation establish
 managed bytes only. They are not evidence of effective role discovery, native

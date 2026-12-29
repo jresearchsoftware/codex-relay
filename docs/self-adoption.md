@@ -143,8 +143,8 @@ python3 scripts/prepare-relay-self-adoption.py --check
 python3 scripts/qualify-vibevm.py
 ```
 
-Pinned VibeVM 1.0.12, source
-`98a9716d93ec9a9f3ea07084c0f9a370df38466e`, owns the Skill projection but
+Pinned VibeVM 1.0.15, source
+`399df2babfabc586bfb1070aa972a7d6d78b81a6`, owns the Skill projection but
 does not populate `.codex/agents`. Invoke the bundled role helper from the
 actual resolved/projected Skill. It plans by default and manages only
 `project_manager`, `coordinator`, `developer`, `reviewer`, `architect`, `bigboss`
@@ -168,11 +168,11 @@ is root development guidance outside the portable Skill and release-evidence
 closure. Its installed boot/AGENTS routes remain candidate data until accepted;
 continue under the independently frozen admitted guidance. Native root install
 produces its lock, slots/receipts and INDEX together. Run explicit Skill
-projection in a disposable copy for qualification. With 1.0.12, projection
+projection in a disposable copy for qualification. With 1.0.15, projection
 consumes the committed schema-1 seed and stores absolute activation state in
 ignored `.vibe/package-skills.toml`. After native projection, `prepare-relay-self-adoption.py --seed` verifies its
 bytes against the selected export and writes the portable schema-1 seed. Native
-1.0.12 keeps its absolute activation state in ignored `.vibe`; this producer-only
+1.0.15 keeps its absolute activation state in ignored `.vibe`; this producer-only
 ready-file maintenance retains a fresh checkout's seed without replacing native
 Skill ownership. Keep the seed and verified Skill bytes in Git. Consumers use
 the ordinary supported install commands and need no seed-generation step.
@@ -226,7 +226,7 @@ and Skill projection are the bounded offline paths.
 
 The first-party native `source_url` records the generating checkout's absolute
 registry location. Ordinary offline reading and native offline reinstall can use
-the retained slots after relocation. VibeVM 1.0.12's default install replays the
+the retained slots after relocation. VibeVM 1.0.15's default install replays the
 recorded location, so its missing-source check still warns afterward. For
 deliberate native maintenance, make a disposable staging copy, set aside its
 old lock and run the native install from its exact root requirements. Compare

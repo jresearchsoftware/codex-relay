@@ -22,7 +22,7 @@ Relay also authors the independent
 Its package manifest makes the canonical source available for explicit
 development projection using the package path. Follow its
 [installation/selection procedure](../packages/notification-dispatcher/skill/references/installation.md#relay-development-opt-in)
-after source acceptance. VibeVM 1.0.12 requires `[[skill]]` on a package, so
+after source acceptance. The qualified development tool requires `[[skill]]` on a package, so
 the project root keeps its existing manifest. This adds no dependency, boot entry or Native role
 adoption. Candidate tests project only in isolated consumers. The package's
 version, wire protocol, personal installation and future publication are separate
@@ -58,7 +58,7 @@ Retained Controller Task/Decision/CR, admission and result mechanisms keep their
 original bindings. Writer/Reviewer separation, exact-result identity and
 protected operations retain their owners.
 
-VibeVM 1.0.12 emits `kind = "static"` for these short package pointers,
+VibeVM 1.0.15 emits `kind = "static"` for these short package pointers,
 including packages that declare `boot_snippet.link = "dynamic"`. The pointers
 route full-policy reading conditionally. Each root entrypoint preserves the
 authored project-only scope over the generated optional personal, override and
@@ -77,8 +77,8 @@ standalone snapshots are not an active route or fallback. New versions do not
 build or verify standalone. File-route checks prove reachability and content,
 not effective role discovery, model traversal or compliance.
 
-VibeVM **1.0.12**, pinned source
-`98a9716d93ec9a9f3ea07084c0f9a370df38466e`, projects the native Skill to
+VibeVM **1.0.15**, pinned source
+`399df2babfabc586bfb1070aa972a7d6d78b81a6`, projects the native Skill to
 `.agents/skills/codex-relay` but does not project `.codex/agents`. The supported
 bundled `scripts/roles.py` from that actual resolved/projected Skill fills this
 specific gap. Its `install`, `status` and `remove` plan or inspect by default;
@@ -237,14 +237,28 @@ is NONE relative to accepted and published B. Accepted source, external publicat
 remain separate.
 
 The [development tool pin](../toolchain/vibevm-development.json) selects
-VibeVM **1.0.12**. It records the tag's resolved source, mutable release ID,
+VibeVM **1.0.15**. It records the tag's resolved source, mutable release ID,
 distribution manifest and Linux x86_64 musl bootstrap asset. At adoption the
 Git tag, verified manifest, platform bootstrap/component digests, release API
 and actual binary agreed. This Linux bootstrap is the artifact used in Relay
 development CI and the supported Native delivery qualification. The
 [historical publication pin](../toolchain/vibevm.json) identifies the separately
 qualified 1.0.11 tool retained for frozen release evidence. Use the development
-pin for this new package; that historical pin supplies no 13.0.0 qualification.
+pin for current development compatibility; frozen Relay 13.0.0 installation
+guidance and its original 1.0.12 qualification remain unchanged.
+
+The [#419 qualification](qualification/task-419-vibevm-shared.md) isolates the
+1.0.15 tool change with Shared still at 12.5.2 before root policy adoption.
+It preserves lock schema 7, all selected package bytes, boot, Skill and six roles.
+On Unix the new tool deliberately projects shebang scripts as `0755`; the
+first portable-seed projection therefore reports `updated` for `scripts/roles.py`
+despite identical bytes, followed by `unchanged` on repeat. This is projection
+state only: public exports, registry/slot modes and committed ready files retain
+their frozen identity. Native `unresolved_references` lists declarative
+consumer-lock paths in the frozen Skill; the structural verifier checks their
+actual selected-slot reachability separately. It is not a fallback to a bundled
+snapshot. Development qualifiers derive expected versions from the reviewed pin
+and verify the actual executable; historical fixtures retain their own versions.
 
 Public CI uses [the credential-free download helper](../scripts/download-vibevm.py).
 It uses bounded retries for transient transport errors and falls back to the

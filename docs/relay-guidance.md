@@ -401,8 +401,8 @@ python3 .agents/skills/codex-relay/scripts/roles.py install --project . --apply
 python3 .agents/skills/codex-relay/scripts/roles.py status --project .
 ```
 
-Use the hash-checked VibeVM **1.0.12** in the [development pin](../toolchain/vibevm-development.json),
-source `98a9716d93ec9a9f3ea07084c0f9a370df38466e`, for the qualified path.
+Use the hash-checked VibeVM **1.0.15** in the [development pin](../toolchain/vibevm-development.json),
+source `399df2babfabc586bfb1070aa972a7d6d78b81a6`, for the qualified path.
 That native version projects Skills into `.agents/skills/codex-relay` but does
 not project `.codex/agents`. The bundled `scripts/roles.py` is the supported
 bounded response to this upstream gap. Invoke the helper from the actual
