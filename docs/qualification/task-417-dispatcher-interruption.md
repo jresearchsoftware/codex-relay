@@ -1,211 +1,264 @@
 # Task #417: interruptible hybrid Dispatcher
 
 [Issue #417](https://github.com/jresearchsoftware/codex-relay/issues/417) prepares
-`org.jresearch.ai/notification-dispatcher@1.2.0`, protocol 1. Its source baseline
-is `5ba1b9651132285c4e692dcfe13623c94704e89c`. The exact result head, checks,
-archive hashes and remaining Windows evidence belong to the PR handoff. This
-document is the reusable qualification procedure, not a live installation claim.
+`org.jresearch.ai/notification-dispatcher@1.2.0`, protocol 1. Accepted execution
+guidance stays `5ba1b9651132285c4e692dcfe13623c94704e89c`. Windows observations
+below belong to candidate `613939aa39110f00de9d109375c5b946fdb62aff`; the revised
+head, checks, archive hashes and repeat Windows result belong to the PR.
+1.2.0 is not accepted into main, so these corrections keep its proposed identity.
+Source acceptance, distribution and live adoption remain distinct.
+
+## Windows findings and authorized correction
+
+The 29 December owner amendment directs all three corrections in the same PR.
+Windows split projection at 613939aa passed. Active interruption, sender isolation
+after permission verification, fresh-anchor duplicate suppression and 247 seconds
+of quiet observation across multiple waits were observed. They do not qualify
+the revised runtime; its mandatory Windows repeat remains pending.
+
+1. The shipped event cell loaded rows twice. With copy-on-load its selected row
+   belonged to a different array; the helper correctly refused `Event is not ready`
+   before send. Actual delivery required model adaptation. Independent reproduction
+   of the exact old fenced block/trailing invocation confirmed reference storage
+   sends once, while copy storage sends zero and hits the guard. The correction
+   retains that guard and selects/settles by a stable local key inside one loaded
+   state, including separate copy-loaded cells.
+2. Inactive-only LIST at +33 s and UNWATCH at +76 s stayed invisible in self-reads
+   through +623 s, first appeared at +628 after outer yield, and LIST arrived at
+   +645 (612 s latency), with 265 thread reads in 652 s. Queue invisibility was
+   inherited; 613939aa enlarged shipped outer yield from accepted 60 s to 600 s
+   and replaced inactive native waits with sleep, materially exposing the limit.
+   There is no like Windows baseline proving a numerical regression versus 1.1.0.
+   The explicit amendment now authorizes an inactive-only 30–60 s model-return
+   target. The revised whole pump/cell returns after 45 s of detected inactivity,
+   including active→inactive and recovery, without fabricating a command.
+3. Windows output was 24,419 tokens for project and 11,493 for transported USER,
+   versus ND8-E's 943, with different histories, workloads and recovery. Those
+   totals do not establish comparative savings. Repeated read/pump/delivery JS,
+   separate receipt work and model adaptation are concrete source cost drivers.
+   A reusable verified facade/cache and short fixed cells reduce routine scaffolding;
+   like traces below also disclose the deliberate inactive model-return cost.
 
 ## Responsibilities and compatibility
 
-The Skill/model owns native command interpretation and permission. The helper
-owns constrained operations, verified native item/sender bindings, volatile
-state/receipts, paginated history, matching and read-only observation. A narrow
-Skill adapter owns one authorized delivery attempt from helper-derived state;
-the model verifies the actual native response before settling it. The adapter
-does not guess a success schema. An error/unknown response remains paused for
-native-attempt/recipient-history reconciliation. No recovery loop resends it.
+Skill/model owns wire interpretation, permission and provider-response judgment.
+Read-only `dispatcher.js` owns verified native bindings, history, matching,
+volatile operations and waiting. `session.js` receives a read callback and volatile
+load/store; only `deliver(selection, send)` receives a narrow send callback.
+Neither file parses wire commands. No router/service or persistent queue is added.
 
-This responsibility/state-machine analysis was sufficient to choose the smallest
-change: retain the existing #409 pump and history logic, remove its wire parser,
-and return immediately at the already recognized native interruption. Another
-service, persistent queue, parser or model polling loop would add recovery work
-without fixing the delayed return from the running cell. The Architect separately
-challenged those alternatives and the source/inbox scheduling bounds. This used
-familiar adequate methods under the FPF applicability guidance; no unverified
-pattern or edition is claimed.
+The facade loads `nd.state` once per cell. Its local monotonic event key never
+rebinds after cancel/completion/empty rows/reload, and is omitted from LIST rows
+and callbacks. Selection A disappearing never chooses B. Attempt state is saved
+before native send; separate settlement selects the same key in its freshly loaded
+array. Unknown effects pause; only native-attempt/recipient evidence permits
+settlement or positively verified `not-sent`. A pending LIST reconciled `not-sent`
+stays ready/pending until its later outcome/pause, rather than being receipted early.
 
-MINOR classification preserves WATCH/UNWATCH/LIST, protocol 1, both watch modes,
-source host identity, sender-scoped replies, silent registrations/cancellation,
-permission and unknown-effect boundaries. The internal helper API is used only
-through the selected version's Skill; never mix a cached older helper with this
-Skill. There is no client migration or required personal installation update.
-CLI maintenance requiring a Relay Apply is inapplicable to this independent
-Skill change, which needs no Relay runtime Apply.
+Explicit model-translated operations may be batched in arrival order. Successful
+subscribe/cancel/reject receipt only actually handled IDs. LIST preserves its
+handling-time sender snapshot and receipts only after outcome/pause. Delivery owns
+the sole forced fresh pre-send inbox check. Normal scans are throttled; identical
+source pages share a cache only within one pass, never across passes or for inbox.
+Native interruption still returns immediately with only synchronous checkpoint/
+summary work before cell completion. #409 error/backoff/recovery boundaries remain.
 
-## Source and deterministic evidence
+Client spelling/protocol, both modes, source identity, callback payloads, LIST
+shape, consent, unknown-effect protection and ordinary install path remain. The
+proposed MINOR classification discloses an internal tradeoff: inactive-only refresh
+periodically re-enters the model, while active quiet behavior stays in long native
+waits. It adds no mandatory human installation step, personal migration or service.
+Independent whole-package classification remains part of review. CLI maintenance
+requiring Relay Apply is inapplicable to this independent Skill update.
 
-Run the package suite and structural check:
+## Deterministic regressions and like comparisons
 
 ```sh
 node --test packages/notification-dispatcher/test/*.test.mjs
+node scripts/measure-notification-dispatcher.mjs
 python3 scripts/qualify-notification-dispatcher.py
 ```
 
-The package regressions exercise exact active interruption versus ordinary
-timeouts/malformed signals; a synchronous checkpoint and no native call or sleep
-after interruption; independent inbox detection; adaptive inactive-only and
-mixed observation; quiet loops without model handoff; paginated source/inbox
-history; two senders, both modes, sender isolation and cancellation before send;
-fresh re-registration after an earlier delivered handoff with old matching
-history still present; transient recovery/backoff and a match during recovery;
-unknown event/LIST outcomes; and idle exit. Recovery retains verified history
-and discards only affected wait cursors. Inactive history rechecks use 1/2/5/10
-seconds, with sleep bounded by the next five-second inbox deadline. Mixed waits
-cap at 10 seconds, active-only waits at 120 seconds. Native call completion time
-and input absent from provider history are outside those scheduling bounds.
+Session tests execute the actual shipped loader, observe, delivery including its
+trailing invocation, and separate settlement cells in fresh VMs with deep-copy
+load **and** store. They cover correct recipient, saved attempts, opaque/unknown
+responses, no blind resend, A cancellation without B fallback, key high-water,
+LIST shape/progress and direct non-delivery reconciliation. Native read forms/
+aliases and transient/manual error boundaries remain covered. Core regressions
+retain both modes, pagination, exact marker lines, two senders, fresh anchors with
+old matching history, cancellation, recovery and idle exit.
 
-The extracted actual Skill delivery cell has separate tests for derived local
-recipients, attempt state saved before send, opaque/plain-text/error responses,
-unknown-effect refusal, cancellation at the final checkpoint and several handled
-pending LISTs. The latter must progress without mutual blocking while retaining
-their earlier sender-scoped snapshots. Synthetic sends in these tests prove the
-adapter boundary, not the Windows provider's success schema or recipient wake.
+An exact observe-cell trace transitions active→inactive at 20 s, ends the entire
+pump/cell at 65 s and sees queued +33 s input only in the next cell. No input is
+invented by `inactive`. A 60 s recovery delay is capped by the 45 s boundary;
+retry/history state survives and a match at 50 s is found before another wait.
+Clock rollback ends the current inactive invocation; the next gets a fresh window
+without a hot loop. Active quiet observation lasts 300 s across three waits in
+one test cell. These scheduling tests are not live provider/model latency proof.
 
-## Isolated Skill-only spelling probe
+The comparison script reads committed test-only exact 613939aa fixtures with
+Git/blob/SHA provenance, avoiding historical-object/network dependencies. Both
+helpers receive the same two watches on one source, one-page history, 315 s quiet
+window and zero modeled read/model latency. A test-only checkpoint exception
+cuts off the window without expiring watches. Calls at/after the endpoint are
+excluded; natural pump returns before cutoff are counted.
 
-`scripts/notification-skill-probe.mjs` prepares canonical and alternate selected
-Skills outside the checkout. The alternate replaces standalone `WATCH` with
-`OBSERVE` only in its test Skill and synthetic messages; helper bytes are identical.
-The shipped protocol remains WATCH. The harness has synthetic native reads and
-modeled delivery only. It exposes no live send or other native capability.
+| Same modeled window | 613939aa | Revised |
+| --- | ---: | ---: |
+| Active source reads / unique source reads | 6 / 3 | 3 / 3 |
+| Active inbox reads / native waits / pump returns | 3 / 3 / 0 | 3 / 3 / 0 |
+| Inactive source reads / inbox reads | 68 / 63 | 22 / 21 |
+| Inactive native waits / pump returns | 0 / 0 | 0 / 6 |
 
-```sh
-node scripts/notification-skill-probe.mjs prepare /absolute/disposable/probe
-```
+Inactive returns at 45/90/135/180/225/270 s are deliberate extra model-handoff
+opportunities, not free savings. A separate hidden-input correctness fixture
+queues LIST at 33 s and exposes it after pump/model completion or a modeled 600 s
+outer boundary: old input appears at 600 s, revised at the 45 s return/next entry.
+This is a provider model, not an observed Windows delay or a successful full-
+workload token benchmark; old exact copy-loaded delivery also fails separately.
 
-Give each fresh model context only its selected Skill path and the harness API,
-without a supplied command/operation mapping. It imports `openProbe` and
-`verifyProbe`, opens its selected directory, reads actual `inbox.pending` items,
-and applies the Skill's constrained operations in arrival order. `probe.reply(id)`
-models a LIST reply; `verifyProbe(probe)` asserts nine handling records/receipts,
-duplicate registration, sender isolation, three LIST snapshots, cancellation,
-rejection of forged routing/malformed JSON, and the exact remote ALPHA callback
-with the original anchor and actual result turn. It asserts idle after one
-modeled confirmed event. Keep the model-authored operation script and result.
+UTF-8 bytes of documented complete code cells, including formatting: cold loader
+386→1742, observation 1269→121, handling 1238→390 and delivery 2037→183. Old handling/
+delivery include their read adapter; setup is separate. These are mechanical
+source bytes, **not actual model output tokens**, with no fixed acceptance threshold.
+Actual new model/cache usage is unavailable without telemetry. Repeat Windows proof
+must report available usage with comparable workload/history/recovery context.
 
-Two fresh contexts actually executed this probe on 29 December 2026: canonical
-and alternate both returned PASS, exit 0, empty stderr. Both used literal
-constrained calls, not a reusable wire parser. Requested profile was
-`gpt-6.1-sol / xhigh`; actual model/effort was `UNAVAILABLE` from runtime evidence.
-Their identical helper SHA-256 is
-`8706d7f949c1e293b5126c6729bd301f91d86b00b7aa58eddc2ce4ecf2e8b5f8`.
-Canonical probe Skill SHA-256 is
-`edfe71d4f76b868ec8f3026be7cb0f6918672d399b0a5428bdb3cef3674fab66`;
-alternate is `1d91d6166acc4494c36178d78fcc8778cc75d925b7cf3b894d0270dd90c69703`.
-The final Skill differs only in the separately tested delivery adapter and its
-disposition instructions: pending LIST progress and explicit model settlement
-of the actual provider response. Protocol translation, constrained operations,
-helper bytes and receipt semantics tested by the probes are unchanged. Reuse
-is limited to those unchanged facts. The probes do not qualify the actual
-delivery adapter or Windows Desktop; use their distinct evidence.
+## Fresh isolated Skill-only spelling proof
+
+The earlier 613939aa canonical/OBSERVE probes are historical only. Revised API/
+receipt flow and both runtime JS files need fresh paired model probes.
+`scripts/notification-skill-probe.mjs prepare /absolute/disposable/probe` creates
+canonical and test-only standalone WATCH→OBSERVE Skills with identical helper
+**and session** bytes. This changes no shipped spelling or wire protocol.
+
+Each fresh model receives only its selected Skill and minimal harness API,
+without a supplied command/operation mapping. `openProbe` exposes copy-stored
+sessions through `probe.open()`, synthetic actual pending wrappers, and
+`probe.send` with an explicit modeled confirmation contract. The model performs
+direct Skill operations and LIST delivery/settlement through the real facade,
+not a reply bypass. `verifyProbe` automatically checks nine records/receipts,
+duplicates, sender isolation, three LIST snapshots, cancellation/rejection and
+one exact remote ALPHA callback/anchor/result followed by idle. Keep model-authored
+scripts/results, both JS hashes, Skill hashes, requested/exposed actual profiles
+and limits in PR evidence. Logical p.open stages in Node are simulated cells,
+not measured native model re-entries. No live send occurs in either probe.
+
+Two fresh model contexts actually completed the revised canonical and alternate
+probes on 29 December 2026: both returned PASS, Node exit 0 and empty stderr.
+Coordinator inspected both model-authored scripts: literal typed operations,
+three LIST deliveries/settlements through fresh copy-loaded facade instances,
+no generic wire parser or reply bypass. The event check in verifyProbe is
+**automatic**, not an additional model-interpreted event workflow. Requested
+profile was gpt-6.1-sol/xhigh; actual model/effort and token/cache telemetry were
+UNAVAILABLE. Logical open stages inside Node are modeled cells only.
+
+| Probe identity | SHA-256 |
+| --- | --- |
+| Both helpers | `47c44131a745b14bb8df2112715a1b9bfe4f38ba8c2982ae459f99e36daa39eb` |
+| Both session facades | `090dc024955d833a320851d680f17cbb5262a4a57be161bc3d4f755b2694b6f1` |
+| Canonical Skill | `c1c2ede869ee64fa851acd1b3e32a6c91757ecfcf03ab8044971c0051ac405cb` |
+| Alternate Skill | `fdb54204c8b8445876d6b2c8419297ad63dabff7a2b99c8241a3454454522966` |
+
+A later bounded correction removes an unnecessary new restriction on rebinding:
+a reconciled stopped cell may bind the next verified turn on the same dispatcher
+while retaining watches/keys/counter/recovery. Pending input/unsettled replies,
+a running cell or another dispatcher still refuse. A copy-state regression
+exercises the changed path and its subsequent callback at the original anchor.
+Protocol interpretation, typed operations, receipts and delivery are unchanged.
+Both original model-authored scripts were deterministically replayed on final
+canonical/alternate fixtures, changing only selected paths/hash assertions; both
+replays passed with exit 0/empty stderr. This reuses actual model interpretation
+only for unchanged semantics; replay is not a new model run or token measurement.
+Final helper remains `47c44131a745b14bb8df2112715a1b9bfe4f38ba8c2982ae459f99e36daa39eb`;
+final session is `2ac2af4a8f2b3d0020c06aa46214951237986a2955367f671da333a414c2eb20`.
+Final canonical/alternate Skill hashes are respectively
+`a3713a4053bf07c39644cd2d17276f0b3805c70a46e6e8d3db648ee2abe9dad1` and
+`6ab62dd6d8f14095909e30b860e8a1bb3f456cb45e955f1e483e7863ac71876a`.
 
 ## Exact-candidate projections and Windows preparation
 
-Use the [existing split qualification](task-409-notification-recovery.md#disposable-package-qualification)
-with the updated qualifiers. Linux's hash-verified VibeVM 1.0.12 and accepted
-Shared Publisher `7c83caaf9157d4cecac145477177203871205128` export the exact
-committed candidate. Native project and USER install/repeat, selected helper,
-synthetic 1.2.1 update/rollback, uninstall and package-path projection run only
-in disposable storage. Retain the package ZIP, actual verified Linux USER ZIP
-with `PROJECTION.json`, and JSON report:
+Linux uses hash-verified VibeVM 1.0.12 and accepted Shared Publisher
+`7c83caaf9157d4cecac145477177203871205128` against the exact committed candidate.
+Both JS files, Skill, inventory/license/empty dependency closure and project/USER
+projections are checked. Synthetic 1.2.1 adds an inert projection file so update/
+rollback verifies removal of obsolete owned files too. Selected facade observation,
+delivery and cross-copy unknown settlement use synthetic reads/modeled delivery.
+Retain exact source-bound archives and the provenance report:
 
 ```sh
 python3 scripts/qualify-notification-dispatcher.py --vibe /absolute/verified/vibe --publisher /absolute/accepted/publisher --revision EXACT_FULL_HEAD --archive-to /absolute/disposable/notification-dispatcher.zip --user-projection-archive-to /absolute/disposable/user-projection.zip --report /absolute/disposable/report.json
 ```
 
-PM obtains those exact archives plus this candidate's PowerShell qualifier by
-an authorized transport. First verify source head and the handed-off archive,
-helper and script hashes. Use the reviewed Windows VibeVM 1.0.12 asset with its
-official platform digest. One PowerShell 7 action produces one private JSON
-report, with no native USER preview/write and no live Dispatcher reload:
+PM verifies exact source and handed-off archive/helper/session/Skill/script
+hashes. Use reviewed Windows VibeVM 1.0.12 and its official platform digest.
+One PowerShell 7 action yields one private JSON report:
 
 ```powershell
 & pwsh -NoLogo -NoProfile -File ./scripts/qualify-notification-dispatcher.ps1 `
   -Vibe 'VERIFIED_WINDOWS_VIBE_PATH' -ExpectedVibeSha256 'VERIFIED_ASSET_SHA256' `
   -ExportArchive 'CANDIDATE_ZIP' -ExpectedArchiveSha256 'HANDOFF_ARCHIVE_SHA256' `
   -SourceRevision 'EXACT_FULL_HEAD' -ExpectedHelperSha256 'HANDOFF_HELPER_SHA256' `
+  -ExpectedSessionSha256 'HANDOFF_SESSION_SHA256' `
   -ProofMode split -PreviewScope project `
   -UserProjectionArchive 'VERIFIED_LINUX_USER_ZIP' `
   -ExpectedUserProjectionSha256 'HANDOFF_USER_ZIP_SHA256'
 ```
 
-Expect source/export/helper linkage, native project preview/write/repeat inside
-the fixture, unchanged transported USER bytes, `native_preview_scope: project`,
-both USER preview/write flags false and `native_user_dry_run_path: null`. A
-refusal is evidence to diagnose, not permission to fall back to a live profile.
-Linux PowerShell modeled process tests do not establish this Windows proof.
+Expect exact export/native-content/USER provenance, native project preview/write/
+repeat inside the fixture and unchanged transported USER bytes. Both USER preview/
+write flags remain false, native_preview_scope project and native USER dry-run path
+null. No fallback after refusal and no live personal target. Linux PowerShell
+modeled/native process evidence does not establish Windows proof.
 
-## Isolated Windows Desktop sequence
+## Repeat isolated Windows Desktop qualification
 
-After the projection/loader report is verified, Windows PM owns the authorized
-isolated Desktop qualification. Keep the real routing, native histories and
-temporary paths private. Use only disposable test conversations and explicit
-owner permission covering every test sender/recipient. Do not discover/create
-a competing canonical dispatcher in shared live history; use the previously
-isolated history or explicitly selected test destination. Never reload or send
-to the working dispatcher. Load each exact selected project/transported USER
-Skill by full path with its sibling digest, clearing cached code when switching.
+After projection/loader proof verifies, Windows PM owns the authorized live repeat
+in disposable conversations/the previously isolated history. Preserve permission
+for every sender/recipient/purpose and actual local/remote identities. Never create
+a competing canonical dispatcher in shared history, use/reload the working one or
+change personal installs. Read each exact selected project/transported USER Skill;
+hash-check/cache both siblings once. Native routes/histories/paths stay private.
 
-1. Bind the real test dispatcher current thread/turn and its inbox. Start source
-   A as a long-running authorized task, and take its actual work anchor from
-   launch/readback. PM-A sends its marker WATCH. Start the Skill's single pump
-   with the long 600-second outer interval and continue waiting on that same
-   cell. Record its start time, returned cell identity and native call counts.
-2. Around second 25 PM-A sends LIST. Confirm a native interruption returns the
-   running cell immediately, then actual pending LIST is read/handled and its
-   reply reaches PM-A before the outer yield while A remains active. Around
-   second 35 PM-B dynamically WATCHes separate source B with its actual anchor;
-   let B complete with its marker. Verify its single callback against source
-   and PM-B recipient histories. No ACK. Resume A's original watch unchanged.
-3. Around second 120 request a second LIST. Verify A is still present, B is
-   absent after confirmed delivery, and PMs' LISTs remain sender-scoped. Leave
-   A quiet for at least three minutes spanning multiple internal native waits;
-   show no new model-driven cell during that interval. Let A complete around
-   second 310 with the exact last-final marker. Verify one callback to PM-A,
-   original registration anchor, actual result turn, source host and idle exit.
-4. On that same source, start actual continuation C with a **fresh verified work
-   anchor after A's result**. Register from C, repeat the identical active WATCH
-   once, and retain A's old matching result in history. Read LIST and then let C
-   produce its later marker. Verify no replay of A, exactly one callback whose
-   registrationTurn is C and whose turnId is the later result, and correct
-   sender. Check recipient history for unexpected duplicates, not just sends.
-5. Separately exercise inactive-only observation: use a completed nonmatching
-   anchor, no active source, and hold the pump with the same long outer interval.
-   Send LIST and UNWATCH during adaptive sleep. Measure visibility-to-handling
-   against the five-second inbox scheduling bound plus native read completion;
-   report provider-invisible delay separately. Confirm cancellation, no callback
-   and idle. An active-wait interruption does not prove sleep interruption.
+1. Use the exact shipped delivery invocation and separate settlement in different
+   cells, without adapting selection/load code. Match sender/source/anchor/actual
+   result and recipient history; record no guard failure or unexpected duplicate.
+2. Repeat ND8-E with long active outer interval: original A remains active; LIST
+   around +25 s and dynamic PM-B WATCH around +35 s are handled before outer yield,
+   B completes/callbacks, LIST around +120 s still shows A, then at least three quiet
+   minutes span multiple internal waits without periodic model cells. A later
+   completes/callbacks. Verify both histories/anchors and send no ACK.
+3. Start continuation C after the old matching result, register from its actual
+   fresh work anchor, repeat the identical active watch, and verify only its later
+   result triggers one callback with no old-result replay.
+4. Separately test inactive-only LIST/UNWATCH and active→inactive inside an already
+   held long cell. Keep a nonmatching completed source watched. Queue commands
+   while potentially invisible; verify a real `inactive` whole-cell return around
+   45 s after detected inactivity, actual pending input in the next cell, cancellation
+   and idle without fabricated commands. Distinguish scheduling from native/host/
+   model/provider delay. Verify a fresh next window, not an expired-deadline loop.
+   If live recovery is unavailable, state that deterministic #409 proof is not a
+   new live wait-failure experiment.
 
-Return one coherent report across these scenarios: exact candidate and selected
-paths/versions privately, source/export/helper hashes, tool/profile requested and
-observable actual values, timestamped request/interruption/return/handling/reply
-and callback observations, outer yields and model re-entries, native read/wait/send
-counts, elapsed time/native-wait share, and available uncached-input/cached-input/
-output usage with workload/history context. Include unavailable metrics and
-missing evidence explicitly. Compare only like workloads; there is no universal
-latency or billing claim. Preserve original attempts/recipient history when an
-outcome is uncertain; pause it instead of rerunning sends. Qualification is
-separate from deployment and independent acceptance.
+Return one coherent report: exact candidate, private selected paths/versions,
+source/export/both-runtime hashes, requested/exposed actual profile, timestamped
+requests/interruption/return/visibility/handling/reply/callback, model cells/
+re-entries, native read/wait/send counts, elapsed/native-wait share and available
+uncached-input/cached-input/output usage. Separate cold bootstrap from warm routine
+work. Compare like histories/workload/recovery where possible; preserve different
+workload observations without universal savings claims. State unavailable metrics
+or live proof. Unknown effects require original native/recipient reconciliation,
+never blind retry. Qualification stays separate from adoption.
 
-For rollback, stop only the isolated test conversation after reconciling its
-pending/unknown effects. Restore the fixture consumer's prior manifest/lock/
-slots and re-project that same fixture scope, or discard that owned disposable
-fixture. Clear cached helper bytes and read the selected prior digest before
-any further test. Personal installs and the working dispatcher remain under
-their existing owner authority; this procedure changes neither.
+Rollback only the isolated fixture after reconciling pending/unknown effects.
+Restore its prior manifest/lock/complete slots and re-project that same scope,
+or discard that owned disposable fixture. Verify complete inventory and selected
+runtime digests, then clear/reload cached code. Working Dispatcher/personal installs
+keep their existing owner authority and remain untouched.
 
-## Outstanding ownership and small improvements
-
-Developer owns source, package/Relay validation, CI and exact-head Writer
-handoff. Fresh Reviewer owns substantive independent assessment. PM owns
-Windows projection/Desktop evidence, reserved continuation, integration and
-completion. Without that Windows evidence, full Issue acceptance remains
-pending; source fixtures cannot substitute for it.
-
-The complete open Small Improvements scan returned only #314 and #330. Their
-source routing is already integrated; remaining work is actual role/client
-instruction qualification with the relevant owners and clients, outside this
-Dispatcher change's effects. Preserve their discovery and existing provenance
-in the [#409 reconciliation](task-409-notification-recovery.md#small-improvements-reconciliation).
-No additional launch, rollout or source correction is implied here.
+Developer owns source/Standard validation, CI and exact-head Writer handoff;
+fresh Reviewer assesses it independently. Windows PM supplies the mandatory live
+repeat before full acceptance. The Small Improvements scan still defers #314/#330:
+source routing is integrated; remaining actual role/client instruction qualification
+needs the respective owners/clients. Preserve existing
+[provenance/discoverability](task-409-notification-recovery.md#small-improvements-reconciliation).

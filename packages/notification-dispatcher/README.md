@@ -14,17 +14,16 @@ permission to send, launch work, accept a result, merge or close a Task.
 
 ## Compatibility
 
-Version **1.2.0** adds the C2 hybrid and ND8-E interruptible control flow to
-1.1.0, retaining its #409 transient wait recovery. This is a **MINOR** compatible
-addition: it changes no client message, permission or installation scope and
-adds no service or persistent state. Its wire protocol remains **1**:
-the existing unversioned WATCH, UNWATCH and LIST JSON messages work without a
-handshake. Package SemVer describes the complete delivered contract; it is not
-a required message field. The working personal dispatcher can continue serving
-old clients while a consumer independently evaluates this package. No migration
-of its files or thread is required. Only two watch modes exist: exact terminal
-status of one turn, and exact case-sensitive full-line markers in the last final
-assistant answer, starting at an anchor turn inclusively.
+Version **1.2.0** is a proposed compatible MINOR addition to 1.1.0, retaining
+protocol **1**, its unversioned WATCH/UNWATCH/LIST messages and #409 transient
+wait recovery. Source 1.2.0 is still an unaccepted candidate: the Windows findings
+and owner amendment in [#417](https://github.com/jresearchsoftware/codex-relay/issues/417)
+are corrected in that same candidate, not by rewriting an accepted frozen release.
+The ordinary client/install path, permissions, source identity, two watch modes,
+callback payloads and sender-scoped LIST shape remain. Periodic inactive-only
+model returns are a deliberate owner-authorized responsiveness/cost tradeoff;
+active quiet observation retains long internal waits. See the scheduling limits
+below. No personal migration, new service or persistent store is required.
 
 WATCH and UNWATCH are silent. LIST is sender-scoped. Events are one-shot and
 clients send no ACK. Unknown send effects stay paused until reconciled against
@@ -62,35 +61,47 @@ The source contribution derives from three owner-supplied files. Input SHA-256:
 | `agents/openai.yaml` | `f30426ae8af0f5a5e530ddfad0b98fa7ee18b8052dad3e0831a32c26b3638b4f` |
 | `scripts/dispatcher.js` | `b06ecaaeae1de875bc68573bba4601e16178bcf1f2e04f0c4595138ab0148e86` |
 
-The Skill owns wire-command interpretation and validation. The model translates
-verified native input into the helper's constrained `subscribe`, `cancel`,
-`snapshot` and `reject` operations. The helper has no second wire-command parser;
-each operation remains bound to its native item and sender. The helper owns
-volatile state, history pagination, matching and read-only observation. A narrow
-Skill adapter derives the recipient and payload only from verified state,
-checks the inbox and records the attempt before authorized native delivery.
+The Skill/model owns wire interpretation, field/permission checks and explicit
+arrival-ordered translation to constrained operations. Neither JavaScript file
+contains a wire parser. `scripts/dispatcher.js` remains read-only. The selected,
+hash-verified `scripts/session.js` loads one volatile state snapshot per cell,
+batches direct operations with handling-before-receipt, and uses stable local
+event keys for selection and cross-cell settlement. Those keys never appear in
+callbacks or LIST rows. Its delivery method alone receives a send callback,
+checks actual pending input, binds the chosen sender/payload, and records the
+attempt before sending. Cancelling event A never falls back to ready event B.
+Unknown effects remain paused for reconciliation.
 
-The Skill supplies copyable launch/wait cells: normal slice returns stay inside
-the pump. Exact parsed native interruption saves state synchronously and exits
-the running cell immediately, with no later inbox read, sleep or outer JavaScript
-loop before model re-entry. The next cell drains actual pending native commands
-before resuming the original watches. Bound self-read checkpoints independently
-detect new input even without the native signal. They
-follow native item pagination incrementally with a completed history-item
-frontier, preserving pending commands and explicit per-item handling/receipts.
-LIST attempt/outcome guards prevent blind duplicate replies, while malformed
-native JSON is rejected by the model without watch mutation. Inactive-only
-history checks adapt through 1/2/5/10 seconds, with a five-second inbox scheduling
-bound; mixed waits cap at 10 seconds and active-only waits at 120 seconds.
-Read completion and provider visibility remain outside those scheduling bounds.
-Quiet timeouts and nonmatches require no model polling. The example long outer
-yield is 600 seconds, subject to host caps. Visible cancellation still precedes
-ready delivery at its final checkpoint. Outer yields
-cannot guarantee when provider-queued input first becomes visible or promise
-indefinite background execution.
-The client must keep waiting for a running cell instead of finalizing its turn.
-The helper performs only reads; the caller retains permission, native sender
-verification, inbox/cancellation reconciliation and the actual send.
+The runtime and read bootstrap are cached once as **code text**. Routine Skill
+cells are short fixed calls instead of regenerated read/pump/delivery machinery.
+Actual native responses retain model verification; no invented success schema.
+Inbox pagination/frontiers, pending native IDs and recovery records remain
+volatile. Ordinary timeout/nonmatch loops stay inside active observation.
+Canonical native interruption checkpoints synchronously and ends the cell
+immediately; actual input is drained only in the next model cell.
+
+All-inactive observation instead returns to the model after **45 seconds of
+detected inactivity**, including an active-to-inactive transition within a long
+cell. This is the owner-authorized 30–60 s scheduling target, not a delivery SLA.
+Source rechecks adapt through 5/10/15 s and normal inbox checks use 15 s, with
+identical source pages shared only within one pass. Polls cannot expose a
+provider-invisible queue. The earlier five-second polling schedule did not prove
+responsiveness. Internal slices/recovery cannot renew the current inactive budget;
+after actual model return a new pump starts a new window. Native call completion,
+host/model delay and provider materialization remain outside that bound.
+Active-only waits cap at 120 s and mixed waits at 10 s; active quiet sources do
+not cause periodic 45-second model returns. Recovery retains its five-second
+source/inbox checks and 5/10/20/40/60 s retry schedule without replaying sends.
+
+The [source qualification guide](https://github.com/jresearchsoftware/codex-relay/blob/main/docs/qualification/task-417-dispatcher-interruption.md)
+separates deterministic traces, actual isolated model translation, native Linux
+projections and still-required Windows proof. The same 315-second modeled quiet
+window with two same-source watches reduced active source reads 6→3 (no pump
+returns), and inactive source/inbox reads 68/63→22/21 with six deliberate inactive
+pump returns before cutoff. These are zero-latency scripted observations, not
+model tokens, billing or live Windows claims. Documented routine code cells also
+shrink, while one-time bootstrap setup grows. New Windows cost/timing remains to
+be measured against comparable workloads.
 The [MIT license](LICENSE) and metadata apply to the complete package.
 
 ## Source checks and release boundary
@@ -99,6 +110,7 @@ From a Relay checkout:
 
 ```sh
 node --test packages/notification-dispatcher/test/*.test.mjs
+node scripts/measure-notification-dispatcher.mjs
 python3 scripts/qualify-notification-dispatcher.py
 python3 scripts/qualify-notification-dispatcher.py --vibe /absolute/path/to/verified/vibe --publisher /absolute/path/to/accepted/shared-governance
 ```
@@ -116,8 +128,8 @@ project-only split independence from USER drift, provenance and containment,
 and the retained both-scope conflict guards. This modeled process evidence
 does not replace native Windows qualification.
 The isolated model fixture in `scripts/notification-skill-probe.mjs` supports
-paired canonical/alternate Skill probes. Its test-only alternate spelling is
-`OBSERVE` in place of `WATCH`, with identical helper bytes; it changes no shipped
+paired canonical/alternate Skill probes through the selected session facade. Its test-only alternate spelling is
+`OBSERVE` in place of `WATCH`, with identical helper **and session** bytes; it changes no shipped
 protocol. Reports distinguish model translation, deterministic helper checks,
 native projections and live Desktop behavior.
 

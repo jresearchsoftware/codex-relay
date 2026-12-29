@@ -54,7 +54,7 @@ with zipfile.ZipFile(sys.argv[2], 'w') as archive:
     package: 'org.jresearch.ai/notification-dispatcher', version: '1.2.0',
     source_revision: sourceRevision, export_payload_sha256: payload,
     native_content_hash: 'sha256:' + 'c'.repeat(64), scope: 'user', repeat_status: 'unchanged',
-    helper_sha256: skillHashes['scripts/dispatcher.js'], sha256: skillHashes,
+    helper_sha256: skillHashes['scripts/dispatcher.js'], session_sha256: skillHashes['scripts/session.js'], skill_sha256: skillHashes['SKILL.md'], sha256: skillHashes,
     tool: { version: '1.0.12', platform: 'linux-x86_64-musl' } };
   const userArchive = (name, data = provenance) => {
     writeFileSync(join(user, 'PROJECTION.json'), JSON.stringify(data));
@@ -91,7 +91,7 @@ const results=scopes.map(scope=>{const target=scope==='project'?project:user,exi
     const args = ['-NoLogo', '-NoProfile', '-File', qualifier,
       '-Vibe', executable, '-ExpectedVibeSha256', digest(readFileSync(executable)),
       '-ExportArchive', exportArchive, '-ExpectedArchiveSha256', digest(readFileSync(exportArchive)),
-      '-SourceRevision', sourceRevision, '-ExpectedHelperSha256', provenance.helper_sha256,
+      '-SourceRevision', sourceRevision, '-ExpectedHelperSha256', provenance.helper_sha256, '-ExpectedSessionSha256', provenance.session_sha256,
       '-ProofMode', proof, ...(preview ? ['-PreviewScope', preview] : []),
       ...(userZip ? ['-UserProjectionArchive', userZip, '-ExpectedUserProjectionSha256', digest(readFileSync(userZip))] : [])];
     const result = spawnSync('pwsh', args, { encoding: 'utf8', env: { ...process.env, TMPDIR: temp, TMP: temp, TEMP: temp } });

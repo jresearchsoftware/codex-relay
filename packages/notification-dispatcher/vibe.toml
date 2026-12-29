@@ -13,4 +13,4 @@ description = "Independent opt-in Windows Codex notification dispatcher Skill"
 name = "notification-dispatcher"
 path = "skill"
 agents = ["codex"]
-include = ["SKILL.md", "LICENSE", "agents/openai.yaml", "references/**", "scripts/dispatcher.js"]
+include = ["SKILL.md", "LICENSE", "agents/openai.yaml", "references/**", "scripts/dispatcher.js", "scripts/session.js"]

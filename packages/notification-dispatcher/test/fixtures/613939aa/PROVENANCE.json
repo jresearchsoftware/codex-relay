@@ -1,0 +1,15 @@
+{
+  "source_revision": "613939aa39110f00de9d109375c5b946fdb62aff",
+  "files": {
+    "dispatcher.js": {
+      "source_path": "packages/notification-dispatcher/skill/scripts/dispatcher.js",
+      "blob": "8cfcfb1afb672a949ab265a73f6ddb81ae3dfdbb",
+      "sha256": "8706d7f949c1e293b5126c6729bd301f91d86b00b7aa58eddc2ce4ecf2e8b5f8"
+    },
+    "SKILL.txt": {
+      "source_path": "packages/notification-dispatcher/skill/SKILL.md",
+      "blob": "41a437f006de9d8e53e24be1c0a0e3b819487ca9",
+      "sha256": "b51ba83db9ea926c470615beb24b445d60c2b21b49f47bbe34f2b795dedfad43"
+    }
+  }
+}

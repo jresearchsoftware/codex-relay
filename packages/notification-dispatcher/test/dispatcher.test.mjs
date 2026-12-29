@@ -23,58 +23,6 @@ test('public package inventory, license and selected helper remain coherent', ()
   assert.equal(facts.version, '1.2.0');
   assert.deepEqual(facts.included_dependencies, []);
 });
-test('both copyable native adapters normalize raw JSON strings, MCP content and direct objects', async () => {
-  const skill = readFileSync(new URL('../skill/SKILL.md', import.meta.url), 'utf8');
-  const adapters = [...skill.matchAll(/const nd=\(0,eval\)\(load\('nd.code'\)\)\(async \(name,args\)=>\{[\s\S]*?\n\}\)/g)];
-  assert.equal(adapters.length, 2);
-  const forms = [value => JSON.stringify(value), value => ({ content: [{ type: 'text', text: JSON.stringify(value) }] }), value => value];
-  for (const [snippet] of adapters) for (const alias of ['codex_app__read_thread', 'mcp__codex_app__read_thread']) {
-    for (const wrap of forms) {
-      const tools = { [alias]: async args => wrap(args.threadId === 'dispatcher' ? inboxPage([delegation('input')])
-        : page([turn('anchor', 'READY')])) };
-      const nd = Function('tools', 'load', snippet + ';return nd')(tools, () => code);
-      assert.equal((await nd.readInbox(inboxBinding()))[0].id, 'input');
-      const rows = register(nd);
-      assert.equal(await nd.run(rows, 0), 'deliver'); assert.equal(rows[0].event.marker, 'READY');
-    }
-    const nd = Function('tools', 'load', snippet + ';return nd')({ [alias]: async () => JSON.stringify({ isError: true }) }, () => code);
-    await assert.rejects(nd.readInbox(inboxBinding()), /App read failed: read_thread/);
-  }
-});
-test('both adapters retain transient native error evidence and reject denied or malformed wait results', async () => {
-  const skill = readFileSync(new URL('../skill/SKILL.md', import.meta.url), 'utf8');
-  const adapters = [...skill.matchAll(/const nd=\(0,eval\)\(load\('nd.code'\)\)\(async \(name,args\)=>\{[\s\S]*?\n\}\)/g)];
-  for (const [snippet] of adapters) for (const alias of ['codex_app__', 'mcp__codex_app__']) {
-    for (const kind of ['thrown', 'mcp', 'json-rpc', 'raw-json', 'denied', 'malformed',
-      'nested-abort', 'nested-syntax', 'mcp-nested-abort', 'mcp-nested-syntax']) {
-      let waits = 0;
-      const tools = { [alias + 'read_thread']: async args => args.threadId === 'dispatcher' ? inboxPage()
-        : page([turn('anchor', 'READY', waits ? 'completed' : 'inProgress')]),
-      [alias + 'wait_threads']: async () => {
-        waits++;
-        if (kind === 'thrown') throw waitFailure();
-        if (kind === 'nested-abort') throw Object.assign(waitFailure(), { cause: new DOMException('This operation was aborted', 'AbortError') });
-        if (kind === 'nested-syntax') throw Object.assign(waitFailure(), { data: { cause: new SyntaxError('Unexpected token in JSON') } });
-        if (kind === 'malformed') return '{broken';
-        const error = { code: -32000, message: 'Codex app tool request failed',
-          ...(kind === 'denied' ? { data: { code: -32602, message: 'Invalid request' } } : {}) };
-        if (kind.startsWith('mcp-nested-')) error.data = { cause: { name: kind.endsWith('abort') ? 'AbortError' : 'SyntaxError',
-          message: kind.endsWith('abort') ? 'This operation was aborted' : 'Unexpected token in JSON' } };
-        return kind === 'mcp' || kind === 'denied' || kind.startsWith('mcp-nested-')
-          ? { isError: true, content: [{ type: 'text', text: JSON.stringify(error) }] }
-          : kind === 'raw-json' ? JSON.stringify({ error }) : { error };
-      } };
-      const nd = Function('tools', 'load', snippet + ';return nd')(tools, () => code);
-      const rows = register(nd);
-      if (['denied', 'malformed'].includes(kind) || kind.includes('nested-')) {
-        await assert.rejects(nd.pump(rows, { inbox: inboxBinding() }));
-        assert.equal(rows[0].state, 'watching'); assert.equal(rows[0].event, undefined);
-      }
-      else { assert.equal(await nd.pump(rows, { inbox: inboxBinding() }), 'deliver'); assert.equal(rows[0].event.marker, 'READY'); }
-      assert.equal(waits, 1);
-    }
-  }
-});
 function helper(read, sleep = async () => {}, now = () => Date.now(), self = async () => inboxPage()) {
   const nd = factory(async (name, args) => {
     assert.ok(['list_threads', 'read_thread', 'wait_threads'].includes(name));
@@ -399,7 +347,7 @@ test('inactive sources adapt bounded rechecks without useless native waits; empt
     return page([turn('anchor', 'Intermediate')]);
   }, async ms => { sleeps.push(ms); time += ms; }, () => time);
   assert.equal(await nd.run(register(nd), 28000), 'resume');
-  assert.deepEqual(reads, [0, 1000, 3000, 8000, 18000, 28000]);
+  assert.deepEqual(reads, [0, 5000, 15000, 28000]);
   assert.ok(sleeps.every(ms => ms > 0 && ms <= 5000));
   assert.equal(await nd.run([]), 'idle');
   const attention = helper(async name => name === 'wait_threads'
@@ -461,7 +409,7 @@ test('intermediate final plus idle/no-change for over 27 minutes continues throu
       assert.equal(nd.next(rows), 'observe');
     }
   }
-  assert.ok(time >= markerAt && reads > 160);
+  assert.ok(time >= markerAt && reads > 100);
   const sent = [nd.beginSend(rows, rows[0])];
   assert.equal(sent[0].marker, 'RELAY_HANDOFF');
   assert.equal(sent[0].turnId, 'result');
@@ -551,7 +499,7 @@ test('one pump continues 33 minutes of active timeouts and budget slices to deli
   assert.equal(rows.length, 0);
 });
 
-test('one pump holds idle/intermediate marker observation over 27 minutes with native inbox opportunities', async () => {
+test('inactive model returns preserve an intermediate watch over 27 minutes until its exact later marker', async () => {
   let time = 0, waits = 0, sleeps = 0;
   const nd = helper(async (name, args) => {
     if (name === 'wait_threads') {
@@ -562,10 +510,12 @@ test('one pump holds idle/intermediate marker observation over 27 minutes with n
     const intermediate = turn('anchor', 'Intermediate\nRELAY_HANDOFF_EXTRA');
     return page(time < 28 * 60000 ? [intermediate]
       : [turn('result', 'Done\nRELAY_HANDOFF'), intermediate]);
-  }, async ms => { assert.ok(ms > 0 && ms <= 5000); sleeps++; time += ms; }, () => time);
+  }, async ms => { assert.ok(ms > 0 && ms <= 15000); sleeps++; time += ms; }, () => time);
   const rows = register(nd, watch({ markers: ['RELAY_HANDOFF'] }));
-  assert.equal(await nd.pump(rows), 'deliver');
-  assert.ok(time >= 28 * 60000 && waits === 0 && sleeps > 300);
+  let entries=0,reason;
+  do { reason=await nd.pump(rows);entries++;assert.ok(entries<40);if(reason==='inactive') assert.equal(rows[0].state,'watching'); } while(reason==='inactive');
+  assert.equal(reason,'deliver');
+  assert.ok(time >= 28 * 60000 && waits === 0 && sleeps > 100 && entries>=37);
   const event = nd.beginSend(rows, rows[0]);
   assert.equal(event.turnId, 'result'); assert.equal(event.registrationTurn, 'anchor');
   assert.equal(event.marker, 'RELAY_HANDOFF');
@@ -677,12 +627,14 @@ test('inactive-only adaptive sleep detects LIST and UNWATCH without native waits
   const nd = helper(async name => {
     if (name === 'wait_threads') { waits++; return { timedOut: false, wake: null, polls: [] }; }
     return page([turn('anchor', 'Intermediate')]);
-  }, async ms => { assert.ok(ms <= 5000); time += ms; }, () => time, async () => {
+  }, async ms => { assert.ok(ms <= 15000); time += ms; }, () => time, async () => {
     selfReads++; return inboxPage(time >= 45000 ? queued : []);
   });
   const rows = register(nd), inbox = inboxBinding();
+  assert.equal(await nd.pump(rows, { inbox }), 'inactive');
+  assert.equal(time,45000);assert.deepEqual(inbox.pending,[]);
   assert.equal(await nd.pump(rows, { inbox }), 'inbox');
-  assert.ok(time >= 45000 && time <= 50000); assert.equal(waits, 0); assert.ok(selfReads > 8 && selfReads <= 12);
+  assert.equal(waits, 0); assert.ok(selfReads<=5);
   assert.equal(rows[0].state, 'watching');
   assert.deepEqual(inbox.pending.map(x => x.id), ['list', 'cancel']);
   assert.equal(handle(nd, rows, inbox, 'list', 'sender').result.length, 1);
@@ -703,7 +655,7 @@ test('active registration arriving between native waits releases the pump withou
   }, async ms => { time += ms; }, () => time, async () => inboxPage(time >= 1000 ? [incoming] : []));
   const inbox = inboxBinding(), rows = register(nd, watch({ mode: 'turn-completed', markers: undefined }));
   assert.equal(await nd.pump(rows, { inbox }), 'inbox');
-  assert.equal(waits, 1); assert.equal(time, 5000);
+  assert.equal(waits, 3); assert.equal(time, 15000);
   handle(nd, rows, inbox, 'add', 'sender');
   nd.ackInbox(inbox, ['add']); complete = true;
   assert.equal(await nd.pump(rows, { inbox }), 'deliver');
@@ -712,13 +664,14 @@ test('active registration arriving between native waits releases the pump withou
   assert.equal(await nd.pump(rows, { inbox }), 'idle');
 });
 
-test('a cancel visible at the post-inspection checkpoint precedes ready delivery', async () => {
+test('a forced final inbox checkpoint cancels a ready row before any send', async () => {
   let visible = false;
   const cancel = delegation('cancel-ready', JSON.stringify({ action: 'UNWATCH', ...source }));
   const nd = helper(async () => { visible = true; return page([turn('anchor', 'READY')]); },
     undefined, undefined, async () => inboxPage(visible ? [cancel] : []));
   const rows = register(nd), inbox = inboxBinding();
-  assert.equal(await nd.pump(rows, { inbox }), 'inbox');
+  assert.equal(await nd.pump(rows, { inbox }), 'deliver');
+  await nd.readInbox(inbox); // The delivery adapter owns this fresh check.
   assert.equal(rows[0].state, 'ready');
   assert.equal(inbox.pending[0].id, 'cancel-ready');
   handle(nd, rows, inbox, 'cancel-ready', 'sender'); nd.ackInbox(inbox, ['cancel-ready']);
@@ -777,7 +730,7 @@ test('repeated transient failures back off 5/10/20/40/60 seconds, poll history a
     assert.equal(await nd.pump(rows, { sliceMs: 17000 }), 'deliver');
     assert.deepEqual(attempts, [0, 5000, 15000, 35000, 75000, 135000, 195000, 255000, 260000, 265000, 275000, 295000]);
     for (const reads of [history, inboxReads]) for (let i = 1; i < reads.length; i++)
-      assert.ok(reads[i] - reads[i - 1] <= 5000, `history and inbox remain checked during backoff: ${reads[i - 1]} -> ${reads[i]}`);
+      assert.ok(reads[i]-reads[i-1] <= (reads[i]<=255000 || reads[i-1]>=260000 ? 5000 : 15000), `recovery checks remain bounded; ordinary checks resume after success: ${reads[i-1]} -> ${reads[i]}`);
     assert.equal(rows[0].event.event, mode); assert.equal(rows[0].state, 'ready');
   }
 });
@@ -1099,81 +1052,4 @@ test('constrained operations enforce pending native identity, sender and arrival
   nd.ackInbox(inbox, ['first']);
   nd.snapshot(rows, inbox, 'second', 'sender');
   assert.equal(rows.length, 1); // Translation is deliberately owned by the Skill/model.
-});
-
-test('Skill delivery adapter derives recipients, records before attempt, defers cancellation and preserves unknown effects', async () => {
-  const skill = readFileSync(new URL('../skill/SKILL.md', import.meta.url), 'utf8');
-  const snippet = skill.match(/async function deliver\(request\) \{[\s\S]*?\n\}/)[0];
-  for (const kind of ['event', 'reply']) for (const outcome of ['plain-text', 'object', 'error-envelope', 'throw', 'cancel']) {
-    let visible = false, calls = 0;
-    const inbox = inboxBinding(), rows = [];
-    const items = kind === 'reply' ? [delegation('list-one'), delegation('list-two')] : [];
-    const nd = helper(async () => page([turn('anchor', 'READY')]), undefined, undefined,
-      async () => inboxPage([...items, ...(visible ? [delegation('cancel', JSON.stringify({ action: 'UNWATCH', ...source }))] : [])]));
-    command(nd, rows, 'sender', watch()); await nd.run(rows, 0);
-    await nd.readInbox(inbox);
-    if (kind === 'reply') for (const id of ['list-one', 'list-two']) handle(nd, rows, inbox, id, 'sender');
-    const cache = new Map([['nd.rows', rows], ['nd.inbox', inbox]]);
-    let savedAttempt = false;
-    const store = (key, value) => {
-      cache.set(key, value);
-      if (rows[0]?.state === 'sending' || inbox.handled?.some(x => x.replyState === 'sending')) savedAttempt = true;
-    };
-    const tools = { codex_app__send_message_to_thread: async args => {
-      calls++; assert.equal(savedAttempt, true);
-      assert.equal(args.hostId, 'local'); assert.equal(args.threadId, 'sender');
-      const payload = JSON.parse(args.prompt);
-      assert.ok(kind === 'event' ? payload.event === 'marker' : Array.isArray(payload) && payload[0].sender === 'sender');
-      if (outcome === 'throw') throw Error('Response lost');
-      return outcome === 'plain-text' ? 'Native response text' : outcome === 'error-envelope' ? { isError: true } : { arbitrary: true };
-    } };
-    const deliver = Function('nd', 'tools', 'load', 'store', snippet + ';return deliver')(nd, tools, key => cache.get(key), store);
-    const request = kind === 'event' ? { kind, row: rows[0] } : { kind, id: 'list-one' };
-    visible = outcome === 'cancel';
-    if (visible) {
-      assert.equal(await deliver(request), 'inbox'); assert.equal(calls, 0);
-      handle(nd, rows, inbox, 'cancel', 'sender'); nd.ackInbox(inbox, ['cancel']);
-      assert.equal(rows.length, 0); continue;
-    }
-    if (outcome === 'throw') await assert.rejects(deliver(request), /Response lost/);
-    else {
-      assert.equal((await deliver(request)).attempt, 'returned');
-      assert.equal(kind === 'event' ? rows[0].state : inbox.handled[0].replyState, 'sending');
-      // Model/provider evidence owns disposition. The adapter never guesses success.
-      if (kind === 'event') nd.settleSend(rows, rows[0], 'unknown');
-      else nd.settleReply(inbox, 'list-one', 'unknown');
-    }
-    assert.equal(kind === 'event' ? rows[0].reason : inbox.handled[0].replyState,
-      kind === 'event' ? 'delivery-unknown' : 'unknown');
-    await assert.rejects(deliver(request), /not ready/); assert.equal(calls, 1);
-  }
-});
-
-test('multiple handled pending LIST replies progress in arrival order after cancellation and retain their original snapshots', async () => {
-  const skill = readFileSync(new URL('../skill/SKILL.md', import.meta.url), 'utf8');
-  const snippet = skill.match(/async function deliver\(request\) \{[\s\S]*?\n\}/)[0];
-  const native = [delegation('first-list'), delegation('second-list'),
-    { ...delegation('other-list'), output: { truncated: false, text: delegation('unused').output.text.replace('<source_thread_id>sender', '<source_thread_id>other') } }];
-  let visible = false;
-  const cancel = delegation('cancel', JSON.stringify({ action: 'UNWATCH', ...source }));
-  const nd = helper(async () => page([turn('anchor', 'READY')]), undefined, undefined,
-    async () => inboxPage([...native, ...(visible ? [cancel] : [])]));
-  const inbox = inboxBinding(), rows = register(nd), sends = [];
-  await nd.run(rows, 0); await nd.readInbox(inbox);
-  for (const id of ['first-list', 'second-list', 'other-list']) handle(nd, rows, inbox, id, id === 'other-list' ? 'other' : 'sender');
-  const cache = new Map([['nd.rows', rows], ['nd.inbox', inbox]]);
-  const tools = { codex_app__send_message_to_thread: async args => { sends.push(args); return 'Fixture native confirmation'; } };
-  const deliver = Function('nd', 'tools', 'load', 'store', snippet + ';return deliver')(nd, tools, key => cache.get(key), (key, value) => cache.set(key, value));
-  visible = true;
-  assert.equal(await deliver({ kind: 'reply', id: 'first-list' }), 'inbox'); assert.equal(sends.length, 0);
-  handle(nd, rows, inbox, 'cancel', 'sender'); nd.ackInbox(inbox, ['cancel']);
-  assert.equal(rows.length, 0);
-  for (const id of ['first-list', 'second-list', 'other-list']) {
-    const result = await deliver({ kind: 'reply', id });
-    assert.equal(result.response, 'Fixture native confirmation');
-    nd.settleReply(inbox, id, 'sent'); nd.ackInbox(inbox, [id]); // Modeled provider confirmation.
-  }
-  assert.deepEqual(sends.map(x => [x.threadId, JSON.parse(x.prompt).map(row => row.sender)]),
-    [['sender', ['sender']], ['sender', ['sender']], ['other', []]]);
-  assert.deepEqual(inbox.pending, []); assert.equal(await nd.pump(rows, { inbox }), 'idle');
 });

@@ -8,7 +8,7 @@
       "copyright": "2026 Codex Relay contributors",
       "license": "MIT",
       "source": "https://github.com/jresearchsoftware/codex-relay/tree/main/packages/notification-dispatcher",
-      "origin": "Owner-supplied personal Skill imported under Task #402; repository MIT contribution terms apply."
+      "origin": "Owner-supplied personal Skill imported under Task #402; repository MIT contribution terms apply. Deterministic session facade and #417 corrections are repository-authored."
     }
   ],
   "included_dependencies": []

@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$ExpectedArchiveSha256,
     [Parameter(Mandatory)][string]$SourceRevision,
     [Parameter(Mandatory)][string]$ExpectedHelperSha256,
+    [Parameter(Mandatory)][string]$ExpectedSessionSha256,
     [ValidateSet('both', 'split')][string]$ProofMode = 'both',
     [ValidateSet('both', 'project')][string]$PreviewScope = 'both',
     [string]$UserProjectionArchive,
@@ -83,6 +84,8 @@ try {
         Check ($userProvenance.scope -ceq 'user' -and $userProvenance.repeat_status -ceq 'unchanged') 'Missing native USER install/repeat evidence'
         Check ($userProvenance.tool.version -ceq '1.0.12' -and $userProvenance.tool.platform -ceq 'linux-x86_64-musl') 'Wrong USER projection tool evidence'
         Check ($userProvenance.helper_sha256 -ceq $ExpectedHelperSha256.ToLowerInvariant()) 'USER projection helper mismatch'
+        Check ($userProvenance.session_sha256 -ceq $ExpectedSessionSha256.ToLowerInvariant()) 'USER projection session mismatch'
+        Check ($userProvenance.skill_sha256 -ceq $receipt.sha256.'skill/SKILL.md') 'USER projection Skill mismatch'
         Check (@(Compare-Object ($skillNames | Sort-Object) (@($userProvenance.sha256.PSObject.Properties.Name) | Sort-Object)).Count -eq 0) 'USER projection receipt inventory mismatch'
         foreach ($property in $skillProperties) {
             $relative = $property.Name.Substring(6)
@@ -172,19 +175,26 @@ auth = "none"
         }
         $skillPath = Join-Path $row.path 'SKILL.md'
         $helperPath = Join-Path $row.path 'scripts/dispatcher.js'
+        $sessionPath = Join-Path $row.path 'scripts/session.js'
         Check ((Hash $helperPath) -ceq $ExpectedHelperSha256.ToLowerInvariant()) 'Selected helper changed'
-        Check ((Get-Content -LiteralPath $skillPath -Raw).Contains($ExpectedHelperSha256.ToUpperInvariant())) 'Skill digest anchor mismatch'
+        Check ((Hash $sessionPath) -ceq $ExpectedSessionSha256.ToLowerInvariant()) 'Selected session changed'
+        Check ((Get-Content -LiteralPath $skillPath -Raw).Contains($ExpectedHelperSha256.ToUpperInvariant()) -and (Get-Content -LiteralPath $skillPath -Raw).Contains($ExpectedSessionSha256.ToUpperInvariant())) 'Skill runtime digest anchor mismatch'
         # This is the Skill loader's exact PowerShell hash/read boundary, with the selected sibling only.
         $loadedCode = Get-Content -LiteralPath $helperPath -Raw
         Check ($loadedCode.Contains('return {discover,readInbox,subscribe,cancel,snapshot,reject,beginReply,settleReply,ackInbox,run,pump,next,beginSend,settleSend}')) 'Wrong helper loaded'
+        $loadedSession = Get-Content -LiteralPath $sessionPath -Raw
+        Check ($loadedSession.Contains('return {bind,subscribe,cancel,snapshot,reject,inbox,deliveries,deliver,settle,pause,observe,discover:nd.discover}')) 'Wrong session loaded'
         $locations[$row.scope] = $skillPath
     }
     if ($ProofMode -eq 'split') {
         $selectedUser = Join-Path $copiedUser 'skill'
         $locations['user'] = Join-Path $selectedUser 'SKILL.md'
         Check ((Hash (Join-Path $selectedUser 'scripts/dispatcher.js')) -ceq $ExpectedHelperSha256.ToLowerInvariant()) 'Transported selected helper changed'
+        Check ((Hash (Join-Path $selectedUser 'scripts/session.js')) -ceq $ExpectedSessionSha256.ToLowerInvariant()) 'Transported selected session changed'
         $loadedCode = Get-Content -LiteralPath (Join-Path $selectedUser 'scripts/dispatcher.js') -Raw
         Check ($loadedCode.Contains('return {discover,readInbox,subscribe,cancel,snapshot,reject,beginReply,settleReply,ackInbox,run,pump,next,beginSend,settleSend}')) 'Wrong transported helper loaded'
+        $loadedSession = Get-Content -LiteralPath (Join-Path $selectedUser 'scripts/session.js') -Raw
+        Check ($loadedSession.Contains('return {bind,subscribe,cancel,snapshot,reject,inbox,deliveries,deliver,settle,pause,observe,discover:nd.discover}')) 'Wrong transported session loaded'
     }
     $repeated = InvokeVibe ($install + @($applyScope,'--yes')) | ConvertFrom-Json
     Check (@($repeated.results | Where-Object status -ne 'unchanged').Count -eq 0) 'Repeat projection changed bytes'
@@ -193,7 +203,8 @@ auth = "none"
         probe_os = [Runtime.InteropServices.RuntimeInformation]::OSDescription
         export_payload_sha256 = $receipt.payload_sha256; archive_sha256 = $ExpectedArchiveSha256.ToLowerInvariant()
         vibe_version = $version; vibe_sha256 = $ExpectedVibeSha256.ToLowerInvariant()
-        helper_sha256 = $ExpectedHelperSha256.ToLowerInvariant(); calls = $calls
+        helper_sha256 = $ExpectedHelperSha256.ToLowerInvariant(); session_sha256 = $ExpectedSessionSha256.ToLowerInvariant()
+        skill_sha256 = $receipt.sha256.'skill/SKILL.md'; calls = $calls
         fixture_root = $taskRoot; selected_skill_paths = $locations
         proof_mode = $ProofMode; native_preview_scope = $PreviewScope
         native_user_preview_performed = ($PreviewScope -eq 'both')
