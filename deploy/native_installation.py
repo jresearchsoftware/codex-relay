@@ -20,11 +20,85 @@ from lifecycle import observe_failure_state, public_log_reference
 INVENTORY = Path(__file__).with_name('native_inventory.py').read_text()
 
 
+def _checkout_config(args, root, original, digest, consumer):
+    """Verify the fixed helper's root-owned export; never use runner Git state."""
+    import configparser
+    import stat
+    from installed_config import read_protected, check_public_main, verify
+    from intent_install import source_repository
+    head = args.consumer_revision
+    require(isinstance(head, str) and re.fullmatch('[a-f0-9]{40}', head)
+            and args.workflow_consumer_revision == head, 'LOCAL_CHECKOUT_REVISION_INVALID')
+    compiled = compile_inputs(original)
+    relative = compiled['relay_consumer_deployment_config_relative']
+    require(relative and not Path(relative).is_absolute()
+            and all(part not in ['', '.', '..'] for part in relative.split('/')),
+            'LOCAL_CHECKOUT_CONFIG_PATH_INVALID')
+    path = Path(args.config)
+    stage = path
+    for _ in relative.split('/'):
+        stage = stage.parent
+    require(path == stage / relative
+            and stage.parent == Path(compiled['relay_production_local_apply_stage_root'])
+            and re.fullmatch(head + r'\.[A-Za-z0-9]{8}', stage.name),
+            'LOCAL_CHECKOUT_STAGE_INVALID')
+    info = stage.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == info.st_gid == 0
+            and stat.S_IMODE(info.st_mode) == 0o700, 'LOCAL_CHECKOUT_STAGE_UNSAFE')
+    marker = stage / '.production-local-apply-head'
+    marked, marker_stamp = read_protected(marker, {0o400}, group=0)
+    require(marked == (head + '\n').encode(), 'LOCAL_CHECKOUT_REVISION_INVALID')
+    raw, config_stamp = read_protected(path, {0o600}, group=0)
+    git_root = stage / '.git'
+    metadata = git_root.lstat()
+    require(stat.S_ISDIR(metadata.st_mode) and metadata.st_uid == metadata.st_gid == 0
+            and not metadata.st_mode & 0o022, 'LOCAL_CHECKOUT_GIT_UNSAFE')
+    for entry in git_root.rglob('*'):
+        metadata = entry.lstat()
+        require(metadata.st_uid == metadata.st_gid == 0 and not metadata.st_mode & 0o022
+                and (stat.S_ISDIR(metadata.st_mode) or stat.S_ISREG(metadata.st_mode) and metadata.st_nlink == 1),
+                'LOCAL_CHECKOUT_GIT_UNSAFE')
+    git_config, _ = read_protected(git_root / 'config', {0o600, 0o644}, group=0)
+    parsed = configparser.ConfigParser(interpolation=None, strict=True)
+    parsed.read_string(git_config.decode())
+    allowed = {'repositoryformatversion': ['0'], 'bare': ['false'], 'filemode': ['true', 'false'],
+               'logallrefupdates': ['true']}
+    require(parsed.sections() == ['core'] and not parsed.defaults()
+            and set(parsed['core']) <= set(allowed)
+            and all(value in allowed[key] for key, value in parsed['core'].items()),
+            'LOCAL_CHECKOUT_GIT_UNSAFE')
+    require(not os.path.lexists(git_root / 'commondir')
+            and not os.path.lexists(git_root / 'objects/info/alternates'),
+            'LOCAL_CHECKOUT_GIT_UNSAFE')
+    environment = {'HOME': '/nonexistent', 'PATH': '/usr/bin:/bin', 'GIT_CONFIG_NOSYSTEM': '1',
+                   'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_OPTIONAL_LOCKS': '0'}
+    def git(*arguments):
+        return subprocess.run(['/usr/bin/git', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null',
+            '-c', 'core.attributesfile=/dev/null', '-C', str(stage), *arguments], env=environment,
+            capture_output=True, check=True, timeout=120).stdout
+    require(git('rev-parse', 'HEAD^{commit}').strip().decode() == head
+            and git('cat-file', 'blob', head + ':' + relative) == raw, 'LOCAL_CHECKOUT_CONFIG_UNPROVEN')
+    desired = loads(raw.decode(), root)
+    require(desired['environment']['namespace'] == original['environment']['namespace']
+            and desired['environment']['localApply'] == original['environment']['localApply']
+            and desired['target'] == original['target']
+            and deployment_repository(desired) == deployment_repository(original)
+            and desired['consumer']['owner'].casefold() == original['consumer']['owner'].casefold()
+            and source_repository(desired) == source_repository(original)
+            and desired['source'].get('revision', 'main') in ['main', args.expected_installed_head],
+            'LOCAL_CHECKOUT_BINDING_INVALID')
+    check_public_main(deployment_repository(original), head)
+    _, checked_digest, checked_consumer = verify(root, args.expected_installed_head,
+        expected_digest=digest, require_local_apply=False)
+    require(checked_digest == digest and checked_consumer == consumer
+            and read_protected(marker, {0o400}, group=0) == (marked, marker_stamp)
+            and read_protected(path, {0o600}, group=0) == (raw, config_stamp),
+            'LOCAL_CHECKOUT_INPUT_CHANGED')
+    return raw, desired
+
+
 def run(args, root, *, source_identity, apply_guard, release_guard, run_backend):
     observe_failure_state(phase=args.phase)
-    raw = args.config.read_bytes()
-    config = loads(raw.decode(), root)
-    values = compile_inputs(config)
     original_consumer = None
     original_receipt = None
     if args.local_reconcile:
@@ -34,19 +108,33 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         from installed_config import verify as verify_snapshot
         context = installed(root)
         require(args.expected_installed_head == context['revision']
-                and args.config == root.parent / 'deployment-config.json'
-                and args.consumer_revision is None
+                and getattr(args, 'connection', None) in [None, 'local']
+                and getattr(args, 'consumer_root', None) is None
                 and re.fullmatch('[a-f0-9]{40}', args.workflow_consumer_revision or ''),
                 'LOCAL_RECONCILE_BINDING_INVALID')
-        verified, digest, original_consumer = verify_snapshot(
-            root, args.expected_installed_head, check_main=True,
-            workflow_consumer_revision=args.workflow_consumer_revision)
-        require(hashlib.sha256(raw).hexdigest() == digest and config == verified,
-                'LOCAL_RECONCILE_SNAPSHOT_CHANGED')
-        original_receipt = context['manifest'].get('gitConfigReceipt')
+        original, digest, consumer = verify_snapshot(root, args.expected_installed_head, require_local_apply=False)
+        policy = original['environment']['localApply'].get('source', 'checkout')
+        if policy == 'installed':
+            require(args.config == root.parent / 'deployment-config.json' and args.consumer_revision is None,
+                    'LOCAL_RECONCILE_BINDING_INVALID')
+            verified, digest, original_consumer = verify_snapshot(
+                root, args.expected_installed_head, check_main=True,
+                workflow_consumer_revision=args.workflow_consumer_revision)
+            raw = read_protected(args.config, {0o600}, group=0)[0]
+            config = loads(raw.decode(), root)
+            require(hashlib.sha256(raw).hexdigest() == digest and config == verified,
+                    'LOCAL_RECONCILE_SNAPSHOT_CHANGED')
+            original_receipt = context['manifest'].get('gitConfigReceipt')
+        else:
+            require(policy == 'checkout', 'LOCAL_RECONCILE_POLICY_INVALID')
+            raw, config = _checkout_config(args, root, original, digest, consumer)
+            original_consumer = args.consumer_revision
         identity = json.loads(read_protected(root / '.relay-source.json', {0o644, 0o640, 0o600})[0])
     else:
+        raw = args.config.read_bytes()
+        config = loads(raw.decode(), root)
         identity = source_identity(root)
+    values = compile_inputs(config)
     revision = identity['revision']
     observe_failure_state(requested=revision)
     input_require(args.resolved_revision in [None, revision], 'resolved-revision-mismatch')
@@ -102,7 +190,9 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
     require(phase != 'upgrade' or args.authorize_upgrade, 'UPGRADE_AUTHORITY_REQUIRED')
     require(phase != 'bootstrap' or args.authorize_bootstrap, 'BOOTSTRAP_AUTHORITY_REQUIRED')
     target = dict(config['target'])
-    if args.connection:
+    if args.local_reconcile:
+        target['connection'] = 'local'
+    elif args.connection:
         target['connection'] = args.connection
     key = Path(target.get('identityFile', '/unused-local-identity')).expanduser()
     qualify_identity(target, key)

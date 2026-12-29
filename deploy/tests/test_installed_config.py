@@ -184,7 +184,7 @@ def test_owner_pool_verification_preserves_all_snapshot_boundaries(external_pool
     assert_rejected(fixture, capsys, require_local_apply=False)
 
 
-@pytest.mark.parametrize('fault', [None, 'head', 'snapshot'])
+@pytest.mark.parametrize('fault', [None, 'head', 'snapshot', 'consumer', 'workflow', 'connection', 'consumer-root'])
 def test_local_native_interface_binds_original_snapshot_and_separate_workflow(installed, monkeypatch, capsys, fault):
     import native_installation
     import native_maintenance
@@ -201,6 +201,14 @@ def test_local_native_interface_binds_original_snapshot_and_separate_workflow(in
     if fault == 'snapshot':
         alternate = installed['base'] / 'alternate.json'
         alternate.write_bytes(original);alternate.chmod(0o600);args.config=alternate
+    elif fault == 'consumer':
+        args.consumer_revision = WORKFLOW_HEAD
+    elif fault == 'workflow':
+        args.workflow_consumer_revision = 'main'
+    elif fault == 'connection':
+        args.connection = 'ssh'
+    elif fault == 'consumer-root':
+        args.consumer_root = installed['base']
     options = dict(source_identity=lambda *_: pytest.fail('must use installed source identity'),
         apply_guard=lambda *_: pytest.fail('validation must not enter mutation'),
         release_guard=lambda *_: None, run_backend=lambda *_: pytest.fail('must not start backend'))

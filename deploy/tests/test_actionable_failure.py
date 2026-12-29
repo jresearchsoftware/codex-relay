@@ -427,3 +427,17 @@ def test_native_owner_diagnose_rejects_actual_log_change_during_read(native_diag
     output = capsys.readouterr()
     assert len(calls) == 2 and 'RELAY_NATIVE_DIAGNOSIS=' not in output.out
     assert SECRET not in output.out + output.err
+
+@pytest.mark.parametrize('failed',[False,True])
+def test_native_owner_restores_caller_umask_after_success_and_failure(monkeypatch, failed):
+    import os
+    previous=os.umask(0o022)
+    try:
+        def operation(_request):
+            assert os.umask(0o077)==0o077
+            if failed:raise RuntimeError('private-fixture-value')
+        monkeypatch.setattr(owner_lifecycle,'run',operation)
+        monkeypatch.setattr(owner_lifecycle,'report_failure',lambda *_:{'status':'unavailable'})
+        assert owner_lifecycle.main(['fixture'])==int(failed)
+        assert os.umask(0o022)==0o022
+    finally:os.umask(previous)

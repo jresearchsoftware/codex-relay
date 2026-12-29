@@ -34,12 +34,12 @@ PROJECTED_PRODUCT_HEAD="${BASH_REMATCH[1]}"
 ADMITTED_HEAD="${BASH_REMATCH[2]}"
 {% else %}
 ADMITTED_HEAD="$1"
+PROJECTED_PRODUCT_HEAD=''
 [[ "$ADMITTED_HEAD" =~ ^[0-9a-f]{40}$ ]] || fail EXACT_HEAD_INVALID
 {% endif %}
 
-{% if relay_local_apply_source | default('checkout') == 'installed' %}
-# This opt-in instance uses only its installed protected snapshot. The caller
-# selects no config, target, checkout, environment or executable.
+# Both policies execute only the fixed protected installed product. The
+# installed policy also checks the product head carried by its projection.
 # Check the code path with isolated stdlib before executing installed Python.
 INSTALLED_HEAD="$(/usr/bin/python3 -I - '{{ relay_install_root }}' "$PROJECTED_PRODUCT_HEAD" <<'PY'
 import os, re, stat, sys
@@ -52,7 +52,7 @@ try:
     release = Path(os.readlink(current))
     head = release.name
     assert re.fullmatch('[0-9a-f]{40}', head) and release == install / 'releases' / head
-    assert head == sys.argv[2]
+    assert not sys.argv[2] or head == sys.argv[2]
     for name in ['deploy/relay-deploy.py', 'deploy/config.py', 'deploy/installed_config.py',
                  'deploy/deployment_lock.py', 'deploy/ansible_transport.py', 'consumer/consumer-config.mjs',
                  'deploy/native_installation.py', 'deploy/native_maintenance.py']:
@@ -67,6 +67,7 @@ except (OSError, AssertionError):
 PY
 )" || fail INSTALLED_CODE_UNSAFE
 PRODUCT_ROOT='{{ relay_install_root }}/releases/'"$INSTALLED_HEAD"'/reviewed-source'
+{% if relay_local_apply_source | default('checkout') == 'installed' %}
 CONFIG='{{ relay_install_root }}/releases/'"$INSTALLED_HEAD"'/deployment-config.json'
 reconcile_args=(--expected-installed-head "$INSTALLED_HEAD" --workflow-consumer-revision "$ADMITTED_HEAD")
 cd /
@@ -151,10 +152,8 @@ printf '%s\n' "$ADMITTED_HEAD" >"$STAGE_PATH/.production-local-apply-head"
 # Product upgrades use the owner transport; no new host GitHub credential is needed.
 CONFIG="$STAGE_PATH/{{ relay_consumer_deployment_config_relative }}"
 [[ -f "$CONFIG" && ! -L "$CONFIG" ]] || fail STAGED_CONFIG_MISSING
-PRODUCT_ROOT="$(/usr/bin/readlink -f '{{ relay_install_root }}/current')/reviewed-source"
-[[ -f "$PRODUCT_ROOT/deploy/relay-deploy.py" && ! -L "$PRODUCT_ROOT/deploy/relay-deploy.py" ]] || fail INSTALLED_DEPLOYMENT_MISSING
 cd "$STAGE_PATH"
-reconcile_args=(--consumer-revision "$ADMITTED_HEAD")
+reconcile_args=(--expected-installed-head "$INSTALLED_HEAD" --workflow-consumer-revision "$ADMITTED_HEAD" --consumer-revision "$ADMITTED_HEAD")
 {% endif %}
 /usr/bin/nsenter --mount=/proc/1/ns/mnt -- \
   /usr/bin/env -i HOME=/root PATH=/usr/bin:/bin \
