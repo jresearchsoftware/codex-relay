@@ -44,6 +44,9 @@ def host():
                 member = tarfile.TarInfo(name); member.mode = 0o755; member.size = len(content)
                 output.addfile(member, io.BytesIO(content))
         values = {'relay_runner_root': str(root), 'relay_runner_user': user.pw_name,
+            # The sliced tasks retain their actual role's selected-source
+            # lookup context, including the archive validator used in preview.
+            'role_path': str(ROLE),
             'relay_runner_group': group, 'relay_runner_service_name': 'synthetic-native-runner.service',
             'relay_runner_registration_marker': str(root / '.runner'),
             'relay_runner_credentials_marker': str(root / '.credentials'),

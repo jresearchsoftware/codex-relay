@@ -120,6 +120,14 @@ guard normalizes the completely copied private namespace before publishing it;
 changing only the home mode would leave new intermediate directories private
 under umask 077.
 
+The first immutable full root selection at `13e4db7f985122a31080fc1e8c39a25ecd3c9685`
+completed 1733 cases with one failure and zero skips. Its isolated native-runner
+software fixture inlined selected role tasks without the Ansible `role_path`
+that the new source-owned archive lookup requires. The fixture now supplies its
+actual role context while retaining real archive validation, extraction and
+runner-UID assertions. That failed full selection is diagnostic evidence; the
+corrected final head requires its own complete successful selection.
+
 Installed qualification executes the actual public installer, selected Ansible
 roles, protected filesystem writes, Unix identities, real systemd, official
 Codex CLI, both real App Servers, Native Broker and installed App clients. The
