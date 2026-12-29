@@ -11,8 +11,11 @@ Controller/Rust checks. Earlier receipts retain their original source identities
 the combined candidate receives fresh checks and source-bound archives. Concurrent
 accepted `ed79d2e3ea7cf93f17f67edbf060b674b46abb7a` (#420) is also integrated
 under that authority. Its VibeVM 1.0.15 pin and pin-derived qualification checks
-are retained alongside 1.2.0/session integrity checks; shipped package/runtime
-bytes are unchanged. The continuation keeps its frozen ea2e041 execution guidance
+are retained alongside 1.2.0/session integrity checks. Shipped runtime and Skill
+bytes are unchanged; the package README now refers to the selected source pin
+instead of a stale fixed development version. That README correction changes
+the exported payload and receives fresh source-bound archives and hashes.
+The continuation keeps its frozen ea2e041 execution guidance
 and Shared 12.5.2 adoption; newly accepted Shared 13.0.0 files are integration
 data for this assignment. Windows observations
 below belong to candidate `613939aa39110f00de9d109375c5b946fdb62aff`; the revised
