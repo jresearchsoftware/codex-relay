@@ -2,6 +2,8 @@
 
 Synthetic installed state does not qualify an installed pool or concurrency.
 """
+import copy
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -24,13 +26,20 @@ CONSUMER_HEAD = 'c' * 40
 NODE = shutil.which('node')
 
 
-def normalized(value):
+@lru_cache(maxsize=None)
+def _normalized(raw):
     # Use the public file-loading boundary: physical members and the Native contract must
     # come from actual configuration normalization, never a raw singleton dict.
     with tempfile.TemporaryDirectory(prefix='relay-workflow-config-') as temporary:
         path = Path(temporary) / 'deploy.json'
-        path.write_text(json.dumps(value))
+        path.write_text(raw)
         return config.load(path, ROOT)
+
+
+def normalized(value):
+    # Shell cases reuse identical validated inputs, while each caller can mutate
+    # its own configuration without changing a later case's starting state.
+    return copy.deepcopy(_normalized(json.dumps(value, sort_keys=True)))
 
 
 def pool_configuration(capacity=6, repositories=None, installed=False):
@@ -90,7 +99,7 @@ def installed_runtime(tmp_path):
     compatibility = source / 'deploy/workflows/contract.json'
     shutil.copyfile(ROOT / 'deploy/workflows/contract.json', compatibility)
     identity_stub = tmp_path / 'id-fixture'
-    identity_stub.write_text('#!' + sys.executable + '\nimport os\nprint(os.environ["FIXTURE_USER"])\n')
+    identity_stub.write_text('#!/bin/sh\nset -eu\nprintf \'%s\\n\' "$FIXTURE_USER"\n')
     identity_stub.chmod(0o755)
     sudo_stub = tmp_path / 'sudo-fixture'
     control = tmp_path / 'helper-control.json'

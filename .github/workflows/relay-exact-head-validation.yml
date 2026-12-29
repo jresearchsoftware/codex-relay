@@ -146,11 +146,12 @@ jobs:
           python3 -m pip install pytest==8.3.5 PyYAML==6.0.2 Jinja2==3.1.6 ansible-core==2.17.14
           sudo ln -sf "$(command -v ansible-playbook)" /usr/local/bin/ansible-playbook
           if [ "${{ steps.scope.outputs.scope }}" = full ]; then
-            python3 scripts/test-deployment.py
+            python3 scripts/run-deployment-ci.py --mode parallel --output "$RUNNER_TEMP/deployment" --summary "$GITHUB_STEP_SUMMARY"
           else
             # Role documents have deployment-tree consumers. Keep workflow and
             # selector regression checks on every bounded path as well.
-            python3 scripts/test-deployment.py -- deploy/tests/test_local_codex_roles.py deploy/tests/test_consumer_workflows.py deploy/tests/test_validation_scope.py deploy/tests/test_validation_evidence_reuse.py
+            python3 scripts/test-deployment.py --case-report "$RUNNER_TEMP/deployment-cases.json" -- deploy/tests/test_local_codex_roles.py deploy/tests/test_consumer_workflows.py deploy/tests/test_validation_scope.py deploy/tests/test_validation_evidence_reuse.py
+            python3 scripts/deployment-profile.py "$RUNNER_TEMP/deployment-cases.json" --summary "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Exercise candidate scanner diagnostics
@@ -161,7 +162,13 @@ jobs:
         id: refresh
         if: ${{ steps.scope.outputs.scope == 'full' }}
         run: |
-          sudo RELAY_TEST_DISPOSABLE_PROJECT_ROOTS=1 "$(command -v python3)" -m pytest -q -rs deploy/tests/test_project_root_refresh.py
+          sudo RELAY_TEST_DISPOSABLE_PROJECT_ROOTS=1 "$(command -v python3)" - "$RUNNER_TEMP/refresh-cases.json" <<'PYTHON'
+          from pathlib import Path
+          import runpy, sys, pytest
+          report = runpy.run_path('scripts/test-deployment.py')['CaseReport'](Path(sys.argv[1]))
+          raise SystemExit(pytest.main(['-q', '-rs', 'deploy/tests/test_project_root_refresh.py'], plugins=[report]))
+          PYTHON
+          python3 scripts/deployment-profile.py "$RUNNER_TEMP/refresh-cases.json" --require-no-skips --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Verify applicable work before aggregate
         id: evidence

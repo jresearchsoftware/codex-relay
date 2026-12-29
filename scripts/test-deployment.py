@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +30,9 @@ class CaseReport:
         self.collection_issues = []
         self.disposable = disposable
         self.require_complete = False
+        self.started = time.monotonic()
+        self.fixtures = {}
+        self.subprocesses = {}
 
     def pytest_configure(self, config):
         paths = [Path(arg.split('::')[0]).resolve() for arg in config.args]
@@ -73,6 +77,9 @@ class CaseReport:
         if self.path:
             self.path.write_text(json.dumps({'exit_status': int(session.exitstatus), 'cases': self.cases,
                                             'collection_issues': self.collection_issues,
+                                            'elapsed_seconds': time.monotonic() - self.started,
+                                            'fixtures': self.fixtures,
+                                            'subprocess_launches': self.subprocesses,
                                             'identity': {'uid': os.geteuid(), 'gid': os.getegid(),
                                                          'groups': os.getgroups()}},
                                             ensure_ascii=False, sort_keys=True) + '\n', encoding='utf-8')
@@ -179,7 +186,28 @@ def main():
 
         import pytest
 
-        plugins = [DeploymentPreflight(args.disposable), CaseReport(args.case_report, args.disposable)]
+        report = CaseReport(args.case_report, args.disposable)
+        plugins = [DeploymentPreflight(args.disposable), report]
+        if args.case_report:
+            def launches(event, arguments):
+                if event == 'subprocess.Popen':
+                    executable = os.fsdecode(arguments[0]) if isinstance(arguments[0], (bytes, str)) else ''
+                    name = Path(executable).name
+                    category = (name if name in {'ansible-playbook', 'node', 'git', 'bash'} else
+                                'python' if name.startswith('python') else 'other')
+                    report.subprocesses[category] = report.subprocesses.get(category, 0) + 1
+            sys.addaudithook(launches)
+            class FixtureTimings:
+                @pytest.hookimpl(wrapper=True)
+                def pytest_fixture_setup(self, fixturedef, request):
+                    started = time.monotonic()
+                    try:
+                        return (yield)
+                    finally:
+                        timing = report.fixtures.setdefault(fixturedef.argname, {'count': 0, 'seconds': 0})
+                        timing['count'] += 1
+                        timing['seconds'] += time.monotonic() - started
+            plugins.append(FixtureTimings())
         return pytest.main(
             ['-q', '-rs', '-o', 'xfail_strict=true', '-o', f'cache_dir={root / "pytest-cache"}',
              '-o', f'testpaths={" ".join(SUITES)}', *pytest_args],

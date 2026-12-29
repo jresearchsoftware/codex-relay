@@ -150,7 +150,14 @@ and reconcile their case inventories. Preserve pytest's `--case-report`
 JSON and Node TAP with per-test output alongside the
 revision, environment, commands and exit statuses. Each executed pytest phase
 records its duration in seconds, so fixture setup, test calls and teardown can
-be profiled without another run. Use pytest collection on
+be profiled without another run. Reports also include elapsed pytest time,
+inclusive fixture setup counts/time and direct subprocess launch counts by fixed
+executable category. Nested fixture timings overlap; subprocess counts do not
+measure descendant work or subprocess duration. Do not add these to phase totals.
+`python3 scripts/deployment-profile.py results.json` produces a public-safe
+summary without parameter IDs, skip/failure diagnostics, caller identity or
+subprocess arguments. The ordinary CI log retains attributable skip reasons.
+Use pytest collection on
 each route even when preflight prevents execution. A selected case with no
 execution phases is only a collection record. A local UID switch can exercise a
 permission-dependent case. The Task still needs evidence from each App Server
@@ -181,7 +188,12 @@ coverage, including changes to shared validation and selection itself.
 Common checks retain Node, consumer, governance/boot, role/package delivery,
 scanner diagnostics, candidate scanning and whitespace coverage. Narrow PRs keep
 actual deployment-tree role, workflow and selector tests. Full scope retains both
-pytest trees and the separate privileged paired Project Root refresh proof.
+pytest trees in two isolated ordinary entrypoint processes on the same hosted
+runner, reconciled against a fresh collection inventory. Each process retains
+its own scratch, Ansible temporary directories, cache and whole-tree preflight.
+The paired Project Root refresh proof runs separately afterward. This arrangement
+is specific to Standard CI: full disposable qualification still uses its single
+normal `--disposable` invocation with the zero-skip guard.
 Each job logs its selection and exclusions and verifies required step outcomes.
 The stable `Candidate checks` aggregate requires every named job's success and
 matching completed scope; missing, cancelled, failed or unexpectedly skipped
