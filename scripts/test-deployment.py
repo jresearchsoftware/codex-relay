@@ -121,15 +121,6 @@ class DeploymentPreflight:
         if apt_tools:
             pytest.exit('full disposable deployment qualification requires signed APT fixture tools; missing '
                         + ', '.join(apt_tools), returncode=2)
-        if not shutil.which('docker'):
-            pytest.exit('full disposable deployment qualification requires Docker for systemd tests', returncode=2)
-        try:
-            docker = subprocess.run(['docker', 'info', '--format', '{{.ServerVersion}}'],
-                                    capture_output=True, check=False, timeout=10)
-        except subprocess.TimeoutExpired:
-            pytest.exit('disposable Docker daemon did not answer within 10 seconds', returncode=2)
-        if docker.returncode or not docker.stdout.strip():
-            pytest.exit('full disposable deployment qualification requires a reachable disposable Docker daemon', returncode=2)
         # Set the proof before plugins can start workers that inherit the environment.
         os.environ['RELAY_RUNNER_UPSTREAM_PROOF'] = '1'
 

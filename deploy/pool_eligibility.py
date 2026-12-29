@@ -190,7 +190,7 @@ def _peer_refs(config, namespace, contract):
     return result, pairs, lifecycle_evidence
 
 
-def _peer(opt, namespace, contract, owner_uid):
+def _peer(opt, namespace, contract, owner_uid, *, root=Path('/')):
     """Unproven paths provide no eligibility, without reading unsafe objects."""
     with ExitStack() as stack:
         checks = []
@@ -221,16 +221,29 @@ def _peer(opt, namespace, contract, owner_uid):
             source_raw, source_stamp = _read(source, '.relay-source.json', {0o644, 0o640, 0o600}, owner_uid)
             manifest_raw, manifest_stamp = _read(release, 'artifact-manifest.json', {0o640, 0o600}, owner_uid)
             identity, manifest = _json(source_raw), _json(manifest_raw)
+            native = manifest.get('runtime') == 'native'
+            consumer_revision = manifest.get('consumerRevision')
             require(identity.get('revision') == revision
                     and isinstance(manifest.get('gitTree'), str)
                     and REVISION.fullmatch(manifest['gitTree'])
                     and identity.get('tree') == manifest['gitTree']
                     and all(manifest.get(key) == revision for key in
                             ['commit', 'resolvedRevision', 'installedRevision'])
-                    and isinstance(manifest.get('consumerRevision'), str)
-                    and REVISION.fullmatch(manifest['consumerRevision'])
+                    and (native and consumer_revision is None
+                         or isinstance(consumer_revision, str) and REVISION.fullmatch(consumer_revision))
                     and manifest.get('deploymentConfigSha256') == hashlib.sha256(config_raw).hexdigest(),
                     'ELIGIBILITY_SNAPSHOT_BINDING_UNPROVEN')
+            if native:
+                # Owner-file installation has no consumer Git revision. Its
+                # nullable provenance still requires the complete protected
+                # product tree; peer code is data and is never executed.
+                from source_verification import ProtectedFiles, git_tree_identity
+                logical = '/opt/' + namespace + '/releases/' + revision + '/reviewed-source'
+                try:
+                    tree = git_tree_identity(ProtectedFiles(root, owner_uid), logical)
+                except (OSError, PoolError) as error:
+                    raise PoolError('MANAGED_POOL_ELIGIBILITY_SOURCE_UNPROVEN') from error
+                require(tree == manifest['gitTree'], 'ELIGIBILITY_SOURCE_TREE_UNPROVEN')
             require(_stamp(os.stat('current', dir_fd=install, follow_symlinks=False)) == _stamp(current)
                     and os.readlink('current', dir_fd=install) == link, 'ELIGIBILITY_CURRENT_CHANGED')
             for parent, name, expected in [(release, 'deployment-config.json', config_stamp),
@@ -338,7 +351,7 @@ def eligible_workflows(contract, *, root=Path('/'), owner_uid=0, maintenance_rea
         for namespace in sorted(names):
             if namespace == contract['namespace'] or NAMESPACE.fullmatch(namespace) is None:
                 continue
-            peer = _peer(opt, namespace, contract, owner_uid)
+            peer = _peer(opt, namespace, contract, owner_uid, root=root)
             if peer is None:
                 continue
             peer_refs, peer_pairs, peer_lifecycle = peer

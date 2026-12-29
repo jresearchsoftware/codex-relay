@@ -610,3 +610,131 @@ def test_fresh_namespace_needs_no_original_policy_reader(monkeypatch, contract):
     monkeypatch.setattr(eligibility.os.path, 'lexists', lambda _: False)
     monkeypatch.setattr(eligibility.subprocess, 'run', lambda *_args, **_kwargs: pytest.fail('No installed policy'))
     assert eligibility.transition_workflows(contract) == {}
+
+
+def native_owner_file_peer(root, contract, namespace='native-peer', repository='example-org/native-peer'):
+    """Schema-valid Native snapshot; actual independent Git tree, no peer exec."""
+    import subprocess
+    fixture = peer(root, contract, namespace, repository)
+    value = json.loads((ROOT / 'deploy/example.json').read_text())
+    value['consumer']['repository'] = repository
+    value['consumer']['generalRunnerPool']['desiredCapacity'] = 2
+    for key, path in value['consumer']['paths'].items():
+        value['consumer']['paths'][key] = path.replace('/codex-relay/', '/' + namespace + '/')
+    value['source']['revision'] = HEAD
+    value['environment']['namespace'] = namespace
+    value['environment']['generalRunner'].update(name=contract['name'], user=contract['runnerUser'],
+        scope='organization', group=contract['group'], poolApp={
+            'appId': contract['appId'], 'installationId': contract['installationId'],
+            'privateKeyFile': '/owner-only/not-read.pem'})
+    value['environment']['localApply'] = {'source': 'git',
+        'repository': 'example-org/' + namespace + '-config', 'configPath': 'deploy/relay.json'}
+    def target(kind):
+        return {'socketPath': '/run/' + namespace + '-' + kind + '/control.sock',
+            'codexHome': '/srv/' + namespace + '/' + kind + '/codex',
+            'workspaceRoot': '/srv/' + namespace + '/' + kind + '/work',
+            'projectRoot': '/srv/' + namespace + '/' + kind + '/project'}
+    value['consumer']['repositoryAppServerTargets'] = {repository: {
+        **target('standard'), 'privileged': target('privileged')}}
+    deployment_config.loads(json.dumps(value), ROOT)
+    fixture.config = value
+    original = root / ('git-source-' + namespace)
+    original.mkdir()
+    payload = {'README.md': b'Native source fixture\n',
+               'deploy/native-probe.py': b'raise AssertionError("peer source must never execute")\n'}
+    for name, raw in payload.items():
+        for directory in [original, fixture.source]:
+            file = directory / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(raw);file.chmod(0o644)
+    environment = {**os.environ, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null'}
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'core.hooksPath=/dev/null',
+            '-c', 'core.fsmonitor=false', '-C', str(original), *args], env=environment, text=True).strip()
+    git('init', '--quiet', '--template=');git('add', '.')
+    tree = git('write-tree')
+    write_json(fixture.identity, {'revision': HEAD, 'tree': tree}, 0o644)
+    manifest = json.loads(fixture.manifest.read_bytes())
+    manifest.update(runtime='native', consumerRevision=None, gitTree=tree)
+    write_json(fixture.manifest, manifest, 0o600)
+    save(fixture)
+    return fixture
+
+
+def test_two_protected_native_owner_file_namespaces_share_pool_without_consumer_git_revision(tmp_path, contract, monkeypatch):
+    first = native_owner_file_peer(tmp_path, contract, 'first-native', 'example-org/first')
+    second = native_owner_file_peer(tmp_path, contract, 'second-native', 'example-org/second')
+    before = {path: (path.read_bytes(), path.stat().st_ino, path.stat().st_mtime_ns, path.stat().st_ctime_ns)
+        for fixture in [first, second] for path in [fixture.snapshot, fixture.manifest, fixture.identity,
+                                                  fixture.source / 'deploy/native-probe.py']}
+    # Tree hashing reads bytes through the trusted selected reader; no child or
+    # peer-provided validator may participate in discovery or qualification.
+    monkeypatch.setattr(eligibility.subprocess, 'run', lambda *_a, **_k: pytest.fail('must not execute peer code'))
+    eligible = observe(tmp_path, contract)
+    expected = {contract['repository']: []}
+    selected = []
+    for fixture in [first, second]:
+        repository = fixture.config['consumer']['repository']
+        deployment = fixture.config['environment']['localApply']['repository']
+        expected[repository] = [refresh_ref(repository)]
+        expected[deployment] = [lifecycle_ref(deployment)]
+        selected.extend([repository, deployment])
+        assert json.loads(fixture.manifest.read_bytes())['consumerRevision'] is None
+    assert eligible == expected
+    group = {'id': 7, 'name': contract['group'], 'visibility': 'selected',
+             'restricted_to_workflows': True,
+             'selected_workflows': [ref for repository in selected for ref in eligible[repository]]}
+    base = '/orgs/' + contract['organization'] + '/actions/runner-groups'
+    calls = []
+    def request(method, path, body=None):
+        calls.append((method, path, body))
+        if path.startswith(base + '?'):
+            return {'total_count': 1, 'runner_groups': [copy.deepcopy(group)]}
+        if path == base + '/7': return copy.deepcopy(group)
+        if path.startswith(base + '/7/repositories?'):
+            return {'total_count': len(selected), 'repositories': [{'full_name': repository} for repository in selected]}
+        pytest.fail('unknown API request')
+    github = GitHub('synthetic-token-never-transmitted', contract['organization'])
+    github.request = request
+    assert github.qualify(contract, eligible) == 7
+    assert len(calls) == 3 and all(method == 'GET' and body is None for method, _, body in calls)
+    assert observe(tmp_path, contract) == expected
+    for path, state in before.items():
+        info = path.stat()
+        assert (path.read_bytes(), info.st_ino, info.st_mtime_ns, info.st_ctime_ns) == state
+    assert not list((tmp_path / 'opt').rglob('pool.json'))
+
+
+@pytest.mark.parametrize('damage', ['blob', 'executable-mode', 'writable', 'symlink', 'matching-false-tree',
+                                  'raw-config', 'consumer-revision', 'manifest-revision', 'source-revision'])
+def test_native_owner_file_nullable_provenance_never_bypasses_protected_source_and_snapshot(tmp_path, contract, damage):
+    fixture = native_owner_file_peer(tmp_path, contract)
+    payload = fixture.source / 'README.md'
+    if damage == 'blob': payload.write_bytes(b'changed source\n')
+    elif damage == 'executable-mode': payload.chmod(0o755)
+    elif damage == 'writable': payload.chmod(0o664)
+    elif damage == 'symlink':
+        retained = tmp_path / 'unrelated';payload.rename(retained);payload.symlink_to(retained)
+    elif damage == 'matching-false-tree':
+        identity = json.loads(fixture.identity.read_bytes());identity['tree'] = 'e' * 40
+        manifest = json.loads(fixture.manifest.read_bytes());manifest['gitTree'] = identity['tree']
+        write_json(fixture.identity, identity, 0o644);write_json(fixture.manifest, manifest, 0o600)
+    elif damage == 'raw-config':
+        fixture.config['consumer']['owner'] = 'changed-owner'
+        write_json(fixture.snapshot, fixture.config, 0o600)  # Deliberately retain original protected digest.
+    else:
+        path = fixture.identity if damage == 'source-revision' else fixture.manifest
+        value = json.loads(path.read_bytes())
+        value['revision' if damage == 'source-revision' else 'commit' if damage == 'manifest-revision' else 'consumerRevision'] = 'invalid'
+        write_json(path, value, 0o644 if damage == 'source-revision' else 0o600)
+    with pytest.raises(PoolError, match='ELIGIBILITY_(SOURCE|SNAPSHOT)'):
+        observe(tmp_path, contract)
+
+
+@pytest.mark.parametrize('revision', [None, '', False, 'invalid'])
+def test_frozen_legacy_peer_still_requires_exact_consumer_git_revision(tmp_path, contract, revision):
+    fixture = peer(tmp_path, contract)
+    manifest = json.loads(fixture.manifest.read_bytes());manifest['consumerRevision'] = revision
+    write_json(fixture.manifest, manifest, 0o600)
+    with pytest.raises(PoolError, match='ELIGIBILITY_SNAPSHOT_BINDING_UNPROVEN'):
+        observe(tmp_path, contract)

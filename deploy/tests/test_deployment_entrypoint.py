@@ -23,8 +23,6 @@ def deployment(tmp_path):
             'def test_proof_selection():\n'
             '    assert os.environ.get("RELAY_RUNNER_UPSTREAM_PROOF", "0") == os.environ["TEST_EXPECT_PROOF"]\n'
         )
-    reviewer = tmp_path / 'reviewer'
-    reviewer.touch(mode=0o700)
     harness = '''
 from pathlib import Path
 import errno
@@ -75,10 +73,6 @@ run = subprocess.run
 
 def probe(command, **kwargs):
     match command[0]:
-        case 'docker':
-            with Path('docker-probes').open('a') as log:
-                log.write(' '.join(command) + '\\n')
-            return subprocess.CompletedProcess(command, int(os.environ['TEST_DOCKER_EXIT']), stdout=b'fixture')
         case 'unshare':
             return subprocess.CompletedProcess(command, 0)
         case 'node':
@@ -99,16 +93,14 @@ pytest.main = observe
 raise SystemExit(main())
 '''
 
-    def invoke(args, *, expect_proof, reviewer_available=True, docker_exit=0, run_noexec=False,
+    def invoke(args, *, expect_proof, run_noexec=False,
                missing_tool='', writable_systemd_tmp=True, ansible_semaphore=True, case_report=True):
         env = {**os.environ, 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1',
                'TEST_COLLECTION': str(tmp_path / 'collection'), 'TEST_EXPECT_PROOF': str(int(expect_proof)),
-               'TEST_DOCKER_EXIT': str(docker_exit),
                'TEST_RUN_NOEXEC': str(int(run_noexec)),
                'TEST_WRITABLE_SYSTEMD_TMP': str(int(writable_systemd_tmp)),
                'TEST_ANSIBLE_SEMAPHORE': str(int(ansible_semaphore)),
-               'TEST_MISSING_TOOL': missing_tool,
-               'RELAY_TEST_REVIEWER_BINARY': str(reviewer) if reviewer_available else ''}
+               'TEST_MISSING_TOOL': missing_tool}
         env.pop('RELAY_RUNNER_UPSTREAM_PROOF', None)
         return subprocess.run([sys.executable, '-c', harness, str(ENTRYPOINT), '--disposable',
                                *(['--case-report', str(tmp_path / 'case-report.json')] if case_report else []),
@@ -119,18 +111,10 @@ raise SystemExit(main())
 
 
 @pytest.mark.parametrize('args', FULL_ARGS)
-@pytest.mark.parametrize('prerequisite', ('ready', 'docker-unreachable'))
-def test_full_scope_preserves_preflight_and_upstream_proof(deployment, tmp_path, args, prerequisite):
-    result = deployment(args, expect_proof=True, docker_exit=int(prerequisite == 'docker-unreachable'))
+def test_full_scope_preserves_preflight_and_upstream_proof(deployment, tmp_path, args):
+    result = deployment(args, expect_proof=True, missing_tool='docker')
     collection = tmp_path / 'collection'
-    docker_probes = tmp_path / 'docker-probes'
-    assert docker_probes.read_text().splitlines() == ['docker info --format {{.ServerVersion}}']
-    if prerequisite == 'docker-unreachable':
-        assert result.returncode == 2, result.stdout + result.stderr
-        assert 'requires a reachable disposable Docker daemon' in result.stdout + result.stderr
-        assert not collection.exists()
-        return
-
+    assert not (tmp_path / 'docker-probes').exists()
     assert result.returncode == 0, result.stdout + result.stderr
     assert '2 passed' in result.stdout
     assert (tmp_path / 'worker-proof').read_text() == '1'
@@ -141,12 +125,12 @@ def test_full_scope_preserves_preflight_and_upstream_proof(deployment, tmp_path,
 
 def test_focused_scope_does_not_require_full_prerequisites_and_propagates_failure(deployment, tmp_path):
     args = ('-vv', 'deploy/tests/test_probe.py::test_proof_selection')
-    result = deployment(args, expect_proof=False, reviewer_available=False, docker_exit=1)
+    result = deployment(args, expect_proof=False)
     assert result.returncode == 0, result.stdout + result.stderr
     assert '1 passed' in result.stdout
     assert not (tmp_path / 'docker-probes').exists()
 
-    result = deployment(args, expect_proof=True, reviewer_available=False, docker_exit=1, ansible_semaphore=False)
+    result = deployment(args, expect_proof=True, ansible_semaphore=False)
     assert result.returncode == 1, result.stdout + result.stderr
     assert '1 failed' in result.stdout
     report = json.loads((tmp_path / 'case-report.json').read_text())
@@ -184,7 +168,7 @@ def test_full_scope_rejects_ansible_available_only_through_the_callers_path(depl
 
 def test_collection_only_reports_both_trees_without_running_full_preflight(deployment, tmp_path):
     result = deployment(('--collect-only', 'deploy/tests', 'deploy/ansible/tests'), expect_proof=False,
-                        reviewer_available=False, docker_exit=1, ansible_semaphore=False)
+                        ansible_semaphore=False)
     assert result.returncode == 0, result.stdout + result.stderr
     assert '2 tests collected' in result.stdout
     assert not (tmp_path / 'docker-probes').exists()
