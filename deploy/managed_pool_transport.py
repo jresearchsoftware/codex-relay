@@ -219,12 +219,23 @@ def preflight_pool(target, key, config, guard=None, *, local=False, extra_guard=
                     and intent.get('operation') == maintenance_reader['recoveryOperation']
                     and isinstance(intent.get('nativeReservation'), dict),
                     'RECOVERY_PREFLIGHT_FENCED_INTENT_REQUIRED')
-        pool.maintenance_native_preflight(contract, state, pool.Host(contract, maintenance_reader))
+        if repair_binding is not None and state.read() is None:
+            # A failed fresh Apply may precede the General Unix identity. The
+            # existing read-only ownership planner represents absent resources;
+            # these observers do not configure or impersonate a missing user.
+            host = object.__new__(pool.Host)
+            host.contract, host.maintenance_reader = contract, maintenance_reader
+        else:
+            host = pool.Host(contract, maintenance_reader)
+        pool.maintenance_native_preflight(contract, state, host)
         auth = installation_authorization(config)
         require(all(auth.get(field) == contract[field] for field in ['organization', 'appId', 'installationId']),
                 'TOKEN_BINDING_INVALID')
-        pool.GitHub(auth['installationToken'], contract['organization']).qualify(
-            contract, maintenance_reader=maintenance_reader)
+        github = pool.GitHub(auth['installationToken'], contract['organization'])
+        github.qualify(contract, maintenance_reader=maintenance_reader)
+        if repair_binding is not None:
+            from native_repair import observe_pool_provision
+            observe_pool_provision(repair_binding, contract, state, host, github)
         return 'MANAGED_POOL_PREFLIGHT=PASS'
     pending, _ = _owner_payload(config, 'preflight', check_native_idle=check_native_idle,
                                 maintenance_reader=maintenance_reader)

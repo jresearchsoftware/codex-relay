@@ -68,6 +68,7 @@ class Binding:
         self.install = filesystem_root / Path(compile_inputs(config)['relay_install_root']).relative_to('/')
         self.path = filesystem_root / 'var/lib' / (self.install.name + '-production-operation.json')
         self.completed = False
+        self.pool_provision = None
         self.value = None
         if not os.path.lexists(self.path):
             correction = getattr(args, 'repair_operation', None)
@@ -111,6 +112,9 @@ class Binding:
         prior = loads(old_inputs['configRaw'], source)
         operation.require(boundary(prior) == boundary(config), 'REPAIR_IDENTITY_ACCESS_OR_POOL_CHANGE_UNSUPPORTED')
         self.pool_operation = operation.settlement_operation(self.original)
+        self.pool_provision = self.original.get('repair', {}).get('poolProvision')
+        if self.pool_provision is not None:
+            operation.require(self.pool_provision == pool_provision(self.config), 'REPAIR_POOL_PROVISION_CHANGED')
         self.observed_context()
 
     def authorization(self):
@@ -153,7 +157,8 @@ class Binding:
         self.unchanged(before_activation=self.value is None)
         if self.value is None:
             self.value = operation.begin_repair(self.path, self.args.repair_failed_operation,
-                self.identity['revision'], hashlib.sha256(self.raw).hexdigest(), desired_inputs)
+                self.identity['revision'], hashlib.sha256(self.raw).hexdigest(), desired_inputs,
+                pool_provision=self.pool_provision)
             self.original = self.value
         else:
             operation.require(desired_inputs == self.value['repair']['desiredInputs'],
@@ -175,6 +180,38 @@ class Binding:
             'configSha256': hashlib.sha256(self.raw).hexdigest(),
             'installedConfigSha256': hashlib.sha256(self.raw).hexdigest(),
             'configSource': self.receipt.get('source', 'owner-git')}
+
+
+def pool_provision(config):
+    import managed_pool as pool
+    contract = pool.pool_contract(config)
+    return {'kind': 'absent-general-pool-v1', 'binding': pool.binding(contract),
+            'desiredCapacity': contract['desiredCapacity'], 'ownerRepository': contract['repository']}
+
+
+def observe_pool_provision(binding, contract, state, host, github):
+    """Retain positive first-creation proof in the existing atomic envelope.
+
+    Missing pool.json alone proves nothing. Existing owner checks, registration
+    absence and actual stopped/cgroup evidence must all agree before recording
+    this disposition. Never infer origin after an interrupted creation.
+    """
+    from source_verification import protected_read
+    import managed_pool as pool
+    if binding.original['schemaVersion'] == '3' or state.read() is not None:
+        return
+    template = protected_read(binding.source / 'deploy/ansible/roles/relay_runner/templates/relay-managed-pool.service.j2',
+                              boundary=binding.source)[0].decode()
+    plan = pool.installation_plan(contract, template, service_probe=host.service)
+    operation.require(plan.get('status') == 'PASS', 'REPAIR_POOL_PROVISION_OWNERSHIP_UNPROVEN')
+    remote = github.runners()
+    for member in contract['members'][:contract['desiredCapacity']]:
+        previous = binding.original['previousActive'].get(member['service'])
+        operation.require(previous is not None and not previous['active']
+            and not host.registration_metadata_present(member) and host.removal_stopped(member)
+            and not any(row.get('name') == member['name'] for row in remote),
+            'REPAIR_POOL_PROVISION_ABSENCE_UNPROVEN')
+    binding.pool_provision = pool_provision(binding.config)
 
 
 def maintain_pool(binding, action, guard, pool_guard, reader):
@@ -291,15 +328,18 @@ def verify_result(binding, *, pending=False, apps_verified=False):
     remote = github.runners()
     verify_preserved_services(current, binding.value, remote_runners=remote)
     records = state.get('members', {})
+    provision = binding.value['repair'].get('poolProvision')
+    operation.require(provision is None or provision == pool_provision(binding.config), 'REPAIR_POOL_PROVISION_CHANGED')
     for member in contract['members'][:contract['desiredCapacity']]:
         saved = binding.value['previousActive'].get(member['service'])
         operation.require(saved is not None, 'REPAIR_POOL_SERVICE_INTENT_UNPROVEN')
         record = records.get(member['id'], {})
         matches = [item for item in remote if item.get('id') == record.get('runnerId')]
+        active = saved['active'] or provision is not None
         operation.require(len(matches) == 1 and matches[0].get('name') == member['name']
             and host.registration(member) == record.get('runnerId')
             and (host.ready(member) and matches[0].get('status') == 'online'
-                 if saved['active'] else host.removal_stopped(member)), 'REPAIR_RUNNER_READINESS_UNPROVEN')
+                 if active else host.removal_stopped(member)), 'REPAIR_RUNNER_READINESS_UNPROVEN')
     if pending:
         operation.require(operation.read(binding.path) == binding.value, 'REPAIR_PENDING_CHANGED')
         return None

@@ -91,12 +91,20 @@ def validate(value):
         for unit, state in services.items()), 'SERVICE_INTENT_INVALID')
     if repairing:
         repair = value['repair']
-        require(isinstance(repair, dict) and set(repair) == {
-            'kind', 'failedRecordRaw', 'failedInputsRaw', 'desiredInputs', 'poolOperation', 'authorization'}
+        repair_fields = {'kind', 'failedRecordRaw', 'failedInputsRaw', 'desiredInputs', 'poolOperation', 'authorization'}
+        require(isinstance(repair, dict) and set(repair) in [repair_fields, repair_fields | {'poolProvision'}]
             and repair['kind'] == 'native-deployment-repair'
             and isinstance(repair['failedRecordRaw'], str)
             and isinstance(repair['failedInputsRaw'], str), 'REPAIR_INVALID')
         failed = validate(_decode_inputs(repair['failedRecordRaw']))
+        provision = repair.get('poolProvision')
+        require(provision is None or isinstance(provision, dict) and set(provision) == {
+            'kind', 'binding', 'desiredCapacity', 'ownerRepository'}
+            and provision['kind'] == 'absent-general-pool-v1' and isinstance(provision['binding'], dict)
+            and type(provision['desiredCapacity']) is int and 1 <= provision['desiredCapacity'] <= 32
+            and isinstance(provision['ownerRepository'], str), 'REPAIR_POOL_PROVISION_INVALID')
+        require(failed['schemaVersion'] != '3' or provision == failed['repair'].get('poolProvision'),
+                'REPAIR_POOL_PROVISION_CHANGED')
         require(failed['operationId'] != value['operationId']
                 and all(value[key] == failed[key] for key in ['previousRevision', 'previousActive', 'previousConfig']),
                 'REPAIR_ORIGINAL_INTENT_CHANGED')
@@ -311,7 +319,7 @@ def begin(path, target, previous, services, *, config_digest, previous_config=No
     return read(path, owner_uid=owner_uid)
 
 
-def begin_repair(path, failed_operation, target, config_digest, desired_inputs, *, owner_uid=0):
+def begin_repair(path, failed_operation, target, config_digest, desired_inputs, *, owner_uid=0, pool_provision=None):
     """Caller holds host/pool locks and has verified explicit owner authority.
 
     Preserve the failed record's exact bytes, protected original snapshot and
@@ -329,10 +337,14 @@ def begin_repair(path, failed_operation, target, config_digest, desired_inputs, 
     require(target != failed['target_head'] or config_digest != failed['configSha256'],
             'REPAIR_CORRECTION_REQUIRED')
     pool_operation = failed.get('repair', {}).get('poolOperation', failed['operationId'])
+    if failed['schemaVersion'] == '3':
+        require(pool_provision in [None, failed['repair'].get('poolProvision')], 'REPAIR_POOL_PROVISION_CHANGED')
+        pool_provision = failed['repair'].get('poolProvision')
     value = {**failed, 'schemaVersion': '3', 'phase': 'repair', 'operationId': str(uuid.uuid4()),
         'target_head': target, 'configSha256': config_digest,
         'repair': {'kind': 'native-deployment-repair', 'failedRecordRaw': before.decode(),
             'failedInputsRaw': raw_inputs, 'desiredInputs': desired_inputs, 'poolOperation': pool_operation,
+            **({'poolProvision': pool_provision} if pool_provision is not None else {}),
             'authorization': {'failedOperation': failed_operation, 'productRevision': target,
                               'configSha256': config_digest}}}
     validate(value)

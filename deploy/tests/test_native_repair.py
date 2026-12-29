@@ -132,3 +132,15 @@ def test_archive_readback_requires_exact_child_uuid_and_no_competing_pending(hel
     # Current is intentionally still the failed target, so archive alone cannot
     # justify success or the full readback-only entrypoint.
     with pytest.raises(ValueError):bind(case,args)
+
+
+def test_retained_first_pool_disposition_must_match_exact_configured_contract(helper_contour):
+    case=helper_contour
+    binding=bind(case)
+    binding.pool_provision=repair.pool_provision(binding.config)
+    value=binding.activate({**case.inputs,'receipt':binding.receipt})
+    assert bind(case).pool_provision==binding.pool_provision
+    changed=copy.deepcopy(value)
+    changed['repair']['poolProvision']['desiredCapacity']+=1
+    operation.atomic(case.record_path,changed)
+    with pytest.raises(ValueError,match='REPAIR_POOL_PROVISION_CHANGED'):bind(case)

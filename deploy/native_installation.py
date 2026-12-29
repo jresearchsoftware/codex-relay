@@ -20,6 +20,16 @@ from lifecycle import observe_failure_state, public_log_reference
 INVENTORY = Path(__file__).with_name('native_inventory.py').read_text()
 
 
+def converged_preview(output):
+    """The complete owning role preview, not runtime health alone, must agree."""
+    _, marker, recap = output.rpartition('PLAY RECAP ')
+    if not marker:
+        return False
+    rows = re.findall(r'(?m)^\S+\s+:\s+ok=\d+\s+changed=(\d+)\s+unreachable=(\d+)\s+failed=(\d+)'
+                      r'\s+skipped=\d+\s+rescued=(\d+)\s+ignored=(\d+)\s*$', recap)
+    return len(rows) == 1 and all(value == '0' for value in rows[0])
+
+
 def _checkout_config(args, root, original, digest, consumer):
     """Verify the fixed helper's root-owned export; never use runner Git state."""
     import configparser
@@ -416,8 +426,14 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                     argv = ['ansible-playbook', '-i', str(inventory_path), str(root / 'deploy/ansible/site.yml')]
                     if check:
                         argv.append('--syntax-check' if syntax else '--check')
+                    log.flush()
+                    before = log.tell()
                     result = run_backend(argv, root / 'deploy/ansible', env, log, guard, pool_guard)
                     require(result == 0, 'BACKEND_FAILED_INSPECT_PRIVATE_LOG')
+                    log.flush()
+                    with log_path.open('rb') as preview:
+                        preview.seek(before)
+                        return check and not syntax and converged_preview(preview.read().decode(errors='replace'))
                 observe_failure_state(phase='stage')
                 print('RELAY_NATIVE_PROGRESS=stage;target=' + revision, flush=True)
                 backend('stage')
@@ -437,7 +453,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                     values['relay_prepared_codex_package'] = prepared.get('preparedCli') or ''
                     if prepared.get('deferredCli'):
                         print('RELAY_NATIVE_PREFLIGHT_PENDING=cli-package;requires=normal-fresh-base-package-setup', flush=True)
-                    backend('apply', check=True, syntax=observed['revision'] is None)
+                    preview_complete = backend('apply', check=True, syntax=observed['revision'] is None)
                 reader = ({'source': str(root), 'helperRevision': revision, 'recoveryOperation': recover}
                     if repairing else {'source': str(helper_root), 'helperRevision': helper_identity['revision'],
                            'recoveryOperation': recover} if reservation_preparation else {'source': source})
@@ -445,6 +461,12 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 print(preflight_pool(target, key, config, guard, extra_guard=pool_guard,
                                      maintenance_reader=reader, **preflight_options), flush=True)
                 if repairing:
+                    provision_continuation = repair_binding.pool_provision is not None and observed['pool']
+                    if provision_continuation:
+                        current = repair_binding.observed_context()
+                        require(preview_complete and current['revision'] == revision
+                            and current['configRaw'].encode() == raw,
+                            'REPAIR_FIRST_PROVISION_RESOURCE_CONVERGENCE_UNPROVEN')
                     desired_inputs = {'configRaw': raw.decode(), 'receipt': receipt,
                         'consumerRevision': values['relay_consumer_revision'],
                         'requestedRevision': values['relay_requested_revision']}
@@ -453,6 +475,25 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                     print('RELAY_REPAIR_PENDING=operation=' + recover + ';failed=' + args.repair_failed_operation
                         + ';target=' + revision + ';config_sha256=' + config_sha
                         + ';next=repeat-exact-owner-repair', flush=True)
+                    if provision_continuation:
+                        # The exact prior backend is fully converged, including
+                        # prepared inactive resources. Resume only the existing
+                        # first-creation owner, without running Apply around live
+                        # newly created listeners or resnapshotting their intent.
+                        from native_repair import verify_apps, verify_result
+                        observe_failure_state(phase='first-provision-runtime-verification')
+                        require(target_command(['/opt/' + namespace + '/relay-native-maintenance', 'verify']) ==
+                            {'status': 'NATIVE_RUNTIME_VERIFIED', 'revision': revision}, 'FINAL_PROOF_UNPROVEN')
+                        verify_apps(repair_binding)
+                        observe_failure_state(phase='pool-first-provision-continuation', active_effect='possible')
+                        reconcile_pool(target, key, config, revision, guard, extra_guard=pool_guard,
+                                       config_digest=config_sha)
+                        verify_result(repair_binding, pending=True, apps_verified=True)
+                        require(target_command(['/usr/bin/python3', '-I', source + '/deploy/native_transition.py'],
+                            {'action': 'complete', 'config': config, 'revision': revision, 'operationId': recover}) ==
+                            {'status': 'NATIVE_INSTALLATION_VERIFIED', 'revision': revision}, 'COMPLETION_PROOF_UNPROVEN')
+                        print('RELAY_OWNER_LIFECYCLE_RESULT=' + json.dumps(repair_binding.result(), sort_keys=True), flush=True)
+                        return
                 prepare_source = str(helper_root) if reservation_preparation else source
                 observe_failure_state(phase='prepare', active_effect='possible')
                 operation = target_command(['/usr/bin/python3', '-I', prepare_source + '/deploy/native_transition.py'],

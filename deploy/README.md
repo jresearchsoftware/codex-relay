@@ -301,6 +301,18 @@ existing owner-daemon upstream with the configured home. This verifies owner-dae
 health and preserved proxy state, without claiming that the stopped proxy is available.
 An active or foreign endpoint keeps its configured transport and cannot fall back.
 
+A genuinely absent General pool retains an exact first-provision disposition
+inside the linked correction before any creation. Existing ownership checks,
+local/remote registration absence and positively stopped processes must all
+agree; a missing state file alone grants nothing. Only those proven new members
+use the configured capacity's normal active intent. Registered intentionally
+inactive members retain their original intent. If interrupted after pool creation,
+the same correction can resume the owning reconciliation only with the exact
+installed pair, a complete zero-change Apply preview and runtime/App proof.
+It does not rerun backend Apply around newly created live listeners. Resource or
+target drift, or unknown post-creation origin, requires inspection and preserves
+the pending evidence instead of guessing that provisioning was complete.
+
 `RELAY_REPAIR_PENDING` identifies the new correction UUID, failed UUID and exact
 pair. After interruption, inspect it and repeat the same authorized command with
 the actual current revision. The correction UUID/pair remains unchanged. Ordinary
