@@ -84,40 +84,53 @@ class ConsumerWorkflowTests(unittest.TestCase):
     def test_candidate_aggregate_preserves_all_predecessor_failures(self):
         jobs = self.validation['jobs']
         aggregate = jobs['candidate']
-        self.assertEqual(aggregate['needs'], ['source', 'deployment'])
+        self.assertEqual(aggregate['needs'], ['source', 'deployment', 'runtime', 'installed-runtime', 'publisher-readiness'])
         self.assertEqual(aggregate['if'], '${{ always() }}')
         step, = aggregate['steps']
-        self.assertEqual(step['env'], {
-            'SOURCE_RESULT': '${{ needs.source.result }}',
-            'DEPLOYMENT_RESULT': '${{ needs.deployment.result }}',
-        })
         self.assertNotIn('continue-on-error', step)
         self.assertNotIn('if', step)
-        for source, deployment in itertools.product(['success', 'failure', 'cancelled', 'skipped', ''], repeat=2):
-            with self.subTest(source=source, deployment=deployment):
-                result = subprocess.run(['bash', '--noprofile', '--norc', '-euo', 'pipefail', '-c', step['run']],
-                    env={'PATH': os.environ['PATH'], 'SOURCE_RESULT': source, 'DEPLOYMENT_RESULT': deployment},
-                    text=True, capture_output=True)
-                self.assertEqual(result.returncode == 0, source == deployment == 'success', result.stdout)
-
+        variables = ('SOURCE', 'DEPLOYMENT', 'RUNTIME', 'INSTALLED', 'PUBLISHER')
+        environment = {'PATH': os.environ['PATH']}
+        environment.update({name + '_RESULT': 'success' for name in variables})
+        environment.update({name + '_SCOPE': 'full' for name in variables})
+        def execute(env):
+            return subprocess.run(['bash', '--noprofile', '--norc', '-euo', 'pipefail', '-c', step['run']],
+                                  env=env, text=True, capture_output=True).returncode
+        self.assertEqual(execute(environment), 0)
+        for name in variables:
+            for outcome in ('failure', 'cancelled', 'skipped', ''):
+                with self.subTest(name=name, outcome=outcome):
+                    self.assertNotEqual(execute({**environment, name + '_RESULT': outcome}), 0)
+            # A green job without its completed applicable-work evidence fails.
+            self.assertNotEqual(execute({**environment, name + '_SCOPE': ''}), 0)
+            self.assertNotEqual(execute({**environment, name + '_SCOPE': 'roles'}), 0)
+        for scope in ('documentation', 'roles', 'dispatcher'):
+            self.assertEqual(execute({**environment, **{name + '_SCOPE': scope for name in variables}}), 0)
         source_commands = '\n'.join(step.get('run', '') for step in jobs['source']['steps'])
         deployment_commands = '\n'.join(step.get('run', '') for step in jobs['deployment']['steps'])
         for command in ('npm test', 'python3 scripts/build-relay-guidance.py --check',
                         'python3 scripts/prepare-relay-self-adoption.py --check',
                         'python3 scripts/qualify-relay-guidance-vpm.py',
+                        'python3 scripts/qualify-notification-dispatcher.py',
                         'python3 scripts/qualify.py', 'python3 scripts/check-candidate.py'):
             self.assertIn(command, source_commands)
         self.assertIn('git diff --check "$BASE_SHA" HEAD', source_commands)
         for command in ('python3 scripts/test-deployment.py', 'python3 scripts/tests/test_check_candidate.py',
-                        'RELAY_TEST_DISPOSABLE_PROJECT_ROOTS=1', 'deploy/tests/test_project_root_refresh.py'):
+                        'RELAY_TEST_DISPOSABLE_PROJECT_ROOTS=1', 'deploy/tests/test_project_root_refresh.py',
+                        'deploy/tests/test_local_codex_roles.py', 'deploy/tests/test_validation_scope.py'):
             self.assertIn(command, deployment_commands)
-        for key in ('source', 'deployment'):
-            self.assertNotIn('needs', jobs[key])
-            self.assertNotIn('if', jobs[key])
-            self.assertNotIn('continue-on-error', jobs[key])
-            for step in jobs[key]['steps']:
-                self.assertNotIn('continue-on-error', step)
-                self.assertNotIn('if', step)
+        for key, job in jobs.items():
+            if key == 'candidate':
+                continue
+            self.assertNotIn('needs', job)
+            self.assertNotIn('if', job)
+            self.assertNotIn('continue-on-error', job)
+            self.assertEqual(job['outputs'], {'scope': '${{ steps.evidence.outputs.scope }}'})
+            proof = job['steps'][-1]
+            self.assertEqual(proof['if'], '${{ always() }}')
+            self.assertEqual(proof['run'], 'python3 scripts/validation-scope.py --verify-job ' + key)
+            for check in job['steps']:
+                self.assertNotIn('continue-on-error', check)
 
     def test_cli_compatibility_keeps_targeted_unprivileged_qualification(self):
         steps = self.validation['jobs']['runtime']['steps']
@@ -129,7 +142,7 @@ class ConsumerWorkflowTests(unittest.TestCase):
         self.assertEqual(release['run'], 'bash deploy/ansible/tests/qualify_codex_cli.sh')
         self.assertLess(steps.index(release), steps.index(contracts))
         for step in (contracts, release):
-            self.assertNotIn('if', step)
+            self.assertEqual(step['if'], "${{ steps.scope.outputs.scope == 'full' }}")
             self.assertNotIn('continue-on-error', step)
             self.assertNotIn('||', step['run'])
         sandbox_setup = next(step for step in steps if step.get('name') == 'Prepare Ubuntu App Server sandbox')
