@@ -118,3 +118,27 @@ def test_only_exact_original_manual_template_can_be_withdrawn(original,fault):
     elif fault=='foreign-claim':raw=raw.replace('ReadWritePaths=/var/lib/fixture/writer-claims','ReadWritePaths=/var/lib/foreign')
     elif fault=='comment-only':raw='# /opt/fixture\n[Service]\nExecStart=/opt/foreign/worker\n'
     assert transition.legacy_unit_owned(context,'fixture-relay-manual-outcome@.service',raw) is (fault is None)
+
+
+@pytest.mark.parametrize('action',['status','quiesce','drain'])
+def test_frozen_original_reader_preserves_original_writer_lock_selection(monkeypatch, tmp_path, action):
+    import json
+    from types import SimpleNamespace
+    original=tmp_path/'original-source';original.mkdir()
+    archive=tmp_path/'archive';consumer=archive/'files/config/consumer.json';consumer.parent.mkdir(parents=True)
+    consumer.write_text(json.dumps({'repository':'example/project','paths':{'claimRoot':'/var/lib/fixture/writer-claims'}}))
+    context={'source':original,'install':Path('/opt/fixture'),'config':{'environment':{}}}
+    monkeypatch.setattr(transition,'retirement_root',lambda _:archive)
+    checked=[];monkeypatch.setattr(transition.operation,'protected',lambda p:checked.append(str(p)))
+    calls=[]
+    def run(argv,**options):
+        calls.append(argv)
+        assert json.loads(Path(options['env']['RELAY_CONSUMER_CONFIG']).read_text())['repository']=='example/project'
+        return SimpleNamespace(returncode=0,stdout=b'{"phase":"drained"}')
+    monkeypatch.setattr(transition.subprocess,'run',run)
+    assert transition.legacy_call(context,action)=={'phase':'drained'}
+    frozen=['/usr/bin/node',str(original/'controller/src/admission-cli.mjs'),action]
+    if action=='drain':assert calls==[frozen]
+    else:
+        lock='/var/lib/fixture/writer-claims/publication-v2.lock'
+        assert calls==[['/usr/bin/flock','-w','180',lock,*frozen]] and lock in checked

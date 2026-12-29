@@ -98,9 +98,12 @@ def legacy_obligations(context):
     if context['manifest'].get('runtime') == 'native' or not legacy.exists():
         return None
     protected(legacy)
-    helper = install / 'relay-admission'
-    protected(helper)
-    value = json.loads(command([str(helper), 'status']).stdout)
+    # Native runtime convergence may already have published the new consumer
+    # while current still selects the original release. The original fixed
+    # helper follows current/global config, so use the same frozen parser and
+    # archived original consumer as the cutover itself.
+    from native_transition import legacy_call
+    value = legacy_call(context, 'status')
     require(isinstance(value, dict) and value.get('phase') in ['open', 'quiesced', 'drained']
             and all(isinstance(value.get(key), list) and all(type(run) is int and run > 0 for run in value[key])
                     for key in ['active', 'unknown']), 'LEGACY_OBLIGATIONS_UNPROVEN')

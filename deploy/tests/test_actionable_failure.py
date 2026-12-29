@@ -165,8 +165,10 @@ def test_real_native_dependency_failure_keeps_effect_boundary_and_private_output
     assert owner_apply(monkeypatch, operation) == 1
     output = capsys.readouterr()
     assert 'A deployment dependency exited with code 17.' in output.err
-    assert ('The target may have changed' in output.err) is mutated
-    assert ('did not enter a target installation or activation mutation' in output.err) is not mutated
+    # Once the actual mutating child starts, the outer lifecycle cannot infer
+    # no effects from missing streamed observations (or its own ContextVar).
+    assert 'The target may have changed' in output.err
+    assert 'did not enter a target installation or activation mutation' not in output.err
     assert 'installed product is unverified' in output.err and 'Runtime activation is unverified' in output.err
     assert SECRET not in output.out + output.err
     assert json.loads(output.out.split('RELAY_OWNER_LIFECYCLE_REPORT=')[1]) in output.err

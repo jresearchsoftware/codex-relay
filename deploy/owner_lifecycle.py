@@ -59,6 +59,9 @@ def clean_environment():
             'GIT_TERMINAL_PROMPT': '0', 'PYTHONDONTWRITEBYTECODE': '1'}
 
 def public_primitive(argv, **options):
+    # This child owns target mutations. Its private/streamed diagnostics cannot
+    # prove absence of effects to the outer process, including on interruption.
+    observe_failure_state(effect='possible')
     return run_child(argv, phase='owner-apply', dependency='public-deployment-primitive',
                      forward=child_progress, **options)
 

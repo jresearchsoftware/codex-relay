@@ -64,6 +64,8 @@ def original_context(install, record=None):
 
 def legacy_call(context, *arguments):
     """Use exactly the frozen installed parser and its original consumer view."""
+    operation.require(arguments and arguments[0] in ['status', 'quiesce', 'drain'],
+                      'LEGACY_SETTLEMENT_COMMAND_INVALID')
     source = context['source']
     archived = retirement_root(context) / 'files/config/consumer.json'
     actual = archived if archived.exists() else Path('/etc') / context['install'].name / 'consumer.json'
@@ -75,7 +77,14 @@ def legacy_call(context, *arguments):
         path = Path(temporary) / 'consumer.json'
         path.write_text(json.dumps(consumer))
         path.chmod(0o600)
-        result = subprocess.run(['/usr/bin/node', str(source / 'controller/src/admission-cli.mjs'), *arguments],
+        argv = ['/usr/bin/node', str(source / 'controller/src/admission-cli.mjs'), *arguments]
+        if arguments[0] != 'drain':
+            # Mirror the original fixed helper's Writer mutex; drain acquires
+            # that same lock inside its original CLI. Never invent another lock.
+            lock = Path(consumer['paths']['claimRoot']) / 'publication-v2.lock'
+            operation.protected(lock)
+            argv = ['/usr/bin/flock', '-w', '180', str(lock), *argv]
+        result = subprocess.run(argv,
             capture_output=True, timeout=330, env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C',
                 'RELAY_CONSUMER_CONFIG': str(path),
                 'RELAY_REPOSITORY': context['config']['environment'].get('repository', consumer.get('repository', ''))})

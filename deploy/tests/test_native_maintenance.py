@@ -146,3 +146,23 @@ def test_managed_standard_proxy_without_explicit_home_keeps_owning_service_bindi
     assert targets[0]['codexHome'] == '/var/lib/fixture/app-server/codex-home'
     value['config']['consumer']['repositoryAppServerTargets']['example/project']['codexHome'] = '/wrong/home'
     assert len(maintenance.native_targets(value)) == 2
+
+
+def test_legacy_obligations_uses_frozen_original_reader_during_partial_cutover(monkeypatch, tmp_path):
+    import native_transition
+    source = tmp_path / 'old-source'
+    parser = source / 'controller/src/admission-cli.mjs'
+    parser.parent.mkdir(parents=True)
+    parser.write_text('// original parser fixture\n')
+    context = {'source': source, 'install': Path('/opt/fixture'), 'revision': 'a' * 40,
+        'manifest': {}, 'config': {}}
+    calls = []
+    def original_reader(selected, *args):
+        assert selected is context and args == ('status',)
+        calls.append(args)
+        return {'phase': 'open', 'active': [], 'unknown': []}
+    monkeypatch.setattr(native_transition, 'legacy_call', original_reader)
+    monkeypatch.setattr(maintenance, 'protected', lambda _: None)
+    monkeypatch.setattr(maintenance, 'command', lambda *_a, **_k: pytest.fail('must not use the changed global consumer/helper'))
+    assert maintenance.legacy_obligations(context)['revision'] == 'a' * 40
+    assert calls == [('status',)]
