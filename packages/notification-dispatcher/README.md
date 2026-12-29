@@ -115,8 +115,8 @@ python3 scripts/qualify-notification-dispatcher.py
 python3 scripts/qualify-notification-dispatcher.py --vibe /absolute/path/to/verified/vibe --publisher /absolute/path/to/accepted/shared-governance
 ```
 
-Use the development tool pin `toolchain/vibevm-development.json` (1.0.12),
-independently of the Relay product builder pin. The native check exports the
+Use `toolchain/vibevm-development.json` from the selected source revision as the
+development tool pin, independently of the Relay product builder pin. The native check exports the
 exact committed candidate with the existing Shared Publisher and exercises both
 projections using disposable settings, HOME and consumers. Results and
 Windows-specific evidence belong to the exact candidate's PR; source checks do
