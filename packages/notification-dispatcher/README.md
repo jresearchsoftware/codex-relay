@@ -1,4 +1,4 @@
-# Notification Dispatcher 1.1.0
+# Notification Dispatcher 1.2.0
 
 `org.jresearch.ai/notification-dispatcher` is an independently versioned VibeVM
 flow containing the `notification-dispatcher` Codex Skill. One owner-designated
@@ -14,8 +14,10 @@ permission to send, launch work, accept a result, merge or close a Task.
 
 ## Compatibility
 
-Version **1.1.0** adds compatible automatic recovery of transient native wait
-failures to the initial stable 1.0.0 package. Its wire protocol remains **1**:
+Version **1.2.0** adds the C2 hybrid and ND8-E interruptible control flow to
+1.1.0, retaining its #409 transient wait recovery. This is a **MINOR** compatible
+addition: it changes no client message, permission or installation scope and
+adds no service or persistent state. Its wire protocol remains **1**:
 the existing unversioned WATCH, UNWATCH and LIST JSON messages work without a
 handshake. Package SemVer describes the complete delivered contract; it is not
 a required message field. The working personal dispatcher can continue serving
@@ -60,17 +62,30 @@ The source contribution derives from three owner-supplied files. Input SHA-256:
 | `agents/openai.yaml` | `f30426ae8af0f5a5e530ddfad0b98fa7ee18b8052dad3e0831a32c26b3638b4f` |
 | `scripts/dispatcher.js` | `b06ecaaeae1de875bc68573bba4601e16178bcf1f2e04f0c4595138ab0148e86` |
 
-The source package adds explicit selected-directory loading, command shape
-validation, refusal of incomplete item pages, an executable continuous
-observation pump with bounded backoff and modeled send-state transitions.
+The Skill owns wire-command interpretation and validation. The model translates
+verified native input into the helper's constrained `subscribe`, `cancel`,
+`snapshot` and `reject` operations. The helper has no second wire-command parser;
+each operation remains bound to its native item and sender. The helper owns
+volatile state, history pagination, matching and read-only observation. A narrow
+Skill adapter derives the recipient and payload only from verified state,
+checks the inbox and records the attempt before authorized native delivery.
+
 The Skill supplies copyable launch/wait cells: normal slice returns stay inside
-the pump, while a confirmed native inbox interruption or new provider-native
-current-turn delegation permits command handling. Bound self-read checkpoints
+the pump. Exact parsed native interruption saves state synchronously and exits
+the running cell immediately, with no later inbox read, sleep or outer JavaScript
+loop before model re-entry. The next cell drains actual pending native commands
+before resuming the original watches. Bound self-read checkpoints independently
+detect new input even without the native signal. They
 follow native item pagination incrementally with a completed history-item
 frontier, preserving pending commands and explicit per-item handling/receipts.
 LIST attempt/outcome guards prevent blind duplicate replies, while malformed
-native JSON is rejected without watch mutation. Ordinary idle self-reads are
-throttled; visible cancellation still precedes ready delivery. Outer yields
+native JSON is rejected by the model without watch mutation. Inactive-only
+history checks adapt through 1/2/5/10 seconds, with a five-second inbox scheduling
+bound; mixed waits cap at 10 seconds and active-only waits at 120 seconds.
+Read completion and provider visibility remain outside those scheduling bounds.
+Quiet timeouts and nonmatches require no model polling. The example long outer
+yield is 600 seconds, subject to host caps. Visible cancellation still precedes
+ready delivery at its final checkpoint. Outer yields
 cannot guarantee when provider-queued input first becomes visible or promise
 indefinite background execution.
 The client must keep waiting for a running cell instead of finalizing its turn.
@@ -100,6 +115,11 @@ otherwise it reports the unavailable capability. It checks explicit
 project-only split independence from USER drift, provenance and containment,
 and the retained both-scope conflict guards. This modeled process evidence
 does not replace native Windows qualification.
+The isolated model fixture in `scripts/notification-skill-probe.mjs` supports
+paired canonical/alternate Skill probes. Its test-only alternate spelling is
+`OBSERVE` in place of `WATCH`, with identical helper bytes; it changes no shipped
+protocol. Reports distinguish model translation, deterministic helper checks,
+native projections and live Desktop behavior.
 
 Before a separately authorized first public release, reconcile the proposed
 coordinate and version with the then-current public destination, independently
@@ -107,7 +127,7 @@ accept/integrate the frozen source, and use the accepted Shared Publisher under
 its source/CI/rights/immutable-tag contract. A public lookup finding no repository
 does not prove a name is unreserved. Publication authority, credentials and any
 workflow hookup remain separate. Frozen 1.0.0 remains historical; do not edit
-frozen 1.1.0 after its first accepted
+frozen 1.2.0 after its first accepted
 main integration; later payload changes require a new appropriate version.
 The codex-relay product version, Controller, Apply and consumer role adoption are
 independent.

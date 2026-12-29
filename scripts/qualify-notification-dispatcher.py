@@ -39,7 +39,7 @@ def structural():
     manifest = tomllib.loads((root / "vibe.toml").read_text())
     metadata = manifest["package"]
     require(metadata == {"group": "org.jresearch.ai", "name": "notification-dispatcher",
-        "version": "1.1.0", "kind": "flow", "frozen": True, "publish": False,
+        "version": "1.2.0", "kind": "flow", "frozen": True, "publish": False,
         "license": "MIT", "epoch": 1,
         "description": "Independent opt-in Windows Codex notification dispatcher Skill"}, "Package identity/contract drift")
     declaration = {"name": "notification-dispatcher", "path": "skill", "agents": ["codex"],
@@ -116,9 +116,11 @@ def helper_check(directory, expected):
     javascript = """const fs=require('node:fs');
 const nd=(0,eval)(fs.readFileSync(process.argv[1],'utf8'))(async name=>{
  if(name!=='read_thread')throw Error('Unexpected read');
- return {thread:{id:'fixture',hostId:'local'},turns:[{id:'anchor',status:'completed',items:[]}]};
+ return {thread:{id:'fixture',hostId:'local'},turns:[{id:'active',status:'inProgress',items:[]},{id:'anchor',status:'completed',items:[]}]};
 });
-const rows=[];nd.command(rows,'sender',{action:'WATCH',hostId:'local',threadId:'fixture',turnId:'anchor',mode:'turn-completed'});
+function subscribe(nd,rows,spec){const item={id:'register',output:{text:'<codex_delegation><source_thread_id>sender</source_thread_id><input>model-verified registration</input></codex_delegation>'}};
+nd.subscribe(rows,{threadId:'dispatcher',pending:[item]},item.id,'sender',spec)}
+const rows=[];subscribe(nd,rows,{hostId:'local',threadId:'fixture',turnId:'anchor',mode:'turn-completed'});
 (async()=>{if(await nd.run(rows,0)!=='deliver'||rows[0].event.turnId!=='anchor')throw Error('Wire compatibility');
 nd.beginSend(rows,rows[0]);nd.settleSend(rows,rows[0],'unknown');
 if(await nd.run(rows)!=='idle'||rows[0].state!=='paused')throw Error('Uncertain delivery');
@@ -129,7 +131,7 @@ const pending=(0,eval)(fs.readFileSync(process.argv[1],'utf8'))(async (name,args
  ? (waits++,{timedOut:false,wake:null})
  : {thread:{id:'fixture',hostId:'local'},turns:[{id:'anchor',status:waits>=4?'completed':'inProgress',items:[]}]},
  async ms=>{clock+=ms},()=>clock);
-const watches=[];pending.command(watches,'sender',{action:'WATCH',hostId:'local',threadId:'fixture',turnId:'anchor',mode:'turn-completed'});
+const watches=[];subscribe(pending,watches,{hostId:'local',threadId:'fixture',turnId:'anchor',mode:'turn-completed'});
 let checkpoints=0;
 const inbox={hostId:'local',threadId:'dispatcher',turnId:'current',processedIds:[]};
 if(await pending.pump(watches,{inbox,checkpoint:()=>{checkpoints++}})!=='deliver')throw Error('Late completion missed');
@@ -140,9 +142,9 @@ let recoveryClock=0;const attempts=[];
 const recovering=(0,eval)(fs.readFileSync(process.argv[1],'utf8'))(async (name,args)=>{
  if(name==='read_thread'&&args.threadId==='dispatcher')return {thread:{id:'dispatcher',hostId:'local'},turns:[{id:'current',status:'inProgress',items:[],nextItemCursor:null}]};
  if(name==='wait_threads'){attempts.push(recoveryClock);throw Object.assign(Error('Codex app tool request failed'),{code:-32000})}
- return {thread:{id:'fixture',hostId:'local'},turns:[...(recoveryClock>=25000?[{id:'result',status:'completed',items:[{type:'agentMessage',phase:'final_answer',text:'Done\\r\\nALPHA\\r\\nBETA'}]}]:[]),{id:'anchor',status:'completed',items:[]}]};
+ return {thread:{id:'fixture',hostId:'local'},turns:[...(recoveryClock>=25000?[{id:'result',status:'completed',items:[{type:'agentMessage',phase:'final_answer',text:'Done\\r\\nALPHA\\r\\nBETA'}]}]:[]),{id:'active',status:recoveryClock>=25000?'completed':'inProgress',items:[]},{id:'anchor',status:'completed',items:[]}]};
 },async ms=>{recoveryClock+=ms},()=>recoveryClock);
-const retained=[];recovering.command(retained,'sender',{action:'WATCH',hostId:'local',threadId:'fixture',turnId:'anchor',mode:'marker',markers:['BETA','ALPHA']});
+const retained=[];subscribe(recovering,retained,{hostId:'local',threadId:'fixture',turnId:'anchor',mode:'marker',markers:['BETA','ALPHA']});
 if(await recovering.pump(retained,{inbox:{hostId:'local',threadId:'dispatcher',turnId:'current',processedIds:[]}})!=='deliver')throw Error('Transient wait recovery missing');
 if(JSON.stringify(attempts)!=='[0,5000,15000]'||retained[0].event.marker!=='ALPHA'||retained[0].event.turnId!=='result'||retained[0].event.registrationTurn!=='anchor')throw Error('Recovery identity/backoff mismatch');
 process.stdout.write('SELECTED_HELPER_OK\\n');})().catch(e=>{console.error(e.message);process.exit(1)});"""
@@ -172,7 +174,7 @@ def native(vibe, publisher, revision, export_to=None, archive_to=None, user_arch
             return result
         require(subprocess.check_output([str(vibe), "--version"], env=env, text=True).strip() == "vibe " + pin["version"], "Tool version mismatch")
         registry = root / "registry"
-        destination = registry / "org.jresearch.ai/notification-dispatcher/v1.1.0"
+        destination = registry / "org.jresearch.ai/notification-dispatcher/v1.2.0"
         files, receipt = export(publisher, revision, destination)
         require(all((ROOT / PACKAGE / name).read_bytes() == data for name, data in files.items()
                     if name != "DISTRIBUTION.json"), "Committed export differs from working candidate")
@@ -184,12 +186,12 @@ def native(vibe, publisher, revision, export_to=None, archive_to=None, user_arch
             archive_hash = archive_files(files, archive_to)
         expected = {name.removeprefix("skill/"): data for name, data in files.items() if name.startswith("skill/")}
         manifest = ('[project]\nname="notification-fixture"\nversion="0.0.0"\n'
-                    '[requires.packages]\n"' + COORDINATE + '"="=1.1.0"\n'
+                    '[requires.packages]\n"' + COORDINATE + '"="=1.2.0"\n'
                     '[[registry]]\nname="reviewed-fixture"\nurl=' + json.dumps(registry.as_uri()) + '\nauth="none"\n')
         (consumer / "vibe.toml").write_text(manifest)
         run(consumer, "install", "--no-default-registry", "--assume-yes")
         selected, = tomllib.loads((consumer / "vibe.lock").read_text())["package"]
-        require(selected["name"] == "notification-dispatcher" and selected["version"] == "1.1.0"
+        require(selected["name"] == "notification-dispatcher" and selected["version"] == "1.2.0"
                 and selected["content_hash"].startswith("sha256:"), "Unqualified native selected package")
         listed = json.loads(run(consumer, "skill", "list").stdout)
         require(listed["count"] == 1 and listed["skills"][0]["package"] == COORDINATE, "Wrong native Skill provider")
@@ -207,7 +209,7 @@ def native(vibe, publisher, revision, export_to=None, archive_to=None, user_arch
         # Transport the actual verified USER projection as data, not a second installer.
         user_files = inventory(user)
         user_provenance = {"schema": 1, "kind": "native-user-projection-copy", "package": COORDINATE,
-            "version": "1.1.0", "source_revision": revision, "scope": "user", "repeat_status": "unchanged",
+            "version": "1.2.0", "source_revision": revision, "scope": "user", "repeat_status": "unchanged",
             "export_payload_sha256": receipt["payload_sha256"], "native_content_hash": selected["content_hash"],
             "helper_sha256": hashlib.sha256(user_files["scripts/dispatcher.js"]).hexdigest(),
             "tool": {"version": pin["version"], "sha256": pin["linux_x86_64_musl_binary"]["sha256"],
@@ -222,16 +224,16 @@ def native(vibe, publisher, revision, export_to=None, archive_to=None, user_arch
         saved = root / "rollback"
         shutil.copytree(consumer, saved)
         # A synthetic future patch exercises native update; it is never a release.
-        newer = destination.with_name("v1.1.1")
+        newer = destination.with_name("v1.2.1")
         shutil.copytree(destination, newer)
         (newer / "DISTRIBUTION.json").unlink()
         for name in ("vibe.toml", "README.md", "skill/SKILL.md", "LICENSES.json"):
-            path = newer / name; path.write_text(path.read_text().replace("1.1.0", "1.1.1"))
-        (consumer / "vibe.toml").write_text(manifest.replace("=1.1.0", "=1.1.1"))
+            path = newer / name; path.write_text(path.read_text().replace("1.2.0", "1.2.1"))
+        (consumer / "vibe.toml").write_text(manifest.replace("=1.2.0", "=1.2.1"))
         run(consumer, "update", COORDINATE, "--assume-yes")
-        require(tomllib.loads((consumer / "vibe.lock").read_text())["package"][0]["version"] == "1.1.1", "Native update selected wrong version")
+        require(tomllib.loads((consumer / "vibe.lock").read_text())["package"][0]["version"] == "1.2.1", "Native update selected wrong version")
         run(consumer, *args, "both", "--yes")
-        changed = dict(expected); changed["SKILL.md"] = changed["SKILL.md"].replace(b"1.1.0", b"1.1.1")
+        changed = dict(expected); changed["SKILL.md"] = changed["SKILL.md"].replace(b"1.2.0", b"1.2.1")
         helper_check(project, changed); helper_check(user, changed)
         # Restore accepted consumer state, not the current projections; native projection rolls those back.
         for name in ("vibe.toml", "vibe.lock"):

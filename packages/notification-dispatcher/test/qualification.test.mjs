@@ -30,7 +30,7 @@ test('PowerShell qualification preserves full guards and explicitly isolates pro
     sha256[name] = digest(readFileSync(join(exported, name)));
   }
   writeFileSync(join(exported, 'DISTRIBUTION.json'), JSON.stringify({
-    package: 'org.jresearch.ai/notification-dispatcher', version: '1.1.0',
+    package: 'org.jresearch.ai/notification-dispatcher', version: '1.2.0',
     source_revision: sourceRevision, payload_sha256: payload, sha256
   }));
   const zip = (directory, name) => {
@@ -51,7 +51,7 @@ with zipfile.ZipFile(sys.argv[2], 'w') as archive:
     skillHashes[name.slice(6)] = sha256[name];
   }
   const provenance = { schema: 1, kind: 'native-user-projection-copy',
-    package: 'org.jresearch.ai/notification-dispatcher', version: '1.1.0',
+    package: 'org.jresearch.ai/notification-dispatcher', version: '1.2.0',
     source_revision: sourceRevision, export_payload_sha256: payload,
     native_content_hash: 'sha256:' + 'c'.repeat(64), scope: 'user', repeat_status: 'unchanged',
     helper_sha256: skillHashes['scripts/dispatcher.js'], sha256: skillHashes,

@@ -10,7 +10,7 @@ background process or new registry is required.
 ## Project
 
 Before public distribution, use the reviewed source export as a local-directory
-registry at `REGISTRY/org.jresearch.ai/notification-dispatcher/v1.1.0/`. Obtain
+registry at `REGISTRY/org.jresearch.ai/notification-dispatcher/v1.2.0/`. Obtain
 the export from the exact accepted Git source using the existing Shared
 Publisher's tree-v1 exporter. Do not copy an ambient personal Skill as an export.
 For isolated candidate tests, use a disposable consumer and settings/home.
@@ -21,7 +21,7 @@ path. Preserve unrelated requirements, registries and project overlays.
 
 ```toml
 [requires.packages]
-"org.jresearch.ai/notification-dispatcher" = "=1.1.0"
+"org.jresearch.ai/notification-dispatcher" = "=1.2.0"
 
 [[registry]]
 name = "reviewed-notification-dispatcher"
@@ -123,19 +123,27 @@ preserve the incremental history frontier, pending commands, per-item handling
 and reply records, and explicit processed-item receipts. Ordinary idle self-reads
 are throttled to five seconds; forced entry/delivery checks retain visible
 cancel precedence. The frontier advances across completed self-tool history
-without discarding pending commands. Use handleInbox on each native item;
-malformed JSON rejects without mutation, and beginReply/settleReply prevent
+without discarding pending commands. The model interprets each native item's
+exact JSON under the selected Skill, applying only its constrained
+subscribe/cancel/snapshot/reject operations. The helper contains no wire parser.
+Malformed JSON rejects without mutation, and beginReply/settleReply prevent
 duplicate or uncertain LIST resend. Only receipt items after handling them.
 The confirmed native wait interruption
-also returns control. Empty wakes and source changes are not inbox commands.
-The copyable cells request 60-second yields, with mandatory continued waiting if the
+also saves state synchronously and immediately exits the running cell, with no
+post-interruption read or sleep. The next model cell drains actual native input.
+Empty wakes and source changes are not inbox commands. Inactive-only history
+rechecks adapt through 1/2/5/10 seconds. Sleep pieces stop at the next inbox
+deadline, at most five seconds; mixed native waits cap at 10 seconds and
+active-only waits at 120 seconds. These scheduling bounds exclude native read
+completion time and invisible provider queues. Ordinary timeout/nonmatch loops
+stay inside code. The copyable cells request 600-second yields, with mandatory continued waiting if the
 host returns a running cell earlier. This does not lengthen inbox backoff or
 guarantee indefinite cell lifetime or an input-delivery SLA. Provider-invisible
 queued messages may materialize only at an outer yield; the helper cannot read
 an input absent from native history. Elapsed
 time or a count of empty returns is not an error. Actual evidence/read errors
 and uncertain sends still need their documented reconciliation.
-Version 1.1.0 also recovers transient wait transport failures inside that pump,
+Version 1.2.0 retains 1.1.0 transient wait transport recovery inside that pump,
 retaining sender/source/anchor/history identity and discarding affected wait
 cursors. Wait retry delays are 5, 10, 20, 40, then at most 60 seconds, with
 history/inbox checks about every five seconds during backoff and reset on a
