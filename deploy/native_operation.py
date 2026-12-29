@@ -36,11 +36,11 @@ def protected(path, *, directory=False, owner_uid=0):
 def read(path, *, owner_uid=0):
     path = Path(path)
     before = protected(path, owner_uid=owner_uid)
-    require(stat.S_IMODE(before.st_mode) == 0o600 and before.st_size <= 524288, 'RECORD_UNSAFE')
+    require(stat.S_IMODE(before.st_mode) == 0o600 and before.st_size <= 1048576, 'RECORD_UNSAFE')
     descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(descriptor, 'rb') as stream:
         require(stamp(os.fstat(stream.fileno())) == stamp(before), 'RECORD_CHANGED')
-        raw = stream.read(524289)
+        raw = stream.read(1048577)
         require(stamp(os.fstat(stream.fileno())) == stamp(before), 'RECORD_CHANGED')
     require(stamp(path.lstat()) == stamp(before), 'RECORD_CHANGED')
     value = json.loads(raw)
@@ -75,11 +75,12 @@ def validate(value):
 def atomic(path, value, *, owner_uid=0):
     path = Path(path)
     protected(path.parent, directory=True, owner_uid=owner_uid)
+    raw = (json.dumps(validate(value), sort_keys=True, ensure_ascii=False) + '\n').encode()
+    require(len(raw) <= 1048576, 'RECORD_OVERSIZED')
     descriptor, temporary = tempfile.mkstemp(prefix='.' + path.name + '-', dir=path.parent)
     try:
-        with os.fdopen(descriptor, 'w') as stream:
-            json.dump(validate(value), stream, sort_keys=True)
-            stream.write('\n')
+        with os.fdopen(descriptor, 'wb') as stream:
+            stream.write(raw)
             stream.flush()
             os.fchmod(stream.fileno(), 0o600)
             os.fsync(stream.fileno())

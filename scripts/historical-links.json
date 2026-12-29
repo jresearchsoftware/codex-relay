@@ -1,0 +1,97 @@
+{
+  "baseline": "c7460990234cd046b95fe33218a1c0fcc4d83c17",
+  "sources": {
+    "controller/test/fixtures/historical-runtime/README.md": {
+      "mode": "100644",
+      "sha256": "85ce3a7d496df1c184d95dec865ab5d03c57b50a5c74a7f2e4e2de528fb30596"
+    },
+    "docs/audits/task-307.md": {
+      "mode": "100644",
+      "sha256": "c674fb9dfa3c97dbe9eb0c679f9b346ad33a6bf2b2dd07b752a2370a0f740240"
+    },
+    "docs/audits/task-57-step-1.md": {
+      "mode": "100644",
+      "sha256": "36d0a1a80f55695a1dd3658cd372ed1e0cebf08e360876399c8702c670dde202"
+    },
+    "docs/audits/task-57-step-2.md": {
+      "mode": "100644",
+      "sha256": "3811f44c8141a4359829c84fff8224de8ef2097350afd6b63600d8766f1ed311"
+    },
+    "docs/audits/task-57-step-3.md": {
+      "mode": "100644",
+      "sha256": "20711c4806461368cfc287f110740b921116e8ff0d8f6a94f6b9c7613663051a"
+    },
+    "docs/audits/task-57-step-4.md": {
+      "mode": "100644",
+      "sha256": "244b15f19857dcc8c4a4452e221aaeb06661ef35a0b7d0d57653688da56b980c"
+    },
+    "docs/codex-app-server-architecture-assessment.md": {
+      "mode": "100644",
+      "sha256": "ba36f82f665182b86517d0626065d725a1049410f3cd71355d6ce350ed3b85ce"
+    },
+    "docs/qualification/task-194-step-1.md": {
+      "mode": "100644",
+      "sha256": "25aaaae7f7131a2f8b869aeb11490f770264be24606115c6d991bb4be21fc656"
+    },
+    "docs/qualification/task-230-step-3.md": {
+      "mode": "100644",
+      "sha256": "405df095cd9298f31d6e7a471d6ec9fdd6c3186d9c8ad5699b9e24f2c194ee87"
+    },
+    "docs/qualification/task-243-owner-run-admission.md": {
+      "mode": "100644",
+      "sha256": "94ad3a4921dff76c0f6a5fb3b3131d94f52b4c6b0502c79bcd0a6938515f624d"
+    },
+    "docs/qualification/task-244-step-1.md": {
+      "mode": "100644",
+      "sha256": "609cf43315235a95e72bae05ad98a6cb0c9a2aa8f255d7fb53b4daa77c6c7d92"
+    },
+    "docs/qualification/task-244-step-3.md": {
+      "mode": "100644",
+      "sha256": "b3a45345d68d9b8fd917e773bc71dc49d5aadd19c9e05612a6bddb34376a0626"
+    },
+    "docs/qualification/task-247-commit-ownership.md": {
+      "mode": "100644",
+      "sha256": "b9e272982db2ac5e04346f4d907fe5a8e93d00d2650b4995fb81acfd68f231eb"
+    },
+    "docs/qualification/task-253.md": {
+      "mode": "100644",
+      "sha256": "fa912ab3985e27e6775c98ea2a81c8df17fe8454ee43e68e5070d9b00d2fef9e"
+    },
+    "docs/qualification/task-259.md": {
+      "mode": "100644",
+      "sha256": "b13a4f54544baa541f3bc22f1ba27f6e917658f9c06a9972b1c720607b55f9c3"
+    },
+    "docs/qualification/task-315-native-thread-delivery.md": {
+      "mode": "100644",
+      "sha256": "48e758b0fb71b6101b9cdd122278b6edecb6a45de79f788119c4728b81350eda"
+    },
+    "docs/qualification/task-333-native-report.md": {
+      "mode": "100644",
+      "sha256": "6a5dbcada36d0babd61d6098c5c216d6972e30cdb2d87a54b92aa46d2a933e78"
+    },
+    "docs/qualification/task-57-autonomy.md": {
+      "mode": "100644",
+      "sha256": "34913e32f1222c377b22947e7a17102d4359744390f3bf4b09533266a9a569b5"
+    },
+    "docs/qualification/task-63-step-4.md": {
+      "mode": "100644",
+      "sha256": "3cd3b0e65c4b82cc967d4c6f1ce346bd8ec88b518a2e749b2f993fae4265702e"
+    },
+    "docs/qualification/task-63-step-5.md": {
+      "mode": "100644",
+      "sha256": "08294a2f87a8f928a300a82a23cdcb2a94852f7b79de852b47cac112b698acf9"
+    },
+    "docs/vibevm-governance-design.md": {
+      "mode": "100644",
+      "sha256": "5fa94117350c117d6a27fe2df00a320131e7bda2692f2ec9114a7fd5588ff451"
+    },
+    "docs/vibevm-methodology-assessment.md": {
+      "mode": "100644",
+      "sha256": "029e0c07822f013c95db966b609b0256dd57a6f6617b424d5e38c9b3b16832d2"
+    },
+    "docs/vibevm-routing-assessment.md": {
+      "mode": "100644",
+      "sha256": "50795acd9c12ac5c8462202b4e24cf1396af4c9e4bb85a1e6ad387b7c9a9dc36"
+    }
+  }
+}

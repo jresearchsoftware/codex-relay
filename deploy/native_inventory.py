@@ -1,5 +1,6 @@
 """Read the fixed Native namespace before any target mutation."""
 import json
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -17,7 +18,8 @@ def inventory(namespace, pool, production_service, *, root=Path('/')):
     require(isinstance(pool,str) and re.fullmatch('[a-z][a-z0-9-]{0,30}',pool), 'POOL_INVALID')
     require(production_service in ['relay-runner.service',namespace+'-runner.service'], 'PRODUCTION_UNIT_INVALID')
     install=root/'opt'/namespace;current=install/'current'
-    result={'namespace':namespace,'revision':None,'pool':False,'operationPending':False,'operation':None}
+    result={'namespace':namespace,'revision':None,'pool':False,'operationPending':False,'operation':None,
+            'productionService':production_service}
     for path in [install,root/'etc'/namespace,root/'var/lib'/namespace,root/'var/log'/namespace,root/'run'/namespace]:
         for parent in [path,*path.parents]:
             if not os.path.lexists(parent):continue
@@ -27,12 +29,12 @@ def inventory(namespace, pool, production_service, *, root=Path('/')):
     if os.path.lexists(record):
         before=record.lstat()
         require(stat.S_ISREG(before.st_mode) and before.st_uid==0 and stat.S_IMODE(before.st_mode)==0o600
-                and before.st_nlink==1 and before.st_size<=524288,'OPERATION_FILE_UNSAFE')
+                and before.st_nlink==1 and before.st_size<=1048576,'OPERATION_FILE_UNSAFE')
         descriptor=os.open(record,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
         stamp=lambda i:(i.st_dev,i.st_ino,i.st_mode,i.st_uid,i.st_gid,i.st_size,i.st_nlink,i.st_mtime_ns,i.st_ctime_ns)
         with os.fdopen(descriptor,'rb') as stream:
             require(stamp(os.fstat(stream.fileno()))==stamp(before),'OPERATION_CHANGED')
-            raw=stream.read(524289)
+            raw=stream.read(1048577)
             require(stamp(os.fstat(stream.fileno()))==stamp(before),'OPERATION_CHANGED')
         require(stamp(record.lstat())==stamp(before),'OPERATION_CHANGED')
         value=json.loads(raw)
@@ -45,6 +47,29 @@ def inventory(namespace, pool, production_service, *, root=Path('/')):
         release=current.resolve(strict=True)
         require(release.parent==install/'releases' and re.fullmatch('[a-f0-9]{40}',release.name),'CURRENT_BINDING_INVALID')
         result['revision']=release.name
+        def protected_json(path,modes):
+            before=path.lstat()
+            require(stat.S_ISREG(before.st_mode) and before.st_uid==0 and before.st_nlink==1
+                    and stat.S_IMODE(before.st_mode) in modes and before.st_size<=262144,'SNAPSHOT_UNSAFE')
+            descriptor=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+            with os.fdopen(descriptor,'rb') as stream:
+                require(os.fstat(stream.fileno())==before,'SNAPSHOT_CHANGED')
+                raw=stream.read(262145)
+                require(os.fstat(stream.fileno())==before,'SNAPSHOT_CHANGED')
+            require(path.lstat()==before,'SNAPSHOT_CHANGED')
+            return json.loads(raw),raw
+        manifest,_=protected_json(release/'artifact-manifest.json',{0o600,0o640})
+        original,raw=protected_json(release/'deployment-config.json',{0o600})
+        require(all(manifest.get(key)==release.name for key in ['commit','installedRevision','resolvedRevision'])
+                and manifest.get('deploymentConfigSha256')==hashlib.sha256(raw).hexdigest()
+                and original['environment']['namespace']==namespace,'ORIGINAL_IDENTITY_UNPROVEN')
+        if manifest.get('runtime')=='native':
+            selected=manifest.get('nativeServices',{}).get('productionRunner',production_service)
+        else:
+            selected=namespace+'-runner.service' if 'instance' in original['environment'] else 'relay-runner.service'
+        require(selected in ['relay-runner.service',namespace+'-runner.service'],'ORIGINAL_SERVICE_INVALID')
+        production_service=selected
+        result['productionService']=selected
     elif install.exists():
         require(not any(install.iterdir()) or result['operationPending']
                 or {path.name for path in install.iterdir()}=={'releases'},'UNOWNED_PARTIAL_INSTALLATION')

@@ -1,9 +1,7 @@
 # Codex Reviewer
 
 Use the accepted project boot and the
-[route binding](native-workflow.md#route-and-authority) first. For Controller,
-follow the [existing Reviewer contract](../../reviewer/README.md#independent-review-and-finding-provenance).
-For Native, accept an initially fresh independent assignment with current
+[route binding](native-workflow.md#route-and-authority) first. Accept an initially fresh independent assignment with current
 requirements, authority, the exact result, verification, limitations and prior
 findings. Reuse this independent role on corrections by default. A no-PR result
 needs an identifiable artifact and independent assessment, not a fictional SHA
@@ -14,8 +12,7 @@ For direct Native access, use the installed
 `relay-native-github reviewer <owner/repo> ...` client and the
 [canonical Reviewer example](../../deploy/native-github/README.md#reviewer-inspect-approve-and-read-back).
 It covers complete inspection, an authorized `APPROVE` bound to the full
-`commit_id`, and review/App/head readback without Controller admission or
-Reviewer MCP. Broker authentication supplies no assignment or verdict authority
+`commit_id`, and review/App/head readback. Broker authentication supplies no assignment or verdict authority
 and does not establish independence; an authorized socket caller can select
 either App. Keep the fresh independent assignment and review strategy below.
 
@@ -49,13 +46,11 @@ required checks, validation gaps and material warnings before final approval.
 When acceptance requires a reserved owner choice, give a substantive
 non-approving assessment for that discussion and preserve its attributable
 resolution before approval. A deliberation hold does not itself constitute a
-defect. Original Controller assignments retain their own Direct/Deliberative,
-negative-preview and native publication permissions.
-A native review cannot grant new scope or amend the charter.
+defect. A native review cannot grant new scope or amend the charter.
 
 Refresh PR and authority immediately before publication. Use the
 [Native review and readback procedure](native-workflow.md#review-and-integrate)
-or the original Controller mechanism according to the binding. Return the
+and return the
 verified review ID and head, any remaining findings and any evidence or effect
 gap. Reassess a changed head before publishing a new acceptance. Post the
 review in English.

@@ -89,16 +89,6 @@ def installed_runtime(tmp_path):
     (source / '.relay-source.json').write_text(json.dumps({'revision': HEAD}))
     compatibility = source / 'deploy/workflows/contract.json'
     shutil.copyfile(ROOT / 'deploy/workflows/contract.json', compatibility)
-    (release / 'bin/relay-routing.mjs').write_text(
-        'export async function main() {\n'
-        'console.log("FIXTURE_CALL=" + JSON.stringify({kind: "routing",\n'
-        'repository: process.env.RELAY_REPOSITORY, slot: process.env.RELAY_EXECUTION_SLOT})); }\n'
-        'export async function reportRoutingResult(run) { await run(); return 0; }\n')
-    (release / 'bin/relay-publication-recovery.mjs').write_text(
-        'import { readFileSync } from "node:fs";\n'
-        'console.log("FIXTURE_CALL=" + JSON.stringify({kind: "recovery",\n'
-        'repository: process.env.RELAY_REPOSITORY, slot: process.env.RELAY_EXECUTION_SLOT,\n'
-        'request: JSON.parse(readFileSync(0, "utf8"))}));\n')
     identity_stub = tmp_path / 'id-fixture'
     identity_stub.write_text('#!' + sys.executable + '\nimport os\nprint(os.environ["FIXTURE_USER"])\n')
     identity_stub.chmod(0o755)
@@ -129,145 +119,14 @@ def installed_runtime(tmp_path):
     return execute, compatibility
 
 
-def test_managed_recovery_uses_active_pool_and_original_claim_without_slot_input():
-    value = pool_configuration()
-    result = workflows(value)
-    route = result[value['consumer']['routingWorkflow']]
-    recovery = result[value['consumer']['recoveryWorkflow']]
-    assert route['jobs']['route']['runs-on'] == recovery['jobs']['recover']['runs-on']
-    assert 'execution_slot' not in recovery[True]['workflow_dispatch']['inputs']
-    assert 'RECOVERY_SLOT' not in recovery['jobs']['recover']['steps'][0]['env']
-    assert route['concurrency']['queue'] == recovery['concurrency']['queue'] == 'max'
-    assert route['concurrency']['cancel-in-progress'] is False
-    assert recovery['concurrency']['cancel-in-progress'] is False
-    assert 'inputs.run_id' in recovery['concurrency']['group']
-    assert recovery['jobs']['recover']['steps'][0]['env']['EXPECTED_WORKFLOW_CONTRACT'] == 'relay-workflows-v4'
 
 
-@pytest.mark.parametrize('capacity', [1, 6])
-def test_routing_projects_maximum_self_hosted_job_duration_without_a_step_timeout(capacity):
-    value = pool_configuration(capacity)
-    route = workflows(value)[value['consumer']['routingWorkflow']]
-    job = route['jobs']['route']
-    assert job['timeout-minutes'] == 7200
-    assert all('timeout-minutes' not in selected for selected in job['steps'])
-    assert route['concurrency']['cancel-in-progress'] is False
 
 
-def test_repositories_and_runtime_users_share_one_physical_pool_selector():
-    first = pool_configuration(1)
-    second = pool_configuration(15)
-    second['consumer']['repository'] = 'example-org/another-project'
-    second['consumer']['runtimeUser'] = 'another-codex-user'
-    for slot in second['consumer']['executionSlots']:
-        slot['runtimeUser'] = second['consumer']['runtimeUser']
-    one = workflows(first)[first['consumer']['routingWorkflow']]['jobs']['route']
-    two = workflows(second)[second['consumer']['routingWorkflow']]['jobs']['route']
-    assert one['runs-on'] == two['runs-on']
-    assert one['runs-on']['labels'] == [
-        'self-hosted', 'Linux', 'X64', config.general_pool_label(first)]
-    assert first['environment']['runner']['labels'][0] not in one['runs-on']['labels']
-    assert first['environment']['runner']['group'] != one['runs-on']['group']
-    assert first['consumer']['executionSlots'] == pool_configuration(32)['consumer']['executionSlots']
-    assert one['steps'][0]['env']['RELAY_CONSUMER_CONFIG'] == '/etc/codex-relay/consumer.json'
-    assert "github.repository == 'example-org/another-project'" in two['if']
 
 
-def test_six_member_plural_self_consumer_projects_one_v4_general_pool_and_anchor_lifecycle():
-    repositories = ['example-org/relay', 'example-org/second', 'example-org/inactive']
-    value = pool_configuration(repositories=repositories, installed=True)
-    assert value['consumer']['generalRunnerPool']['desiredCapacity'] == 6
-    # Normalized stable routes outlive physical capacity changes.
-    slots = value['consumer']['executionSlots']
-    assert len(slots) == 32
-    assert [slot['runnerName'] for slot in slots[:6]] == [
-        'relay-general', *['relay-general-' + str(number) for number in range(2, 7)]]
-    expected = {'group': 'sample-general-pool', 'labels': [
-        'self-hosted', 'Linux', 'X64', config.general_pool_label(value)]}
-    for repository in repositories:
-        projected = workflows(value, repository)
-        assert (workflow_projection.PRODUCTION in projected) == (repository == repositories[0])
-        route = projected[value['consumer']['routingWorkflow']]
-        recovery = projected[value['consumer']['recoveryWorkflow']]
-        assert set(route[True]) == {'issues', 'pull_request_target', 'workflow_dispatch'}
-        assert set(recovery[True]) == {'workflow_dispatch'}
-        assert 'execution_slot' not in recovery[True]['workflow_dispatch']['inputs']
-        guard = step(route)['run'].split('\nexec /usr/bin/node', 1)[0]
-        assert guard.startswith('case "$RUNNER_NAME:$(/usr/bin/id -un)" in\n')
-        assert 'pool-32' in guard
-        for name, workflow in projected.items():
-            job, = workflow['jobs'].values()
-            selected = step(workflow)
-            assert job['runs-on'] == expected
-            assert value['environment']['runner']['group'] != job['runs-on']['group']
-            assert value['environment']['runner']['labels'][0] not in job['runs-on']['labels']
-            assert selected['env']['EXPECTED_WORKFLOW_CONTRACT'] == 'relay-workflows-v4'
-            if name == workflow_projection.PRODUCTION:
-                assert selected['run'].startswith('trap ')
-                assert guard + '\n' in selected['run']
-            else:
-                assert selected['run'].startswith(guard + '\n')
-            assert '${{' not in selected['run']
-            assert "github.repository == '" + repository + "'" in job['if']
-            if name != workflow_projection.PRODUCTION:
-                assert selected['env']['RELAY_REPOSITORY'] == repository
-        assert 'RECOVERY_SLOT' not in step(recovery)['env']
-        assert 'RECOVERY_SLOT' not in step(recovery)['run']
 
 
-@pytest.mark.skipif(not NODE, reason='Node is required to evaluate native workflow conditions')
-def test_plural_pool_conditions_preserve_owner_ref_event_and_fork_boundaries():
-    repositories = ['example-org/relay', 'example-org/second']
-    value = pool_configuration(repositories=repositories, installed=True)
-    projected = []
-    for repository in repositories:
-        for name, workflow in workflows(value, repository).items():
-            job, = workflow['jobs'].values()
-            if name == value['consumer']['routingWorkflow']:
-                assert workflow[True]['workflow_dispatch']['inputs']['route']['options'] == ['manual', 'app-server', 'app-server-privileged']
-            projected.append({'repository': repository, 'condition': job['if'],
-                              'lifecycle': name == workflow_projection.PRODUCTION,
-                              'routing': name == value['consumer']['routingWorkflow']})
-    code = r'''
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-for (const item of JSON.parse(readFileSync(0, 'utf8'))) {
-  const source = item.condition.trim().slice(3, -2);
-  const condition = Function('github', 'inputs', `return (${source});`);
-  const evaluate = (github, route = 'app-server') => condition(github, {route});
-  const base = {repository: item.repository, actor: 'example-owner', triggering_actor: 'example-owner',
-    ref: 'refs/heads/main', event_name: 'workflow_dispatch', event: {}};
-  assert.equal(evaluate(base), true);
-  for (const change of [{repository: 'foreign/repo'},
-    {repository: item.repository === 'example-org/relay' ? 'example-org/second' : 'example-org/relay'},
-    {actor: 'other'}, {triggering_actor: 'other'}, {ref: 'refs/heads/candidate'}, {ref: 'refs/tags/main'}]) {
-    assert.equal(evaluate({...base, ...change}), false);
-  }
-  if (item.lifecycle) {
-    for (const event_name of ['issues', 'pull_request', 'pull_request_target', 'push']) {
-      assert.equal(evaluate({...base, event_name}), false);
-    }
-  }
-  if (item.routing) {
-    assert.equal(evaluate(base, 'auto'), false);
-    assert.equal(evaluate(base, 'manual'), true);
-    for (const name of ['codex-ready-app-server', 'codex-ready-manual']) {
-      const labeled = {...base, event_name: 'pull_request_target', event: {
-        action: 'labeled', label: {name}, pull_request: {head: {repo: {full_name: item.repository}}}}};
-      assert.equal(evaluate(labeled), true);
-      for (const rejected of ['codex-ready-auto', 'step-3']) {
-        assert.equal(evaluate({...labeled, event: {...labeled.event, label: {name: rejected}}}), false);
-      }
-      assert.equal(evaluate({...labeled, event: {...labeled.event, action: 'unlabeled'}}), false);
-      assert.equal(evaluate({...labeled, event: {...labeled.event,
-        pull_request: {head: {repo: {full_name: 'foreign/fork'}}}}}), false);
-    }
-  }
-}
-'''
-    checked = subprocess.run([NODE, '--input-type=module', '-e', code], input=json.dumps(projected),
-                             text=True, capture_output=True, timeout=20)
-    assert checked.returncode == 0, checked.stderr
 
 
 def test_all_six_general_members_execute_apply_stop_resume_transport(installed_runtime):
@@ -411,40 +270,6 @@ globalThis.fetch = async (url, options) => {
     assert result.returncode != 0 and 'RELAY_POOL_RESERVATION_IDENTITY_INVALID' in result.stderr
 
 
-@pytest.mark.parametrize('capacity,members', [(6, [0, 1, 5]), (1, [0])])
-def test_routing_and_recovery_transport_targets_survive_retired_original_member(
-        installed_runtime, capacity, members):
-    execute, _ = installed_runtime
-    repositories = ['example-org/relay', 'example-org/second']
-    value = pool_configuration(capacity, repositories=repositories, installed=True)
-    for repository in repositories:
-        projected = workflows(value, repository)
-        for index in members:
-            member = value['consumer']['executionSlots'][index]
-            routed = execute(step(projected[value['consumer']['routingWorkflow']]),
-                             member['runnerName'], member['runnerUser'])
-            assert routed.returncode == 0, routed.stderr
-            assert calls(routed) == [{'kind': 'routing', 'repository': repository, 'slot': member['id']}]
-            for operation in ['inspect', 'recover', 'inspect-prepublication', 'recover-prepublication']:
-                recovering = operation in ['recover', 'recover-prepublication']
-                prepublication = operation in ['inspect-prepublication', 'recover-prepublication']
-                result = execute(step(projected[value['consumer']['recoveryWorkflow']]),
-                                 member['runnerName'], member['runnerUser'], RECOVERY_OPERATION=operation,
-                                 RECOVERY_AUTHORIZATION_ID='123' if recovering else '',
-                                 RECOVERY_HEAD=HEAD if prepublication else '',
-                                 # The workflow must overwrite an inherited stale
-                                 # execution identity and never select this slot.
-                                 RELAY_EXECUTION_SLOT='pool-6', RECOVERY_SLOT='pool-6')
-                assert result.returncode == 0, result.stderr
-                request = {'runId': 99, 'attemptId': 'run-99'}
-                if operation != 'recover':
-                    request['operation'] = operation
-                if recovering:
-                    request['authorizationId'] = 123
-                if prepublication:
-                    request['head'] = HEAD
-                assert calls(result) == [{'kind': 'recovery', 'repository': repository,
-                                          'slot': member['id'], 'request': request}]
 
 
 def test_pool_guards_reject_foreign_runner_and_wrong_user_before_transport(installed_runtime):
@@ -466,7 +291,7 @@ def test_pool_guards_reject_foreign_runner_and_wrong_user_before_transport(insta
             assert 'installedRelayHead' not in result.stdout
 
 
-def test_normalized_v4_transports_reject_stale_installed_v3_contract(installed_runtime):
+def test_native_lifecycle_rejects_stale_installed_contract(installed_runtime):
     execute, compatibility = installed_runtime
     value = pool_configuration(repositories=['example-org/relay', 'example-org/second'], installed=True)
     member = value['consumer']['executionSlots'][1]

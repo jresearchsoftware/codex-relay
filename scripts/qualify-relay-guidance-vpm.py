@@ -31,13 +31,6 @@ SHARED_GIT = "https://github.com/jrs-vibevm/org.jresearch.ai.development-governa
 PROTOCOLS = ("context-loading", "task-handoff", "independent-review", "contract-and-decision-maintenance",
              "proportional-controls", "requirement-authority", "package-versioning", "self-adoption",
              "github-repository-governance", "human-command-interaction")
-# Stable section names predate the numbered clause anchors introduced in 3.0.0.
-WORKFLOW_SECTIONS = {
-    "task-handoff": ("Stable charter and chronological authority", "Step as an authorized execution cycle",
-                     "Canonical Outcome publication target", "Exact result and independent assessment",
-                     "Result acceptance strategies", "Authorized continuation and completion"),
-    "independent-review": ("Judgment, independence and publication",),
-}
 
 
 def require(condition, message):
@@ -249,11 +242,9 @@ def qualify(vibe):
         for topic in PROTOCOLS:
             require((shared_slot / "vibevm/vibespecs/protocols" / (topic + ".md")).is_file(),
                     "Locked shared package is missing adopted protocol " + topic)
-        workflow = expected_skill["references/workflow.md"].decode()
-        for topic, sections in WORKFLOW_SECTIONS.items():
-            text = (shared_slot / "vibevm/vibespecs/protocols" / (topic + ".md")).read_text()
-            require(all("## " + section + "\n" in text and section in workflow for section in sections),
-                    "Portable workflow names a missing shared section in " + topic)
+        # Current Native guidance does not adopt the retired machine Task/
+        # Step/Outcome section vocabulary. The selected complete protocols and
+        # exact projection are checked without reconstructing that execution ABI.
         require(inventory(target / ".agents/skills" / name) == expected_skill,
                 "Native projection differs from native artifact")
         return packages

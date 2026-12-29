@@ -17,7 +17,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import lifecycle_process as children
 import lifecycle
 import owner_lifecycle as owner
-import source_upgrade as upgrade
 
 
 def test_quiet_child_reports_elapsed_wait_before_it_completes(tmp_path, capsys):
@@ -48,16 +47,16 @@ def test_quiet_child_reports_elapsed_wait_before_it_completes(tmp_path, capsys):
 
 def test_split_drain_line_is_forwarded_before_quiet_child_exits(tmp_path, capsys):
     release = tmp_path / 'release'
-    line = ('ADMISSION_DRAIN_PROGRESS phase=drain active=1 unknown=0 elapsedSeconds=0'
-        ' pending=Task-244/Step-4/run-123 reason=waiting-for-controllers')
+    line = ('POOL_DRAIN_PROGRESS phase=general-runner-drain nativeIdle=true busy=1 ready=1 runnerUnknown=0'
+        ' elapsedSeconds=0 timeoutSeconds=1800 reason=waiting-for-runners')
     program = ('import sys,pathlib,time;sys.stderr.write(' + repr(line[:70]) + ');sys.stderr.flush();'
         'time.sleep(.05);sys.stderr.write(' + repr(line[70:] + '\nprivate-child-error\n')
         + ');sys.stderr.flush();p=pathlib.Path(sys.argv[1]);'
         '\nwhile not p.exists(): time.sleep(.01)\n')
     results = []
     running = threading.Thread(target=lambda: results.append(children.run(
-        [sys.executable, '-c', program, str(release)], phase='owner-admission',
-        dependency='admission-gate', forward=owner.child_progress)))
+        [sys.executable, '-c', program, str(release)], phase='owner-maintenance',
+        dependency='general-runners', forward=owner.child_progress)))
     running.start()
     seen = ''
     try:
@@ -143,41 +142,8 @@ def test_cancellation_preserves_original_when_cleanup_also_fails(monkeypatch, ca
     assert 'child-cleanup-unproven' in public and 'private-cleanup-failure' not in public
 
 
-@pytest.mark.parametrize('kind', ['workflow', 'pool', 'source-admission'])
-def test_safe_preflight_wrappers_keep_child_cause(monkeypatch, kind):
-    result = SimpleNamespace(returncode=7, stdout='private-original-output', stderr='private-original-error')
-    monkeypatch.setattr(subprocess, 'run', lambda *args, **kwargs: result)
-    def failed_child(*args, **kwargs):
-        raise subprocess.CalledProcessError(result.returncode, 'fixed-child', output=result.stdout, stderr=result.stderr)
-    monkeypatch.setattr(owner, 'run_child', failed_child)
-    if kind == 'workflow':
-        invoke = lambda: owner.projection_preflight(Path('/source'), 'a' * 40, Path('/consumer'), {})
-    elif kind == 'pool':
-        from contextlib import nullcontext
-        monkeypatch.setattr(owner, 'acquire', lambda *args: nullcontext())
-        invoke = lambda: owner.pool_preflight(Path('/source'), {'consumer': {'generalRunnerPool': {}},
-            'environment': {'generalRunner': {'name': 'fixture'}}})
-    else:
-        invoke = lambda: upgrade.admission(['fixed-admission'], 'status')
-    with pytest.raises((ValueError, RuntimeError)) as stopped:
-        invoke()
-    assert stopped.value.__cause__.returncode == 7
-    assert stopped.value.__cause__.stdout == result.stdout
-    assert stopped.value.__cause__.stderr == result.stderr
 
 
-def test_guard_cleanup_error_cannot_replace_source_promotion_failure(monkeypatch, capsys):
-    import ansible_transport
-    class Child:
-        def __init__(self, *args, **kwargs): pass
-        def poll(self): return None
-        def terminate(self): raise OSError('private-cleanup-error')
-    monkeypatch.setattr(ansible_transport, 'TargetProcess', Child)
-    prepared = SimpleNamespace(target=None, key=None, source='/source', local=True,
-        values={}, identity={}, operation='op', stage='/stage', lease_path='/lease', admission_prefix=lambda: [])
-    with pytest.raises(RuntimeError, match='^SOURCE_UPGRADE_OPERATION_GUARD_LOST$'):
-        upgrade.guarded_promote(prepared, {}, [None])
-    assert 'source-promotion-cleanup-unproven' in capsys.readouterr().err
 
 
 def test_stdin_and_large_early_stderr_are_drained_together():
@@ -235,16 +201,6 @@ def test_progress_forwarder_rejects_unowned_identifiers(line, capsys):
     assert capsys.readouterr().out == ''
 
 
-@pytest.mark.parametrize('line', [
-    'RELAY_DEPLOYMENT_PROGRESS=backend-running;dependency=release-artifacts;elapsed_seconds=30',
-    'RELAY_DEPLOYMENT_PROGRESS=backend;dependency=release-artifacts;state=failed;exit=7;elapsed_seconds=30',
-    'RELAY_LIFECYCLE_PROGRESS=QUIESCE;target=' + 'a' * 40,
-    'RELAY_APPLY_TIMING=operation=01234567-89ab-cdef-0123-456789abcdef;phase=runner-drain;wall_ms=5;owner_run=7;outcome=failed',
-    'RELAY_ANSIBLE_FAILURE=phase=target-operation;evidence=protected-transport/relay-ansible-operation-abcdefgh;effect=unknown;next=inspect-original-operation-and-private-transport-evidence-before-retry',
-    'RELAY_DEPLOYMENT_WARNING=writer-lock-release-unproven;primary-failure-preserved;inspect-before-retry'])
-def test_progress_forwarder_preserves_existing_public_observations(line, capsys):
-    owner.child_progress(line)
-    assert capsys.readouterr().out == line + '\n'
 
 
 def test_owner_sigterm_preserves_interruption_and_stops_its_child_group(tmp_path):
@@ -274,21 +230,6 @@ def test_owner_sigterm_preserves_interruption_and_stops_its_child_group(tmp_path
             process.wait(timeout=5)
 
 
-def test_owner_preserves_custom_sigterm_handler_and_restores_default(monkeypatch):
-    monkeypatch.setattr(owner, 'report_failure', lambda *args: None)
-    observed = []
-    monkeypatch.setattr(owner, 'run', lambda request: observed.append(signal.getsignal(signal.SIGTERM)))
-    previous = signal.getsignal(signal.SIGTERM)
-    try:
-        custom = lambda *_args: None
-        signal.signal(signal.SIGTERM, custom)
-        assert owner.main(['fixture']) == 0 and observed[-1] is custom
-        assert signal.getsignal(signal.SIGTERM) is custom
-        signal.signal(signal.SIGTERM, signal.SIG_DFL)
-        assert owner.main(['fixture']) == 0 and callable(observed[-1])
-        assert signal.getsignal(signal.SIGTERM) == signal.SIG_DFL
-    finally:
-        signal.signal(signal.SIGTERM, previous)
 
 
 def test_reader_startup_failure_still_stops_launched_child(monkeypatch):
@@ -308,112 +249,12 @@ def test_reader_startup_failure_still_stops_launched_child(monkeypatch):
     assert spawned[0].poll() is not None
 
 
-@pytest.mark.parametrize('kind', [RuntimeError, AssertionError, ValueError])
-def test_owner_unexpected_failure_keeps_private_cause_behind_safe_terminal(monkeypatch, capsys, kind):
-    original = kind('private-unexpected-cause')
-    recorded = []
-    def fail(_request):
-        raise original
-    monkeypatch.setattr(owner, 'run', fail)
-    monkeypatch.setattr(owner, 'report_failure', lambda error, phase: recorded.append((error, phase)))
-    assert owner.main(['fixture']) == 1
-    assert recorded == [(original, 'owner-lifecycle')]
-    output = capsys.readouterr()
-    assert 'Owner Relay lifecycle operation failed. Last verified boundary was input selection.' in output.err
-    assert 'The cause at the failed boundary is unconfirmed.' in output.err
-    assert 'RELAY_OWNER_LIFECYCLE_BLOCKED=input-or-io;inspect-state-and-protected-deployment-log' in output.err
-    assert 'private-unexpected-cause' not in output.out + output.err
 
 
-def test_owner_apply_reports_malformed_accepted_main_with_stable_code(monkeypatch, capsys):
-    private = b'private-accepted-main-response'
-    requests = []
-    def github(method, path, _headers, **_options):
-        requests.append((method, path))
-        return private, 1
-    def no_target_call(*args, **kwargs):
-        pytest.fail('Apply touched the target after losing accepted main evidence')
-    monkeypatch.setattr(owner.git_intent, 'github_response', github)
-    monkeypatch.setattr(owner.os, 'geteuid', lambda: 0)
-    monkeypatch.setattr(owner, 'installed_config', lambda *_:
-        ({'source': {'repository': 'https://github.com/example/product'}}, None, None))
-    monkeypatch.setattr(owner, 'compile_inputs', lambda _:
-        {'relay_install_root': '/fixture', 'relay_namespace': 'fixture'})
-    monkeypatch.setattr(owner, 'deployment_repository', lambda _: 'example/product')
-    monkeypatch.setattr(owner, 'acquire', lambda _: nullcontext())
-    monkeypatch.setattr(owner, 'run_child', no_target_call)
-    monkeypatch.setattr(owner, 'report_failure', lambda *_: {'status': 'unavailable'})
-
-    assert owner.main(['apply:' + 'a' * 40 + ':' + 'b' * 40]) == 1
-    assert requests == [('GET', '/repos/example/product/git/ref/heads/main')]
-    output = capsys.readouterr()
-    assert 'RELAY_OWNER_LIFECYCLE_BLOCKED=accepted-main-unavailable;' in output.err
-    assert 'Last verified boundary was original installed identity.' in output.err
-    assert 'GitHub GET (Git refs or objects)' in output.err and 'HTTP 200' in output.err
-    assert '1 request attempt (0 retries)' in output.err
-    assert 'Next action: Verify the selected repository’s trusted main commit through GitHub.' in output.err
-    assert private.decode() not in output.out + output.err
 
 
-@pytest.mark.parametrize(('error', 'code'), [
-    (None, 'lifecycle-verification-unproven'),
-    (ValueError('private-check-details'), 'ValueError'),
-    (ValueError('INVALID_DEPLOYMENT_CONFIG:private-check-details'), 'ValueError'),
-])
-def test_deployment_terminal_keeps_typed_check_code_and_excludes_private_detail(monkeypatch, capsys, error, code):
-    spec = importlib.util.spec_from_file_location('relay_deploy_terminal_test', Path(owner.__file__).with_name('relay-deploy.py'))
-    deployment = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(deployment)
-    calls = []
-    def gate(action, *args):
-        calls.append((action, *args))
-        return {'drained': True} if action == 'drain' else {}
-    def fail(_args):
-        if error is None:
-            lifecycle.execute(gate, 'a' * 40, lambda: calls.append(('apply',)), lambda *_: False)
-            pytest.fail('unverified Apply reported success')
-        lifecycle.observe_failure_state(boundary='drained', admission='closed')
-        lifecycle.observe_target_mutation()
-        raise error
-    monkeypatch.setattr(deployment, 'arguments', lambda: SimpleNamespace(phase='apply'))
-    monkeypatch.setattr(deployment, 'run', fail)
-    monkeypatch.setattr(deployment, 'report_failure', lambda *_: {'status': 'unavailable'})
-
-    assert deployment.main() == 1
-    output = capsys.readouterr()
-    assert f'RELAY_DEPLOYMENT_BLOCKED={code}\n' in output.err
-    assert 'Last verified boundary was admission drain.' in output.err
-    assert 'The last acknowledged gate state was closed.' in output.err
-    assert 'Next action: Run the supported read-only deployment diagnostic for the same target' in output.err
-    assert 'private-check-details' not in output.out + output.err
-    if error is None:
-        assert [call[0] for call in calls] == ['quiesce', 'drain', 'phase', 'apply', 'phase']
-        assert calls[-1][-1] == 'recovery-required'
 
 
-@pytest.mark.parametrize('kind', ['workflow', 'pool', 'source-admission', 'candidate-imports', 'selected-config'])
-def test_zero_exit_malformed_proof_retains_original_channels(monkeypatch, kind):
-    result = SimpleNamespace(returncode=0, stdout=b'private-malformed-proof', stderr=b'private-original-stderr')
-    monkeypatch.setattr(subprocess, 'run', lambda *args, **kwargs: result)
-    monkeypatch.setattr(owner, 'run_child', lambda *args, **kwargs: result)
-    if kind == 'workflow':
-        invoke = lambda: owner.projection_preflight(Path('/source'), 'a' * 40, Path('/consumer'), {})
-    elif kind == 'pool':
-        from contextlib import nullcontext
-        monkeypatch.setattr(owner, 'acquire', lambda *args: nullcontext())
-        invoke = lambda: owner.pool_preflight(Path('/source'), {'consumer': {'generalRunnerPool': {}},
-            'environment': {'generalRunner': {'name': 'fixture'}}})
-    elif kind == 'source-admission':
-        invoke = lambda: upgrade.admission(['fixed-admission'], 'status')
-    elif kind == 'selected-config':
-        invoke = lambda: owner.selected_config(Path('/source'), b'{}')
-    else:
-        invoke = lambda: upgrade.candidate_checks(Path('/stage'), 'example/project')
-    with pytest.raises((ValueError, RuntimeError)) as stopped:
-        invoke()
-    assert stopped.value.stdout == result.stdout and stopped.value.stderr == result.stderr
-    assert stopped.value.capture_bytes == {'stdout': len(result.stdout), 'stderr': len(result.stderr)}
-    assert stopped.value.observation['childExit'] == 0
 
 
 def test_source_tree_semantic_reader_does_not_apply_diagnostic_capture_limit(monkeypatch):

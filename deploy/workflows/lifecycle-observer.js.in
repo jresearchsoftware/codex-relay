@@ -4,7 +4,7 @@ const exactRevision = value => /^[0-9a-f]{40}$/.test(value ?? '') ? value : 'unk
 const report = {
   requested: 'unknown', config: exactRevision(process.env.GITHUB_SHA),
   installed: 'unknown', installedConfig: 'unknown', outcome: 'unknown', terminal: null,
-  message: null, pending: '', oversized: false, transportFailure: false, fullRequired: false,
+  message: null, pending: '', oversized: false, transportFailure: false, diagnosis: null,
   verification: 'unavailable',
   transportFailed(error, phase) {
     this.transportFailure = true;
@@ -38,11 +38,20 @@ const report = {
         }
         const selected = /^RELAY_LIFECYCLE_SELECTED=([0-9a-f]{40});installed=[0-9a-f]{40};consumer=([0-9a-f]{40})$/.exec(line);
         if (selected && selected[2] === this.config) this.requested = selected[1];
-        const deferred = /^RELAY_OWNER_LIFECYCLE_FULL_REQUIRED=([0-9a-f]{40});config=([0-9a-f]{40})$/.exec(line);
-        if (deferred && deferred[2] === this.config) { this.fullRequired = true; this.requested = deferred[1]; }
-        if (line === 'RELAY_OWNER_LIFECYCLE_VERIFICATION=default-model-and-admission-policy;installation-health=not-revalidated') this.verification = 'default-model-and-admission-policy; full installation health not revalidated';
-        const terminal = /^RELAY_OWNER_LIFECYCLE_RESULT=(OPEN|QUIESCED);requested=([0-9a-f]{40});config=([0-9a-f]{40});installed=([0-9a-f]{40});installed_config=([0-9a-f]{40}|unknown)$/.exec(line);
-        if (terminal && terminal[3] === this.config) this.terminal = terminal;
+        if (line.startsWith('RELAY_NATIVE_DIAGNOSIS=')) {
+          try {
+            const receipt = JSON.parse(line.slice('RELAY_NATIVE_DIAGNOSIS='.length));
+            if (receipt.runtime === 'native' && exactRevision(receipt.revision) !== 'unknown'
+                && Object.keys(receipt).every(key => ['runtime', 'revision'].includes(key))) this.diagnosis = receipt.revision;
+          } catch { /* Missing or malformed read-only diagnosis receipt. */ }
+        }
+        const terminal = /^RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested=([0-9a-f]{40});config=([0-9a-f]{40});installed=([0-9a-f]{40});installed_config=([0-9a-f]{40})$/.exec(line);
+        if (terminal && terminal[2] === this.config && terminal[4] === this.config
+            && terminal[1] === terminal[3]) this.terminal = {requested: terminal[1], installed: terminal[3], installedConfig: terminal[4]};
+        const standalone = /^RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested=([0-9a-f]{40});installed=([0-9a-f]{40})$/.exec(line);
+        if (standalone && process.env.EXPECTED_WORKFLOW_CONTRACT && standalone[1] === standalone[2]) {
+          this.terminal = {requested: standalone[1], installed: standalone[2], installedConfig: 'unknown'};
+        }
       }
       this.oversized = false;
     }
@@ -50,30 +59,31 @@ const report = {
   },
   finish(code) {
     if (this.transportFailure) code = 1;
-    if (code !== 0 || !this.terminal) this.verification = 'unavailable';
-    this.outcome = code === 0 ? 'unknown (helper verification receipt unavailable)' : 'failed; installed result unknown';
+    this.verification = 'unavailable';
+    this.outcome = 'failed; installed result unknown';
     if (process.env.RELAY_LIFECYCLE_ACTION === 'diagnose') {
-      if (code === 0 && this.message?.startsWith('Read-only deployment diagnosis.')) {
+      if (code === 0 && this.diagnosis) {
+        this.installed = this.diagnosis;
         this.outcome = 'read-only diagnosis completed';
-        console.log(this.message);
+        this.verification = 'installed source identity; runtime health not revalidated';
       } else {
-        this.outcome = 'failed; diagnostic report unavailable';
-        code = 1;
+        this.outcome = 'failed; diagnostic report unavailable'; code = 1;
       }
-    } else if (code === 0 && this.fullRequired) {
-      this.outcome = 'full Apply required; no component mutation';
     } else if (code === 0 && this.terminal) {
-      this.outcome = this.terminal[1]; this.requested = this.terminal[2];
-      this.installed = this.terminal[4]; this.installedConfig = this.terminal[5];
+      this.outcome = 'VERIFIED'; this.requested = this.terminal.requested;
+      this.installed = this.terminal.installed; this.installedConfig = this.terminal.installedConfig;
+      this.verification = 'Native installed source, configuration and required runtime services';
+    } else if (code === 0) {
+      this.outcome = 'failed; helper verification receipt unavailable'; code = 1;
     }
     return code;
   },
   async write() {
     const summary = process.env.GITHUB_STEP_SUMMARY;
     if (!summary) return;
-    const action = ['apply', 'stop', 'resume', 'recover', 'diagnose'].includes(process.env.RELAY_LIFECYCLE_ACTION) ? process.env.RELAY_LIFECYCLE_ACTION : 'unknown';
+    const action = ['apply', 'recover', 'diagnose'].includes(process.env.RELAY_LIFECYCLE_ACTION) ? process.env.RELAY_LIFECYCLE_ACTION : 'unknown';
     const content = action === 'diagnose' ? `Owner Relay lifecycle: ${this.outcome}\n` :
-      `Owner Relay lifecycle: ${action}\n\n| Evidence | Revision or result |\n| --- | --- |\n| Requested product | ${this.requested} |\n| Requested configuration/workflow | ${this.config} |\n| Verified installed product | ${this.installed} |\n| Verified installed configuration | ${this.installedConfig} |\n| Lifecycle outcome | ${this.outcome} |\n| Verification scope | ${this.fullRequired ? 'selection only; full Apply pending' : this.verification} |\n`;
+      `Owner Relay lifecycle: ${action}\n\n| Evidence | Revision or result |\n| --- | --- |\n| Requested product | ${this.requested} |\n| Requested configuration/workflow | ${this.config} |\n| Verified installed product | ${this.installed} |\n| Verified installed configuration | ${this.installedConfig} |\n| Lifecycle outcome | ${this.outcome} |\n| Verification scope | ${this.verification} |\n`;
     const message = this.message ?? (this.outcome.startsWith('failed') ?
       'The failed predicate and target effects could not be established. Check the original workflow step for a startup or transport error before repeating the operation.' : '');
     const escaped = message.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');

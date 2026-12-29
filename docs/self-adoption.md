@@ -1,236 +1,57 @@
 # Native first-party guidance self-adoption
 
-Relay authors and consumes its product Skill. Portable producer/candidate
-semantics belong to the complete adopted pinned
-[Self Adoption protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/self-adoption.md).
-This document supplies the native materialization, accepted-source binding and
-recovery mechanics. [AGENTS](../AGENTS.md) and the
-[ownership mapping](relay-guidance-ownership.md) bind the other adopted topics.
-
-The first-party `org.jresearch.ai/codex-relay` **12.1.0** candidate uses the
-native export. Registry, slot, lock, boot index and projected native Skill travel
-together. Root [AGENTS](../AGENTS.md) adopts Shared **12.5.2**, independently
-pinned at the exact Git identity in [the identity contract](vibevm.md#selected-immutable-identities).
-The native product's `>=12.1.0` floor covers GH-014 and HC-001–003. Standalone
-and publisher evidence include exact 12.1.0. The
-[release classification](relay-guidance.md#version-and-provenance) explains
-the MINOR from accepted 12.0.0. Frozen 12.0.0 and earlier registry payloads
-preserve their bytes. Source acceptance, publication, installed activation
-and consumer adoption remain separate.
+Relay authors and consumes its product Skill. Complete portable candidate
+semantics belong to the adopted [Self-Adoption protocol](../vibevm/vibedeps/org.jresearch.ai.development-governance/12.5.2/vibevm/vibespecs/protocols/self-adoption.md).
+Root AGENTS and [ownership bindings](relay-guidance-ownership.md) retain authority.
 
 ## Accepted-source binding and ordinary use
 
-A clean accepted checkout provides plain committed files. Codex discovers
-`.agents/skills/codex-relay/SKILL.md`; the boot index independently routes relevant
-work to the compact package pointer and Skill. Unrelated work skips full
-references. Ordinary use needs no materializer, Python, registry, cache, network
-or additional owner command. Checkout/pull advances the accepted ready files.
+Freeze independently accepted source guidance for implementation and review
+before reading candidate AGENTS, boot or Skills. Candidate presence, generation,
+tests and installed probes do not make those rules govern their own execution.
+The current effort freezes `c7460990234cd046b95fe33218a1c0fcc4d83c17`; later
+assignments use their own explicit accepted-source binding. Historical efforts
+retain their recorded pins. No sentence in a candidate substitutes for actual
+client instruction hierarchy or operating-system containment.
 
-Relay's execution binding identifies the independently accepted source commit,
-separately from candidate root/nested AGENTS, boot and Skills. Task #199's execution freezes independently accepted Relay source
-`512b2b5ea2867b92958580f17f6aee24c23b1fba` before candidate edits;
-its historical Skill product-contract baseline was
-`61bfe2be5bdf5632449cd7f544c6c5ba4d4146d4`. Task 57 froze its accepted execution guidance at
-`cfeb633c86408327bf9941a5dfaaa41f98706ac1`. Task 194 freezes accepted guidance
-at `4f0990c4b676a45f7e37d37ecb10fecc871b7a25`; its 7.0.0 artifact uses source-tree
-input hashes and that accepted baseline as provenance context. Candidate schema bytes do not replace the
-accepted guidance governing this execution. These are distinct identities, and the
-candidate cannot replace its own execution/review authority. Task #266's
-accepted 8.0.0 release froze independently accepted guidance at
-`c8e990bef9aabefe9ec0bd74141afdba7d2dfde1`. The accepted 7.0.0 registry is immutable;
-its Task #194 closure and Shared 10.0.0 behavior remains the baseline. Task #266
-changes automatic prose-drift stopping while keeping conservative manual
-predispatch, truthful reporting and actual permission/effect guards. Task and
-Decision requirements govern work and acceptance; manual stop/control is direct
-to Codex and automatic control uses native Actions cancellation/containment,
-with structured holds retained as internal safety guards.
-Task #244's 9.0.0 candidate freezes independently accepted guidance at
-`7f95a60c485ccf40025dae78f652adc8df3b19ea`. Its accepted 8.0.0 registry remains
-immutable. The candidate adds protected causal diagnostics and live lifecycle
-progress, and changes terminal `BLOCKED` Actions results to fail visibly; it does
-not activate that candidate guidance in the implementing session.
-
-Task #273 freezes accepted PR #277's integrated guidance at
-`95b374b9a575810b4253db46adbe1618b82afd89` before reading 12.1.0 candidate routes.
-Its generated 10.0.0 package remains a candidate until independent acceptance
-and integration. Historical and admitted guidance stay at their selected
-revisions.
-
-Task #295 freezes the independently accepted PR #291 integration
-`3337e74b4a54846122eac9dc2111781b8a1056a7` with its Shared 12.1.0
-development lock before editing candidate routes. Shared 12.5.0 is the proposed
-development selection. The projected native Relay Skill still comes from the
-same 10.0.0 package and reads the selected Shared slot through the root lock.
-Step 2 also selects VibeVM 1.0.12 and both Landscape 1.1.0 flows. It preserves
-the admitted starting head as the Step 1 frontier and the accepted source above
-as its guidance baseline.
-
-Task #234 Step 5 uses accepted source
-`45fd525d8e040b1235858001c0eb2bd573286c10` for its execution guidance. Its 11.0.0
-candidate delivers the TEST policy correction from Issue #297. The trusted
-Task Decision supplies authority for Step 5 TEST operations while the candidate
-is in development.
-
-Task #303 freezes accepted guidance at
-`057219dbe733bbdc76baed703d2aad46c0af388e`. The 11.0.1 candidate clarifies
-owner-authorized ready command dispatch and verification of the original launch.
-The 11.0.0 registry payload remains frozen at its first accepted integration.
-
-Task #305 also freezes its execution guidance at
-`057219dbe733bbdc76baed703d2aad46c0af388e`. The 11.1.0 package uses
-the separately accepted 11.0.1 delivery from PR #304
-(`275892d8c79469974259e48583ca1bd60f881970`) as its provenance baseline.
-
-Task #242 freezes accepted Relay 11.1.0 at
-`0360d70bcbff957b3d1eff8bb4855687181d9a27` for execution guidance and package provenance.
-
-Task #310 freezes independently accepted PR #309 integration
-`9df7cd70e8b863a377c02c12c89668679502f8cc` for execution guidance and 11.2.0
-package provenance.
-
-Task #333 freezes accepted PR #329 integration
-`e927dfcbc72b3168f8895199c3c4781279e3db48` for execution guidance and
-11.3.0 candidate provenance.
-
-Task #307 freezes accepted source `ccab46f17685ff558a8ed957447543dbffd9e819`
-for execution guidance and the 11.4.0 candidate provenance.
-
-Use supported Git/file reads, for example
-`git show <accepted-sha>:AGENTS.md`, then the accepted index and relevant routes.
-An already supplied frozen accepted snapshot is equivalent. Preserve system/
-developer instructions and current admitted Task authority. File qualification
-proves neither actual model traversal nor isolation from arbitrary candidate code.
+A clean accepted checkout contains complete source-controlled ready files:
+manifest/lock, first-party registry, selected slots/receipts, boot routes and
+projected Skill. Ordinary use reads them offline. No materializer, registry,
+cache, network or owner startup command is required. Native Skill protocol
+routing uses the consumer's reviewed lock and selected Shared slot; standalone
+has an attributed immutable snapshot. Publisher closure is not consumer policy.
 
 ## Deliberate source maintenance
 
-Author the Skill under `packages/codex-relay/skill` and select truthful immutable
-identities in `guidance/source.json`. During admitted maintenance, use the
-hash-checked executable from the [development pin](../toolchain/vibevm-development.json):
+The authored Skill lives at `packages/codex-relay/skill`. Use
+`scripts/build-relay-guidance.py` and `scripts/prepare-relay-self-adoption.py`
+through their documented maintenance interface to build and project a candidate.
+Edit canonical sources, never materialized `vibedeps` or the generated projected
+Skill. Review source, generated inventory, full payload, provenance and semantic
+coverage together. Preserve consumer/local overlays and frozen releases.
 
-```sh
-python3 scripts/build-relay-guidance.py
-python3 scripts/prepare-relay-self-adoption.py
-/absolute/path/to/pinned/vibe --json install --no-default-registry --assume-yes
-/absolute/path/to/pinned/vibe --offline --json skill install \
-  --skill codex-relay --agent codex --scope project --yes
-python3 scripts/prepare-relay-self-adoption.py --check
-python3 scripts/qualify-vibevm.py
-```
-
-For a project-only Shared update or root Landscape flow integration, use the
-existing frozen builder/registry `--check` modes; no Relay artifact generation
-or version change is needed. The [Landscape integration](vibevm.md#landscape-flows-and-local-adoption)
-is root development guidance outside the standalone Skill and release-evidence
-closure. Its installed boot/AGENTS routes remain candidate data until accepted;
-continue under the independently frozen admitted guidance. Native root install
-produces its lock, slots/receipts and INDEX together. Run explicit Skill
-projection in a disposable copy for qualification. With 1.0.12, projection
-consumes the committed schema-1 seed and stores absolute activation state in
-ignored `.vibe/package-skills.toml`. Keep the portable seed and verified Skill
-bytes in Git for fresh checkouts.
-The single `build-relay-guidance.py` builder reads the pinned Shared 12.1.0
-release-evidence slot directly under `guidance/dependency-closure`; it needs no
-disposable input adapter or unselected root slot. This retains the accepted
-builder provenance mechanism while preserving frozen older registry payloads. The active root policy graph selects Shared 12.5.2.
-The verifier
-compares the complete standalone snapshot with its own accepted distribution
-and separately validates the root consumer lock/slot. Native install prunes retired active slots. Git and the frozen registry
-retain the previous selected payloads.
-
-For the 10.0.0 to 11.0.0 transition, VibeVM 1.0.12 refused the held version
-on plain install. A fresh native solve in staging, with the old lock set aside,
-resolved the exact root requirements. Preserve any historical tracked slot that
-native pruning removes. Migrate the old portable Skill seed while its provider
-is still selected. If the graph has already moved and projection refuses the
-older seed, compare the existing projection with its accepted inventory and
-move only the verified managed files and seed to staging before a clean native
-projection. Keep the portable seed with relative paths and hashes from the
-verified projected files, and preserve local additions.
-
-`prepare-relay-self-adoption.py` stages/checks the selected deterministic VPM
-export at `vibevm/vibepacks/org.jresearch.ai/codex-relay/v12.1.0`. It performs no
-resolution or Skill installation and preserves/reports unknown files. It does
-not rewrite frozen accepted versions through `v12.0.0`. Native VibeVM
-owns slot, lock, index,
-managed agent blocks and Skill receipt. Review generated and authored changes
-in the same source candidate; [relay-guidance.md](relay-guidance.md) covers the
-standalone export and external consumer instructions.
-
-The root relative `[[registry]]` composes local first-party discovery with the
-explicit anonymous Shared Git root. **Do not pass `--registry`**: The retained mixed-graph interface
-bypasses Git-source composition in that mode and cannot resolve this mixed graph.
-Initial acquisition may contact the pinned public commit; cold offline resolution
-with an empty cache is not promised. Existing-slot reinstall, retained-file reads
-and Skill projection are the bounded offline paths.
-
-The first-party native `source_url` records the generating checkout's absolute
-registry location. Ordinary offline reading and native offline reinstall can use
-the retained slots after relocation. VibeVM 1.0.12's default install replays the
-recorded location, so its missing-source check still warns afterward. For
-deliberate native maintenance, make a disposable staging copy, set aside its
-old lock and run the native install from its exact root requirements. Compare
-with the previous lock and ready files before taking any maintenance outputs
-back. In a relocation-only solve, the graph, hashes and ready bytes stay the
-same, and the local URL and generation timestamp can change. Keep the old lock
-and ready outputs in accepted Git for rollback. The qualification probe confirms
-the warning before the fresh solve and its absence afterward.
+Guidance 13.0.0 is a breaking candidate from 12.1.0: Controller/legacy Writer
+and Rust Reviewer MCP retire together under #414. Both App identities, Native
+Broker, CLI, Standard/Privileged App Servers, worktrees, independent review,
+required runners and paired refresh remain. Consumer role migration #367/#413
+is separate and no candidate B is adopted. See [retirement obligations](legacy-retirement.md).
+Generation changes neither installed services nor consumer authority.
 
 ## Qualification, failure and rollback
 
-The structural verifier binds the exact project requirements, the native
-Shared lower bound, selected Shared payload/receipt, first-party native
-export/registry/slot equality, native metadata, boot order, managed blocks and
-project Skill/receipt. The full pinned 12.1.0 publisher snapshot remains inert
-in the first-party package and the active native route selects Shared 12.5.2. It checks that native shared routing reads this project's
-selected dependency rather than a standalone bundle. A native install/check exit
-code alone cannot establish those invariants. Use the existing checks:
+Run current guidance regeneration/integrity and route checks with the applicable
+candidate set in [CONTRIBUTING](../CONTRIBUTING.md). Use bounded structural probes
+by default and isolated candidate-guidance clients when actual model behavior
+matters. Distinguish source/discovery evidence from client traversal/compliance,
+installed access and independent acceptance. Disclose unavailable paths.
 
-```sh
-python3 scripts/test-qualify-vibevm.py
-python3 scripts/qualify-vibevm.py --vibe /absolute/path/to/pinned/vibe
-```
+Do not activate partial/corrupt materialization or use another bundled snapshot
+as a fallback. Restore accepted source/lock/slots/routes/projected Skill together
+through ordinary Git recovery while preserving unrelated work. Retry supported
+maintenance only after the actual failure is resolved. No runtime policy resolver,
+repair daemon, update ledger or extra acceptance gate is introduced.
 
-The optional native probe uses isolated disposable storage and preserves human
-text around managed blocks. It sets `VIBE_NO_DEFAULT_REGISTRY=1` as well as
-`--no-default-registry` to isolate default registry seeding. The probe verifies that no global
-registry was created while retaining the project-local producer registry,
-pinned Git sources, relocation repair and clean-install checks. `--project-root <complete-ready-copy>` qualifies a
-complete fixture when the actual destination is unavailable; it does not prove
-missing outputs exist in the governed checkout. The existing
-`qualify-relay-guidance-vpm.py` covers delivery-specific content and shared
-routing, product contract parity, selected-version update/rollback, repeated/
-offline projection, drift, collisions and removal.
-Actual results and limitations remain candidate evidence, not claims implied by
-these instructions.
-
-Recover missing/corrupt outputs from the frozen accepted Git revision. Native
-`vibe --offline reinstall . --assume-yes` rebuilds boot from retained slots; it
-does not promise fresh acquisition or changed same-version adoption. Deliberate
-changes need a truthful selected version and source/generated comparison.
-
-Rollback restores accepted authored inputs, registry, manifest, lock, slots,
-boot and Skill together through Git. It needs no network or materializer.
-Preserve local overlays and unrelated Skills; investigate drift/collisions.
-If the actual native destination is inaccessible, report the missing projection
-and preserve useful source work. Do not change protected permissions, switch
-client scope or claim a fixture completed the actual checkout.
-
-Pinned Codex 0.160.0 `workspace-write` protects the workspace-root `.agents`
-path, even when absent. A projection `EROFS` there does not establish a read-only
-checkout or collector failure. Until the owner-selected native Full Access
-launcher is qualified and adopted on the installation, actual projection needs
-an authorized manual checkout. Do not change a retained attempt's permissions
-to bypass the failure. A nested disposable
-fixture can qualify projection without claiming checkout adoption. Existing
-projected guidance remains readable. The optional
-[native filesystem probe](codex/cli-integration.md#native-filesystem-probe)
-distinguishes these cases without a model call.
-
-Intentional Shared dependency updates require assessment of the used protocol
-semantics, applicability, exceptions and Relay bindings. Compatible or irrelevant
-updates do not require a Relay Skill release; a new Shared major alone does not
-change that. See the [compatibility assessment](relay-skill-compatibility.md) and
-[delivery contract](relay-guidance.md).
-
-Self-adoption machinery does not perform external publication, client-settings
-updates, deployment, merge, independent approval or Issue closure.
+Source acceptance, external publication, installed activation and consumer
+adoption remain separate. Earlier self-adoption identities and evidence remain
+in [the accepted pre-retirement record](https://github.com/jresearchsoftware/codex-relay/blob/c7460990234cd046b95fe33218a1c0fcc4d83c17/docs/self-adoption.md)
+and immutable dated reports. They authorize no current legacy execution.

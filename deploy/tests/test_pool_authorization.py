@@ -116,12 +116,11 @@ class GitHub:
         if path.endswith('/201'): return {'id':201,'app_id':101,'account':{'login':'example-org','type':'Organization'},'permissions':{PERMISSION:'write'}}
         require(body=={'permissions':{PERMISSION:'write'}},'PERMISSION_UNPROVEN')
         return {'token':'synthetic-target-only-token','permissions':{PERMISSION:'write'},'expires_at':(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()}
-    def qualify(self, contract): require(self.token=='synthetic-target-only-token','TOKEN_UNPROVEN')
+    def qualify(self, contract, **kwargs): require(self.token=='synthetic-target-only-token','TOKEN_UNPROVEN')
 '''
-        sources['serial_pool_installation'] = 'def preflight(config, github, digest): return None\n'
         value['contract'] = contract
         payload = json.dumps({'config': value, 'contract': contract, 'sources': sources,
-                              'targetDigest': 'b' * 64, 'action': 'preflight'})
+                              'action': 'preflight'})
         assert key.read_text() not in payload and 'authorization' not in json.loads(payload)
         result = ansible_transport.run_target({'user': 'root', 'host': 'synthetic-target.invalid', 'connection': 'local'},
             None, ['/usr/bin/python3', '-I', '-c', managed_pool_transport.OWNER_POOL_SCRIPT],

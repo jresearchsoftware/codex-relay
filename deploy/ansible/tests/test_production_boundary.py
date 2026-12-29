@@ -31,26 +31,11 @@ def privileged_linux_fixture_available():
     )
 
 
-def activation_invocation_allowed(phase, authorized, requested_head, reviewed_head, dirty, target_set, endpoint_overrides):
-    return (
-        phase == "activate"
-        and authorized
-        and not dirty
-        and requested_head == reviewed_head
-        and target_set == {PRODUCTION_HOST}
-        and not endpoint_overrides
-    )
 
 
 class ProductionBoundaryTests(unittest.TestCase):
     def setUp(self):
         self.group_vars = (ROOT / "group_vars" / "all.yml").read_text(encoding="utf-8")
-        self.preflight = (ROOT / "roles" / "relay_preflight" / "tasks" / "main.yml").read_text(encoding="utf-8")
-        self.site = (ROOT / "site.yml").read_text(encoding="utf-8")
-        self.reviewer_bind = (ROOT / "roles" / "relay_reviewer_bind" / "tasks" / "main.yml").read_text(encoding="utf-8")
-        self.reviewer_config = (ROOT / "roles" / "relay_runtime" / "templates" / "reviewer-mcp.json.j2").read_text(encoding="utf-8")
-        self.reviewer_source = (ROOT.parents[1] / "reviewer" / "src" / "main.rs").read_text(encoding="utf-8")
-        self.helper = (ROOT / "roles" / "relay_runtime" / "templates" / "relay-credential-provision.j2").read_text(encoding="utf-8")
         self.runner = (ROOT / "roles" / "relay_runner" / "tasks" / "main.yml").read_text(encoding="utf-8")
         self.local_apply = (ROOT / "roles" / "relay_runner" / "templates" / "relay-production-local-apply.j2").read_text(encoding="utf-8")
         self.local_apply_sudoers = (ROOT / "roles" / "relay_runner" / "templates" / "relay-production-local-apply.sudoers.j2").read_text(encoding="utf-8")
@@ -58,26 +43,6 @@ class ProductionBoundaryTests(unittest.TestCase):
 
 
 
-    def test_activation_phase_rejects_dirty_head_target_and_ssh_override_cases(self):
-        admitted = dict(
-            phase="activate",
-            authorized=True,
-            requested_head="a" * 40,
-            reviewed_head="a" * 40,
-            dirty=False,
-            target_set={PRODUCTION_HOST},
-            endpoint_overrides=False,
-        )
-        self.assertTrue(activation_invocation_allowed(**admitted))
-        for mutation in (
-            {"dirty": True},
-            {"requested_head": "b" * 40},
-            {"target_set": {"198.51.100.10"}},
-            {"endpoint_overrides": True},
-            {"authorized": False},
-        ):
-            case = {**admitted, **mutation}
-            self.assertFalse(activation_invocation_allowed(**case), mutation)
 
 
 
@@ -106,8 +71,7 @@ class ProductionBoundaryTests(unittest.TestCase):
         self.assertTrue(writable["qualification"] <= writable["production"])
         for policy in policies.values():
             for directive in ("ProtectSystem=strict", "ProtectHome=true", "PrivateTmp=true",
-                              "User=/fixture/relay_runner_user", "Group=/fixture/relay_runner_group",
-                              "ReadOnlyPaths=/fixture/relay_writer_credential_root"):
+                              "User=/fixture/relay_runner_user", "Group=/fixture/relay_runner_group"):
                 self.assertIn(directive, policy.splitlines())
         self.assertIn("mode: '0700'", self.local_apply_tasks)
         self.assertIn("owner: root\n    group: root\n    mode: '0700'", self.local_apply_tasks)
@@ -276,35 +240,9 @@ class ProductionBoundaryTests(unittest.TestCase):
                 )
 
 
-    def test_production_credential_gate_includes_codex_token_without_secret_channels(self):
-        for marker in (
-            "relay_deployment_profile }}' = 'production'",
-            "relay_codex_access_token_file",
-            "stty -echo </dev/tty",
-            "CREDENTIAL_PROVISIONING_CODEX_TOKEN_EMPTY",
-            "CREDENTIAL_PROVISIONING_CODEX_TOKEN_INPUT_FAILED",
-            "CREDENTIAL_PROVISIONING_CODEX_TOKEN_READY",
-            "CREDENTIAL_PROVISIONING_READY",
-        ):
-            self.assertIn(marker, self.helper)
-        self.assertNotIn("--token", self.helper)
-        self.assertNotIn("GITHUB_TOKEN=", self.helper)
 
 
 
-    def test_retired_unix_transport_is_not_a_configurable_runtime_surface(self):
-        for active_text in (self.group_vars, self.reviewer_bind, self.reviewer_config):
-            for forbidden in (
-                "relay_reviewer_socket_path",
-                "REVIEWER_MCP_SOCKET",
-                "a_only_unix_socket",
-                "proxy_pass http://unix:",
-            ):
-                self.assertNotIn(forbidden, active_text)
-            self.assertNotRegex(active_text, r"\bmcp\.sock\b")
-        self.assertNotIn("UnixListener", self.reviewer_source)
-        self.assertNotIn("REVIEWER_MCP_HOST", self.reviewer_source)
-        self.assertIn("bind_socket", self.reviewer_source)
 
 
 if __name__ == "__main__":

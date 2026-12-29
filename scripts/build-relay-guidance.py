@@ -78,8 +78,7 @@ def assemble(root=ROOT):
     if "SKILL.md" not in skill:
         raise ValueError("Missing canonical native Skill source")
     source_files = {"packages/codex-relay/skill/" + key: digest(value) for key, value in skill.items()}
-    for path in ("contracts/src/github-authority-v4.json", "contracts/src/github-authority-v1.json",
-                 "deploy/workflows/contract.json", "toolchain/vibevm.json"):
+    for path in ("deploy/workflows/contract.json", "toolchain/vibevm.json"):
         # New source-tree releases freeze actual input hashes in provenance;
         # contract_revision identifies their independently accepted baseline.
         # Historical artifacts retain their exact Git-pinned behavior.
@@ -94,7 +93,7 @@ def assemble(root=ROOT):
         source_files[path] = digest(data)
     workflow = json.loads(skill["references/product/contract.json"])
     if (metadata["workflow_contract"] != workflow["parallelWorkflowContract"] or
-            metadata["serial_workflow_contract"] != workflow["workflowContract"]):
+            metadata["workflow_contract"] != workflow["workflowContract"]):
         raise ValueError("Workflow pins differ from the selected accepted Relay contract")
     installer = (root / "guidance/project.py").read_bytes()
     source_files["guidance/project.py"] = digest(installer)
@@ -164,7 +163,7 @@ For Relay Task authoring, execution, results, review or continuation, read the
 versioned [Codex Relay Skill](../../../skill/SKILL.md) and only its relevant
 references. Unrelated work skips it. This route grants no execution, publication,
 review, merge, closure or deployment authority; preserve local instructions and
-the live Task's admitted authority.
+the current assignment's authority.
 
 When changing or reviewing this producer's own guidance, use the independently
 accepted main guidance frozen before reading candidate routes. Candidate Skill,
@@ -214,9 +213,18 @@ def build(root=ROOT, check=False):
                      if actual.get(name) != expected.get(name))
     if not check:
         unknown = sorted(actual.keys() - expected.keys())
-        if unknown:
+        retired = [name for name in unknown if name.endswith((
+            '/references/product/github-authority-v1.json', '/references/product/github-authority-v4.json'))]
+        if set(unknown) != set(retired):
             raise ValueError('Preserve unexpected guidance artifacts: ' + ', '.join(unknown))
-        materialize({name: expected[name] for name in changed}, output)
+        for name in retired:
+            prefix, relative = name.split('/references/', 1)
+            provenance = json.loads(actual[prefix + '/PROVENANCE.json'])
+            if provenance['files'].get('references/' + relative) != digest(actual[name]):
+                raise ValueError('Retired managed artifact drift: ' + name)
+        for name in retired:
+            (output / name).unlink()
+        materialize({name: expected[name] for name in changed if name in expected}, output)
     return {'guidance': ('FAIL' if changed else 'PASS') if check else 'GENERATED',
             'changed': changed, 'files': len(expected)}
 

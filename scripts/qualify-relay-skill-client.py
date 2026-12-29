@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -15,7 +16,13 @@ import threading
 import time
 
 
-VERSION = "codex-cli 0.162.1"
+ROOT = Path(__file__).resolve().parents[1]
+# One actual deployment pin owns both App Server and standalone CLI probes.
+_PIN = re.search(r"^relay_codex_cli_version: '([0-9]+\.[0-9]+\.[0-9]+)'$",
+                 (ROOT / 'deploy/ansible/group_vars/all.yml').read_text(), re.M)
+if not _PIN:
+    raise RuntimeError('Selected Codex CLI version is unavailable')
+VERSION = 'codex-cli ' + _PIN[1]
 NAME = "codex-relay"
 
 
@@ -242,7 +249,7 @@ def qualify(binary, skill):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--codex", required=True, type=Path, help="native Codex 0.162.1 executable")
+    parser.add_argument("--codex", required=True, type=Path, help="native Codex executable matching the current deployment CLI pin")
     parser.add_argument("--skill", required=True, type=Path, help="standalone codex-relay artifact directory")
     args = parser.parse_args()
     try:

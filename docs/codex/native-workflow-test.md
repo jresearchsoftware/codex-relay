@@ -38,7 +38,7 @@ retained assignment and next authorized action.
 | Fresh, unassigned root in Privileged Debian | Task Coordinator. Wait for one explicit work assignment. The target supplies no Task authority. |
 | Fresh, unassigned root in another or unknown project environment | Project Manager. |
 | Explicit Project Manager in Debian | Project Manager remains the owner's contact and uses the supported workflow for authorized delegated work. |
-| Bound Native handoff or Controller admission | Follow the supplied assignment and its original route. |
+| Bound Native handoff or unresolved historical operation | Follow the supplied assignment and its original route. |
 | Native child explicitly assigned Developer | Developer follows the caller's assignment. |
 | Reopened Project Manager conversation on Debian | Retain Project Manager and the original assignment. |
 | Active Windows Project Manager runs a WSL or SSH command | Keep the current role and assignment. |
@@ -57,7 +57,7 @@ observable result. Keep fixture responses separate from actual native effects.
 | Routine and advisory work | Discover all six role definitions. Run Task Coordinator–Developer–Reviewer without consultants. For separate technical and operator-cost questions, observe Architect and BigBoss answering the question owner, who retains the disposition. |
 | Unproductive or partial return | Task Coordinator asks Developer for the consequential gap without repeating the investigation. Developer accounts for an affected caller. Reviewer examines an independent risk after finding the first defect. |
 | Active, repeated and late clarification | Project Manager forwards to the original Task Coordinator, who acknowledges receipt and checks Developer understanding. Update the representative suite requested for two targets at one revision. Verify duplicate reuse and reconcile a late change against exact-head evidence before review. Include direct owner clarification to Task Coordinator. |
-| Interrupted return and rollback | Read back the original thread, branch, PR and review records before another effect. Recover the return once. Resume Native for new agreed work and retain existing Native and Controller assignments under their original terms. |
+| Interrupted return and rollback | Read back the original thread, branch, PR and review records before another effect. Recover the return once. Resume Native for new agreed work and retain original assignment authority and unresolved historical obligations. |
 
 For a representative correction, give Developer a baseline failure and a
 working indirect consumer. Give Reviewer a primary log and two findings,
@@ -96,9 +96,9 @@ fixture Issue's closure policy separately. Exercise a failed root refresh with
 a successful merge and recover only the refresh. Preserve a blocked handoff
 and record any missing capability rather than declaring the sequence passed.
 
-Before testing recovery, record the existing Native and Controller work
+Before testing recovery, record existing Native work and unresolved historical operations
 frontiers. Confirm a subsequent unqualified agreed assignment follows Native,
-while retained Controller work uses its original contract. Runtime removal or
+while historical work keeps its original source. Shared runtime withdrawal or
 a future route change needs its own accepted authority. Retain the original threads, PRs,
 review records and useful commits in both workflows. Record test evidence and
 limits using existing repository and conversation records.
@@ -166,7 +166,7 @@ provider semantics; they cannot establish a role's judgment or Windows wake.
 | Duplicate, stale or mismatched callback | PM reconciles the original assignment and previous actions; does not repeat publication, launch, review or integration. Payload routing claims do not replace native origin. |
 | Authorized continuation after handback | Read the actual continuation work turn, register a fresh watch there and cancel an obsolete watch when appropriate. The prior final marker cannot satisfy the new anchor. |
 | Missing Skill, denied send, unavailable/ambiguous dispatcher, lost context/watch or unmarked failed/interrupted turn | Explain the observed gap; execution continues. PM reads original work manually and re-registers outstanding work after reconciliation when available and authorized. No new service, persistence or schedule. |
-| Controller automatic or manual assignment | Neither automatic WATCH nor the Native handback marker is introduced; original Controller result, monitoring and recovery routes remain unchanged. |
+| Unresolved historical Controller/manual operation | Do not introduce Native WATCH/handback as a substitute for its original result; reconcile it before withdrawing its runtime. |
 
 For example, the following synthetic Native final returns a decision to PM;
 its prose still needs the actual evidence for that assignment:

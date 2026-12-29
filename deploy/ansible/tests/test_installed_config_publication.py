@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import stat
 import subprocess
@@ -44,6 +45,7 @@ def run_publication(fixture, *, check=False, variables=None, before=(), after=()
     root = fixture['root']
     values = {
         'relay_release_path': str(fixture['release']),
+        'relay_native_phase': 'stage',
         'relay_installed_deployment_config': fixture['raw'],
         'relay_installed_deployment_config_sha256': hashlib.sha256(fixture['raw'].encode()).hexdigest(),
         'ansible_remote_tmp': str(root / 'remote-tmp'),
@@ -126,22 +128,18 @@ def test_input_digest_mismatch_publishes_nothing_and_hides_content(publication):
 def test_interruption_after_snapshot_preserves_operation_record(publication):
     publication['release'].mkdir(parents=True)
     record = publication['root'] / 'operation.json'
-    variables = {
-        'relay_deployment_profile': 'production', 'relay_local_apply_source': 'installed',
-        'relay_production_operation_phase': 'apply', 'relay_production_operation_target_head': HEAD,
-        'relay_production_operation_active_phase': 'apply', 'relay_production_operation_active_head': HEAD,
-        'relay_production_operation_recovery_required': False,
-        'relay_production_operation_record_path': str(record),
-        'relay_production_operation_lock_path': str(publication['root'] / 'operation.lock'),
-        'relay_production_operation_schema_version': '1',
-    }
-    result = run_publication(publication, variables=variables,
-        before=[{'ansible.builtin.include_tasks': str(ROOT / 'tasks/production-operation-state-begin.yml')}],
+    operation = {'schemaVersion': '2', 'state': 'RECOVERY_REQUIRED', 'phase': 'apply',
+        'target_head': HEAD, 'operationId': '12345678-1234-1234-1234-123456789abc',
+        'configSha256': 'b' * 64, 'previousRevision': 'none', 'previousActive': {}, 'previousConfig': None}
+    runpy.run_path(str(ROOT.parent / 'native_operation.py'))['validate'](operation)
+    raw = json.dumps(operation) + '\n'
+    record.write_text(raw)
+    record.chmod(0o600)
+    before = metadata(record)
+    result = run_publication(publication,
         after=[{'ansible.builtin.fail': {'msg': 'FIXTURE_INTERRUPTED_AFTER_SNAPSHOT'}}])
     assert result.returncode != 0
     assert 'FIXTURE_INTERRUPTED_AFTER_SNAPSHOT' in result.stdout + result.stderr
     assert publication['snapshot'].read_bytes() == publication['raw'].encode()
-    assert json.loads(record.read_text()) == {
-        'schemaVersion': '1', 'state': 'RECOVERY_REQUIRED', 'phase': 'apply', 'target_head': HEAD,
-    }
+    assert record.read_text() == raw and metadata(record) == before
     assert stat.S_IMODE(record.stat().st_mode) == 0o600

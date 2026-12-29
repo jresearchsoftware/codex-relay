@@ -40,3 +40,48 @@ def test_foreign_manual_socket_cannot_be_adopted_for_withdrawal(original,fault):
     elif fault=='comment-only':rendered='# /opt/fixture\n[Socket]\nListenStream=/run/foreign.sock\n'
     else:unit='foreign-relay-manual-outcome.socket'
     assert not transition.legacy_unit_owned(context,unit,rendered)
+
+
+def test_original_settings_and_successful_reserved_history_remain_available(tmp_path):
+    import hashlib,json,os,sqlite3,tempfile
+    if os.getuid()!=0:pytest.skip('root protected migration archive')
+    with tempfile.TemporaryDirectory(prefix='legacy-settings-',dir='/run') as directory:
+        root=Path(directory)
+        config=root/'etc/fixture';config.mkdir(parents=True)
+        (root/'etc/systemd/system').mkdir(parents=True)
+        (config/'consumer.json').write_text('{"original":"installation binding"}')
+        (config/'reviewer-mcp.json').write_text('{"original":"protected runtime"}')
+        for path in config.iterdir():path.chmod(0o600)
+        database=root/'var/lib/fixture/reviewer/reviewer-relay.sqlite3';database.parent.mkdir(parents=True)
+        with sqlite3.connect(database) as connection:
+            connection.execute('CREATE TABLE operations(operation_id TEXT,status TEXT)')
+            connection.execute('INSERT INTO operations VALUES (?,?)',('successful-replay-reservation','RESERVED'))
+        before=hashlib.sha256(database.read_bytes()).hexdigest()
+        context={'revision':BASELINE,'manifest':{'gitTree':'b'*40},'install':Path('/opt/fixture'),
+                 'source':Path('/opt/fixture/releases')/BASELINE/'reviewed-source','config':{'environment':{}}}
+        transition.archive_legacy_settings(context,root=root)
+        archive=transition.retirement_root(context,root)
+        assert (archive/'files/config/consumer.json').read_bytes()==(config/'consumer.json').read_bytes()
+        assert (archive/'files/config/reviewer-mcp.json').read_bytes()==(config/'reviewer-mcp.json').read_bytes()
+        # Ordinary successful RESERVED history neither becomes a live counter
+        # nor gets rewritten by this migration. Original recovery inputs remain.
+        assert hashlib.sha256(database.read_bytes()).hexdigest()==before
+        (config/'consumer.json').unlink();(config/'reviewer-mcp.json').unlink()
+        transition.archive_legacy_settings(context,root=root)
+        assert hashlib.sha256(database.read_bytes()).hexdigest()==before
+        manifest=json.loads((archive/'manifest.json').read_text())
+        assert manifest['publicationCompletion']=='not-inferred-from-containment'
+
+
+def test_a_live_original_manual_publication_is_held_without_killing_it(monkeypatch):
+    from types import SimpleNamespace
+    calls=[]
+    context={'install':Path('/opt/fixture')}
+    def command(argv,**options):
+        calls.append(argv)
+        return SimpleNamespace(stdout=b'fixture-relay-manual-outcome@1.service loaded active running original publication\n')
+    monkeypatch.setattr(transition.maintenance,'command',command)
+    monkeypatch.setattr(transition.maintenance,'service',lambda unit:{'ActiveState':'active','MainPID':'123','ControlPID':'0'})
+    with pytest.raises(ValueError,match='LEGACY_PUBLICATION_PROCESS_UNSETTLED'):
+        transition.manual_publication_processes_stopped(context)
+    assert len(calls)==1 and 'list-units' in calls[0]

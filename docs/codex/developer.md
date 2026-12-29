@@ -9,7 +9,6 @@ and evidence decisions. Mechanical work and routine readback can proceed directl
 After accepted boot, resolve the [workflow](native-workflow.md#route-and-authority)
 and prioritize RA-002–006, CD-003–004 and PC-009–014 before planning. Read
 the complete triggered protocols through [AGENTS](../../AGENTS.md).
-For Controller, also prioritize TH-018 and use the admitted result route.
 For Native, apply the PR and handback evidence requirements below through the
 local Native procedure.
 Trace each changed behavior through its normal entry point, indirect consumers
@@ -32,13 +31,13 @@ final approval. Coordinator checks sufficiency without routine duplicate polling
 Use the installed `relay-native-github writer <owner/repo> ...` client; the
 [canonical Writer example](../../deploy/native-github/README.md#developer-publish-and-complete-the-handoff)
 covers Draft creation or reuse, durable evidence and Ready readback. This direct
-Native path needs neither Controller admission nor Reviewer MCP. Broker access
+Native path publishes ordinary GitHub records. Broker access
 authenticates the selected App and repository; it supplies no Task, publication
 or review authority. For a no-PR result return the actual report or operational evidence without an
 artificial PR or commit. For multiple PRs identify each exact result and handoff;
 each code change needs independent review. Preserve the assignment and leave independent acceptance
 to the separately assigned Reviewer.
-Retained Controller assignments below use their original bindings. Native
+Native
 corrections reuse this Developer, branch and PR by default, re-enter Draft before
 source changes and obtain renewed review of the complete updated head.
 
@@ -63,25 +62,4 @@ warning evidence explicitly.
 A native `developer` assignment supplies only its stated authority. Use the
 assigned workspace and coordinate overlapping writes with the caller. A
 read-only assignment can return findings directly through Codex. The role
-supplies no Relay admission, Step, credentials, publication or independent
-acceptance authority.
-
-A native Developer in a Controller-governed Task Coordinator attempt receives
-the original assignment including its admitted profile, Task/Step, authority, scope and
-authorized checkout. Implement and validate there. Preserve the useful Git
-result and return a substantive report and supporting evidence directly to
-Task Coordinator through native collaboration. Include the work delivered,
-validation and unresolved limitations. Task Coordinator handles the
-disposition, and the original Controller attempt's Writer handles publication.
-Subsequent technical consultation can go directly to the Developer where the client
-supports it. When technical work needs an Architect and the role and
-consultation are authorized, bring the question and its evidence directly
-to the Architect, resolve follow-ups and return the disposition.
-
-A governed Developer execution uses its admitted CLI, App Server or manual
-handoff. Its actual profile, Task/Step, authority, checkout and result format
-come from that handoff and Relay's [execution contract](../../controller/README.md).
-Follow them in the admitted session without starting a second Developer
-execution to select this role. Writer handles governed publication, and the
-Reviewer independently assesses the exact result. Historical handoffs retain
-their original bindings.
+supplies no credentials, publication or independent acceptance authority.

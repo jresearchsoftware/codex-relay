@@ -4,8 +4,8 @@ Relay selects Shared Governance **12.5.2** for project-wide adoption under
 [Task #325](https://github.com/jresearchsoftware/codex-relay/issues/325).
 Human-owned [AGENTS](../AGENTS.md) adopts all eleven complete topics and the
 [ownership mapping](relay-guidance-ownership.md) retains native actors, trust
-boundaries, local-only SI adoption and the qualified legacy transition.
-Relay **11.4.0** has a native floor of **`>=12.1.0`** and carries exact 12.1.0
+boundaries, local-only SI adoption and historical withdrawal obligations.
+Relay **13.0.0** has a native floor of **`>=12.1.0`** and carries exact 12.1.0
 standalone and publisher evidence. The
 [compatibility assessment](relay-skill-compatibility.md#task-325-shared-1250-through-1252)
 explains this development dependency update. Candidate guidance remains
@@ -43,9 +43,8 @@ The Shared boot pointer routes proportional controls, requirement authority,
 package versioning, Task handoff, producer self-adoption, GitHub repository
 governance, independent review, contract/decision maintenance, context
 loading, Small Improvements and human command interaction. Read each complete topic when its trigger applies; unrelated work
-skips it. Shared meanings have one canonical owner. Native Task/Decision/CR,
-admission, Writer/Reviewer publication, exact-result identity and protected
-operations remain Relay product mechanisms.
+skips it. Shared meanings have one canonical owner. Native assignment, explicit App publication, exact-result identity and protected
+operations remain Relay-owned. Retired Controller machinery is not a current route.
 
 VibeVM 1.0.12 emits `kind = "static"` for these short package pointers,
 including packages that declare `boot_snippet.link = "dynamic"`. The pointers
@@ -88,15 +87,15 @@ Markdown reading supplies the relevant detail, not an executable loader:
 | Substantial Relay work, Subagents On, Task/runtime permit delegation | Complete adopted subagent policy before substantial work; setup/runtime notes only when assessing adoption/client support |
 | Task model/effort recommendation or evidence assessment | [Selection guidance](../vibevm/vibedeps/org.jresearch.ai.landscape-model-guidance/1.1.0/vibevm/vibespecs/protocols/model-selection.md), then [dated evidence](../vibevm/vibedeps/org.jresearch.ai.landscape-model-guidance/1.1.0/vibevm/vibespecs/reference/evidence.md) when the factual basis matters |
 
-The [task authoring route](task-workflow.md#relay-development-model-recommendations)
+The [task authoring route](../AGENTS.md#model-recommendation-references)
 and root model reference make `landscape-model-guidance@1.1.0` available as
 recommendation/evidence reading. This does not adopt new recommendations or change
-`gpt-6.1-sol / xhigh / Subagents On`, explicit Task/CR profiles, allowlists,
+`gpt-6.1-sol / xhigh / Subagents On`, explicit assignment profiles, allowlists,
 consumer configuration or runtime selection. Actual policy/default changes need
 distinct explicit owner authority. Neither package is a ChatGPT Skill, client
 configuration, autonomous model router or service. Installation/presence alone
-never activates delegation or reselects an admitted parent or child. Relay keeps
-immutable admission, GitHub authority and owner/worker/Writer/Reviewer separation.
+never activates delegation or reselects an assigned parent or child. Relay keeps
+original assignment authority, GitHub evidence and owner/Developer/Writer/Reviewer separation.
 
 Both flows use an exact root constraint (`=1.1.0`),
 with anonymous public Git sources pinned to the commits below. This is a reviewed
@@ -143,8 +142,8 @@ Task 266 prepared accepted 8.0.0 from that baseline. Task 244 prepared 9.0.0; Ta
 Landscape nor Relay and authorizes no installed Apply.
 
 During candidate development, freeze independently accepted source guidance via
-the admitted Task binding before reading candidate AGENTS/INDEX/package routes.
-Their presence cannot self-accept or alter the admitted worker/profile (SA-002/003).
+the original assignment binding before reading candidate AGENTS/INDEX/package routes.
+Their presence cannot self-accept or alter the assigned participant/profile (SA-002/003).
 After independent acceptance/integration, a clean checkout reads the committed
 selected files offline; no ordinary-startup install is required.
 
@@ -162,7 +161,7 @@ repair from accepted Git, never fallback to the removed copy or a different slot
 ## Selected immutable identities
 
 The [manifest](../vibe.toml) pins Shared `=12.5.2` by anonymous public Git
-source and exact commit. The local registry supplies Relay `=11.4.0`, whose
+source and exact commit. The local registry supplies Relay `=13.0.0`, whose
 `>=12.1.0` edge resolves to that explicit root. The exact root selection is
 project policy. The schema-7 [lock](../vibe.lock), complete slots, receipt,
 boot index and projected Skill belong to the same reviewed source change.

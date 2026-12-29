@@ -1,6 +1,7 @@
 {
   "schemaVersion": "2.0",
   "runtime": "native",
+  "nativeServices": {{ relay_native_services | to_json }},
   "requestedRevision": {{ relay_requested_revision | to_json }},
   "resolvedRevision": {{ relay_release_commit | to_json }},
   "installedRevision": {{ relay_release_commit | to_json }},

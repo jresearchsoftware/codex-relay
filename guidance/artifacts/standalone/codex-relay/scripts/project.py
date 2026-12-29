@@ -12,7 +12,9 @@ import sys
 RECEIPT = ".relay-guidance-installation.json"
 START = b"<!-- codex-relay-guidance:start -->"
 END = b"<!-- codex-relay-guidance:end -->"
-BLOCK = START + b"\nFor Relay Task, Decision, Change Request, Outcome or independent review work,\nuse `.agents/skills/codex-relay/SKILL.md` and load its references as needed.\nLive project authority and local overlays retain their precedence; installing\nthis guidance grants no execution, publication, approval, merge or closure rights.\n" + END
+LEGACY_BLOCK = START + b"\nFor Relay Task, Decision, Change Request, Outcome or independent review work,\nuse `.agents/skills/codex-relay/SKILL.md` and load its references as needed.\nLive project authority and local overlays retain their precedence; installing\nthis guidance grants no execution, publication, approval, merge or closure rights.\n" + END
+BLOCK = START + b"\nFor Codex Relay Native infrastructure, exact-result publication or independent review,\nuse `.agents/skills/codex-relay/SKILL.md` and load its references as needed.\nLive project authority and local overlays retain their precedence; installing\nthis guidance grants no execution, publication, approval, merge or closure rights.\n" + END
+BLOCKS = (BLOCK, LEGACY_BLOCK)
 
 
 def sha(data):
@@ -79,7 +81,7 @@ def owned_files(destination):
     if not isinstance(receipt.get("bootstrap"), bool) or not isinstance(receipt.get("agents_existed"), bool):
         raise ValueError("Malformed standalone ownership receipt")
     suffix = bytes.fromhex(receipt["bootstrap_suffix_hex"])
-    if receipt["bootstrap"] and suffix not in (BLOCK + b"\n", b"\n" + BLOCK + b"\n", b"\n\n" + BLOCK + b"\n"):
+    if receipt["bootstrap"] and suffix not in tuple(prefix + block + b"\n" for block in BLOCKS for prefix in (b"", b"\n", b"\n\n")):
         raise ValueError("Malformed bootstrap ownership suffix")
     if not receipt["bootstrap"] and suffix:
         raise ValueError("Unexpected bootstrap ownership suffix")
@@ -103,7 +105,7 @@ def bootstrap(data, old, enabled, removing):
         if starts != 1:
             raise ValueError("Managed AGENTS block is missing")
         begin, finish = data.index(START), data.index(END) + len(END)
-        if data[begin:finish] != BLOCK:
+        if data[begin:finish] not in BLOCKS:
             raise ValueError("Managed AGENTS block drift; preserve local changes")
         if removing:
             # Receipt keeps the exact append suffix, preserving arbitrary user text elsewhere.
@@ -111,7 +113,7 @@ def bootstrap(data, old, enabled, removing):
             if data.endswith(suffix):
                 return data[:-len(suffix)]
             return data[:begin] + data[finish:]
-        return data
+        return data[:begin] + BLOCK + data[finish:]
     if starts:
         raise ValueError("Foreign AGENTS guidance block; reconcile ownership explicitly")
     if enabled and not removing:
@@ -191,7 +193,7 @@ def run(args):
             "files": {name: sha(data) for name, data in sorted(files.items())},
             "bootstrap": enabled,
             "agents_existed": old["agents_existed"] if old else agents.exists(),
-            "bootstrap_suffix_hex": old["bootstrap_suffix_hex"] if old and old.get("bootstrap") else
+            "bootstrap_suffix_hex": bytes.fromhex(old["bootstrap_suffix_hex"]).replace(LEGACY_BLOCK, BLOCK).hex() if old and old.get("bootstrap") else
                 (agents_after[len(agents_before):].hex() if enabled else ""),
         }
     before_receipt = receipt_path.read_bytes() if receipt_path.exists() else None

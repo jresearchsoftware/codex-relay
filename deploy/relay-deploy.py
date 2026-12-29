@@ -216,6 +216,10 @@ def run(args):
 
 def main():
     observation = start_failure_observation('deployment')
+    previous = signal.getsignal(signal.SIGTERM)
+    def terminate(signum, frame):
+        raise KeyboardInterrupt('Native deployment terminated')
+    signal.signal(signal.SIGTERM, terminate)
     try:
         run(arguments())
         return 0
@@ -224,6 +228,7 @@ def main():
         print('RELAY_NATIVE_DEPLOYMENT_UNPROVEN;inspect-original-operation-and-private-log-before-retry', file=sys.stderr)
         return 1
     finally:
+        signal.signal(signal.SIGTERM, previous)
         stop_failure_observation(observation)
 
 

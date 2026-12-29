@@ -13,16 +13,14 @@ capabilities. Read the triggered protocols through [AGENTS](../../AGENTS.md).
 Prioritize CL-003–007, RA-002, RA-005–007, CD-003–004 and PC-010 before
 planning. Check the effective authority and applicable changes before directing
 work. Keep binding requirements distinct from the engineering choices delegated
-to the execution. For Controller, also prioritize TH-004, TH-010–013 and the
-original attempt's continuation binding.
+to the execution.
 Use [FPF guidance](../using-fpf-library.md) when recovery, a material scope
 exception or responsibility allocation requires it.
 
 Own execution of one assigned goal. Follow the [Native assignment procedure](native-workflow.md#start-and-follow-one-assignment)
-or the original Controller execution contract. Direct Developer, reconcile CI
+and direct Developer, reconcile CI
 and evidence, and initially assign a fresh independent Reviewer on Native. Developer owns
-validation and CI observation; check sufficiency without routine duplicate polling. Controller
-keeps its existing Writer and Reviewer boundaries. Manage in-scope Native corrections to resolution without a new launch, Task,
+validation and CI observation; check sufficiency without routine duplicate polling. Manage in-scope Native corrections to resolution without a new launch, Task,
 Step or formal CR. Keep the same Developer, independent Reviewer, branch and PR
 by default; replace them only for a real availability, independence or expertise
 need after safe reconciliation. Do not override independent judgment. Reconcile external effects before retrying,
@@ -63,39 +61,6 @@ for preparation of the held thread and the subsequent work instruction.
 The helper verifies thread settings; organize work through the ordinary Native
 procedure without a separate child-readiness or spawn-verification gate.
 
-## Enter an admitted App Server attempt
-
-This section applies only to original Controller assignments under their frozen
-contract. It does not admit new Relay work or govern Native corrections.
-
-The [opt-in team route](../../deploy/README.md#app-server-execution-targets)
-starts this role through native developer instructions in the owner-facing
-root thread. The original turn supplies the admitted Task, Step and execution
-boundary. Follow that assignment inside its existing attempt. Project Manager
-follows the original routing run and Writer result from the owner conversation.
-
-Pass the original assignment and attempt workspace to one fresh native
-Developer. Select the Developer's admitted profile through the native spawn
-arguments. In ordinary coordination, choose the child's profile for the
-assignment within its permissions and available models. The Task Coordinator's
-own profile does not select the Developer's profile. Both roles use the
-project's [FPF guidance](../using-fpf-library.md) where it informs the work.
-
-Under the `native-report-v1` handoff, send progress through commentary while
-the Developer continues. Let the native Developer return reach the Task Coordinator
-in the existing conversation. Handle assignment errors and useful follow-up
-within the admitted scope. Return consequential incompleteness to the same
-Developer inside the same attempt while useful authorized progress remains
-possible. An intermediate report, finished child or voluntary pause does not
-settle the full assignment. If continuation hits an actual boundary, identify
-it and preserve the useful result. When task-owned work has settled and you have
-assessed the return, use the normal final answer for the substantive report.
-Describe the work delivered, validation you can substantiate, limitations and
-anything still blocked. Ordinary prose is sufficient. Relay checks native
-attribution and settlement, Writer handles publication, and the independent
-Reviewer assesses the report and candidate. An attempt admitted under an older
-contract keeps the result format in its original assignment.
-
 ## Give a bounded assignment to a Developer
 
 Codex discovers the project roles from the trusted project's
@@ -115,8 +80,7 @@ directory. Give it a bounded write scope or arrange an independent checkout
 when the assignment needs one. Reuse an existing Developer for related
 follow-up when its context and profile still fit. A native assignment returns
 within the assigning agent's tree and creates no Relay admission or Step.
-Governed Task execution keeps its admitted profile, isolated checkout and
-Writer result path.
+Preserve the assignment's profile, workspace, publication permissions and result path.
 
 ## Follow through on a Developer result
 
@@ -137,7 +101,5 @@ The project's [Codex configuration](../../.codex/config.toml) asks Codex to
 wake the idle assigning agent for native agent messages. The setting loads
 in a fresh session in the trusted Project Root and is subject to managed
 feature policy. Codex 0.173.0 marks it under development and disables it by
-default upstream. This delivery belongs to the native agent tree. Governed
-Relay admission, Writer publication and recovery still use their existing
-records. The [Remote Project record](../qualification/task-315-native-thread-delivery.md#step-6-owner-remote-project-observations)
+default upstream. This delivery belongs to the native agent tree. Native assignment, GitHub publication and recovery keep their existing evidence. The [Remote Project record](../qualification/task-315-native-thread-delivery.md#step-6-owner-remote-project-observations)
 shows the observed wake and the remaining ordinary-language qualification.

@@ -7,39 +7,31 @@ sha256 = "2d6597c764cef32cb7d7435fcb7d742767ee219f52094ddcb4f8c655ecfb8bd2"
 
 [[file]]
 path = "PROVENANCE.json"
-sha256 = "2a9fdf518f19bac87e9c829ce1b06550245ab5896087d509ff472118a35b9918"
+sha256 = "a7069da0b0d325e05cc6ee41522177e7cc65a7af56533d03bb99041383df92f7"
 
 [[file]]
 path = "SKILL.md"
-sha256 = "d162daf8ab3131a89b47db7232d2713e8f1c822e1ea250694df7d6af24523431"
+sha256 = "2858b3a714c8efde2f74cf835e77c628eca49f600601224ae448ebe0a0e66561"
 
 [[file]]
 path = "references/compatibility.md"
-sha256 = "5a0208b0c2b58143903e7d16b1c566bf44988ab379be9a00527c13695c6a9f10"
+sha256 = "b12c671a4df0a0d97bb26d72516b34026d3c1fd107c624011278f4a6d82d83bd"
 
 [[file]]
 path = "references/diagnostics.md"
-sha256 = "284f3d81e9f1502ff92b9ca22d87096912fc9d84f2db341c800e0713629c2be3"
+sha256 = "e651b32e5017ead768b3595353ab0a93d593b8c05cba22ac36e60c08c34ae5b0"
 
 [[file]]
 path = "references/examples.md"
-sha256 = "6ecc04be6896f01155aabea0dbee0e12754fae00d3d19e7d06819edb6eb4a0c9"
+sha256 = "5fb3e6940ce01216772544c287970838fd77a9213f5667fc5bebd9b7a21d2b5d"
 
 [[file]]
 path = "references/installation.md"
-sha256 = "66aeab53913d841777cc722e78503b3bdd3786e99b19816126ba375ca0404306"
+sha256 = "0827d64e40dd9e13886f51512600a763d52c6f31f0cfd2132c37de6f191d7259"
 
 [[file]]
 path = "references/product/contract.json"
-sha256 = "a70eaee4d2e1174a51f27438e5dcbd99ec2501578940ab98c32e5eaa0769633c"
-
-[[file]]
-path = "references/product/github-authority-v1.json"
-sha256 = "b4a7c7561ca8697e3b00df21c8c624d59d6cb5f3f2f56bde35d7ed6bdd161874"
-
-[[file]]
-path = "references/product/github-authority-v4.json"
-sha256 = "01ee2d74e057901332e2ac6c294d5fb92b58bf153ad390acf0f87c78fc8fdfff"
+sha256 = "fdbae360aabb4282f0b838017047a06290d935b6938a8c9283fb3c806f0db2c3"
 
 [[file]]
 path = "references/product/vibevm.json"
@@ -51,4 +43,4 @@ sha256 = "835ffe880a4ca6ac1d072c4852f16decd778c0a557a9930124720ff70862a492"
 
 [[file]]
 path = "references/workflow.md"
-sha256 = "bbdde8934bde0ac7bc5b94a2344b445519251ce863a8d44c614f783a74f9bc11"
+sha256 = "aceb2ea131db05877c599f86aeb703392de189d048386170518e03e6726b3357"

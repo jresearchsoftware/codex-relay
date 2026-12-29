@@ -11,6 +11,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import hashlib
 
 if __name__ == '__main__':
     sys.dont_write_bytecode = True
@@ -20,10 +21,10 @@ import native_operation as operation
 import native_maintenance as maintenance
 
 
-def services(config):
+def services(config, identities):
     from config import compile_inputs
     values = compile_inputs(config)
-    names = [values['relay_production_runner_service_name']]
+    names = [identities['productionRunner']]
     names += [member['service'] for member in values['relay_general_runner_pool']['members']]
     namespace = config['environment']['namespace']
     if config['environment'].get('appServer'):
@@ -63,13 +64,12 @@ def original_context(install, record=None):
 def legacy_call(context, *arguments):
     """Use exactly the frozen installed parser and its original consumer view."""
     source = context['source']
-    program = (
-        'import json,sys;from pathlib import Path;sys.path.insert(0,sys.argv[1]+"/deploy");'
-        'from config import load;from managed_pool_transport import projected_consumer;'
-        's=Path(sys.argv[1]);print(json.dumps(projected_consumer(load(s.parent/"deployment-config.json",s),s)))')
-    result = maintenance.command(['/usr/bin/python3', '-I', '-c', program, str(source)])
-    operation.require(len(result.stdout) <= 262144, 'ORIGINAL_CONSUMER_UNPROVEN')
-    consumer = json.loads(result.stdout)
+    archived = retirement_root(context) / 'files/config/consumer.json'
+    actual = archived if archived.exists() else Path('/etc') / context['install'].name / 'consumer.json'
+    operation.protected(actual)
+    raw = actual.read_bytes()
+    operation.require(0 < len(raw) <= 262144, 'ORIGINAL_CONSUMER_UNPROVEN')
+    consumer = json.loads(raw)
     with tempfile.TemporaryDirectory(prefix='relay-native-legacy-', dir='/run') as temporary:
         path = Path(temporary) / 'consumer.json'
         path.write_text(json.dumps(consumer))
@@ -82,6 +82,86 @@ def legacy_call(context, *arguments):
     value = json.loads(result.stdout)
     operation.require(isinstance(value, dict), 'LEGACY_SETTLEMENT_UNPROVEN')
     return value
+
+
+def retirement_root(context, root=Path('/')):
+    return root / 'var/lib' / context['install'].name / 'retired-runtime' / context['revision']
+
+
+def archive_legacy_settings(context, *, root=Path('/')):
+    """Preserve original recovery inputs without retaining a running endpoint.
+
+    SQLite and WAL remain at their original paths and are never opened here.
+    RESERVED is a replay permission state, not evidence of live publication.
+    """
+    destination = retirement_root(context, root)
+    if destination.exists():
+        receipt_path = destination / 'manifest.json'
+        operation.protected(receipt_path)
+        receipt = json.loads(receipt_path.read_bytes())
+        operation.require(receipt['productRevision'] == context['revision']
+            and receipt['gitTree'] == context['manifest']['gitTree'], 'ORIGINAL_ARCHIVE_UNPROVEN')
+        for item in receipt['files']:
+            relative = Path(item['archivePath'])
+            operation.require(not relative.is_absolute() and '..' not in relative.parts, 'ORIGINAL_ARCHIVE_UNPROVEN')
+            path = destination / relative
+            operation.protected(path)
+            operation.require(hashlib.sha256(path.read_bytes()).hexdigest() == item['sha256'], 'ORIGINAL_ARCHIVE_CHANGED')
+        return
+    destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    operation.protected(destination.parent, directory=True)
+    namespace = context['install'].name
+    candidates = [(root / 'etc' / namespace / name, 'config/' + name) for name in [
+        'consumer.json', 'controller.json', 'reviewer-mcp.json', 'diagnostics.json', 'relay.env',
+        'reviewer-maintenance.json', 'reviewer-activation-authorized', 'reviewer-recovery-requires-activation']]
+    candidates += [(root / 'etc/systemd/system' / unit, 'units/' + unit) for unit in old_units(context)]
+    with tempfile.TemporaryDirectory(prefix='.original-', dir=destination.parent) as temporary:
+        stage = Path(temporary)
+        files = []
+        for path, name in candidates:
+            if not os.path.lexists(path):
+                continue
+            info = operation.protected(path)
+            operation.require(info.st_size <= 1024 * 1024, 'ORIGINAL_SETTING_OVERSIZED')
+            raw = path.read_bytes()
+            operation.require(operation.stamp(path.lstat()) == operation.stamp(info), 'ORIGINAL_SETTING_CHANGED')
+            target = stage / 'files' / name
+            target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            with target.open('xb') as stream:
+                stream.write(raw);stream.flush();os.fchmod(stream.fileno(),0o600);os.fsync(stream.fileno())
+            files.append({'sourcePath':str(path), 'archivePath':'files/'+name, 'uid':info.st_uid, 'gid':info.st_gid,
+                          'mode':stat.S_IMODE(info.st_mode), 'sha256':hashlib.sha256(raw).hexdigest()})
+        receipt = {'schemaVersion':1, 'productRevision':context['revision'], 'gitTree':context['manifest']['gitTree'],
+            'originalSource':str(context['source']), 'files':files,
+            'databasePreservedInPlace':'/var/lib/'+namespace+'/reviewer/reviewer-relay.sqlite3',
+            'walAndCredentials':'preserved-in-place', 'publicationCompletion':'not-inferred-from-containment'}
+        with (stage / 'manifest.json').open('x') as stream:
+            json.dump(receipt,stream,sort_keys=True);stream.flush();os.fchmod(stream.fileno(),0o600);os.fsync(stream.fileno())
+        # Rename an owned child, then let TemporaryDirectory clean only its
+        # now-empty original parent. Existing archives are never overwritten.
+        published = stage / 'published'
+        published.mkdir(mode=0o700)
+        for child in list(stage.iterdir()):
+            if child != published:os.rename(child,published/child.name)
+        os.rename(published,destination)
+        descriptor=os.open(destination.parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+        try:os.fsync(descriptor)
+        finally:os.close(descriptor)
+
+
+def manual_publication_processes_stopped(context):
+    namespace = context['install'].name
+    result = maintenance.command(['/usr/bin/systemctl','list-units','--all','--plain','--no-legend','--full',
+                                  namespace+'-relay-manual-outcome@*.service'])
+    operation.require(len(result.stdout)<=65536,'LEGACY_MANUAL_TRANSPORT_UNPROVEN')
+    for row in result.stdout.decode().splitlines():
+        unit = row.split()[0]
+        operation.require(re.fullmatch(re.escape(namespace)+r'-relay-manual-outcome@[A-Za-z0-9_.-]+[.]service',unit),
+                          'LEGACY_MANUAL_TRANSPORT_UNPROVEN')
+        observed = maintenance.service(unit)
+        operation.require(observed.get('ActiveState') in ['inactive','failed']
+            and observed.get('MainPID','0')=='0' and observed.get('ControlPID','0')=='0',
+            'LEGACY_PUBLICATION_PROCESS_UNSETTLED')
 
 
 def old_units(context):
@@ -97,7 +177,11 @@ def old_units(context):
 def preserve_stop_boundary(context):
     from config import compile_inputs
     units = old_units(context)
-    allowed = set(units) | {compile_inputs(context['config'])['relay_production_runner_service_name']}
+    original = context['config']['environment']
+    production = context['manifest'].get('nativeServices',{}).get('productionRunner')
+    if production is None:
+        production = context['install'].name+'-runner.service' if 'instance' in original else 'relay-runner.service'
+    allowed = set(units) | {production}
     for unit in units:
         path = Path('/etc/systemd/system') / unit
         if not path.exists():
@@ -146,7 +230,10 @@ def prepare(payload):
             preserve_stop_boundary(original)
     previous = original['revision'] if original else 'none'
     states = {}
-    for unit in services(config):
+    identities = payload['nativeServices']
+    operation.require(set(identities)=={'productionRunner'} and identities['productionRunner'] in [
+        'relay-runner.service',namespace+'-runner.service'], 'SERVICE_IDENTITY_INVALID')
+    for unit in services(config, identities):
         observed = maintenance.service(unit)
         operation.require(observed.get('ActiveState') in ['active', 'inactive', 'failed']
                           or observed.get('LoadState') == 'not-found', 'SERVICE_STATE_UNPROVEN')
@@ -161,13 +248,32 @@ def prepare(payload):
         legacy_call(original, 'drain', '--operation', value['operationId'], '--timeout', '300')
         helper = install / 'relay-reviewer-maintenance'
         reviewer = next(unit for unit in old_units(original) if unit.endswith('.service') and 'recovery' not in unit)
-        if maintenance.service(reviewer).get('ActiveState') == 'active':
+        # Contain the original automatic starters before assessing a stopped
+        # daemon. Successful historical RESERVED rows are not a live counter.
+        starters = [unit for unit in old_units(original) if 'recovery' in unit
+                    or unit == namespace+'-relay-manual-outcome.socket']
+        existing_starters = [unit for unit in starters if (Path('/etc/systemd/system')/unit).exists()]
+        if existing_starters:
+            maintenance.command(['/usr/bin/systemctl','stop',*existing_starters])
+        observed_reviewer = maintenance.service(reviewer)
+        if observed_reviewer.get('ActiveState') != 'active':
+            listener = reviewer.removesuffix('.service')+'.socket'
+            if (Path('/etc/systemd/system')/listener).exists():
+                maintenance.command(['/usr/bin/systemctl','stop',listener])
+            observed_reviewer = maintenance.service(reviewer)
+        if observed_reviewer.get('ActiveState') == 'active':
             operation.protected(helper)
             maintenance.command([str(helper), 'pause', '--operation', value['operationId']])
             maintenance.command([str(helper), 'wait', '--scope', 'all', '--timeout', '300'], timeout=330)
+        else:
+            operation.require(observed_reviewer.get('ActiveState') in ['inactive','failed']
+                and observed_reviewer.get('MainPID','0')=='0' and observed_reviewer.get('ControlPID','0')=='0',
+                'LEGACY_REVIEWER_ACTIVITY_UNPROVEN')
+        manual_publication_processes_stopped(original)
         existing = [unit for unit in old_units(original) if (Path('/etc/systemd/system') / unit).exists()]
         if existing:
             maintenance.command(['/usr/bin/systemctl', 'stop', *existing])
+        archive_legacy_settings(original)
     return value
 
 
@@ -197,7 +303,7 @@ def activate(payload):
             'operation': record['operationId'], 'target': revision,
             'wasActive': record['previousActive'][unit]['active'], 'socketWasActive': record['previousActive'][socket]['active']})
         operation.require(adopted['eligible'], 'APP_SERVER_ACTIVATION_UNPROVEN')
-    production = values['relay_production_runner_service_name']
+    production = payload['nativeServices']['productionRunner']
     before = record['previousActive'][production]
     if before['active']:
         maintenance.command(['/usr/bin/systemctl', 'restart', production])
@@ -300,7 +406,8 @@ def complete(payload):
             if path.exists():
                 operation.protected(path)
                 path.unlink()
-        for name in ['controller.json', 'reviewer-mcp.json', 'diagnostics.json', 'relay.env']:
+        for name in ['controller.json', 'reviewer-mcp.json', 'diagnostics.json', 'relay.env',
+                     'reviewer-maintenance.json','reviewer-activation-authorized','reviewer-recovery-requires-activation']:
             path = Path('/etc') / namespace / name
             if path.exists():
                 operation.protected(path)

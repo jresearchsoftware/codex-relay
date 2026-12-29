@@ -21,8 +21,6 @@
         "skill/references/examples.md",
         "skill/references/installation.md",
         "skill/references/product/contract.json",
-        "skill/references/product/github-authority-v1.json",
-        "skill/references/product/github-authority-v4.json",
         "skill/references/product/vibevm.json",
         "skill/references/shared-protocols.md",
         "skill/references/workflow.md",

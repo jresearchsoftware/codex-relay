@@ -8,9 +8,8 @@ description: Follow the default Relay-local Native workflow for new codex-relay 
 Read accepted repository AGENTS and boot first. Resolve the
 [route and authority](../../../docs/codex/native-workflow.md#route-and-authority)
 before applying any workflow procedure. Follow the local Native procedure for
-new Relay work or verified re-entry to an original Native assignment. Use the
-original Relay product Skill and frozen bindings for retained Controller work;
-do not start a fresh Controller assignment. This Skill
+new Relay work or verified re-entry to an original Native assignment. Use the [transition obligations](../../../docs/legacy-retirement.md) to identify
+and settle unresolved historical operations before withdrawing their frozen runtime. This Skill
 supplies no launch, credential, privilege, review or integration authority.
 
 Resolve the conversation role through the

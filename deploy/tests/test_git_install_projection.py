@@ -20,6 +20,13 @@ def git_config():
     config = json.loads((ROOT / 'deploy/example.json').read_text())
     config['environment']['localApply'] = {
         'source': 'git', 'repository': 'example-org/private-deployment', 'configPath': 'prod/relay.json'}
+    def target(prefix):
+        return {'socketPath': '/run/' + prefix + '/control.sock', 'workspaceRoot': '/srv/' + prefix + '/work',
+                'codexHome': '/srv/' + prefix + '/home', 'projectRoot': '/srv/' + prefix + '/project',
+                'teamWorkflow': 'coordinator-developer-v1'}
+    standard = target('standard')
+    standard['privileged'] = target('owner')
+    config['consumer']['repositoryAppServerTargets'] = {config['consumer']['repository']: standard}
     return loads(json.dumps(config), ROOT)
 
 
@@ -57,7 +64,7 @@ def test_drift_is_not_mislabeled_compatible(tmp_path):
     consumer = tmp_path / 'consumer'
     consumer.mkdir()
     workflows.project(config, HEAD, ROOT, consumer)
-    routing = consumer / config['consumer']['routingWorkflow']
+    routing = consumer / workflows.PROJECT_ROOT_REFRESH_WORKFLOW
     routing.write_bytes(routing.read_bytes() + b'# unreviewed local edit\n')
     with pytest.raises(ValueError, match='workflow-drift'):
         workflows.integration(config, HEAD, ROOT, consumer, tmp_path / 'artifacts')
@@ -68,7 +75,7 @@ def test_known_abi_with_intact_older_baseline_is_stale_compatible(tmp_path):
     consumer = tmp_path / 'consumer'
     consumer.mkdir()
     workflows.project(config, HEAD, ROOT, consumer)
-    path = config['consumer']['routingWorkflow']
+    path = workflows.PROJECT_ROOT_REFRESH_WORKFLOW
     older = (consumer / path).read_bytes() + b'# accepted older projection fixture\n'
     (consumer / path).write_bytes(older)
     manifest = json.loads((consumer / workflows.MANIFEST).read_text())

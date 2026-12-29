@@ -85,24 +85,3 @@
     path: '{{ relay_release_path }}/source.tar'
     state: absent
   when: not ansible_check_mode | bool
-
-- name: Create configured legacy invocation parents
-  ansible.builtin.file:
-    path: '{{ relay_release_path }}/reviewed-source/{{ item.alias | dirname }}'
-    state: directory
-    owner: root
-    group: root
-    mode: '0755'
-  loop: '{{ relay_compatibility_links }}'
-  when: not ansible_check_mode | bool
-
-- name: Retain only configured legacy invocation links to this product
-  ansible.builtin.file:
-    src: '{{ relay_release_path }}/reviewed-source/{{ item.target }}'
-    dest: '{{ relay_release_path }}/reviewed-source/{{ item.alias }}'
-    state: link
-    owner: root
-    group: root
-    follow: false
-  loop: '{{ relay_compatibility_links }}'
-  when: not ansible_check_mode | bool

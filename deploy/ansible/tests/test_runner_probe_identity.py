@@ -169,7 +169,7 @@ def test_effective_runner_identity_preserves_private_diagnostics_and_clean_check
     assert pre_changes == post_changes == 0, before.stdout + apply.stdout + after.stdout
 
 
-def test_real_wrong_owner_drift_remains_changed_and_strict_postcheck_rejects_it(tmp_path, runner):
+def test_real_wrong_owner_drift_remains_changed_without_mutating_existing_state(tmp_path, runner):
     tmp_path = runner['work']
     wrong = runner['root'] / '_diag' / 'preexisting-wrong-owner.log'
     wrong.write_text('Synthetic preexisting ownership drift.\n')
@@ -178,30 +178,3 @@ def test_real_wrong_owner_drift_remains_changed_and_strict_postcheck_rejects_it(
     result, changes = run_role(tmp_path, runner, 'installed-local', 'drift-check')
     assert changes > 0
     assert (wrong.read_bytes(), wrong.stat().st_uid, wrong.stat().st_gid, wrong.stat().st_ino) == original
-    # Feed the actual Ansible check output through the existing public primitive's
-    # strict drift check. Its unrelated target/provenance seams are synthetic;
-    # no success marker or relaxed check is supplied.
-    spec = importlib.util.spec_from_file_location('runner_identity_cli', ROOT / 'deploy/relay-deploy.py')
-    cli = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cli)
-    desired = json.loads((ROOT / 'deploy/example.json').read_text())
-    desired['target']['connection'] = 'local'
-    config_path = tmp_path / 'desired.json'
-    config_path.write_text(json.dumps(desired))
-    argv = ['relay-deploy', '--config', str(config_path), '--phase', 'post-check',
-            '--connection', 'local', '--consumer-root', str(tmp_path), '--log-root', str(tmp_path / 'logs')]
-    def actual_output(_argv, _cwd, _env, log, *_guards):
-        log.write(result.stdout + result.stderr)
-        return result.returncode
-    previous_umask = os.umask(0o022)
-    try:
-        with patch.object(sys, 'argv', argv), \
-             patch.object(cli, 'source_identity', return_value={'revision': 'a' * 40, 'tree': 'b' * 40}), \
-             patch.object(cli, 'clean_git', return_value='c' * 40), \
-             patch.object(cli.tempfile, 'gettempdir', return_value=str(tmp_path)), \
-             patch.object(cli, 'run_backend', side_effect=actual_output), \
-             patch.object(ansible_transport, 'qualify_target'):
-            with pytest.raises(ValueError, match='post-check-drift'):
-                cli.run(cli.arguments())
-    finally:
-        os.umask(previous_umask)

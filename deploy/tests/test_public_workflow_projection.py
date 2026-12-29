@@ -61,7 +61,7 @@ def snapshot(root):
 @pytest.fixture(scope='module')
 def product(tmp_path_factory):
     root = tmp_path_factory.mktemp('public-projection-product')
-    for name in ['deploy', 'consumer', 'controller', 'runtime', 'contracts', 'reviewer']:
+    for name in ['deploy', 'consumer']:
         shutil.copytree(ROOT / name, root / name,
                         ignore=shutil.ignore_patterns('__pycache__', 'target', '.pytest_cache'))
     revision = initialize(root)
@@ -76,6 +76,15 @@ def fixture(tmp_path, product):
     del value['consumer']['repository']
     value['consumer']['repositories'] = REPOSITORIES
     value['environment']['repository'] = REPOSITORIES[0]
+    def target(prefix):
+        return {'socketPath': '/run/' + prefix + '/control.sock', 'workspaceRoot': '/srv/' + prefix + '/work',
+                'codexHome': '/srv/' + prefix + '/home', 'projectRoot': '/srv/' + prefix + '/project',
+                'teamWorkflow': 'coordinator-developer-v1'}
+    value['consumer']['repositoryAppServerTargets'] = {}
+    for index, repository in enumerate(REPOSITORIES):
+        standard = target('example-standard-' + str(index))
+        standard['privileged'] = target('example-owner-' + str(index))
+        value['consumer']['repositoryAppServerTargets'][repository] = standard
     value['environment']['localApply'] = {
         'source': 'git', 'repository': REPOSITORIES[-1], 'configPath': 'prod/relay.json'}
     config_path = tmp_path / 'frozen-desired-config.json'
@@ -175,10 +184,9 @@ def test_one_frozen_pair_projects_all_five_consumers_and_deployment(fixture, tmp
             generated = (consumer / path).read_bytes()
             assert generated == content
             job, = yaml.safe_load(generated)['jobs'].values()
-            assert job['steps'][0]['env']['RELAY_REPOSITORY'] == repository
-            if path == fixture.config['consumer']['routingWorkflow']:
-                assert job['timeout-minutes'] == 7200
-                assert all('timeout-minutes' not in step for step in job['steps'])
+            assert repository in job['steps'][0]['run']
+            assert job['timeout-minutes'] == 10
+            assert all('timeout-minutes' not in step for step in job['steps'])
         assert (consumer / fixture.config['consumer']['validationWorkflow']).read_text() == 'consumer-owned CI\n'
         assert (consumer / workflows.PRODUCTION).read_text() == 'consumer-owned lifecycle workflow\n'
         assert git(consumer, 'rev-parse', 'HEAD') == original_head
@@ -206,7 +214,7 @@ def test_one_frozen_pair_projects_all_five_consumers_and_deployment(fixture, tmp
     digests.add(value['configSha256'])
     revisions.add(value['productRevision'])
     assert len(digests) == len(revisions) == 1
-    rendered = workflows.render_deployment(fixture.config, fixture.product_revision, fixture.product_root, component_aware=True)
+    rendered = workflows.render_deployment(fixture.config, fixture.product_revision, fixture.product_root)
     assert (output / workflows.PRODUCTION).read_bytes() == rendered[workflows.PRODUCTION]
     before = snapshot(output)
     repeated = result(fixture.invoke('workflow-deployment-project', '--projection-output', output))
@@ -226,7 +234,7 @@ def test_public_result_classifies_intact_previous_baseline_before_writing(fixtur
     result(fixture.project(consumer))
     manifest_path = consumer / workflows.MANIFEST
     manifest = json.loads(manifest_path.read_bytes())
-    routing = fixture.config['consumer']['routingWorkflow']
+    routing = workflows.PROJECT_ROOT_REFRESH_WORKFLOW
     previous = (consumer / routing).read_bytes() + b'# accepted previous managed bytes\n'
     (consumer / routing).write_bytes(previous)
     manifest['files'][routing] = hashlib.sha256(previous).hexdigest()
@@ -280,7 +288,7 @@ def test_rejected_existing_projection_preserves_every_consumer_file(fixture, dam
     result(fixture.project(consumer))
     path = consumer / workflows.MANIFEST
     manifest = json.loads(path.read_bytes())
-    routing = fixture.config['consumer']['routingWorkflow']
+    routing = workflows.PROJECT_ROOT_REFRESH_WORKFLOW
     if damage == 'malformed':
         path.write_bytes(b'{broken JSON\n')
     elif damage == 'partial-manifest':
@@ -318,7 +326,7 @@ def test_rejected_existing_projection_preserves_every_consumer_file(fixture, dam
 @pytest.mark.parametrize('collision', ['unmanaged-file', 'file-symlink', 'directory-symlink', 'directory-file'])
 def test_initial_path_collisions_are_rejected_without_adopting_owner_bytes(fixture, tmp_path, collision):
     consumer = fixture.consumer()
-    routing = consumer / fixture.config['consumer']['routingWorkflow']
+    routing = consumer / workflows.PROJECT_ROOT_REFRESH_WORKFLOW
     outside = tmp_path / 'outside-owner-file'
     outside.write_text('outside owner bytes\n')
     if collision == 'unmanaged-file':

@@ -121,9 +121,6 @@ class DeploymentPreflight:
         if apt_tools:
             pytest.exit('full disposable deployment qualification requires signed APT fixture tools; missing '
                         + ', '.join(apt_tools), returncode=2)
-        reviewer = os.environ.get('RELAY_TEST_REVIEWER_BINARY')
-        if not reviewer or not Path(reviewer).is_file() or not os.access(reviewer, os.X_OK):
-            pytest.exit('set RELAY_TEST_REVIEWER_BINARY to the executable built from this candidate', returncode=2)
         if not shutil.which('docker'):
             pytest.exit('full disposable deployment qualification requires Docker for systemd tests', returncode=2)
         try:

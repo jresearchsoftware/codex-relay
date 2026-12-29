@@ -18,11 +18,11 @@ is designated by this candidate. Until a verified private channel is available,
 withhold sensitive details; a public question may request contact instructions
 without disclosing the vulnerability.
 
-Writer and Reviewer credentials, worker containment, trusted workflows and
-privileged launchers are significant boundaries. See the
+Writer and Reviewer credentials, Native App Server permissions, trusted workflows and
+privileged helpers are significant boundaries. See the
 [integration reference](docs/integration-reference.md) for consumer obligations.
 Publication scanning inspects every introduced blob for bounded GitHub-token
 and private-key markers, including later-deleted blobs. Candidate scanning also
-checks selected AWS/OpenAI-like markers in tracked tip files. Neither policy
+checks selected AWS/OpenAI-like markers across current, indexed and introduced blobs. Neither policy
 detects all secrets, encoded values or private business knowledge; see the
-[scan-policy limits](docs/integration-reference.md#secret-scanning-policy).
+[scan-policy limits](docs/integration-reference.md#credential-and-publication-boundaries).

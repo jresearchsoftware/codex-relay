@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: Apply, stop, resume, diagnose, or recover with reviewed Runner maintenance declaration
+        description: Apply, diagnose, or recover with reviewed Runner maintenance declaration
         type: choice
         required: true
         default: apply
-        options: [apply, stop, resume, recover, diagnose]
+        options: [apply, recover, diagnose]
       diagnostic_log:
         description: Optional protected log basename from the failed run (Diagnose only)
         type: string
@@ -27,14 +27,14 @@ concurrency:
 
 jobs:
   lifecycle:
-@@LIFECYCLE_COMPONENT_NEEDS@@    if: >-
-      ${{ @@LIFECYCLE_COMPONENT_CONDITION@@github.repository == '@@REPOSITORY@@' &&
+    if: >-
+      ${{ github.repository == '@@REPOSITORY@@' &&
           github.event_name == 'workflow_dispatch' &&
           github.actor == '@@OWNER@@' && github.triggering_actor == '@@OWNER@@' &&
           github.ref == 'refs/heads/main' }}
     runs-on: @@GENERAL_RUNS_ON_YAML@@
     timeout-minutes: 120
-    steps: @@LIFECYCLE_STEPS_ANCHOR@@
+    steps:
       - id: apply
         name: Run the selected operation through the protected owner helper
         shell: bash --noprofile --norc -euo pipefail {0}
@@ -65,7 +65,7 @@ jobs:
           if (!/^[0-9a-f]{40}$/.test(installed ?? '') ||
               release !== `/opt/@@NAMESPACE@@/releases/${installed}` ||
               !/^[0-9a-f]{40}$/.test(sha ?? '') || !/^[1-9][0-9]{0,19}$/.test(run ?? '') ||
-              !['apply', 'stop', 'resume', 'recover', 'diagnose'].includes(action)) throw new Error('RELAY_GIT_DISPATCH_INVALID');
+              !['apply', 'recover', 'diagnose'].includes(action)) throw new Error('RELAY_GIT_DISPATCH_INVALID');
 @@OWNER_RESERVATION_RUNTIME_CHECK@@          const child = spawn('/usr/bin/sudo', ['-n', '/usr/local/sbin/@@NAMESPACE@@-owner-lifecycle',
             action === 'diagnose' ? `diagnose:${installed}${log ? ':' + log : ''}` : `git:${action}:${installed}:${sha}:${run}`],
             { env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' }, stdio: ['pipe', 'pipe', 'inherit'] });
@@ -81,24 +81,16 @@ jobs:
             child.on('error', error => { report.transportFailed(error, 'helper-spawn'); process.exitCode = 1; report.finish(1); resolve(); });
             child.on('close', code => { process.exitCode = report.finish(code ?? 1); resolve(); });
           });
-          if (process.env.GITHUB_JOB === 'component_apply' && !process.exitCode) {
-            if (report.fullRequired ? report.terminal !== null : report.terminal?.[1] !== 'OPEN') throw new Error('RELAY_COMPONENT_APPLY_RESULT_UNPROVEN');
-            await appendFile(process.env.GITHUB_OUTPUT, `full_required=${report.fullRequired ? 'true' : 'false'}\n`, 'utf8');
-          }
           } catch (error) { report.finish(1); throw error; }
           finally { await report.write(); }
           NODE
-@@COMPONENT_APPLY_JOB@@
 @@POOL_RESERVATION_JOBS@@
 
   reserve:
-    needs: component_apply
     name: Reserve General runner ${{ matrix.slot }}
     if: >-
       ${{ github.repository == '@@REPOSITORY@@' &&
           github.event_name == 'workflow_dispatch' && inputs.action == 'apply' &&
-          needs.component_apply.result == 'success' &&
-          needs.component_apply.outputs.full_required == 'true' &&
           github.actor == '@@OWNER@@' && github.triggering_actor == '@@OWNER@@' &&
           github.ref == 'refs/heads/main' }}
     strategy:

@@ -13,7 +13,7 @@ HEAD = 'a' * 40
 WORKFLOW_HEAD = 'b' * 40
 CODE = ['deploy/relay-deploy.py', 'deploy/config.py', 'deploy/installed_config.py',
         'deploy/deployment_lock.py', 'deploy/ansible_transport.py', 'consumer/consumer-config.mjs',
-        'contracts/src/execution-defaults.mjs', 'reviewer/src/executable-cr-v2.json']
+        'deploy/native_installation.py', 'deploy/native_maintenance.py']
 
 
 @pytest.fixture
@@ -44,7 +44,7 @@ def helper():
         script = Environment(undefined=StrictUndefined).from_string(template).render(
             relay_local_apply_source='installed', relay_install_root=str(install))
         # This suite exercises the unmodified admission and fixed argv. The
-        # mount-namespace transition is separately covered by the legacy helper
+        # mount-namespace transition is separately covered by the independent host-namespace
         # production-boundary fixture and requires host namespace capability.
         script = script.replace('/usr/bin/nsenter --mount=/proc/1/ns/mnt --', '/usr/bin/env')
         executable = root / 'helper'

@@ -119,19 +119,11 @@ raise SystemExit(main())
 
 
 @pytest.mark.parametrize('args', FULL_ARGS)
-@pytest.mark.parametrize('prerequisite', ('ready', 'reviewer-missing', 'docker-unreachable'))
+@pytest.mark.parametrize('prerequisite', ('ready', 'docker-unreachable'))
 def test_full_scope_preserves_preflight_and_upstream_proof(deployment, tmp_path, args, prerequisite):
-    result = deployment(args, expect_proof=True, reviewer_available=prerequisite != 'reviewer-missing',
-                        docker_exit=int(prerequisite == 'docker-unreachable'))
+    result = deployment(args, expect_proof=True, docker_exit=int(prerequisite == 'docker-unreachable'))
     collection = tmp_path / 'collection'
     docker_probes = tmp_path / 'docker-probes'
-    if prerequisite == 'reviewer-missing':
-        assert result.returncode == 2, result.stdout + result.stderr
-        assert 'set RELAY_TEST_REVIEWER_BINARY' in result.stdout + result.stderr
-        assert not docker_probes.exists()
-        assert not collection.exists()
-        return
-
     assert docker_probes.read_text().splitlines() == ['docker info --format {{.ServerVersion}}']
     if prerequisite == 'docker-unreachable':
         assert result.returncode == 2, result.stdout + result.stderr

@@ -32,18 +32,16 @@ class InstalledRuntimePrerequisiteTests(unittest.TestCase):
     def test_unsupported_node_stops_all_proof_modes_before_side_effects(self):
         for version in ['v18.20.4', 'v21.7.3']:
             self.node_version(version)
-            for flags in [[], ['--runtime-only'], ['--consumer-only'], ['--inside']]:
+            for flags in [[], ['--stage', '/nonexistent/native-proof']]:
                 with self.subTest(version=version, flags=flags), \
                      mock.patch.object(proof.sys, 'argv', ['installed_runtime_proof.py', *flags]), \
                      mock.patch.object(proof.os, 'geteuid', return_value=0), \
-                     mock.patch.object(proof, 'download_rust_archive') as download, \
-                     mock.patch.object(proof.subprocess, 'call') as namespace, \
+                     mock.patch.object(proof, 'run') as command, \
                      mock.patch.object(proof.tempfile, 'TemporaryDirectory') as fixture, \
                      mock.patch.object(proof, 'proof') as installed:
                     with self.assertRaisesRegex(SystemExit, f'Node >=22 required; active node reports {version}'):
                         proof.main()
-                    download.assert_not_called()
-                    namespace.assert_not_called()
+                    command.assert_not_called()
                     fixture.assert_not_called()
                     installed.assert_not_called()
 

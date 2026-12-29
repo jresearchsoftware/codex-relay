@@ -103,13 +103,17 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
             except ValueError as error:
                 raise error from subprocess.CalledProcessError(result.returncode, 'fixed-native-target-operation',
                     output=result.stdout, stderr=result.stderr)
-        require(len(result.stdout.encode()) <= 524288, 'TARGET_RESULT_OVERSIZED')
+        require(len(result.stdout.encode()) <= 1048576, 'TARGET_RESULT_OVERSIZED')
         return json.loads(result.stdout)
 
     def inventory():
-        return target_command(['/usr/bin/python3', '-I', '-c', INVENTORY],
+        result = target_command(['/usr/bin/python3', '-I', '-c', INVENTORY],
                               {'namespace': namespace, 'pool': config['environment']['generalRunner']['name'],
                                'productionService': values['relay_production_runner_service_name']})
+        production = result.get('productionService', values['relay_production_runner_service_name'])
+        require(production in ['relay-runner.service', namespace+'-runner.service'], 'PRODUCTION_IDENTITY_UNPROVEN')
+        values.update(relay_runner_service_name=production, relay_production_runner_service_name=production)
+        return result
 
     if phase in ['inventory', 'diagnose']:
         print('RELAY_NATIVE_INVENTORY=' + json.dumps(inventory(), sort_keys=True))
@@ -165,6 +169,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         pool_guard = apply_guard(target, key, pool_namespace)
         stack.callback(release_guard, pool_guard)
         observed = inventory()
+        native_services = {'productionRunner': values['relay_production_runner_service_name']}
         if args.expected_installed_head:
             require(observed['revision'] == args.expected_installed_head, 'STARTING_INSTALLATION_CHANGED')
         require(phase != 'apply' or observed['revision'] in [None, revision], 'REVISION_CHANGE_REQUIRES_UPGRADE_OR_INSTALL')
@@ -211,6 +216,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                                                            raw if receipt.get('config_sha') else None),
                 'relay_compatibility_links': [],
                 'relay_native_target': revision})
+            values['relay_native_services'] = native_services
             logs = args.log_root
             logs.mkdir(parents=True, exist_ok=True, mode=0o700)
             descriptor, name = tempfile.mkstemp(prefix='native-' + revision[:12] + '-', suffix='.log', dir=logs)
@@ -234,7 +240,8 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 print(preflight_pool(target, key, config, guard, extra_guard=pool_guard,
                                      maintenance_reader=reader), flush=True)
                 operation = target_command(['/usr/bin/python3', '-I', source + '/deploy/native_transition.py'],
-                    {'action': 'prepare', 'config': config, 'configSha256': config_sha, 'revision': revision, 'recover': recover})
+                    {'action': 'prepare', 'config': config, 'configSha256': config_sha, 'revision': revision,
+                     'recover': recover, 'nativeServices': native_services})
                 from native_operation import validate as validate_operation
                 validate_operation(operation)
                 require(operation['target_head'] == revision and operation['configSha256'] == config_sha
@@ -248,7 +255,8 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 print('RELAY_NATIVE_PROGRESS=apply;target=' + revision, flush=True)
                 backend('apply')
                 require(target_command(['/usr/bin/python3', '-I', source + '/deploy/native_transition.py'],
-                               {'action': 'activate', 'config': config, 'revision': revision}) ==
+                               {'action': 'activate', 'config': config, 'revision': revision,
+                                'nativeServices': native_services}) ==
                         {'status': 'NATIVE_SERVICES_ACTIVATED', 'revision': revision}, 'ACTIVATION_PROOF_UNPROVEN')
                 require(target_command(['/opt/' + namespace + '/relay-native-maintenance', 'verify']) ==
                         {'status': 'NATIVE_RUNTIME_VERIFIED', 'revision': revision}, 'FINAL_PROOF_UNPROVEN')
@@ -256,7 +264,8 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                     for action in ['restart', 'resume']:
                         pool_maintenance(action, operation_id)
                 else:
-                    reconcile_pool(target, key, config, revision, guard, extra_guard=pool_guard)
+                    reconcile_pool(target, key, config, revision, guard, extra_guard=pool_guard,
+                                   config_digest=config_sha)
                 require(target_command(['/usr/bin/python3', '-I', source + '/deploy/native_transition.py'],
                     {'action': 'complete', 'config': config, 'revision': revision, 'operationId': operation_id}) ==
                     {'status': 'NATIVE_INSTALLATION_VERIFIED', 'revision': revision}, 'COMPLETION_PROOF_UNPROVEN')

@@ -76,8 +76,9 @@ try:
         import hashlib, subprocess
         pool.require(re.fullmatch('[0-9a-f]{40}', payload['revision']), 'EXACT_REVISION_REQUIRED')
         helper = '/opt/' + payload['config']['environment']['namespace'] + '/relay-managed-pool'
-        auth['deploymentConfigSha256'] = hashlib.sha256((json.dumps(payload['config'], sort_keys=True,
-            separators=(',', ':'), ensure_ascii=False) + '\n').encode()).hexdigest()
+        digest = payload.get('deploymentConfigSha256')
+        pool.require(isinstance(digest, str) and re.fullmatch('[a-f0-9]{64}', digest), 'TARGET_CONFIG_BINDING_UNPROVEN')
+        auth['deploymentConfigSha256'] = digest
         result = subprocess.run([helper, payload['revision']], input=json.dumps(auth),
             text=True, capture_output=True, check=False)
         if result.returncode:
@@ -202,10 +203,14 @@ def preflight_pool(target, key, config, guard=None, *, local=False, extra_guard=
     return 'MANAGED_POOL_PREFLIGHT=PASS'
 
 
-def reconcile_pool(target, key, config, revision, guard=None, *, local=False, extra_guard=None):
+def reconcile_pool(target, key, config, revision, guard=None, *, config_digest, local=False, extra_guard=None):
     """Sign and invoke the installed reconciliation helper entirely on the target."""
     require(re.fullmatch('[0-9a-f]{40}', revision), 'EXACT_REVISION_REQUIRED')
     pending, _ = _owner_payload(config, 'reconcile', revision)
+    payload = json.loads(pending)
+    require(isinstance(config_digest, str) and re.fullmatch('[a-f0-9]{64}', config_digest), 'TARGET_CONFIG_BINDING_UNPROVEN')
+    payload['deploymentConfigSha256'] = config_digest
+    pending = json.dumps(payload)
     output = _owner_transport(target, key, pending, guard, local=local, extra_guard=extra_guard)
     require(output.startswith('MANAGED_POOL_RESULT=') and len(output) <= 16384,
             'RESULT_UNPROVEN_INSPECT_BEFORE_RETRY')

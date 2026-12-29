@@ -15,7 +15,7 @@
     database: passwd
     key: '{{ item }}'
     fail_key: false
-  loop: '{{ ([relay_codex_user, relay_dispatch_user, relay_user, relay_reviewer_user, relay_runner_user] + (relay_additional_runtime_users | default([]))) | unique | list }}'
+  loop: '{{ ([relay_codex_user, relay_dispatch_user, relay_reviewer_user, relay_runner_user] + (relay_additional_runtime_users | default([]))) | unique | list }}'
   register: relay_app_server_other_accounts
 
 - name: Preserve existing identity ownership and reject runtime UID aliases

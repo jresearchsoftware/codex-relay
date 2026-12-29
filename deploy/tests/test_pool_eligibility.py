@@ -12,7 +12,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'deploy'))
 import config as deployment_config
-import inventory
 import pool_eligibility as eligibility
 from managed_pool import GitHub, PoolError, pool_contract
 
@@ -26,9 +25,7 @@ def contract():
     return {'name': 'shared-general', 'runnerUser': 'relay-general',
             'organization': 'example-org', 'group': 'trusted-general',
             'appId': '101', 'installationId': '201', 'namespace': 'current-relay',
-            'repository': repository, 'workflowRefs': [
-                repository + '/.github/workflows/routing.yml@refs/heads/main',
-                repository + '/.github/workflows/recovery.yml@refs/heads/main']}
+            'repository': repository, 'workflowRefs': []}
 
 
 def configuration(contract, namespace, repository):
@@ -165,22 +162,6 @@ def test_peer_refresh_and_lifecycle_are_optional_independent_of_the_ordinary_pai
         observe(tmp_path, contract)
 
 
-def test_new_recognizer_accepts_old_and_expanded_acl_without_changing_group(tmp_path, contract):
-    repository = contract['repository']
-    contract['projectRootRefreshRepositories'] = [repository]
-    contract['workflowRefs'].append(refresh_ref(repository))
-    fixture = native_group(tmp_path, contract)
-    assert fixture.github.qualify(contract, fixture.eligible) == 7
-    fixture.group['selected_workflows'].remove(refresh_ref(repository))
-    assert fixture.github.qualify(contract, fixture.eligible) == 7
-    fixture.group['selected_workflows'].append(refresh_ref(repository))
-    # Permission from a different branch or an unpaired peer is still refused.
-    for bad in [refresh_ref(repository).replace('/main', '/candidate'),
-                refresh_ref(fixture.first.config['consumer']['repository'])]:
-        fixture.group['selected_workflows'][-1] = bad
-        with pytest.raises(PoolError, match='GROUP_UNTRUSTED_WORKFLOW_REF'):
-            fixture.github.qualify(contract, fixture.eligible)
-    assert all(method == 'GET' and body is None for method, _, body in fixture.calls)
 
 
 def test_refresh_ref_without_configured_pair_is_not_prospective_eligibility(tmp_path, contract):
@@ -189,30 +170,6 @@ def test_refresh_ref_without_configured_pair_is_not_prospective_eligibility(tmp_
         observe(tmp_path, contract)
 
 
-@pytest.mark.parametrize('bad', ['path', 'branch', 'tag', 'repository', 'non-anchor', 'fourth'])
-def test_optional_lifecycle_contract_is_fixed_to_the_installation_anchor(tmp_path, contract, bad):
-    repository = contract['repository']
-    lifecycle = repository + '/.github/workflows/manual-main-production-deploy.yml@refs/heads/main'
-    contract['workflowRefs'].append(lifecycle)
-    assert observe(tmp_path, contract)[repository] == contract['workflowRefs']
-    if bad == 'path':
-        contract['workflowRefs'][2] = lifecycle.replace('manual-main-production-deploy', 'unknown')
-    elif bad == 'branch':
-        contract['workflowRefs'][2] = lifecycle.replace('/main', '/candidate')
-    elif bad == 'tag':
-        contract['workflowRefs'][2] = lifecycle.replace('refs/heads/', 'refs/tags/')
-    elif bad == 'repository':
-        contract['workflowRefs'][2] = lifecycle.replace(repository, 'example-org/foreign')
-    elif bad == 'non-anchor':
-        other = 'example-org/other'
-        contract['repositories'] = [repository, other]
-        contract['workflowRefsByRepository'] = {
-            repository: contract['workflowRefs'][:2],
-            other: [value.replace(repository, other) for value in contract['workflowRefs']]}
-    else:
-        contract['workflowRefs'].append(repository + '/.github/workflows/extra.yml@refs/heads/main')
-    with pytest.raises(PoolError, match='ELIGIBILITY_CONTRACT_INVALID'):
-        observe(tmp_path, contract)
 
 
 @pytest.mark.parametrize('anchor', [None, 'example-org/foreign', '../invalid'])
@@ -266,10 +223,6 @@ def test_protected_lifecycle_requires_self_source_and_distinct_fixed_workflow(tm
         observe(tmp_path, contract)
 
 
-def test_prospective_current_namespace_overrides_old_or_broken_installed_snapshot(tmp_path, contract):
-    fixture = peer(tmp_path, contract, contract['namespace'], contract['repository'])
-    fixture.snapshot.write_text('old and malformed snapshot')
-    assert observe(tmp_path, contract) == {contract['repository']: contract['workflowRefs']}
 
 
 def test_other_pool_does_not_impose_its_manifest_or_profile_on_this_pool(tmp_path, contract):
@@ -411,10 +364,6 @@ def test_duplicate_peer_pair_preserves_proven_optional_lifecycle_in_either_disco
     assert observe(tmp_path, contract)[repository] == refs(first.config) + [lifecycle_ref(repository)]
 
 
-def test_peer_namespace_cannot_replace_prospective_repository_refs(tmp_path, contract):
-    peer(tmp_path, contract, repository=contract['repository'])
-    with pytest.raises(PoolError, match='ELIGIBILITY_REPOSITORY_AMBIGUOUS'):
-        observe(tmp_path, contract)
 
 
 def test_discovery_limit_is_explicit_instead_of_returning_a_partial_map(tmp_path, contract, monkeypatch):
@@ -431,11 +380,6 @@ def test_snapshot_size_is_bounded_before_parsing_or_following_config_data(tmp_pa
     assert observe(tmp_path, contract) == {contract['repository']: contract['workflowRefs']}
 
 
-def test_current_prospective_contract_cannot_supply_foreign_workflow_claims(tmp_path, contract):
-    bad = copy.deepcopy(contract)
-    bad['workflowRefs'][0] = 'example-org/foreign/.github/workflows/routing.yml@refs/heads/main'
-    with pytest.raises(PoolError, match='ELIGIBILITY_CONTRACT_INVALID'):
-        observe(tmp_path, bad)
 
 
 def test_private_deployment_is_one_exact_lifecycle_ref_not_an_execution_consumer(tmp_path, contract):
@@ -544,45 +488,8 @@ def test_combined_lifecycle_and_ordinary_path_roles_cannot_collide(
         observe(tmp_path, contract)
 
 
-@pytest.mark.parametrize('prospective_consumer', [False, True])
-def test_prospective_and_peer_deployment_evidence_combine_without_losing_fixed_ref(
-        tmp_path, contract, prospective_consumer):
-    deployment = 'example-org/deployment'
-    fixture = peer(tmp_path, contract, repository=deployment if not prospective_consumer else 'example-org/peer')
-    fixture.config['consumer'].update(baseBranch='main', routingWorkflow='.github/workflows/routing.yml',
-                                      recoveryWorkflow='.github/workflows/recovery.yml')
-    git_deployment(fixture.config, deployment)
-    save(fixture)
-    contract['deploymentRepository'] = deployment
-    contract['repositories'] = [contract['repository']] + ([deployment] if prospective_consumer else [])
-    automatic = [ref.replace(contract['repository'], deployment) for ref in contract['workflowRefs']]
-    contract['workflowRefsByRepository'] = {
-        contract['repository']: contract['workflowRefs'],
-        deployment: (automatic if prospective_consumer else []) + [lifecycle_ref(deployment)]}
-    assert observe(tmp_path, contract)[deployment] == automatic + [lifecycle_ref(deployment)]
 
 
-@pytest.mark.parametrize('bad', ['missing-pair', 'path', 'branch', 'extra', 'non-deployment'])
-def test_deployment_consumer_contract_rejects_unproven_privileged_refs(tmp_path, contract, bad):
-    deployment = 'example-org/deployment'
-    contract['deploymentRepository'] = deployment
-    contract['repositories'] = [contract['repository'], deployment]
-    automatic = [ref.replace(contract['repository'], deployment) for ref in contract['workflowRefs']]
-    rows = automatic + [lifecycle_ref(deployment)]
-    contract['workflowRefsByRepository'] = {contract['repository']: contract['workflowRefs'], deployment: rows}
-    assert observe(tmp_path, contract)[deployment] == rows
-    if bad == 'missing-pair':
-        rows.pop(0)
-    elif bad == 'path':
-        rows[-1] = rows[-1].replace('manual-main-production-deploy', 'arbitrary-apply')
-    elif bad == 'branch':
-        rows[-1] = lifecycle_ref(deployment, 'candidate')
-    elif bad == 'extra':
-        rows.append(deployment + '/.github/workflows/validation.yml@refs/heads/main')
-    else:
-        contract['deploymentRepository'] = contract['repository']
-    with pytest.raises(PoolError, match='ELIGIBILITY_CONTRACT_INVALID'):
-        observe(tmp_path, contract)
 
 
 @pytest.mark.parametrize('name', ['snapshot', 'manifest', 'identity'])
@@ -674,189 +581,32 @@ def test_native_protected_two_repository_map_qualifies_without_acl_mutation(tmp_
     assert all(method == 'GET' and body is None for method, _, body in fixture.calls)
 
 
-def test_inventory_scopes_git_lifecycle_without_replacing_qualified_shared_acl(tmp_path):
-    config = deployment_config.load(ROOT / 'deploy/example.json', ROOT)
-    anchor = config['consumer'].pop('repository')
-    other = 'example-org/configured'
-    deployment = 'example-org/private-deployment'
-    config['consumer']['repositories'] = [anchor, other]
-    config['environment'].update(repository=anchor, localApply={
-        'source': 'git', 'repository': deployment, 'configPath': 'relay.json'})
-    deployment_config.validate(config, ROOT)
-    contract = pool_contract(config)
-    fixture = native_group(tmp_path, contract)
-    fixture.selected[:] = list(fixture.eligible)
-    fixture.group['selected_workflows'] = [ref for values in fixture.eligible.values() for ref in values]
-    saved_workflows = fixture.group['selected_workflows'][:]
-
-    report = inventory.inspect(config, root=tmp_path, owner_uid=os.getuid())
-    row = next(row for row in report['ownerAdmin'] if row['name'] == 'github-runner-registration-and-policy')
-    automatic = row['general']['configuredRoutingAndRecovery']
-    lifecycle = row['general']['configuredLifecycleWorkflowRef']
-    assert automatic['repositories'] == [anchor, other]
-    assert lifecycle == lifecycle_ref(deployment)
-    configured = {repository: [
-        f"{repository}/{automatic[key]}@{automatic['ref']}" for key in ['routingWorkflow', 'recoveryWorkflow']]
-        for repository in automatic['repositories']}
-    configured[deployment] = [lifecycle]
-    assert configured == contract['workflowRefsByRepository']
-    assert lifecycle_ref(anchor) not in json.dumps(row)
-    assert lifecycle_ref(deployment) not in json.dumps(row['production'])
-    assert row['status'] == 'unavailable' and row['aclTarget'] == 'undetermined'
-    assert report['mutationAuthorized'] is False
-    assert 'onlyRepository' not in json.dumps(row) and 'onlyWorkflowRefs' not in json.dumps(row)
-    assert 'Preserve independently qualified selections' in row['next']
-    assert not fixture.calls
-
-    assert len(fixture.selected) == 5 and len(saved_workflows) == 9
-    assert fixture.github.qualify(contract, fixture.eligible) == 7
-    assert fixture.group['selected_workflows'] == saved_workflows
-    assert refs(fixture.first.config)[0] in saved_workflows and refs(fixture.second.config)[0] in saved_workflows
-    fixture.group['selected_workflows'].append(lifecycle_ref(deployment, 'candidate'))
-    with pytest.raises(PoolError, match='GROUP_UNTRUSTED_WORKFLOW_REF'):
-        fixture.github.qualify(contract, fixture.eligible)
-    assert all(method == 'GET' and body is None for method, _, body in fixture.calls)
+def test_original_transition_refs_come_only_from_verified_selected_reader(monkeypatch, contract):
+    import managed_pool
+    calls = []
+    verified = Path('/verified-immutable-source')
+    monkeypatch.setattr(eligibility.os.path, 'lexists', lambda _: True)
+    monkeypatch.setattr(managed_pool, 'maintenance_reader_source', lambda current, selection: verified)
+    monkeypatch.setattr(managed_pool, 'protected', lambda _: None)
+    refs = {contract['repository']: [contract['repository'] + '/' + name + '@refs/heads/main'
+             for name in ['.github/workflows/old-routing.yml', '.github/workflows/old-recovery.yml']]}
+    response = SimpleNamespace(returncode=0, stdout=json.dumps({
+        'revision': HEAD, 'legacyWorkflowRefsByRepository': refs}).encode(), stderr=b'')
+    monkeypatch.setattr(eligibility.subprocess, 'run', lambda argv, **kwargs: calls.append(argv) or response)
+    assert eligibility.transition_workflows(contract, {'source': '/selected/source'}) == refs
+    assert calls == [['/usr/bin/python3', '-I', str(verified / 'deploy/native_maintenance.py'),
+        'transition-policy', '--installed-source', '/opt/' + contract['namespace'] + '/current/reviewed-source']]
+    response.returncode = 1
+    with pytest.raises(PoolError, match='ELIGIBILITY_TRANSITION_POLICY_UNPROVEN'):
+        eligibility.transition_workflows(contract)
+    response.returncode = 0
+    response.stdout = json.dumps({'revision': HEAD, 'legacyWorkflowRefsByRepository': {
+        'foreign/project': refs[contract['repository']]}}).encode()
+    with pytest.raises(PoolError, match='ELIGIBILITY_TRANSITION_POLICY_UNPROVEN'):
+        eligibility.transition_workflows(contract)
 
 
-@pytest.mark.parametrize('active_count', [1, 2])
-@pytest.mark.parametrize('select_inactive', [False, True])
-def test_configured_repositories_need_not_be_active_or_have_workflow_files(
-        tmp_path, contract, active_count, select_inactive):
-    repository = contract['repository']
-    targets = [repository, 'example-org/configured', 'example-org/inactive']
-    contract['repositories'] = targets
-    contract['workflowRefsByRepository'] = {
-        target: [ref.replace(repository, target) for ref in contract['workflowRefs']]
-        for target in targets}
-    fixture = native_group(tmp_path, contract)
-    fixture.selected[:] = targets[:active_count] + (targets[active_count:] if select_inactive else [])
-    fixture.group['selected_workflows'] = [
-        ref for target in targets[:active_count] for ref in fixture.eligible[target]]
-    assert not list(tmp_path.rglob('*.yml')) and not list(tmp_path.rglob('*.yaml'))
-    assert fixture.github.qualify(contract, fixture.eligible) == 7
-    assert all(method == 'GET' and body is None for method, _, body in fixture.calls)
-
-
-@pytest.mark.parametrize('active', ['lifecycle-only', 'automatic-only', 'both'])
-def test_native_lifecycle_is_optional_and_does_not_require_automatic_adoption(tmp_path, contract, active):
-    lifecycle = (contract['repository']
-        + '/.github/workflows/manual-main-production-deploy.yml@refs/heads/main')
-    contract['workflowRefs'].append(lifecycle)
-    fixture = native_group(tmp_path, contract)
-    fixture.group['selected_workflows'] = ([lifecycle] if active == 'lifecycle-only' else
-                                           contract['workflowRefs'][:2] if active == 'automatic-only' else
-                                           contract['workflowRefs'][:])
-    assert fixture.github.qualify(contract, fixture.eligible) == 7
-    assert all(method == 'GET' and body is None for method, _, body in fixture.calls)
-
-
-@pytest.mark.parametrize('active', ['inactive', 'lifecycle-only', 'automatic-only', 'both', 'partial'])
-def test_native_deployment_consumer_keeps_automatic_pair_atomic_and_lifecycle_optional(
-        tmp_path, contract, active):
-    deployment = 'example-org/deployment'
-    contract['deploymentRepository'] = deployment
-    contract['repositories'] = [contract['repository'], deployment]
-    automatic = [ref.replace(contract['repository'], deployment) for ref in contract['workflowRefs']]
-    contract['workflowRefsByRepository'] = {
-        contract['repository']: contract['workflowRefs'], deployment: automatic + [lifecycle_ref(deployment)]}
-    fixture = native_group(tmp_path, contract)
-    fixture.selected[:] = contract['repositories']
-    fixture.group['selected_workflows'] = contract['workflowRefs'] + {
-        'inactive': [], 'lifecycle-only': [lifecycle_ref(deployment)],
-        'automatic-only': automatic, 'both': automatic + [lifecycle_ref(deployment)],
-        'partial': automatic[:1] + [lifecycle_ref(deployment)]}[active]
-    if active == 'partial':
-        with pytest.raises(PoolError, match='GROUP_TRUSTED_WORKFLOW_REFS_UNPROVEN'):
-            fixture.github.qualify(contract, fixture.eligible)
-    else:
-        assert fixture.github.qualify(contract, fixture.eligible) == 7
-    assert all(method == 'GET' and body is None for method, _, body in fixture.calls)
-
-
-@pytest.mark.parametrize('workflow_index', [0, 1])
-@pytest.mark.parametrize('partial', [False, True])
-def test_native_ordinary_lifecycle_filename_requires_its_complete_automatic_pair(
-        tmp_path, contract, workflow_index, partial):
-    repository = contract['repository']
-    deployment = 'example-org/private-deployment'
-    contract['workflowRefs'][workflow_index] = lifecycle_ref(repository)
-    contract['repositories'] = [repository]
-    contract['deploymentRepository'] = deployment
-    contract['workflowRefsByRepository'] = {
-        repository: contract['workflowRefs'], deployment: [lifecycle_ref(deployment)]}
-    fixture = native_group(tmp_path, contract)
-    fixture.selected[:] = [repository, deployment]
-    fixture.group['selected_workflows'] = ([lifecycle_ref(repository)] if partial else
-                                          contract['workflowRefs'][:])
-    if partial:
-        with pytest.raises(PoolError, match='GROUP_TRUSTED_WORKFLOW_REFS_UNPROVEN'):
-            fixture.github.qualify(contract, fixture.eligible)
-    else:
-        assert fixture.github.qualify(contract, fixture.eligible) == 7
-    assert all(method == 'GET' and body is None for method, _, body in fixture.calls)
-
-
-@pytest.mark.parametrize('bad', ['candidate', 'tag', 'repository', 'path', 'unselected'])
-def test_native_lifecycle_denies_every_ref_outside_the_trusted_selected_anchor(tmp_path, contract, bad):
-    repository = contract['repository']
-    lifecycle = lifecycle_ref(repository)
-    contract['workflowRefs'].append(lifecycle)
-    fixture = native_group(tmp_path, contract)
-    if bad == 'candidate':
-        lifecycle = lifecycle.replace('@refs/heads/main', '@refs/heads/candidate')
-    elif bad == 'tag':
-        lifecycle = lifecycle.replace('@refs/heads/', '@refs/tags/')
-    elif bad == 'repository':
-        lifecycle = lifecycle.replace(repository, fixture.first.config['consumer']['repository'])
-    elif bad == 'path':
-        lifecycle = lifecycle.replace('manual-main-production-deploy', 'unknown')
-    else:
-        fixture.selected.remove(repository)
-    fixture.group['selected_workflows'] = [lifecycle]
-    with pytest.raises(PoolError, match='GROUP_'):
-        fixture.github.qualify(contract, fixture.eligible)
-    assert all(method == 'GET' and body is None for method, _, body in fixture.calls)
-
-
-@pytest.mark.parametrize('bad', ['unknown-repository', 'foreign-candidate', 'foreign-tag',
-                               'foreign-validation', 'unselected-repository-workflow', 'missing-recovery',
-                               'missing-routing', 'empty-workflows', 'empty-repositories',
-                               'organization-wide', 'default-group', 'unrestricted',
-                               'unknown-third', 'non-anchor-lifecycle'])
-def test_native_group_rejects_every_untrusted_repository_or_workflow_without_acl_mutation(tmp_path, contract, bad):
-    fixture = native_group(tmp_path, contract)
-    workflows = fixture.group['selected_workflows']
-    first_refs = refs(fixture.first.config)
-    if bad == 'unknown-repository':
-        fixture.selected.append('example-org/unknown')
-    elif bad == 'foreign-candidate':
-        workflows.append(first_refs[0].replace('@refs/heads/trusted/base', '@refs/heads/candidate'))
-    elif bad == 'foreign-tag':
-        workflows.append(first_refs[0].replace('@refs/heads/trusted/base', '@refs/tags/main'))
-    elif bad == 'foreign-validation':
-        workflows.append(first_refs[0].replace('peer-routing.yaml', 'validation.yaml'))
-    elif bad == 'unselected-repository-workflow':
-        workflows.append(refs(fixture.second.config)[0])
-    elif bad == 'missing-recovery':
-        workflows.remove(first_refs[1])
-    elif bad == 'missing-routing':
-        workflows.remove(first_refs[0])
-    elif bad == 'empty-workflows':
-        workflows.clear()
-    elif bad == 'empty-repositories':
-        fixture.selected.clear()
-    elif bad == 'organization-wide':
-        fixture.group['visibility'] = 'all'
-    elif bad == 'default-group':
-        fixture.group['name'] = 'Default'
-    elif bad == 'unrestricted':
-        fixture.group['restricted_to_workflows'] = False
-    elif bad == 'unknown-third':
-        workflows.append(first_refs[0].replace('peer-routing.yaml', 'unknown.yaml'))
-    else:
-        workflows.append(contract['repository']
-            + '/.github/workflows/manual-main-production-deploy.yml@refs/heads/main')
-    with pytest.raises(PoolError, match='GROUP_'):
-        fixture.github.qualify(contract, fixture.eligible)
-    assert fixture.calls
-    assert all(method == 'GET' and body is None for method, _, body in fixture.calls)
+def test_fresh_namespace_needs_no_original_policy_reader(monkeypatch, contract):
+    monkeypatch.setattr(eligibility.os.path, 'lexists', lambda _: False)
+    monkeypatch.setattr(eligibility.subprocess, 'run', lambda *_args, **_kwargs: pytest.fail('No installed policy'))
+    assert eligibility.transition_workflows(contract) == {}

@@ -6,14 +6,15 @@ The [four owner decisions in #301](https://github.com/jresearchsoftware/codex-re
 and [increment A, #407](https://github.com/jresearchsoftware/codex-relay/issues/407)
 authorize this Relay-local contract. It takes effect through independently
 accepted, integrated Project Root guidance. Candidate rules cannot govern their
-own execution or acceptance. Runtime retirement, broker separation, Apply and
-consumer role distribution remain separate work.
+own execution or acceptance. [#414](https://github.com/jresearchsoftware/codex-relay/issues/414) retires Controller,
+legacy Writer and Rust Reviewer MCP from the current product. Deployment and
+consumer role distribution remain separately authorized work.
 
 ## Route and authority
 
 | Evidence at entry | Procedure |
 | --- | --- |
-| Existing Controller admission, admitted manual handoff or unresolved matching Controller activity | Reconcile and finish through its original frozen contract. Do not redispatch it as Native. |
+| Unresolved historical Controller/manual operation | Reconcile its exact frozen source and authority before shared runtime withdrawal; see [transition obligations](../legacy-retirement.md). Do not redispatch it as Native. |
 | Existing Native assignment | Re-enter the original assignment and reconcile its recorded effects. Preserve its original permissions and holds. |
 | Clear owner instruction to perform agreed new Relay work | Use Native after resolving the actual work, authority and prior activity. No additional workflow selection or launch confirmation is needed. |
 | Discussion, an inquiry, backlog capture, Task authoring or preparation | Perform only the requested discussion, inquiry or preparation. These do not launch development. |
@@ -45,9 +46,9 @@ complete meaning through the [local governance binding](../relay-guidance-owners
 The [owner-authorized retirement](../../chatgpt/README.md) removes Relay's own
 generated ChatGPT Instructions integration; other consumers retain their
 applicable conditional TH-029 obligations.
-Existing Controller and standalone/manual assignments keep their original
-contracts; retaining their tooling does not offer a fresh Controller route in
-Relay. Other projects retain their own adoption authority.
+Existing standalone/manual permissions and historical operations retain their
+original authority. The current product supplies no Controller route. Other
+projects retain their own adoption authority.
 
 ## Start and follow one assignment
 
@@ -115,8 +116,7 @@ and supplies no authority to replay a terminal operation or discard work.
 
 ### Optional Windows notification handoffs
 
-This procedure applies exclusively to Native assignments. Controller automatic
-and manual workflows remain outside its scope. It uses the independent
+This procedure applies to Native assignments. It uses the independent
 [`notification-dispatcher` Skill](../../packages/notification-dispatcher/skill/SKILL.md)
 through its supported Client interface; that Skill owns discovery, installation
 selection, helper integrity, wire messages and delivery. The accepted package is
@@ -197,7 +197,7 @@ Project Root and App-managed worktree. Check repository and Git/worktree identit
 through the [execution workflow](#start-and-follow-one-assignment); settings
 selection does not inspect Git or interpret Task authority or prose.
 
-1. Reconcile existing Native and Controller work under the original assignment.
+1. Reconcile existing Native work and unresolved historical operations.
    Start the Task Coordinator through the App in the intended saved Remote
    Project with `environment.type = worktree`. Give the authorized assignment
    and ask it to identify its workspace and wait before work. Observe that the
@@ -232,7 +232,7 @@ independent-review or host-administration authority.
 The retained technical guards address concrete misdirection or unsafe work:
 
 - Owner authority, including the standing target-selection delegation, and the fixed Native Privileged TEST target
-  prevent accidental use for a Standard, Controller or unapproved target.
+  prevent accidental use for a Standard or unapproved target.
 - The approved private endpoint and reported Codex home identify the server.
   Exact thread/project/environment/workspace observations prevent changing a
   different thread or an ambiguous workspace. The helper does not require a
@@ -280,8 +280,7 @@ changed criteria. If the result has already been reported, reconcile whether
 the new input affects its sufficiency before reusing it. Report what changed,
 what ran and the gap. If the channel cannot reach the original participant,
 report that limitation and retain the original binding. Material decisions
-go through Task authority. These directions do not change Controller input
-handling.
+go through Task authority.
 
 ### Consultation
 
@@ -345,7 +344,7 @@ the complete diff, affected behavior and primary evidence, explicitly selects
 `reviewer` and publishes an ordinary GitHub review bound to the full `commit_id`.
 Follow the [Reviewer example](../../deploy/native-github/README.md#reviewer-inspect-approve-and-read-back)
 and read back expected App identity, review ID/state/commit and current PR head.
-No Controller receipt, synthetic check or Reviewer MCP call is part of Native acceptance.
+Native acceptance uses the ordinary review record, never a synthetic execution receipt.
 For no-PR results, return an attributable independent assessment of the identified
 artifact; do not fabricate GitHub PR approval or a machine Task Approval.
 
@@ -381,9 +380,14 @@ owner holds. Account for the actual effects of merge; an unauthorized external
 effect or reserved choice goes to the owner. An approval alone grants no Apply,
 release, access change, PROD or cross-project operation.
 
-Use the existing owner-channel
-[exact-head squash guard](../../contracts/README.md#authorized-continuation-after-independent-acceptance)
-with the full accepted SHA. GitHub enforces mergeability; ordinary base movement
+Use the owner-channel connector's `merge_pull_request` operation with
+`merge_method: "squash"` and `expected_head_sha` equal to the full independently
+approved current SHA. Keep an explicit neutral squash title/body for a
+non-closing result. For a genuinely completing PR, preserve its verified
+intended closing link. Read back repository/base, merged state, reviewed head,
+returned merge SHA and actual Issue linkage before dependent work. A lost
+response requires readback of that original operation before retry. The
+guard supplies no atomic exact-base guarantee or additional authority. GitHub enforces mergeability; ordinary base movement
 requires assessment of integration risk, not a fictional atomic base guarantee.
 A head change requires applicable fresh validation and independent acceptance.
 Read back an ambiguous merge against the PR, reviewed head, merge SHA, destination

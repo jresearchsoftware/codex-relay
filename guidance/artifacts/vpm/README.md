@@ -1,7 +1,7 @@
-# Codex Relay 12.1.0 guidance package
+# Codex Relay 13.0.0 guidance package
 
 Generated source candidate for `org.jresearch.ai/codex-relay`. It describes the immutable pinned
-Relay contract with accepted baseline `2aa2d348439bdf5330c45b36fde2ec654ffbcdf3` and native shared requirement
+Relay contract with accepted baseline `c7460990234cd046b95fe33218a1c0fcc4d83c17` and native shared requirement
 `>=12.1.0`. The consumer selects its reviewed exact lock identity. `skill/PROVENANCE.json` binds every projected byte and authoring input.
 Acceptance, package publication and consumer adoption remain separate.
 

@@ -98,7 +98,7 @@ class CommittedFlowTests(unittest.TestCase):
                               (QUALIFICATION.TREE_HASH.encode(), b"sha256:" + b"0" * 64),
                               (QUALIFICATION.DISTRIBUTION_REVISION.encode(), b"0" * 40),
                               (metadata["generated_by"].encode(), b"other"),
-                              (b'@=12.1.0', b'@=6.0.0'),
+                              (b'@=13.0.0', b'@=6.0.0'),
                               (b'file://', b'file:///changed/')):
             with self.subTest(field=before):
                 self.assertIn(before, original)
@@ -122,8 +122,8 @@ class CommittedFlowTests(unittest.TestCase):
                               (first["content_hash"].encode(), b"sha256:" + b"0" * 64),
                               (QUALIFICATION.TREE_HASH.encode(), b"sha256:" + b"0" * 64),
                               (QUALIFICATION.DISTRIBUTION_REVISION.encode(), b"0" * 40),
-                              (b'@=12.1.0', b'@=6.0.0'),
-                              (b'version = "12.1.0"', b'version = "5.0.0"'),
+                              (b'@=13.0.0', b'@=6.0.0'),
+                              (b'version = "13.0.0"', b'version = "5.0.0"'),
                               (lock["meta"]["generated_by"].encode(), b'other'),
                               (b'file://', b'file:///foreign/')):
             with self.subTest(field=before):
@@ -145,7 +145,7 @@ class CommittedFlowTests(unittest.TestCase):
         self.assertEqual(facts["project_skill"], "PASS")
         self.assertEqual(facts["payload_files"], 24)
         self.assertEqual(len(QUALIFICATION.PROTOCOLS), 9)
-        self.assertEqual(facts["first_party_version"], "12.1.0")
+        self.assertEqual(facts["first_party_version"], "13.0.0")
         self.assertEqual(facts["standalone_snapshot"], "12.1.0")
         self.assertEqual({name: value["version"] for name, value in facts["landscape"].items()}, {
             "org.jresearch.ai/landscape-model-guidance": "1.1.0",
@@ -284,7 +284,7 @@ class CommittedFlowTests(unittest.TestCase):
                                    (selection["revision"], "0" * 40),
                                    ('name = "' + selection["name"] + '"', 'name = "development-governance"'),
                                    ('name = "' + selection["name"] + '"',
-                                    'name = "' + selection["name"] + '"\ndependencies = ["org.jresearch.ai/codex-relay@=12.1.0"]')])):
+                                    'name = "' + selection["name"] + '"\ndependencies = ["org.jresearch.ai/codex-relay@=13.0.0"]')])):
                 path = self.root / name
                 original = path.read_text()
                 for before, after in changes:
@@ -328,58 +328,38 @@ class CommittedFlowTests(unittest.TestCase):
             path.unlink()
             path.write_bytes(data)
 
-    def test_landscape_adoption_remains_human_owned_conditional_and_profile_stable(self):
-        path = self.root / "AGENTS.md"
+    def test_landscape_routes_and_profile_remain_explicit(self):
+        path = self.root / 'AGENTS.md'
         original = path.read_text()
-        changes = [('Relay explicitly adopts the installed passive', 'Relay merely discovers the installed passive'),
-                   ('Task and runtime permit delegation', 'installation permits delegation'),
-                   ('Keep the adopted version and admitted profiles stable', 'Reselect profiles during execution'),
-                   ('supplies advice for owner selection, not automatic adoption of recommendations',
-                    'automatically adopts recommendations'),
-                   ('policy/default change requires distinct explicit owner authority',
-                    'policy/default change follows installation'),
-                   ('default model is\n`gpt-6.1-sol`', 'default model is\n`gpt-6-astra`')]
+        changes = [('`gpt-6.1-sol / xhigh / Subagents On`', '`gpt-6-astra / low / Subagents Off`'),
+                   ('explicit owner authority', 'automatic installation authority'),
+                   ('On and permitted delegation', 'installation permits delegation'),
+                   ('Keep adopted versions and assigned\nprofiles stable', 'Reselect profiles'),
+                   ('Helpers supply evidence, not independent acceptance', 'Helpers accept the result'),
+                   ('Reading never reselects an assigned participant or\nconfigures a runtime router', 'Reading selects a runtime router')]
         for selection in QUALIFICATION.LANDSCAPE:
-            changes.append(((selection["slot"] / selection["policy"]).as_posix(),
-                            "https://example.invalid/moving-policy.md"))
+            changes.append(((selection['slot'] / selection['policy']).as_posix(),
+                            'https://example.invalid/moving-policy.md'))
         for before, after in changes:
             with self.subTest(boundary=before):
-                pattern = r"\s+".join(re.escape(word) for word in before.split())
-                self.assertRegex(original, pattern)
-                path.write_text(re.sub(pattern, lambda _: after, original, count=1))
+                self.assertIn(before, original)
+                path.write_text(original.replace(before, after))
                 self.rejects()
         path.write_text(original)
-        binding = self.root / QUALIFICATION.LOCAL_SUBAGENTS
-        binding.write_text(binding.read_text() + "\n## When to delegate\nCompeting copied policy.\n")
+        path = self.root / QUALIFICATION.LOCAL_SUBAGENTS
+        path.write_text(path.read_text().replace('../../' + (QUALIFICATION.LANDSCAPE[1]['slot'] /
+            QUALIFICATION.LANDSCAPE[1]['policy']).as_posix(), 'https://example.invalid/moving-policy.md'))
         self.rejects()
-
-    def test_manual_handoff_wait_requires_original_writer_prompt_and_failure_boundary(self):
-        path = self.root / "packages/codex-relay/skill/references/workflow.md"
-        original = path.read_text()
-        for before, after in (("complete, unmodified Writer prompt", "shortened prompt"),
-                              ("concrete terminal diagnostic", "success message"),
-                              ("observed label, event, run and Writer state", "inferred Step"),
-                              ("do not report success without Writer publication evidence",
-                               "report success without Writer publication evidence"),
-                              ("An inferred Step or pending run is not a terminal handoff",
-                               "An inferred Step or pending run is a terminal handoff"),
-                              ("through the original ready event and run", "through a new ready command")):
-            pattern = r"\s+".join(re.escape(word) for word in before.split())
-            with self.subTest(boundary=before):
-                self.assertRegex(original, pattern)
-                path.write_text(re.sub(pattern, lambda _: after, original, count=1))
-                self.rejects()
-            path.write_text(original)
 
     def test_small_improvements_routes_cannot_use_unselected_or_bundled_protocols(self):
         policy = (QUALIFICATION.SLOT / "vibevm/vibespecs/protocols/small-improvements.md").as_posix()
         for name, before, after in (
                 ("AGENTS.md", policy, policy.replace(f"/{QUALIFICATION.VERSION}/", "/12.1.0/")),
-                ("AGENTS.md", "Relay explicitly adopts all eleven", "Relay merely installs all eleven"),
+                ("AGENTS.md", "all eleven complete", "no complete protocols"),
                 (QUALIFICATION.LOCAL_GOVERNANCE, "../" + policy,
                  "../guidance/artifacts/standalone/codex-relay/references/shared/small-improvements.md"),
-                (QUALIFICATION.BOOT / "90-user.md", "Small Improvements is adopted",
-                 "Small Improvements remains unselected")):
+                (QUALIFICATION.BOOT / "90-user.md", "Small Improvements",
+                 "Unselected topic")):
             path = self.root / name
             original = path.read_text()
             with self.subTest(route=str(name), before=before):
@@ -388,41 +368,19 @@ class CommittedFlowTests(unittest.TestCase):
                 self.rejects()
             path.write_text(original)
 
-    def test_small_improvements_preserve_analysis_scope_review_and_pending_item_boundaries(self):
-        name = QUALIFICATION.LOCAL_GOVERNANCE
-        for before, after in (
-                ("label:small-improvement", "in:title Small improvement"),
-                ("Analysis-only Task or inner correction with unchanged scope | Skip the scan",
-                 "Analysis-only Task | Require a scan"),
-                ("all eligible same-repository corrections, including unrelated topics", "one related correction"),
-                ("Writer verifies the native owner launch and snapshots its actual effective authority",
-                 "Writer admits the labeled candidate"),
-                ("Already admitted execution or already approved PR", "Unscheduled work"),
-                ("honor the exclusion", "ignore the exclusion"),
-                ("one independent review of the combined exact head",
-                 "successful tests accept the combined result"),
-                ("keep unfinished or partial work open and discoverable",
-                 "Close source Issues and remove their label upon scheduling"),
-                ("queue-empty gate, new runtime", "a mandatory queue-empty CI gate")):
-            path = self.root / name
-            original = path.read_text()
-            pattern = r"\s+".join(re.escape(word) for word in before.split())
-            with self.subTest(boundary=before):
-                self.assertRegex(original, pattern)
-                path.write_text(re.sub(pattern, lambda _: after, original, count=1))
-                self.rejects()
-            path.write_text(original)
-
-    def test_human_and_settings_bindings_keep_applicability_and_stop_conditions(self):
-        path = self.root / "packages/codex-relay/skill/references/workflow.md"
+    def test_small_improvements_binding_keeps_its_owned_route_and_scope(self):
+        path = self.root / QUALIFICATION.LOCAL_GOVERNANCE
         original = path.read_text()
-        for phrase in ("explicit Yes or No per relevant optional setting",
-                       "Ordinary Task execution and Skill updates alone do",
-                       "one coherent result to return", "preserve native process failure",
-                       "human judgment, a choice, new permission or a safety reassessment"):
-            with self.subTest(boundary=phrase):
-                self.assertIn(phrase, original)
-                path.write_text(original.replace(phrase, "replaced boundary", 1))
+        for before, after in [('## Small Improvements binding', '## Unselected topic'),
+                              ('`small-improvement`', '`miscellaneous`'),
+                              ('standing delegation', 'no delegation'), ('protected', 'ignored'),
+                              ('honor every explicit exclusion', 'ignore every exclusion'),
+                              ('one\nindependent review of the combined exact head', 'successful tests accept the result'),
+                              ('Keep unfinished or partial work\nopen and discoverable', 'Close scheduled work'),
+                              ('Analysis-only work\nskips the scan', 'Analysis-only work requires a scan')]:
+            with self.subTest(boundary=before):
+                self.assertIn(before, original)
+                path.write_text(original.replace(before, after))
                 self.rejects()
         path.write_text(original)
 

@@ -48,21 +48,21 @@ class LocalRoleRoutingTests(unittest.TestCase):
 class ProductWorkflowGuidanceTests(unittest.TestCase):
     """Existing product/local-policy checks retained from the retired ChatGPT suite."""
 
-    def test_capability_distinction_preserves_supported_product_paths(self):
-        workflow = (ROOT / "packages/codex-relay/skill/references/workflow.md").read_text()
-        for clause in ("Assess ChatGPT's orchestration capabilities separately",
-                       "A missing connected App does not prove that an authorized",
-                       "shell or SSH execution path is unavailable",
-                       "CONTRIBUTING.md#execution-environment-and-shell-routing",
-                       "An actually missing or unauthorized required path blocks",
-                       "cannot replace a required native Reviewer/Writer tool"):
+    def test_native_boundaries_keep_publication_and_independence_explicit(self):
+        workflow = (ROOT / 'packages/codex-relay/skill/references/workflow.md').read_text()
+        for clause in ('relay-native-github writer', 'relay-native-github reviewer',
+                       'full `commit_id`', 'non-force', 'required checks',
+                       'historical compatibility', 'replacement', 'Step/admission/Outcome/CR registry'):
             self.assertIn(clause, workflow)
+        self.assertNotIn('relay_task_ready', workflow)
+        self.assertNotIn('relay_change_request_ready', workflow)
 
-    def test_small_improvements_keep_local_discovery_and_authority(self):
-        binding = (ROOT / "docs/relay-guidance-ownership.md").read_text()
-        self.assertIn("/12.5.2/vibevm/vibespecs/protocols/small-improvements.md", binding)
-        self.assertIn("Include both bounded fixes", binding)
-        self.assertIn("record the protected candidate's ordinary authorized route", binding)
+    def test_small_improvements_route_complete_selected_protocol(self):
+        binding = (ROOT / 'docs/relay-guidance-ownership.md').read_text()
+        self.assertIn('/12.5.2/vibevm/vibespecs/protocols/small-improvements.md', binding)
+        self.assertIn('standing delegation', binding)
+        self.assertIn('Analysis-only', binding)
+        self.assertIn('protected', binding)
 
 
 class ProjectionTests(unittest.TestCase):
@@ -202,6 +202,22 @@ class ProjectionTests(unittest.TestCase):
         self.call("remove", flags=("--apply",), success=False)
         self.assertEqual(before, self.snapshot())
 
+    def test_exact_legacy_bootstrap_upgrades_and_removes_without_touching_local_bytes(self):
+        self.install()
+        path = self.consumer / 'AGENTS.md'
+        receipt_path = self.destination / project.RECEIPT
+        receipt = json.loads(receipt_path.read_bytes())
+        suffix = bytes.fromhex(receipt['bootstrap_suffix_hex'])
+        legacy_suffix = suffix.replace(project.BLOCK, project.LEGACY_BLOCK)
+        path.write_bytes(path.read_bytes().removesuffix(suffix) + legacy_suffix)
+        receipt['bootstrap_suffix_hex'] = legacy_suffix.hex()
+        receipt_path.write_bytes(project.encoded(receipt))
+        self.install()
+        self.assertIn(project.BLOCK, path.read_bytes())
+        self.assertNotIn(project.LEGACY_BLOCK, path.read_bytes())
+        self.call('remove', flags=('--apply',))
+        self.assertEqual(path.read_bytes(), self.agents)
+
     def test_no_bootstrap_keeps_existing_agents_byte_identical(self):
         self.call(flags=("--apply",))
         self.assertEqual((self.consumer / "AGENTS.md").read_bytes(), self.agents)
@@ -284,8 +300,7 @@ class GeneratedTests(unittest.TestCase):
         root = Path(temporary.name)
         files = {name: builder.read_file(ROOT, name) for name in (
             "scripts/build-relay-guidance.py", "guidance/source.json", "guidance/project.py",
-            "guidance/licenses.json", "LICENSE", "contracts/src/github-authority-v4.json",
-            "contracts/src/github-authority-v1.json", "deploy/workflows/contract.json", "toolchain/vibevm.json")}
+            "guidance/licenses.json", "LICENSE", "deploy/workflows/contract.json", "toolchain/vibevm.json")}
         for relative in ("packages/codex-relay/skill", "guidance/dependency-closure", "guidance/artifacts"):
             files.update({str(Path(relative) / name): data
                           for name, data in builder.inventory(ROOT / relative).items()})
@@ -303,15 +318,15 @@ class GeneratedTests(unittest.TestCase):
         provenance = json.loads((root / "guidance/artifacts/vpm/skill/PROVENANCE.json").read_text())
         self.assertEqual(provenance["contract_source"], "source-tree")
         self.assertEqual(provenance["contract_revision_role"], "accepted-baseline")
-        source = root / "contracts/src/github-authority-v4.json"
-        self.assertEqual(provenance["source_files"]["contracts/src/github-authority-v4.json"],
+        source = root / "deploy/workflows/contract.json"
+        self.assertEqual(provenance["source_files"]["deploy/workflows/contract.json"],
                          hashlib.sha256(source.read_bytes()).hexdigest())
         schema = json.loads(source.read_text())
         schema["description"] = "Changed source-tree contract fixture"
         source.write_text(json.dumps(schema))
         report = builder.build(root, check=True)
         self.assertEqual(report["guidance"], "FAIL")
-        self.assertIn("vpm/skill/references/product/github-authority-v4.json", report["changed"])
+        self.assertIn("vpm/skill/references/product/contract.json", report["changed"])
 
     def test_project_shared_update_preserves_every_frozen_delivery_byte(self):
         root = self.build_fixture()
@@ -397,10 +412,10 @@ class GeneratedTests(unittest.TestCase):
         self.assertIn("without another owner-choice prompt, policy-change Decision", handoff)
         current = json.loads((ROOT / "guidance/source.json").read_text())
         self.assertEqual((current["version"], current["shared_requirement"], current["shared_version"]),
-                         ("12.1.0", ">=12.1.0", "12.1.0"))
+                         ("13.0.0", ">=12.1.0", "12.1.0"))
         workflow = " ".join((ROOT / "packages/codex-relay/skill/references/workflow.md").read_text().split())
-        self.assertIn("required publication or owner-run Apply after merge uses this policy", workflow)
-        self.assertIn("No new owner-choice prompt, policy-change Decision or conversion", workflow)
+        self.assertIn("required Apply/publication, migration or other agreed work remains", workflow)
+        self.assertIn("original frozen source, permissions and result/recovery contract", " ".join((ROOT / "packages/codex-relay/skill/references/compatibility.md").read_text().split()))
         self.assertNotIn("Closure requires effective `close-authorized`", workflow)
         self.assertIn('<a id="RA-007"></a>', (shared / "vibevm/vibespecs/protocols/requirement-authority.md").read_text())
 
