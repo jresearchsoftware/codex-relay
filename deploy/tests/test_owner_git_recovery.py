@@ -190,7 +190,7 @@ def git_recovery(request):
         helper=root/'owner-helper';helper.write_text(Environment(undefined=StrictUndefined).from_string(template).render(
             relay_install_root=str(install),relay_owner_lifecycle_recovery_root=str(selected['source'])).replace(
                 '/usr/bin/nsenter --mount=/proc/1/ns/mnt --','/usr/bin/env'));helper.chmod(0o750)
-        result=subprocess.run([str(helper),'git:recover:'+original['revision']+':'+CONFIG_SHA+':31'],
+        result=subprocess.run([str(helper),'git-result-v1:recover:'+original['revision']+':'+CONFIG_SHA+':31:2'],
             input=TOKEN+'\n',capture_output=True,text=True,timeout=30)
         checkpoint=root/'checkpoint.json'
         return {'result':result,'checkpoint':json.loads(checkpoint.read_text()) if checkpoint.exists() else None,

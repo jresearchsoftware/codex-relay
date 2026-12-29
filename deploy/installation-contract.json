@@ -6,6 +6,7 @@
     "git-desired-v1",
     "integration-artifact-v1",
     "managed-pool-reservation-v1",
-    "native-infrastructure-v1"
+    "native-infrastructure-v1",
+    "native-installation-result-v1"
   ]
 }
