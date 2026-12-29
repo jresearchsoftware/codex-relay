@@ -304,7 +304,8 @@ def prepare(payload):
         states[unit] = {'active': observed.get('ActiveState') == 'active',
                         'enabled': observed.get('UnitFileState') in ['enabled', 'enabled-runtime']}
     value = operation.begin(record, target, previous, states, config_digest=payload['configSha256'],
-                            previous_config=original['configRaw'] if original else None, recover=payload.get('recover'))
+                            previous_config=original['configRaw'] if original else None, recover=payload.get('recover'),
+                            desired_inputs=payload.get('desiredInputs'))
     if original and original['manifest'].get('runtime') != 'native' and (original['source'] / 'controller/src/admission-cli.mjs').exists():
         observed = legacy_call(original, 'status')
         if observed['phase'] == 'open':

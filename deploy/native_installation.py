@@ -99,8 +99,20 @@ def _checkout_config(args, root, original, digest, consumer):
 
 def run(args, root, *, source_identity, apply_guard, release_guard, run_backend):
     observe_failure_state(phase=args.phase)
-    original_consumer = None
-    original_receipt = None
+    reservation_preparation = args.phase == 'prepare-reservation-recovery'
+    preparation_unchanged = None
+    retained_context = None
+    if reservation_preparation:
+        from native_reservation_recovery import bind
+        # Verify the separately selected helper before using protected original
+        # source as data/backend input. Never substitute its revision as target.
+        from native_reservation_recovery import protect_helper
+        protect_helper(root)
+        helper_identity = source_identity(root)
+        args, retained_context, retained_receipt, preparation_unchanged = bind(args, root)
+        root = retained_context['source']
+    original_consumer = retained_context['recoveryInputs']['consumerRevision'] if reservation_preparation else None
+    original_receipt = retained_receipt if reservation_preparation else None
     if args.local_reconcile:
         require(os.geteuid() == 0, 'LOCAL_RECONCILE_ROOT_REQUIRED')
         from native_maintenance import installed
@@ -131,9 +143,11 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
             original_consumer = args.consumer_revision
         identity = json.loads(read_protected(root / '.relay-source.json', {0o644, 0o640, 0o600})[0])
     else:
-        raw = args.config.read_bytes()
+        raw = (retained_context['recoveryInputs']['configRaw'].encode()
+               if reservation_preparation else args.config.read_bytes())
         config = loads(raw.decode(), root)
-        identity = source_identity(root)
+        identity = (json.loads((root / '.relay-source.json').read_text())
+                    if reservation_preparation else source_identity(root))
     values = compile_inputs(config)
     revision = identity['revision']
     observe_failure_state(requested=revision)
@@ -282,6 +296,23 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
             'configSha256': hashlib.sha256(raw).hexdigest()}, 'PENDING_INSPECT_BEFORE_RECOVERY')
         require(recover is None or observed['operationPending'], 'RECOVERY_RECORD_MISSING')
         require(reservation_token is None or observed['pool'], 'NATIVE_RESERVATION_POOL_REQUIRED')
+        def pool_maintenance(action, operation_id, reader=None):
+            if reservation_preparation:
+                preparation_unchanged()
+                return maintain_reserved_pool(config, operation_id, action, guard, pool_guard, root,
+                                              None, None, maintenance_reader=reader, released=True)
+            if reservation_token is None:
+                return maintain_pool(target, key, config, operation_id, action, guard,
+                                     extra_guard=pool_guard, maintenance_reader=reader)
+            return maintain_reserved_pool(config, operation_id, action, guard, pool_guard, root,
+                {'config_repository': receipt['config_repository'], 'config_sha': receipt['config_sha'],
+                 'workflow_run_id': receipt['workflow_run_id'], 'workflow_run_attempt': args.native_reservation_attempt},
+                reservation_token, maintenance_reader=reader)
+        if reservation_preparation:
+            preparation_unchanged()
+            # Settle the old holders before package acquisition or backend effects.
+            pool_maintenance('pause', recover, {'source': str(root)})
+            pool_maintenance('drain', recover, {'source': str(root)})
         import yaml
         defaults = yaml.safe_load((root / 'deploy/ansible/group_vars/all.yml').read_text())
         from apt_preflight import __file__ as apt_source
@@ -291,25 +322,18 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         require(apt.get('status') == 'PASS', 'APT_PREREQUISITES_UNPROVEN')
         if apt.get('warningCount'):
             print('RELAY_DEPLOYMENT_WARNING=apt-acquisition-warnings;count=' + str(apt['warningCount']), flush=True)
-        def pool_maintenance(action, operation_id, reader=None):
-            if reservation_token is None:
-                return maintain_pool(target, key, config, operation_id, action, guard,
-                                     extra_guard=pool_guard, maintenance_reader=reader)
-            return maintain_reserved_pool(config, operation_id, action, guard, pool_guard, root,
-                {'config_repository': receipt['config_repository'], 'config_sha': receipt['config_sha'],
-                 'workflow_run_id': receipt['workflow_run_id'], 'workflow_run_attempt': args.native_reservation_attempt},
-                reservation_token, maintenance_reader=reader)
         with tempfile.TemporaryDirectory(prefix='relay-native-install-') as temporary:
             work = Path(temporary)
             archive = work / 'source.tar'
-            if not args.local_reconcile:
+            if not args.local_reconcile and not reservation_preparation:
                 with archive.open('wb') as stream:
                     subprocess.run(['git', '-c', 'core.hooksPath=/dev/null', '-C', str(root), 'archive', revision],
                                    stdout=stream, check=True)
             config_sha = hashlib.sha256(raw).hexdigest()
             values.update({'relay_review_root': str(root), 'relay_source_identity': identity,
-                'relay_source_archive': '' if args.local_reconcile else str(archive), 'relay_requested_revision': args.requested_revision or revision,
-                'relay_consumer_revision': original_consumer if args.local_reconcile else args.consumer_revision or receipt.get('config_sha'),
+                'relay_source_archive': '' if args.local_reconcile or reservation_preparation else str(archive), 'relay_requested_revision': (retained_context['recoveryInputs']['requestedRevision']
+                    if reservation_preparation else args.requested_revision or revision),
+                'relay_consumer_revision': original_consumer if args.local_reconcile or reservation_preparation else args.consumer_revision or receipt.get('config_sha'),
                 'relay_deployment_profile': 'production', 'relay_upgrade_lifecycle_managed': True,
                 'relay_runner_service_state_management': 'preserve', 'relay_runner_service_enabled': False,
                 'relay_runner_registration_enabled': False, 'relay_runner_registration_authorized': False,
@@ -350,7 +374,10 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                                      maintenance_reader=reader), flush=True)
                 operation = target_command(['/usr/bin/python3', '-I', source + '/deploy/native_transition.py'],
                     {'action': 'prepare', 'config': config, 'configSha256': config_sha, 'revision': revision,
-                     'recover': recover, 'nativeServices': native_services})
+                     'recover': recover, 'nativeServices': native_services,
+                     'desiredInputs': {'configRaw': raw.decode(), 'receipt': receipt,
+                         'consumerRevision': values['relay_consumer_revision'],
+                         'requestedRevision': values['relay_requested_revision']}})
                 from native_operation import validate as validate_operation
                 validate_operation(operation)
                 require(operation['target_head'] == revision and operation['configSha256'] == config_sha
@@ -362,13 +389,29 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                         pool_maintenance(action, operation_id, reader)
                 values['relay_native_operation'] = operation
                 print('RELAY_NATIVE_PROGRESS=apply;target=' + revision, flush=True)
+                if reservation_preparation:
+                    pool_maintenance('verify', operation_id, reader)
                 backend('apply')
+                if reservation_preparation:
+                    preparation_unchanged()
+                    pool_maintenance('verify', operation_id, reader)
                 require(target_command(['/usr/bin/python3', '-I', source + '/deploy/native_transition.py'],
                                {'action': 'activate', 'config': config, 'revision': revision,
                                 'nativeServices': native_services}) ==
                         {'status': 'NATIVE_SERVICES_ACTIVATED', 'revision': revision}, 'ACTIVATION_PROOF_UNPROVEN')
                 require(target_command(['/opt/' + namespace + '/relay-native-maintenance', 'verify']) ==
                         {'status': 'NATIVE_RUNTIME_VERIFIED', 'revision': revision}, 'FINAL_PROOF_UNPROVEN')
+                if reservation_preparation:
+                    preparation_unchanged()
+                    # Eligibility restoration still belongs to the original
+                    # pool recovery, after actual runtime health. The Native
+                    # deployment record remains pending for fresh workflow proof.
+                    pool_maintenance('recover-reservation', operation_id)
+                    preparation_unchanged()
+                    print('RELAY_RESERVATION_RECOVERY=RUNTIME_PREPARED;operation=' + operation_id
+                          + ';helper=' + helper_identity['revision']
+                          + ';target=' + revision + ';deployment=pending', flush=True)
+                    return
                 if observed['pool']:
                     for action in ['restart', 'resume']:
                         pool_maintenance(action, operation_id)

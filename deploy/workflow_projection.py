@@ -170,7 +170,7 @@ def render(config, revision, source_root, repository=None, *, deployment=False):
             values.update(POOL_RESERVATION_MATRIX=json.dumps(holders),
                           POOL_RESERVATION_POLL_MS=str(max(15000, len(holders) * 6000)))
             values['OWNER_RESERVATION_RUNTIME_CHECK'] = (
-                "          if (action === 'apply') {\n"
+                "          if (action === 'apply' || action === 'recover') {\n"
                 "            const contract = JSON.parse(await readFile(`${release}/reviewed-source/deploy/installation-contract.json`, 'utf8'));\n"
                 "            if (process.env.RELAY_EXECUTION_SLOT !== 'primary' || contract.schemaVersion !== 1 ||\n"
                 "                !Array.isArray(contract.capabilities) ||\n"

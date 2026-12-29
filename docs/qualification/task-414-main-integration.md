@@ -45,16 +45,46 @@ implementation cycle.
 
 ## Validation and operational evidence
 
-The deployment and consumer runtime bytes/modes match independently qualified
-`7dece7ddb1ea60d8c3f384cdd4379cb69b079230`; deployment differences are the
-role-kit README and local six-role source tests. No installer, lifecycle,
-recovery, Broker, App Server or runner implementation changes occur in this
-continuation. Reuse the prior actual clean install, genuine e75 plus separate
-Broker direct upgrade, repeated Apply, contained interruption/same-operation
-recovery with advanced modeled main, paired-root recovery and surviving-service
-proof for those unchanged invariants. Preserve their declared external models,
-known warning dispositions and superseded failures; integration is not a new
-live installation or consumer-adoption claim.
+The initial integrated head `7f3a02430d5be5f98739f89a25e2b0a8f5d8b184`
+matched the previously qualified deployment/consumer runtime. A subsequent
+coupled finding exposed fresh-workflow recovery for a multi-member same-run
+General pool: `recover` omitted holder jobs, and a paused pool retained old
+job/process proof while its withdrawn labels prevented scheduling new jobs.
+The original simple owner recovery fixture stopped before pool maintenance
+and did not prove this complete path.
+
+The correction reserves peers for both Apply and recover, and adds a narrowly
+authorized root installer preparation outside the pool. It binds helper,
+actual current and immutable target separately, settles old holders, repairs
+the original target under the real pool fence, verifies runtime, restores
+eligibility and returns before completing the Native deployment record.
+Fresh workflow authority and reservation proof then finish the same original
+UUID/target/raw pair after pool resumption. The pool-only recovery command does
+not gain hidden Apply authority. Ordinary runtime verification stays strict.
+Configuration-only interrupted Apply is covered separately: product SHA can
+remain unchanged while desired bytes differ from previous bytes. A durable
+0600 operation-input snapshot precedes the unchanged v2 record; owner and admin
+readers bind desired data independently of the old installed snapshot. Input
+recovery/cleanup, both orphan crash windows and actual public installer
+creation are checked. Released reservation recovery also inspects the complete
+frozen listener cgroup and rejects foreign Workers or incomplete observations
+before package/backend effects.
+See the [supported recovery sequence](../../deploy/README.md#recovering-a-same-run-general-pool-in-a-fresh-workflow).
+
+The first immutable root integration run is **1326 passed, 55 failed, 25 skipped**
+in 421.94 seconds, with all 1808 tracked files/modes unchanged. The owned Docker
+fixture's default `/tmp` was `noexec`; it also lacked its required protected
+synthetic SSH host public key. A fresh same-image/same-head contour with explicit
+`/tmp:exec` and its own generated host identity passes all 80 previously
+nonpassing cases in 119.84 seconds, without source or guard changes. The first
+run is not complete qualification. Final whole-head checks use the corrected
+fixture and immutable inputs after the coupled recovery correction.
+
+Reuse original actual clean/direct-e75/Broker, contained cancellation/recovery,
+paired-root, CLI/App Server and service evidence only for unchanged invariants,
+with their declared models, warning dispositions and superseded failures. The
+new reservation recovery composition requires its own bound proof; prior
+source/no-findings summaries do not accept that corrected complete path.
 
 Required current-head checks include the complete applicable deployment
 inventory on owned disposable TEST, Node tests, guidance builder/registry,

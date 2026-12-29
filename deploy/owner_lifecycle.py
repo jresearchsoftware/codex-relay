@@ -246,11 +246,13 @@ def run_git(request, token, *, installed_source=None):
         # any moving Git reference or acquiring source into disposable staging.
         from native_operation import read
         from native_maintenance import installed as inspect
-        from git_source_locator import resume_receipt
+        from git_source_locator import operation_receipt
+        from native_reservation_recovery import desired_pair
         recovery_path = Path('/var/lib') / (install.name + '-production-operation.json')
         recovery = read(recovery_path)
         retained = inspect(install / 'releases' / recovery['target_head'] / 'reviewed-source', current_required=False)
-        raw = retained['configRaw'].encode()
+        retained_inputs = desired_pair(recovery_path, recovery, retained)
+        raw = retained_inputs['configRaw'].encode()
         require(retained['manifest'].get('runtime') == 'native' and retained['install'] == install
                 and (installed == recovery['target_head'] or recovery['previousRevision'] == installed)
                 and hashlib.sha256(raw).hexdigest() == recovery['configSha256'],
@@ -259,8 +261,7 @@ def run_git(request, token, *, installed_source=None):
         require(Path(retained_values['relay_install_root']) == install
                 and retained_config['consumer']['owner'].casefold() == binding['owner'].casefold(),
                 'original-native-recovery-authority-changed')
-        retained_receipt = resume_receipt(retained_config, recovery['target_head'], retained['manifest'],
-                                          recovery['configSha256'], raw)
+        retained_receipt = operation_receipt(retained_config, recovery['target_head'], retained_inputs['receipt'], raw)
         require(retained_receipt['config_repository'] == binding['repository']
                 and retained_receipt['config_path'] == binding['configPath']
                 and retained_receipt['product_repository'] == binding['productRepository'],
@@ -268,14 +269,15 @@ def run_git(request, token, *, installed_source=None):
         def recovery_unchanged():
             require(read(recovery_path) == recovery
                     and git_anchor(installed, installed_source) == (install, binding, original)
-                    and inspect(retained['source'], current_required=False) == retained,
+                    and inspect(retained['source'], current_required=False) == retained
+                    and desired_pair(recovery_path, recovery, retained) == retained_inputs,
                     'original-native-recovery-input-changed')
     frozen = git_intent.resolve_pair(binding, {'action': action, 'configSha': config_sha, 'runId': int(run_id)}, token)
     receipt, raw = frozen['receipt'], frozen['config_bytes']
     if recovery is not None:
         stable = ['config_repository', 'config_path', 'config_sha', 'config_blob_sha', 'config_sha256', 'product_repository']
         stable += [key for key in ['config_repository_id', 'product_repository_id'] if key in retained_receipt]
-        require(raw == retained['configRaw'].encode()
+        require(raw == retained_inputs['configRaw'].encode()
                 and all(receipt.get(key) == retained_receipt.get(key) for key in stable)
                 and (receipt['product_sha'] == recovery['target_head']
                      or retained_config['source'].get('revision', 'main') == 'main'
@@ -341,13 +343,16 @@ def run(request, *, installed_source=None):
     recovery = None
     if action == 'recover':
         from native_operation import read
-        recovery = read(Path('/var/lib') / (context['install'].name + '-production-operation.json'))
+        recovery_path = Path('/var/lib') / (context['install'].name + '-production-operation.json')
+        recovery = read(recovery_path)
         target = recovery['target_head']
         desired = inspect(context['install'] / 'releases' / target / 'reviewed-source', current_required=False)
+        from native_reservation_recovery import desired_pair
+        original_inputs = desired_pair(recovery_path, recovery, desired)
         require(desired['manifest'].get('runtime') == 'native'
                 and desired['install'] == context['install']
                 and (context['revision'] == target or recovery['previousRevision'] == context['revision'])
-                and hashlib.sha256(desired['configRaw'].encode()).hexdigest() == recovery['configSha256'],
+                and hashlib.sha256(original_inputs['configRaw'].encode()).hexdigest() == recovery['configSha256'],
                 'original-native-recovery-pair-required')
         if installed_source is not None:
             selected = inspect(ROOT, current_required=False)
@@ -365,8 +370,8 @@ def run(request, *, installed_source=None):
         source = acquire_source(work / 'product', product, target)
         require('native-infrastructure-v1' in git_target_capability(source), 'native-target-required')
         policy = config['environment']['localApply']
-        raw = (desired if recovery else context)['configRaw'].encode()
-        consumer_revision = (desired if recovery else context)['manifest'].get('consumerRevision')
+        raw = (original_inputs['configRaw'] if recovery else context['configRaw']).encode()
+        consumer_revision = original_inputs['consumerRevision'] if recovery else context['manifest'].get('consumerRevision')
         if recovery is not None:
             require(consumer_revision is None or isinstance(consumer_revision, str)
                     and re.fullmatch('[a-f0-9]{40}', consumer_revision), 'original-native-recovery-consumer-invalid')
@@ -385,7 +390,7 @@ def run(request, *, installed_source=None):
         if recovery is not None:
             argv += ['--authorize-install-recovery', '--install-recovery-operation', recovery['operationId'],
                      '--install-recovery-target', target]
-            receipt = desired['manifest'].get('gitConfigReceipt')
+            receipt = original_inputs['receipt']
             require(receipt is None or isinstance(receipt, dict), 'original-native-recovery-receipt-invalid')
             if receipt is not None and receipt.get('source') == 'owner-file':
                 repository = desired['config']['source']['repository'].removeprefix('https://github.com/').removeprefix(

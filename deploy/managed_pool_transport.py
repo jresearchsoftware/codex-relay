@@ -238,7 +238,7 @@ def maintain_pool(target, key, config, operation, action, guard=None, *, local=F
 
 
 def maintain_reserved_pool(config, operation, action, guard, pool_guard, source_root, workflow_run, token,
-                           *, maintenance_reader=None):
+                           *, maintenance_reader=None, released=False):
     """Preserve exact active listeners in a protected, reviewed local Apply."""
     import fcntl
     import pwd
@@ -246,7 +246,7 @@ def maintain_reserved_pool(config, operation, action, guard, pool_guard, source_
 
     import managed_pool as pool
     from pool_authorization import installation_authorization
-    from runner_reservation import verify_runner_reservation
+    from runner_reservation import verify_runner_reservation, verify_released_reservation
     from source_verification import protected_read, require_unchanged_pool_plan
 
     require(os.geteuid() == 0 and guard is not None and guard.poll() is None
@@ -283,6 +283,22 @@ def maintain_reserved_pool(config, operation, action, guard, pool_guard, source_
         return verify_runner_reservation(token=token, workflow_run=workflow_run, holders=holders,
                                          min_hold_seconds=7200 if action == 'pause' else 0)
 
+    def released_evidence(members, snapshots, proof):
+        require(released and workflow_run is None and token is None,
+                'MAINTENANCE_RELEASED_RESERVATION_AUTHORITY_UNPROVEN')
+        require(guard.poll() is None and pool_guard.poll() is None,
+                'OWNER_LOCAL_GUARD_UNPROVEN')
+        require(all(host.owner_transport(member, os.getpid()) is None
+                    for member in members.values()), 'MAINTENANCE_RECOVERY_INSIDE_RUNNER')
+        verify_released_reservation(members, snapshots, proof)
+        for slot in snapshots:
+            require(host.verify_idle_listener(members[slot]), 'MAINTENANCE_RECOVERY_LOCAL_IDLE_UNPROVEN')
+        remote = github.runners()
+        for slot, saved in snapshots.items():
+            matches = [item for item in remote if item.get('id') == saved['runnerId']]
+            require(len(matches) == 1 and matches[0].get('name') == members[slot]['name']
+                    and matches[0].get('busy') is False, 'MAINTENANCE_RECOVERY_RUNNER_BUSY')
+
     fd = os.open(root / 'pool.lock', os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         info = os.fstat(fd)
@@ -291,8 +307,15 @@ def maintain_reserved_pool(config, operation, action, guard, pool_guard, source_
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if action in ('pause', 'restart'):
             require_unchanged_pool_plan(pool.installation_plan(contract, template))
+        if released:
+            require(action in ['pause', 'drain', 'verify', 'recover-reservation'], 'MAINTENANCE_ACTION_INVALID')
+            if action == 'recover-reservation':
+                return pool.maintenance(contract, state_store, github, host, operation=operation, action=action,
+                                        check_released=released_evidence,
+                                        progress=lambda line: print(line, flush=True))
         return pool.maintenance(contract, state_store, github, host, operation=operation, action=action,
-                                owner_pid=os.getpid(), reservation=reservation,
+                                owner_pid=os.getpid(), reservation=None if released else reservation,
+                                released_reservation=released_evidence if released else None,
                                 progress=lambda line: print(line, flush=True))
     finally:
         os.close(fd)

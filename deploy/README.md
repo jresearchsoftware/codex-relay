@@ -83,11 +83,81 @@ configuration and workflow authority are checked independently of the frozen
 operation. Advancing product `main` under unchanged main-selector intent keeps
 the original target and pair; changed configuration or protected evidence stops
 that continuation.
+
+New operations durably capture the exact raw desired configuration, original
+resolution receipt and deployment metadata in the root-owned 0600 sibling
+`/var/lib/<namespace>-production-operation.json.inputs.json` before the existing
+v2 record is committed. This is one installation's input snapshot, not an
+execution ledger. It distinguishes a same-product-SHA configuration change
+from the still-installed previous configuration. Recovery never rewrites those
+original inputs; matching completion removes them. A fully validated input
+with no record is pre-mutation/completed residue and can be reclaimed under the
+existing mutex for a fresh UUID. Unsafe, malformed or foreign input holds;
+legacy records can use their protected release snapshot only when its raw
+hash matches. Missing original provenance is never reconstructed.
 The fixed owner lifecycle stores its Native logs in the separate root-only
 `/var/lib/<namespace>/owner-lifecycle-logs` directory within the protected
 installation state. This avoids other namespaces' log roots. The historical service-owned
 `/var/log/<namespace>` is retained during staging and becomes root-only after
 the original runtime is contained; its existing log files are preserved.
+
+### Recovering a same-run General pool in a fresh workflow
+
+Before pool maintenance starts, a fresh authorized `recover` workflow reserves
+its primary and every configured peer in that new run/attempt. It continues the
+existing deployment UUID, target and raw configuration, using fresh job/process
+proof. It does not reuse an earlier run's reservation proof.
+
+After reservation-backed maintenance has withdrawn routing labels, a fresh
+workflow cannot schedule its primary or holders yet. Inspect the original
+operation and confirm its original GitHub jobs have ended. Use the existing
+host-administrator route from a root session **outside every General Runner**.
+Do not run pool recovery inside a runner or rebind its saved proof to a new PID.
+
+The root-only installer preparation below repairs the original runtime while
+the pool remains fenced. It requires the existing install-recovery authority
+and exact original operation/pair. `HELPER_SHA` identifies separately acquired,
+reviewed maintenance code from the supported owner bootstrap; `CURRENT_SHA` is
+the actual installed revision, and `TARGET_SHA` is the unchanged operation target.
+They may differ. The protected target snapshot identifies the installation;
+its immutable operation-input snapshot supplies desired bytes when the installed
+same-SHA snapshot still contains the previous configuration. Do not edit either:
+
+```sh
+python3 /var/lib/NAMESPACE/owner-lifecycle-controllers/HELPER_SHA/deploy/relay-deploy.py \
+  --phase prepare-reservation-recovery --connection local \
+  --config /opt/NAMESPACE/releases/TARGET_SHA/deployment-config.json \
+  --expected-installed-head CURRENT_SHA --resolved-revision TARGET_SHA \
+  --authorize-install-recovery --install-recovery-operation ORIGINAL_UUID \
+  --install-recovery-target TARGET_SHA
+```
+
+This explicit installer operation validates the protected original record,
+source/configuration, current previous-or-target revision and original pool
+intent under the existing host/pool locks. It refuses live old holder processes,
+foreign/busy runners and invocation from a General Runner. It briefly freezes
+each listener for a bounded read of its complete cgroup tree, refusing any
+Worker, unknown child, changed or incomplete observation, and thaws it on exit. Released old proof
+is settlement evidence, never authority or a fresh reservation. It preserves
+registrations/listeners, completes label fencing, observes original legacy and
+Native inactivity, and converges the **original target** under that fence.
+Backend pool reconciliation cannot restore eligibility during maintenance.
+
+Only after actual Native activation and runtime verification does the existing
+pool recovery restore saved labels and reconnect an idle listener. The result
+is `RELAY_RESERVATION_RECOVERY=RUNTIME_PREPARED` with `deployment=pending`;
+it is not a completed Apply. The original deployment record remains byte-identical.
+If runtime/identity/idle verification fails, the pool stays fenced and that same
+operation remains pending; inspect its protected log and continue the bounded
+root recovery. There is no generic Ansible or skip-verification escape route.
+
+Then dispatch the ordinary fresh `recover` workflow. Its new primary/peer
+reservation proof permits continuation of the same original operation. Only
+successful installation, real runtime verification and complete pool resumption
+allow deployment completion/removal of the original record. The pool-only
+`/opt/<namespace>/relay-managed-pool <installed-sha> --recover-reservation <uuid>`
+remains an eligibility-restoration command; it does not implicitly perform a
+product Apply or repair an unhealthy pre-current runtime.
 
 ## Direct historical upgrade
 

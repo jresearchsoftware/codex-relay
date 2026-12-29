@@ -341,6 +341,20 @@ class Host:
         self.verify_runtime()
         self.command(['/usr/bin/systemctl', *(['enable', '--now'] if enable else ['start']), member['service']])
 
+    def verify_idle_listener(self, member):
+        from runner_reservation import verify_idle_listener
+        import pwd
+        observed = self.service(member)
+        require(observed.get('ActiveState') == 'active'
+                and observed.get('ControlGroup') == '/system.slice/' + member['service'],
+                'SERVICE_CGROUP_UNPROVEN')
+        self.command(['/usr/bin/systemctl', 'freeze', member['service']])
+        try:
+            return verify_idle_listener({'service': member['service'], 'runnerRoot': member['root'],
+                'runnerUid': pwd.getpwnam(self.contract['runnerUser']).pw_uid}, member['id'])
+        finally:
+            self.command(['/usr/bin/systemctl', 'thaw', member['service']])
+
     def owner_transport(self, member, pid):
         """Bind only this invocation or an ancestor to its actual service cgroup.
 
@@ -584,7 +598,7 @@ def maintenance_native_preflight(contract, state_store, host, *, progress=None):
 
 def maintenance(contract, state_store, github, host, *, operation, action, owner_pid=None,
                 now=time.monotonic, wait=time.sleep, timeout=1800,
-                progress=None, reservation=None, check_released=None):
+                progress=None, reservation=None, check_released=None, released_reservation=None):
     """Maintain existing registrations under the caller's existing pool lock.
 
     Pause withdraws runner eligibility while preserving in-flight assignments.
@@ -595,10 +609,12 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
     require(isinstance(operation, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,127}', operation),
             'MAINTENANCE_OPERATION_INVALID')
     require(action in ['pause', 'drain', 'restart', 'resume']
-            or action in ['verify', 'rollback'] and reservation is not None
+            or action in ['verify', 'rollback'] and (reservation is not None or released_reservation is not None)
             or action == 'recover-reservation' and check_released is not None and reservation is None,
             'MAINTENANCE_ACTION_INVALID')
     recovering = action == 'recover-reservation'
+    released = released_reservation is not None
+    require(not released or reservation is None and not recovering, 'MAINTENANCE_ACTION_INVALID')
     require(type(timeout) in [int, float] and 0 <= timeout <= 86400, 'MAINTENANCE_TIMEOUT_INVALID')
     require(type(contract['desiredCapacity']) is int and 1 <= contract['desiredCapacity'] <= CAPACITY,
             'CAPACITY_INVALID')
@@ -645,7 +661,7 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
         if action == 'rollback':
             host.verify_runtime(consumers)
             return report
-        require(action == 'pause', 'MAINTENANCE_PAUSE_REQUIRED')
+        require(action == 'pause' and not released, 'MAINTENANCE_PAUSE_REQUIRED')
         snapshots = {}
         remote_runners = github.runners()
         for identity, member in members.items():
@@ -684,10 +700,12 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
                     and type(value.get('active')) is bool and isinstance(value.get('labels'), list)
                     for identity, value in intent['members'].items()), 'MAINTENANCE_INTENT_CHANGED')
 
-    require(('nativeReservation' in intent) == (reservation is not None or recovering),
+    require(('nativeReservation' in intent) == (reservation is not None or recovering or released),
             'MAINTENANCE_NATIVE_RESERVATION_MODE_CHANGED')
 
     def verify_reservation():
+        if released:
+            released_reservation(members, intent['members'], intent['nativeReservation'])
         if reservation is not None:
             proof = reservation(members, intent['members'], group_id)
             require(proof is not None and proof == intent['nativeReservation'],
@@ -762,9 +780,10 @@ def maintenance(contract, state_store, github, host, *, operation, action, owner
                     runners['busy'] += 1
                 runner_unknown = (type(remote_busy) is not bool or remote.get('status') not in ('online', 'offline')
                                   or remote_busy is True and remote.get('status') != 'online')
-                if reservation is not None:
+                if reservation is not None or released:
                     require(saved['active'] and host.ready(member) and remote.get('status') == 'online',
                             'MAINTENANCE_NATIVE_RESERVATION_LISTENER_CHANGED')
+                    require(not released or remote_busy is False, 'MAINTENANCE_RECOVERY_RUNNER_BUSY')
                     runners['ready'] += 1
                     runners['unknown'] += int(runner_unknown)
                     saved['phase'] = 'preserved'
