@@ -34,3 +34,27 @@ def test_isolated_acquisition_preserves_live_lists_and_apt_integrity(tmp_path, f
 def test_invalid_package_contract_cannot_reach_apt(packages, tmp_path):
     with pytest.raises(ValueError, match='PACKAGE_CONTRACT_INVALID'):
         apt_preflight.verify(packages, runner=lambda *_a, **_k: pytest.fail('unexpected APT'), parent=tmp_path)
+
+
+def test_private_owner_umask_keeps_apt_acquisition_children_traversable(tmp_path):
+    import os
+    import stat
+    calls=[]
+    def runner(argv, **kwargs):
+        options=dict(value.split('=',1) for value in argv if value.startswith('Dir::'))
+        lists=Path(options['Dir::State::lists']);cache=Path(options['Dir::Cache'])
+        root=lists.parent
+        for leaf in [lists/'partial',cache/'archives/partial']:
+            for path in [leaf,*leaf.parents]:
+                mode=path.stat().st_mode
+                assert stat.S_ISDIR(mode) and mode & 0o005 == 0o005
+                assert not mode & 0o022
+                if path==root:break
+        assert os.umask(0o077)==0o077
+        calls.append(argv)
+        return SimpleNamespace(returncode=0,stdout=b'',stderr=b'')
+    previous=os.umask(0o077)
+    try:
+        assert apt_preflight.verify(['git'],runner=runner,parent=tmp_path)['warningCount']==0
+    finally:os.umask(previous)
+    assert len(calls)==2 and not list(tmp_path.iterdir())

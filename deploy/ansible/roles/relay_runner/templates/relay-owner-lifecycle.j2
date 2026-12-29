@@ -28,7 +28,7 @@ assert re.fullmatch('[0-9a-f]{40}', release.name) and release == install / 'rele
 root = release / 'reviewed-source'
 roots = [root]
 recovery_root = '{{ relay_owner_lifecycle_recovery_root | default("") }}'
-if recovery_root and sys.argv[2].startswith('git:'):
+if recovery_root and sys.argv[2].startswith(('git:', 'recover:')):
     roots.append(Path(recovery_root))
 if sys.argv[2].startswith('refresh-project-roots:'):
     for path in [root / 'deploy' / 'project_root_refresh.py', root / 'deploy' / 'installed_config.py', root / 'deploy' / 'config.py']:
@@ -61,7 +61,7 @@ if [[ "$1" == refresh-project-roots:* ]]; then
     '/etc/{{ relay_install_root.rsplit("/", 1)[-1] }}/consumer.json' "${1#refresh-project-roots:}"
 fi
 {% if relay_owner_lifecycle_recovery_root | default('') %}
-if [[ "$1" == git:* ]]; then
+if [[ "$1" == git:* || "$1" == recover:* ]]; then
   exec /usr/bin/nsenter --mount=/proc/1/ns/mnt -- /usr/bin/env -i \
     HOME=/root PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
     /usr/bin/python3 '{{ relay_owner_lifecycle_recovery_root }}/deploy/owner_lifecycle.py' \

@@ -21,6 +21,21 @@ import native_operation as operation
 import native_maintenance as maintenance
 
 
+ORIGINAL_CONSUMER_VIEW = r'''
+import os,subprocess,sys
+source,destination=sys.argv[1:3]
+subprocess.run(['/usr/bin/mount','--bind',source,destination],check=True,capture_output=True)
+subprocess.run(['/usr/bin/mount','-o','remount,bind,ro',destination],check=True,capture_output=True)
+os.execv(sys.argv[3],sys.argv[3:])
+'''
+
+
+def original_consumer_view(source, canonical, argv):
+    """Keep the old adapter's canonical paths in one child-private mount view."""
+    return ['/usr/bin/unshare', '--mount', '--propagation', 'private', '--',
+            '/usr/bin/python3', '-I', '-c', ORIGINAL_CONSUMER_VIEW, str(source), str(canonical), *argv]
+
+
 def services(config, identities):
     from config import compile_inputs
     values = compile_inputs(config)
@@ -75,7 +90,9 @@ def legacy_call(context, *arguments):
     consumer = json.loads(raw)
     with tempfile.TemporaryDirectory(prefix='relay-native-legacy-', dir='/run') as temporary:
         path = Path(temporary) / 'consumer.json'
-        path.write_text(json.dumps(consumer))
+        # The original parser owns JSON validation, including duplicate keys.
+        # Reserializing here would erase evidence it is required to reject.
+        path.write_bytes(raw)
         path.chmod(0o600)
         argv = ['/usr/bin/node', str(source / 'controller/src/admission-cli.mjs'), *arguments]
         if arguments[0] != 'drain':
@@ -84,11 +101,36 @@ def legacy_call(context, *arguments):
             lock = Path(consumer['paths']['claimRoot']) / 'publication-v2.lock'
             operation.protected(lock)
             argv = ['/usr/bin/flock', '-w', '180', str(lock), *argv]
+        canonical = Path('/etc') / context['install'].name / 'consumer.json'
+        receipt = canonical.with_name('serial-pool-compat-v1.json')
+        archived_receipt = retirement_root(context) / 'files/config/serial-pool-compat-v1.json'
+        known_receipt = os.path.lexists(archived_receipt)
+        if os.path.lexists(receipt) or known_receipt:
+            # The frozen SERIAL adapter discovers this real adjacent receipt
+            # and validates canonical /etc paths, source seals and both stores.
+            # Preserve those inputs; never silently bypass it by relocation.
+            operation.protected(receipt)
+            operation.protected(canonical)
+            if known_receipt:
+                files = maintenance.ProtectedFiles()
+                operation.require(files.read(str(receipt)) == files.read(str(archived_receipt)),
+                                  'LEGACY_SERIAL_RECEIPT_CHANGED')
+            path.chmod(0o644)
+            argv = original_consumer_view(path, canonical, argv)
+            selected = canonical
+        else:
+            selected = path
         result = subprocess.run(argv,
             capture_output=True, timeout=330, env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C',
-                'RELAY_CONSUMER_CONFIG': str(path),
+                'RELAY_CONSUMER_CONFIG': str(selected),
                 'RELAY_REPOSITORY': context['config']['environment'].get('repository', consumer.get('repository', ''))})
-    operation.require(result.returncode == 0 and len(result.stdout) <= 65536, 'LEGACY_SETTLEMENT_UNPROVEN')
+    if result.returncode:
+        try:
+            operation.require(False, 'LEGACY_SETTLEMENT_UNPROVEN')
+        except ValueError as error:
+            raise error from subprocess.CalledProcessError(result.returncode, argv,
+                output=result.stdout, stderr=getattr(result, 'stderr', b''))
+    operation.require(len(result.stdout) <= 65536, 'LEGACY_SETTLEMENT_UNPROVEN')
     value = json.loads(result.stdout)
     operation.require(isinstance(value, dict), 'LEGACY_SETTLEMENT_UNPROVEN')
     return value
@@ -123,7 +165,8 @@ def archive_legacy_settings(context, *, root=Path('/')):
     namespace = context['install'].name
     candidates = [(root / 'etc' / namespace / name, 'config/' + name) for name in [
         'consumer.json', 'controller.json', 'reviewer-mcp.json', 'diagnostics.json', 'relay.env',
-        'reviewer-maintenance.json', 'reviewer-activation-authorized', 'reviewer-recovery-requires-activation']]
+        'reviewer-maintenance.json', 'reviewer-activation-authorized', 'reviewer-recovery-requires-activation',
+        'serial-pool-compat-v1.json', 'serial-consumer-v1.json', 'serial-pool-target-consumer-v1.json']]
     candidates += [(root / 'etc/systemd/system' / unit, 'units/' + unit) for unit in old_units(context)]
     with tempfile.TemporaryDirectory(prefix='.original-', dir=destination.parent) as temporary:
         stage = Path(temporary)
@@ -385,6 +428,8 @@ def retire_ingress(context):
         except BaseException:
             descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, stat.S_IMODE(info.st_mode))
             with os.fdopen(descriptor, 'wb') as stream:
+                os.fchown(stream.fileno(), info.st_uid, info.st_gid)
+                os.fchmod(stream.fileno(), stat.S_IMODE(info.st_mode))
                 stream.write(raw)
                 stream.flush()
                 os.fsync(stream.fileno())

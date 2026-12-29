@@ -24,6 +24,10 @@ def verify(packages, *, runner=subprocess.run, parent='/run'):
         root.chmod(0o755)
         (root / 'lists/partial').mkdir(parents=True)
         (root / 'cache/archives/partial').mkdir(parents=True)
+        # Owner transports deliberately inherit umask 077. Every public APT
+        # metadata/cache ancestor must still be traversable by its _apt child.
+        for relative in ['lists', 'lists/partial', 'cache', 'cache/archives', 'cache/archives/partial']:
+            (root / relative).chmod(0o755)
         base = ['/usr/bin/apt-get', '-o', 'Dir::State::lists=' + str(root / 'lists'),
             '-o', 'Dir::Cache=' + str(root / 'cache'), '-o', 'APT::Update::Error-Mode=any',
             '-o', 'Acquire::AllowInsecureRepositories=false',

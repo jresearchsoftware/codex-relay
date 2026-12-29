@@ -76,6 +76,13 @@ after the complete installation and surviving runtime are verified. A failed
 backend or unknown transport result never means that its target effects were
 rolled back. Protected logs retain bounded original causal details; public
 output contains fixed failure predicates and safe evidence references.
+The fixed owner helper selects the protected staged Native recovery code even
+when `current` still points to the original product, retaining a separate
+original-installed-source binding for Git and non-Git recovery. Fresh owner,
+configuration and workflow authority are checked independently of the frozen
+operation. Advancing product `main` under unchanged main-selector intent keeps
+the original target and pair; changed configuration or protected evidence stops
+that continuation.
 The fixed owner lifecycle stores its Native logs in the separate root-only
 `/var/lib/<namespace>/owner-lifecycle-logs` directory within the protected
 installation state. This avoids other namespaces' log roots. The historical service-owned
@@ -114,6 +121,14 @@ publications may retain `RESERVED` database rows, so those rows alone do not hol
 an otherwise idle migration. Reconcile known unfinished assignments or uncertain
 caller results under their original source, payloads and receipts. Keep their
 actual recovery capability or hold endpoint withdrawal until they settle.
+For an original SERIAL compatibility receipt, the frozen parser retains its
+canonical configuration, adjacent receipts, source seals and original/pool
+stores. A child-private read-only view supplies the exact original consumer
+bytes at the canonical path; the parent configuration and original operation
+stay unchanged. The original parser still rejects foreign or changed evidence.
+If that protected context or the existing mount capability cannot be proved,
+only the affected installation stops before withdrawal for original settlement.
+Receipt history alone is not evidence that an operation remains unfinished.
 Namespaced legacy units and helpers are withdrawn after drain and Native proof.
 Only a source-matching Relay nginx fragment is removed, followed by real nginx
 validation and reload; on failure its bytes are restored. Shared nginx/Docker,
@@ -146,6 +161,10 @@ python3 deploy/relay-deploy.py --config /owner/relay.json --phase runner-registe
 python3 deploy/relay-deploy.py --config /owner/relay.json --phase runner-enable \
   --authorize-runner-enable
 ```
+
+For Git-selected input, invoke these commands from its reviewed private Git
+checkout or supply its already attested `--git-config-receipt`. The owner
+workflow supplies that receipt automatically.
 
 Supply the temporary registration token through hidden terminal input or stdin.
 The fixed helper verifies existing registration as the Runner identity before

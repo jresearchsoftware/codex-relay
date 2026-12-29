@@ -11,6 +11,19 @@ TEMPLATE='deploy/ansible/roles/relay_controller/templates/relay-manual-outcome.s
 
 
 @pytest.fixture
+def legacy_scratch(monkeypatch, tmp_path):
+    import os
+    if os.geteuid() != 0:
+        # These parser/argv unit fixtures mock root protection separately.
+        # Ordinary CI cannot allocate /run; root qualification keeps real /run.
+        allocate = transition.tempfile.TemporaryDirectory
+        def private_scratch(*args, **kwargs):
+            assert kwargs['dir'] == '/run'
+            return allocate(*args, **{**kwargs, 'dir': tmp_path})
+        monkeypatch.setattr(transition.tempfile, 'TemporaryDirectory', private_scratch)
+
+
+@pytest.fixture
 def original(tmp_path):
     import hashlib,json
     fixture=Path(__file__).parent/'fixtures/historical-e75'
@@ -121,7 +134,7 @@ def test_only_exact_original_manual_template_can_be_withdrawn(original,fault):
 
 
 @pytest.mark.parametrize('action',['status','quiesce','drain'])
-def test_frozen_original_reader_preserves_original_writer_lock_selection(monkeypatch, tmp_path, action):
+def test_frozen_original_reader_preserves_original_writer_lock_selection(monkeypatch, tmp_path, action, legacy_scratch):
     import json
     from types import SimpleNamespace
     original=tmp_path/'original-source';original.mkdir()
@@ -142,3 +155,113 @@ def test_frozen_original_reader_preserves_original_writer_lock_selection(monkeyp
     else:
         lock='/var/lib/fixture/writer-claims/publication-v2.lock'
         assert calls==[['/usr/bin/flock','-w','180',lock,*frozen]] and lock in checked
+
+
+@pytest.mark.parametrize('duplicate',[b'"repository":"example/project","repository":"example/project"',b'"repository":"example/project","\\u0072epository":"example/project"'])
+def test_frozen_consumer_bytes_reach_original_parser_without_reserialization(monkeypatch, tmp_path, duplicate, legacy_scratch):
+    from types import SimpleNamespace
+    archive=tmp_path/'archive';path=archive/'files/config/consumer.json';path.parent.mkdir(parents=True)
+    raw=b'{ '+duplicate+b',"paths":{"claimRoot":"/var/lib/fixture/writer-claims"} }\n';path.write_bytes(raw)
+    monkeypatch.setattr(transition,'retirement_root',lambda _:archive)
+    monkeypatch.setattr(transition.operation,'protected',lambda _:None)
+    def reject_original(argv,**options):
+        assert Path(options['env']['RELAY_CONSUMER_CONFIG']).read_bytes()==raw
+        return SimpleNamespace(returncode=1,stdout=b'')
+    monkeypatch.setattr(transition.subprocess,'run',reject_original)
+    context={'source':tmp_path,'install':Path('/opt/fixture'),'config':{'environment':{}}}
+    with pytest.raises(ValueError,match='LEGACY_SETTLEMENT_UNPROVEN'):
+        transition.legacy_call(context,'status')
+
+
+def test_private_original_view_preserves_canonical_context_without_parent_effects(tmp_path):
+    import json,os,shutil
+    if os.geteuid()!=0 or not shutil.which('unshare'):
+        pytest.skip('root Linux private mount proof')
+    etc=tmp_path/'private-etc';home=etc/'fixture';home.mkdir(parents=True)
+    canonical='/etc/fixture/consumer.json';parent_raw=b'{"consumer":"native"}\n';original_raw=b'{"consumer":"original"}\n'
+    (home/'consumer.json').write_bytes(parent_raw)
+    (home/'serial-pool-compat-v1.json').write_text('{"originalReceipt":"preserved"}\n')
+    original=tmp_path/'original.json';original.write_bytes(original_raw);original.chmod(0o644)
+    record=tmp_path/'operation.json';record.write_bytes(b'{"operationId":"unchanged-original-uuid"}\n')
+    probe=r'''
+import errno,json,sys
+from pathlib import Path
+canonical,record=sys.argv[1:3]
+p=Path(canonical)
+assert p.read_bytes()==b'{"consumer":"original"}\n'
+assert p.stat().st_mode&0o777==0o644
+assert json.loads(p.with_name('serial-pool-compat-v1.json').read_text())=={'originalReceipt':'preserved'}
+try:p.write_text('must not change any original/parent config')
+except OSError as e:assert e.errno==errno.EROFS
+else:raise AssertionError('original view writable')
+assert Path(record).read_bytes()==b'{"operationId":"unchanged-original-uuid"}\n'
+print('PRIVATE_ORIGINAL_CONTEXT_VERIFIED')
+'''
+    inner=transition.original_consumer_view(original,canonical,['/usr/bin/python3','-I','-c',probe,canonical,str(record)])
+    outer=r'''
+import json,subprocess,sys
+from pathlib import Path
+etc,canonical,record,argv=sys.argv[1:]
+subprocess.run(['/usr/bin/mount','--bind',etc,'/etc'],check=True,capture_output=True)
+p=Path(canonical);before=p.read_bytes();state=Path(record).read_bytes()
+r=subprocess.run(json.loads(argv),check=True,capture_output=True,text=True)
+assert r.stdout=='PRIVATE_ORIGINAL_CONTEXT_VERIFIED\n'
+assert p.read_bytes()==before==b'{"consumer":"native"}\n' and Path(record).read_bytes()==state
+print('PARENT_CONFIG_AND_ORIGINAL_OPERATION_UNCHANGED')
+'''
+    result=subprocess.run(['/usr/bin/unshare','--mount','--propagation','private','--','/usr/bin/python3','-I','-c',outer,
+        str(etc),canonical,str(record),json.dumps(inner)],capture_output=True,text=True,timeout=30)
+    assert result.returncode==0,result.stderr
+    assert result.stdout=='PARENT_CONFIG_AND_ORIGINAL_OPERATION_UNCHANGED\n'
+    assert (home/'consumer.json').read_bytes()==parent_raw and original.read_bytes()==original_raw
+
+
+@pytest.mark.parametrize('fault',['missing','changed'])
+def test_known_archived_serial_receipt_cannot_disappear_or_change_silently(monkeypatch, tmp_path, legacy_scratch, fault):
+    import json
+    archive=tmp_path/'archive';folder=archive/'files/config';folder.mkdir(parents=True)
+    (folder/'consumer.json').write_text(json.dumps({'repository':'example/project','paths':{'claimRoot':'/var/lib/fixture/writer-claims'}}))
+    (folder/'serial-pool-compat-v1.json').write_bytes(b'{"original":"sealed receipt"}\n')
+    etc=tmp_path/'etc';settings=etc/'fixture';settings.mkdir(parents=True)
+    current=settings/'consumer.json';current.write_bytes(b'{"native":"current consumer"}\n');before=current.read_bytes()
+    if fault=='changed':(settings/'serial-pool-compat-v1.json').write_bytes(b'{"foreign":"changed receipt"}\n')
+    real_path=Path
+    monkeypatch.setattr(transition,'Path',lambda *args:etc if args==('/etc',) else real_path(*args))
+    monkeypatch.setattr(transition,'retirement_root',lambda _:archive)
+    monkeypatch.setattr(transition.operation,'protected',lambda _:None)
+    class LocalFiles:
+        def read(self,name):return real_path(name).read_bytes()
+    monkeypatch.setattr(transition.maintenance,'ProtectedFiles',LocalFiles)
+    monkeypatch.setattr(transition.subprocess,'run',lambda *_a,**_k:pytest.fail('cannot silently select another old gate'))
+    context={'source':tmp_path,'install':real_path('/opt/fixture'),'config':{'environment':{}}}
+    with pytest.raises(FileNotFoundError if fault=='missing' else ValueError,
+                       match=None if fault=='missing' else 'LEGACY_SERIAL_RECEIPT_CHANGED'):
+        transition.legacy_call(context,'status')
+    assert current.read_bytes()==before
+
+
+@pytest.mark.parametrize('mode',[0o640,0o644])
+def test_failed_ingress_withdrawal_restores_original_metadata_under_owner_umask(monkeypatch, tmp_path, mode):
+    import os
+    config=tmp_path/'conf';config.mkdir()
+    fragment=config/'fixture.conf';raw=b'server {\n    server_name fixture.example.invalid;\n}\n';fragment.write_bytes(raw);fragment.chmod(mode)
+    foreign=config/'foreign.conf';foreign.write_bytes(b'foreign shared service configuration\n')
+    source=tmp_path/'source';template=source/'deploy/ansible/roles/relay_nginx/templates/codex-relay.conf.j2'
+    template.parent.mkdir(parents=True);template.write_text('server {\n    server_name {{ relay_nginx_server_name }};\n}\n')
+    real_path=Path;monkeypatch.setattr(transition,'Path',lambda *args:config if args==('/etc/nginx/conf.d',) else real_path(*args))
+    monkeypatch.setattr(transition.operation,'protected',lambda _:None)
+    calls=[]
+    def command(argv,**kwargs):
+        calls.append(argv)
+        if len(calls)==1:raise ValueError('fixture-nginx-check-failed')
+    monkeypatch.setattr(transition.maintenance,'command',command)
+    context={'install':real_path('/opt/fixture'),'source':source,'config':{'environment':{'ingress':{
+        'ownershipRoot':str(tmp_path/'shared'),'serverName':'fixture.example.invalid'}}}}
+    before=fragment.stat();previous=os.umask(0o077)
+    try:
+        with pytest.raises(ValueError,match='fixture-nginx-check-failed'):transition.retire_ingress(context)
+    finally:os.umask(previous)
+    after=fragment.stat()
+    assert fragment.read_bytes()==raw and (after.st_uid,after.st_gid,after.st_mode)==(before.st_uid,before.st_gid,before.st_mode)
+    assert foreign.read_bytes()==b'foreign shared service configuration\n'
+    assert calls==[['/usr/sbin/nginx','-t'],['/usr/sbin/nginx','-t'],['/usr/bin/systemctl','reload','nginx.service']]

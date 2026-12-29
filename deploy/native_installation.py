@@ -321,10 +321,10 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 'relay_compatibility_links': [],
                 'relay_native_target': revision})
             values['relay_native_services'] = native_services
-            if config['environment']['localApply'].get('source') == 'git':
-                # Stage already protects this complete exact Native source. The
-                # owner recovery route must survive a failure before current moves.
-                values['relay_owner_lifecycle_recovery_root'] = '/opt/' + namespace + '/releases/' + revision + '/reviewed-source'
+            # Stage already protects this complete exact Native source. Both
+            # Git and owner-file recovery must survive failure before current
+            # moves, retaining their separate original installed-source binding.
+            values['relay_owner_lifecycle_recovery_root'] = '/opt/' + namespace + '/releases/' + revision + '/reviewed-source'
             logs = args.log_root
             logs.mkdir(parents=True, exist_ok=True, mode=0o700)
             descriptor, name = tempfile.mkstemp(prefix='relay-' + revision[:12] + '-native-', suffix='.log', dir=logs)

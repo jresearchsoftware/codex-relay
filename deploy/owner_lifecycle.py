@@ -236,8 +236,51 @@ def run_git(request, token, *, installed_source=None):
     require(os.geteuid() == 0 and match is not None, 'native-git-argument-contract')
     action, installed, config_sha, run_id = match.groups()
     install, binding, original = git_anchor(installed, installed_source)
+    recovery = retained = retained_receipt = None
+    if action == 'recover':
+        # A fresh dispatch authorizes continuation, not another target selection.
+        # Bind the original protected operation and staged pair before querying
+        # any moving Git reference or acquiring source into disposable staging.
+        from native_operation import read
+        from native_maintenance import installed as inspect
+        from git_source_locator import resume_receipt
+        recovery_path = Path('/var/lib') / (install.name + '-production-operation.json')
+        recovery = read(recovery_path)
+        retained = inspect(install / 'releases' / recovery['target_head'] / 'reviewed-source', current_required=False)
+        raw = retained['configRaw'].encode()
+        require(retained['manifest'].get('runtime') == 'native' and retained['install'] == install
+                and (installed == recovery['target_head'] or recovery['previousRevision'] == installed)
+                and hashlib.sha256(raw).hexdigest() == recovery['configSha256'],
+                'original-native-recovery-pair-required')
+        retained_config, retained_values = selected_config(retained['source'], raw)
+        require(Path(retained_values['relay_install_root']) == install
+                and retained_config['consumer']['owner'].casefold() == binding['owner'].casefold(),
+                'original-native-recovery-authority-changed')
+        retained_receipt = resume_receipt(retained_config, recovery['target_head'], retained['manifest'],
+                                          recovery['configSha256'], raw)
+        require(retained_receipt['config_repository'] == binding['repository']
+                and retained_receipt['config_path'] == binding['configPath']
+                and retained_receipt['product_repository'] == binding['productRepository'],
+                'original-native-recovery-authority-changed')
+        def recovery_unchanged():
+            require(read(recovery_path) == recovery
+                    and git_anchor(installed, installed_source) == (install, binding, original)
+                    and inspect(retained['source'], current_required=False) == retained,
+                    'original-native-recovery-input-changed')
     frozen = git_intent.resolve_pair(binding, {'action': action, 'configSha': config_sha, 'runId': int(run_id)}, token)
     receipt, raw = frozen['receipt'], frozen['config_bytes']
+    if recovery is not None:
+        stable = ['config_repository', 'config_path', 'config_sha', 'config_blob_sha', 'config_sha256', 'product_repository']
+        stable += [key for key in ['config_repository_id', 'product_repository_id'] if key in retained_receipt]
+        require(raw == retained['configRaw'].encode()
+                and all(receipt.get(key) == retained_receipt.get(key) for key in stable)
+                and (receipt['product_sha'] == recovery['target_head']
+                     or retained_config['source'].get('revision', 'main') == 'main'
+                     and receipt['source_policy'] == 'accepted-main'), 'original-native-recovery-pair-changed')
+        # Pair provenance stays frozen. These two fields describe this freshly
+        # authorized workflow transport, including its current same-run holders.
+        receipt = {**retained_receipt, 'workflow_run_id': receipt['workflow_run_id'], 'action': receipt['action']}
+        recovery_unchanged()
     target = receipt['product_sha']
     stage = Path('/var/lib') / install.name / 'production-apply'
     protected_parents(stage / 'entry')
@@ -259,23 +302,23 @@ def run_git(request, token, *, installed_source=None):
             '--expected-installed-head', installed, '--git-config-receipt', str(receipt_path),
             '--log-root', '/var/lib/' + install.name + '/owner-lifecycle-logs']
         if action == 'recover':
-            from native_operation import read
-            record = read(Path('/var/lib') / (install.name + '-production-operation.json'))
-            require(record['target_head'] == target and record['configSha256'] == hashlib.sha256(raw).hexdigest(),
+            require(recovery['target_head'] == target and recovery['configSha256'] == hashlib.sha256(raw).hexdigest(),
                     'original-native-recovery-pair-required')
-            argv += ['--authorize-install-recovery', '--install-recovery-operation', record['operationId'],
+            argv += ['--authorize-install-recovery', '--install-recovery-operation', recovery['operationId'],
                      '--install-recovery-target', target]
         reservation = desired['environment']['localApply'].get('poolReservation') == 'same-run-v1'
         if reservation:
             attempt = frozen.get('workflow_run_attempt')
             require(type(attempt) is int and attempt > 0, 'native-reservation-attempt-unproven')
             argv += ['--native-reservation-attempt', str(attempt)]
+        if recovery is not None:
+            recovery_unchanged()
         public_primitive(argv, env=clean_environment(), **({'input': token.encode() + b'\n'} if reservation else {}))
         git_result(install, target, receipt, desired)
     print(f'RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested={target};config={config_sha};installed={target};installed_config={config_sha}', flush=True)
 
 
-def run(request):
+def run(request, *, installed_source=None):
     selected = request.split(':')
     action = selected[1] if selected[0] == 'git' and len(selected) > 1 else selected[0]
     if action in ['apply', 'recover']:
@@ -283,8 +326,9 @@ def run(request):
     match = re.fullmatch(r'(apply|recover):([0-9a-f]{40}):([0-9a-f]{40})', request)
     require(os.geteuid() == 0 and match is not None, 'native-owner-argument-contract')
     action, installed, dispatch_head = match.groups()
+    require(installed_source is None or action == 'recover', 'native-recovery-bootstrap-route-only')
     from native_maintenance import installed as inspect
-    context = inspect(ROOT)
+    context = inspect(ROOT if installed_source is None else Path(installed_source))
     config = loads(context['configRaw'], ROOT)
     require(context['revision'] == installed and config['environment']['localApply'].get('source', 'checkout') != 'git',
             'native-installed-owner-binding-required')
@@ -297,18 +341,32 @@ def run(request):
         recovery = read(Path('/var/lib') / (context['install'].name + '-production-operation.json'))
         target = recovery['target_head']
         desired = inspect(context['install'] / 'releases' / target / 'reviewed-source', current_required=False)
-        require(hashlib.sha256(desired['configRaw'].encode()).hexdigest() == recovery['configSha256'],
+        require(desired['manifest'].get('runtime') == 'native'
+                and desired['install'] == context['install']
+                and (context['revision'] == target or recovery['previousRevision'] == context['revision'])
+                and hashlib.sha256(desired['configRaw'].encode()).hexdigest() == recovery['configSha256'],
                 'original-native-recovery-pair-required')
+        if installed_source is not None:
+            selected = inspect(ROOT, current_required=False)
+            require(selected['source'] == desired['source'] and selected['revision'] == target
+                    and selected['configRaw'] == desired['configRaw'], 'native-selected-recovery-source-mismatch')
     else:
         target = public_main(product)
     stage = Path('/var/lib') / context['install'].name / 'production-apply'
+    protected_parents(stage / 'entry')
     with tempfile.TemporaryDirectory(prefix='native-owner-', dir=stage) as temporary:
         work = Path(temporary)
+        # Recovery keeps the original exact target and raw configuration. The
+        # ordinary protected Git transport supplies that same source revision;
+        # it never selects a new product or consumer revision for this operation.
         source = acquire_source(work / 'product', product, target)
         require('native-infrastructure-v1' in git_target_capability(source), 'native-target-required')
         policy = config['environment']['localApply']
         raw = (desired if recovery else context)['configRaw'].encode()
         consumer_revision = (desired if recovery else context)['manifest'].get('consumerRevision')
+        if recovery is not None:
+            require(consumer_revision is None or isinstance(consumer_revision, str)
+                    and re.fullmatch('[a-f0-9]{40}', consumer_revision), 'original-native-recovery-consumer-invalid')
         if recovery is None and policy.get('source', 'checkout') == 'checkout':
             consumer = acquire_source(work / 'consumer', repository, dispatch_head)
             relative = compile_inputs(config)['relay_consumer_deployment_config_relative']
@@ -324,6 +382,17 @@ def run(request):
         if recovery is not None:
             argv += ['--authorize-install-recovery', '--install-recovery-operation', recovery['operationId'],
                      '--install-recovery-target', target]
+            receipt = desired['manifest'].get('gitConfigReceipt')
+            require(receipt is None or isinstance(receipt, dict), 'original-native-recovery-receipt-invalid')
+            if receipt is not None and receipt.get('source') == 'owner-file':
+                repository = desired['config']['source']['repository'].removeprefix('https://github.com/').removeprefix(
+                    'git@github.com:').removesuffix('.git')
+                require(receipt == {'source':'owner-file','config_sha256':recovery['configSha256'],
+                    'product_repository':repository,'product_sha':target}, 'original-native-recovery-receipt-invalid')
+            elif receipt is not None:
+                receipt_path = work / 'receipt.json'
+                receipt_path.write_text(json.dumps(receipt));receipt_path.chmod(0o600)
+                argv += ['--git-config-receipt', str(receipt_path)]
         public_primitive(argv, env=clean_environment())
     print(f'RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested={target};installed={target}', flush=True)
 
@@ -376,7 +445,7 @@ def main(arguments=None, token_stream=None):
         raise KeyboardInterrupt('owner lifecycle terminated')
     signal.signal(signal.SIGTERM, terminate)
     try:
-        require(len(args) == 1 or len(args) == 3 and args[0].startswith('git:')
+        require(len(args) == 1 or len(args) == 3 and args[0].startswith(('git:', 'recover:'))
                 and args[1] == '--installed-source' and Path(args[2]).is_absolute(), 'argument-contract')
         if args[0].startswith('git:'):
             token = git_intent.read_token(sys.stdin.buffer if token_stream is None else token_stream)
@@ -384,7 +453,7 @@ def main(arguments=None, token_stream=None):
         elif args[0].startswith('diagnose:'):
             diagnose(args[0])
         else:
-            run(args[0])
+            run(args[0], **({'installed_source': args[2]} if len(args) == 3 else {}))
         return 0
     except (Exception, KeyboardInterrupt) as error:
         print_terminal_failure(error, 'native-owner-lifecycle', report_failure, owner_summary=True)
