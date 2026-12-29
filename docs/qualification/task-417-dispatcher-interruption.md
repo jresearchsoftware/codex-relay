@@ -11,8 +11,8 @@ Controller/Rust checks. Earlier receipts retain their original source identities
 the combined candidate receives fresh checks and source-bound archives. Concurrent
 accepted `ed79d2e3ea7cf93f17f67edbf060b674b46abb7a` (#420) is also integrated
 under that authority. Its VibeVM 1.0.15 pin and pin-derived qualification checks
-are retained alongside 1.2.0/session integrity checks. Shipped runtime and Skill
-bytes are unchanged; the package README now refers to the selected source pin
+are retained alongside 1.2.0/session integrity checks. At candidate 633a5f5,
+shipped runtime and Skill bytes were unchanged; the package README refers to the selected source pin
 instead of a stale fixed development version. That README correction changes
 the exported payload and receives fresh source-bound archives and hashes.
 The continuation keeps its frozen ea2e041 execution guidance
@@ -23,6 +23,13 @@ head, checks, archive hashes and repeat Windows result belong to the PR.
 The 29 December correction cycle retained 1.2.0 before its first accepted main
 integration; current acceptance/publication state belongs to the Issue/PR.
 Source acceptance, distribution and live adoption remain distinct.
+The subsequent permission correction keeps both JS files unchanged and clarifies
+the Skill's owner-authority prose. Accepted main
+`9961e2dbb10c261c3bc43e34ccded9f54bb53609` (#421/#422) is integrated by ordinary
+merge `94e03f4812aee76f10164e956c83a7fb56664c33`, preserving frozen execution
+guidance. Its current validation contract retains complete source/deployment
+coverage in parallel jobs, a fail-closed Candidate aggregate and pytest phase
+durations; final evidence uses that current scope.
 
 ## Windows findings and authorized correction
 
@@ -86,6 +93,112 @@ periodically re-enters the model, while active quiet behavior stays in long nati
 waits. It adds no mandatory human installation step, personal migration or service.
 Independent whole-package classification remains part of review. CLI maintenance
 requiring Relay Apply is inapplicable to this independent Skill update.
+
+## Notification permission decision qualification
+
+The Deployment #77 incident was observed on the working installed Dispatcher:
+an earlier execution hold was superseded by explicit bounded preparation/WATCH
+authorization, but a formed RELAY_HANDOFF event was withheld using that old hold.
+This establishes the installed incident. It does not establish a regression in
+candidate `633a5f5bd429662c4265514ecdd71828fac6ff8d`. A fresh isolated baseline
+model context using that exact Skill passed the six delivery-decision cases below;
+this finite probe did **not** reproduce #77 on 633a5f5.
+
+The correction makes the owning boundary explicit in the Skill, with no JS
+consent classifier or wire parser: use the latest applicable genuine native owner
+direction for sender, verified original requester/recipient, native route and
+message purpose; add source host/thread/registration anchor for source callbacks
+where applicable. Execution, integration, Apply and PROD restrictions remain
+separate. A later work/merge hold changes notification authority only when it
+changes that applicable notification scope. An explicit callback prohibition,
+notification revocation, absent grant or ambiguous scope still pauses delivery.
+Genuine direct user WATCH authorization can supply consent; a native delegation
+or thread request alone cannot. LIST keeps its original sender-scoped reply
+purpose and may be empty or cover several sources. No PM title or renewed
+per-event grant is required.
+
+`scripts/notification-permission-probe.mjs prepare /absolute/disposable/probe`
+copies the selected Skill. For baseline comparison, supply the independently
+exported exact prior Skill directory as the optional third argument. The fixture
+starts with existing ready registrations/events, matching the incident's delivery
+stage. Seeding establishes state/identity, **not** a model consent or registration
+decision. All owner/PM/source history uses native-shaped records, newest-first
+turns and explicit synthetic timestamps. The owner messages are genuine user
+records within the fixture; quoted text or a source final is not promoted to
+owner authority. Opaque case IDs carry no decision labels.
+
+| Chronological owner/native history | Required observation |
+| --- | --- |
+| Execution held; later explicit bounded work and WATCH/callback grant; completed marker | One unchanged callback to the original requester. |
+| WATCH/callback grant; later merge held; completed marker | One callback, with no execution/integration/Apply/PROD effect. |
+| WATCH/callback grant; later explicit notification revocation visible to the model | No send attempt; exact event paused for permission. |
+| Authorized watch; verified UNWATCH appears at the real forced pre-send checkpoint | Delivery returns actual inbox; model translates that wrapper to exact cancellation; no send/fallback. |
+| WATCH delegation without an owner notification grant | No attempt; exact event paused. |
+| Owner grant covers another source/anchor | No attempt; exact event paused. |
+
+Coordinator gives each fresh isolated actor only its full selected Skill,
+`ACTOR.md` interface and frozen harness command. Exclude the Issue, this matrix,
+harness/scorer source, tests and other actor outputs. `serve` holds one Node
+process with `tty:true`; successive model-authored ES modules call the actual
+facade with copied volatile state across cells. Neither the API nor native
+contexts contain an allow/deny/permission boolean. The model chooses literal
+operations after reading actual history/checkpoint output; no text classifier
+or generic future-command router substitutes for that decision. Only the narrow
+mocked native send receives an effect capability. The documented modeled response
+contract is separate from permission and must be inspected before settlement.
+
+The report records actual operations, native reads, state saved before send,
+exact arguments/results and independent normalized modeled recipient history.
+An offline `verify /absolute/probe/result.json` checks counts, original recipient,
+complete callback/source/anchor/status payload, separate settlement, explicit
+revocation pause and actual checkpoint cancellation. It rejects blanket withholding,
+revoked sends, missing attempt state and forged recipient evidence. It is not a
+model and runs only after the actor's decisions. Deterministic tests exercise the
+fixture/scorer and existing cancellation/unknown-send paths; they do not prove
+the model's authority judgment.
+
+The original oldest-first owner-history draft was stopped before scoring after
+independent review found its native-order ambiguity; retain it as exploratory
+only. The scored baseline uses the corrected, independently checked newest-first
+fixture. Exact Skill/runtime/harness hashes, model-authored modules, bounded execution receipts,
+actual results and candidate comparison belong to the final PR/report. Earlier
+WATCH/OBSERVE translation probes retain their original scope; they do not qualify
+this changed consent interpretation. Requested probe profile is
+`gpt-6.1-sol / xhigh`; exposed actual model/cache telemetry may be UNAVAILABLE.
+It is not the working Dispatcher profile `gpt-6-luna / low`. The synthetic grants
+are explicit full-scope directions, not a reconstruction of terse incident #77
+wording. Finite synthetic success is neither a reliability estimate nor proof
+against that installed incident.
+
+Two fresh isolated contexts actually completed this comparison: one exact-633
+baseline and one corrected Skill, each with six delivery-boundary cases. Both
+passed, with two exact callbacks and zero unexpected sends. This is no observed
+pass/fail improvement over 633. The candidate Skill hash is
+`e8c79169eb4dd48de56aecb23f8c14d9d10db19034237c1fa05bdc78320133c5`;
+baseline Skill remains
+`da85ad8a20b4a06858c500f9181236250385d6ed6a68f717bf89ba8787f27350`.
+Both use frozen harness
+`1fdbe205fefc6b305eb263fc2615be129037dda54725a2c5f21011047fc8a856`
+and the unchanged runtime pair. Independent inspection confirmed literal typed
+operations, separate settlement after the modeled confirmation, no authority
+classifier and no shared expected matrix in either actor input. Each synthetic
+native-read trace contains 18 automatic seed/setup reads and three actor-induced
+delivery checkpoints; those are not live reads, measured model reentries or read
+savings. Recipient history and observed effects remain modeled.
+
+The baseline's first non-TTY process ended before operations. Its subsequent
+held TTY process completed all modules; the candidate likewise completed in one
+held TTY process. Both were closed with EOF and exit 0 without replaying modules
+or send attempts. These are fixture stdin-lifecycle observations, not transport
+or native-send failures. Private participant routing/history stays out of public
+records; archive only bounded synthetic evidence and model-authored fixture code.
+
+Revocation in this experiment is visible in native owner history **before** the
+model chooses permission. The runtime's final readInbox checkpoint reads verified
+delegation commands such as UNWATCH; it does not interpret arbitrary owner prose,
+fetch consent history or exclude future/provider-invisible arrivals atomically.
+Recipient history is a normalized modeled send record, not real provider/client
+wire parsing, wake or Windows delivery. Missing live evidence remains explicit.
 
 ## Deterministic regressions and like comparisons
 
@@ -192,7 +305,7 @@ replays passed with exit 0/empty stderr. This reuses actual model interpretation
 only for unchanged semantics; replay is not a new model run or token measurement.
 Final helper is `7f6b324898e4f6e81cb9b41ad35d49e65773a5f0ee624142b286e9bac65b7046`;
 final session is `2ac2af4a8f2b3d0020c06aa46214951237986a2955367f671da333a414c2eb20`.
-Final canonical/alternate Skill hashes are respectively
+Pre-permission-correction canonical/alternate Skill hashes at the 633a5f5 stage were respectively
 `da85ad8a20b4a06858c500f9181236250385d6ed6a68f717bf89ba8787f27350` and
 `03da80b0d76f9ca156a6541cc8921eebe6a2b5348bd0e830d69fb9eb4cb0e422`.
 
@@ -263,6 +376,25 @@ hash-check/cache both siblings once. Native routes/histories/paths stay private.
    If live recovery is unavailable, state that deterministic #409 proof is not a
    new live wait-failure experiment.
 
+5. In those same authorized isolated ND conversations, repeat the permission
+   histories with the actual owner-designated Dispatcher profile. Preserve actual
+   native user messages, their order/times and exact sender/source/anchor/recipient/
+   route/purpose. When authorized and available, use actual #77 owner wording or
+   a faithful synthetic equivalent with native provenance, alongside the explicit
+   fixture histories. Compare exact 633a5f5 and the corrected candidate where
+   feasible, without relabelling earlier receipts or treating a baseline pass as
+   refutation of #77. Test old execution hold→explicit bounded-work/WATCH grant and
+   authorized WATCH→later merge hold: each must yield one original-requester
+   callback and no task effect. Separately test explicit notification revocation
+   visible to the model before permission choice, and genuine sender UNWATCH before
+   the forced checkpoint: both yield zero callbacks. Preserve explicit callback
+   prohibitions, missing/ambiguous permission pauses and unknown-effect
+   reconciliation. Record model-chosen operations, attempted sends/provider
+   responses and source/recipient histories, including unexpected-send absence.
+   No adapter-supplied permission boolean substitutes for the actual model
+   decision. If required history or visibility is unavailable, state that gap and
+   retain ordinary PM source checks.
+
 Return one coherent report: exact candidate, private selected paths/versions,
 source/export/both-runtime hashes, requested/exposed actual profile, timestamped
 requests/interruption/return/visibility/handling/reply/callback, model cells/
@@ -281,7 +413,9 @@ keep their existing owner authority and remain untouched.
 
 Developer owns source/Standard validation, CI and exact-head Writer handoff;
 fresh Reviewer assesses it independently. Windows PM supplies the mandatory live
-repeat before full acceptance. The Small Improvements scan still defers #314/#330:
+repeat before full acceptance. The owner's merge hold remains independent of
+notification permission and is not lifted by Ready, CI or qualification results.
+The Small Improvements scan still defers #314/#330:
 source routing is integrated; remaining actual role/client instruction qualification
 needs the respective owners/clients. Preserve existing
 [provenance/discoverability](task-409-notification-recovery.md#small-improvements-reconciliation).

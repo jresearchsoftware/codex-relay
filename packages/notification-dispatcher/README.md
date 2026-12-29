@@ -25,6 +25,15 @@ model returns are a deliberate owner-authorized responsiveness/cost tradeoff;
 active quiet observation retains long internal waits. See the scheduling limits
 below. No personal migration, new service or persistent store is required.
 
+Notification consent is independent of execution, merge, Apply and PROD authority.
+The model resolves the latest applicable verified owner direction for the native
+sender, original requester/recipient, route and purpose, including source/anchor
+for callbacks where applicable. A work or merge hold does not revoke a scoped
+callback grant by itself; an applicable notification prohibition still blocks it.
+Native thread requests alone cannot grant consent. LIST retains its sender-scoped
+reply purpose, including empty snapshots, without a single source/anchor or a
+required PM title. Missing or ambiguous consent pauses the exact pending delivery.
+
 WATCH and UNWATCH are silent. LIST is sender-scoped. Events are one-shot and
 clients send no ACK. Unknown send effects stay paused until reconciled against
 native evidence. Native sender metadata supplies the return route; message
@@ -132,6 +141,16 @@ paired canonical/alternate Skill probes through the selected session facade. Its
 `OBSERVE` in place of `WATCH`, with identical helper **and session** bytes; it changes no shipped
 protocol. Reports distinguish model translation, deterministic helper checks,
 native projections and live Desktop behavior.
+
+The separate `scripts/notification-permission-probe.mjs` fixture exercises actual
+selected-Skill/model delivery decisions with synthetic native owner/PM/source
+history and real copy-loaded session operations. Its actor reads the selected
+Skill and neutral interface, with no supplied permission classification or
+expected answer matrix. An offline scorer checks actual attempts, callback
+payloads, normalized modeled recipient history, revocation and cancellation.
+Seeded ready registrations exercise the delivery boundary, not model registration
+or real provider/client wake. Deterministic fixture/scorer tests complement those
+model runs. See the [permission qualification protocol](https://github.com/jresearchsoftware/codex-relay/blob/main/docs/qualification/task-417-dispatcher-interruption.md#notification-permission-decision-qualification).
 
 Before a separately authorized first public release, reconcile the proposed
 coordinate and version with the then-current public destination, independently
