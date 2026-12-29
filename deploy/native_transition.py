@@ -286,7 +286,16 @@ def prepare(payload):
                       'PENDING_INSPECT_BEFORE_RECOVERY')
     original = original_context(install, retained)
     if original:
-        maintenance.idle(original)
+        plan = payload.get('applyPlan')
+        if plan is not None:
+            from native_apply_plan import select
+            selected = maintenance.installed(install / 'releases' / target / 'reviewed-source', current_required=False)
+            operation.require(retained is None and original['manifest'].get('runtime') == 'native'
+                and select(original, {**selected, 'config': config}) == plan,
+                'ORDINARY_APPLY_PLAN_CHANGED')
+            maintenance.verify(original)
+        if plan is None or plan['idleRequired']:
+            maintenance.idle(original)
         if original['manifest'].get('runtime') != 'native' and (original['source'] / 'controller/src/admission-cli.mjs').exists():
             observed = legacy_call(original, 'status')
             operation.require(observed.get('active') == [] and observed.get('unknown') == [],
@@ -356,7 +365,8 @@ def activate(payload):
     record = operation.read(Path('/var/lib') / (namespace + '-production-operation.json'))
     operation.require(record['target_head'] == revision, 'TARGET_CHANGED')
     install = Path('/opt') / namespace
-    if config['environment'].get('appServer'):
+    components = payload.get('components', ['base', 'runtime', 'cli', 'broker', 'runner', 'owner'])
+    if config['environment'].get('appServer') and 'cli' in components:
         state = Path('/var/lib') / namespace / 'app-server'
         control = Path('/run') / (namespace + '-app-server')
         settings = Path('/etc') / namespace / 'app-server'
@@ -375,9 +385,9 @@ def activate(payload):
         operation.require(adopted['eligible'], 'APP_SERVER_ACTIVATION_UNPROVEN')
     production = payload['nativeServices']['productionRunner']
     before = record['previousActive'][production]
-    if before['active']:
+    if before['active'] and 'runner' in components:
         maintenance.command(['/usr/bin/systemctl', 'restart', production])
-    if config['environment'].get('ownerAppServerProxy'):
+    if config['environment'].get('ownerAppServerProxy') and 'cli' in components:
         socket = namespace + '-owner-app-server-proxy.socket'
         if record['previousActive'][socket]['active']:
             maintenance.command(['/usr/bin/systemctl', 'restart', socket])

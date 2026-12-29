@@ -42,6 +42,9 @@ Names below describe actual contracts, not only `relay-workflows-v5` labels:
 - **N1**: Native receipt-v1 contract in this source: explicit `git-result-v1`
   request with attempt, `native-installation-result-v1` target capability and
   the JSON receipt below.
+- **N2**: the optional `native-available-apply-v1` invocation. Apply uses
+  `git-available-v1:apply` on the primary without peer holders; Recover retains
+  N1. Receipt-v1 and its 17 fields are unchanged. Existing N1 calls remain valid.
 
 | Caller / fixed helper / selected target | Result and required action | Evidence |
 | --- | --- | --- |
@@ -55,6 +58,8 @@ Names below describe actual contracts, not only `relay-workflows-v5` labels:
 | N1 / N1 / N1; unchanged invocation, new compatible SHA or cosmetic target templates | Supported. No target workflow-byte equality gate. Apply first, then reconcile proposals. | Generated caller plus actual helper receipt fixture, cosmetic-target fixture and [projection tests](tests/test_git_install_projection.py). |
 | N1 / N1 / N1; same product SHA with configuration-only change | Receipt binds the actual installed configuration commit/blob and exact raw digest, including formatting. Semantic equality alone cannot verify a different raw configuration. | Exact raw readback regression in helper tests. |
 | N1 / N1 / original N1 Recover | Fresh workflow authority/attempt/reservations; original UUID, target and inputs. `RUNTIME_PREPARED;deployment=pending` cannot authorize reconciliation. | Helper/observer tests plus accepted #415 recovery evidence. |
+| N2 caller / N1 helper, or N2 helper / target without N2 capability | Refuse before installer invocation. Coordinate the optional caller/helper upgrade through its owner; keep the existing N1 route available. No workflow-byte equality gate. | [Available Apply tests](tests/test_native_apply_plan.py). |
+| N2 / N2 / N2, unchanged General resources | Supported ordinary Apply without pool holders, label withdrawal or runner restarts. Fresh installed readback emits the same receipt-v1. Runner drift requires explicit administrative maintenance. | Available Apply and its separately reported installed qualification. |
 
 The fixtures execute Bash/Node/Python and modeled installed/API boundaries on
 Standard. They do not prove private workflow publication, shared permissions or

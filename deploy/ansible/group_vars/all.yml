@@ -1,5 +1,6 @@
 # Native infrastructure defaults; retired execution services have no configuration here.
 relay_manage_base_packages: true
+relay_native_components: [base, runtime, cli, broker, runner, owner]
 relay_reviewer_user: relay-reviewer
 relay_reviewer_group: relay-reviewer
 relay_runner_user: relay-runner

@@ -253,10 +253,14 @@ def git_result(install, target, receipt, desired):
 
 
 def run_git(request, token, *, installed_source=None):
-    match = re.fullmatch(r'git-result-v1:(apply|recover):([0-9a-f]{40}):([0-9a-f]{40}):([1-9][0-9]{0,19}):([1-9][0-9]{0,15})', request)
+    ordinary = request.startswith('git-available-v1:')
+    match = re.fullmatch(r'(?:git-result-v1|git-available-v1):(apply|recover):([0-9a-f]{40}):([0-9a-f]{40}):([1-9][0-9]{0,19}):([1-9][0-9]{0,15})', request)
     require(os.geteuid() == 0 and match is not None, 'native-git-argument-contract')
     action, installed, config_sha, run_id, dispatch_attempt = match.groups()
+    require(not ordinary or action == 'apply', 'native-ordinary-apply-only')
     install, binding, original = git_anchor(installed, installed_source)
+    require(not ordinary or not os.path.lexists(Path('/var/lib') / (install.name + '-production-operation.json')),
+            'native-ordinary-pending-use-original-recover')
     recovery = retained = retained_receipt = None
     if action == 'recover':
         # A fresh dispatch authorizes continuation, not another target selection.
@@ -315,6 +319,8 @@ def run_git(request, token, *, installed_source=None):
         work = Path(temporary)
         source = acquire_source(work / 'product', binding['productRepository'], target)
         capabilities = git_target_capability(source)
+        require(not ordinary or 'native-available-apply-v1' in capabilities,
+                'native-ordinary-target-unsupported-use-compatible-or-admin-route')
         require('native-infrastructure-v1' in capabilities, 'native-target-required')
         require('native-installation-result-v1' in capabilities,
                 'native-installation-result-required')
@@ -336,14 +342,16 @@ def run_git(request, token, *, installed_source=None):
                     'original-native-recovery-pair-required')
             argv += ['--authorize-install-recovery', '--install-recovery-operation', recovery['operationId'],
                      '--install-recovery-target', target]
-        reservation = desired['environment']['localApply'].get('poolReservation') == 'same-run-v1'
+        reservation = not ordinary and desired['environment']['localApply'].get('poolReservation') == 'same-run-v1'
+        if ordinary:
+            argv += ['--ordinary-apply', '--native-ordinary-attempt', str(attempt)]
         if reservation:
             attempt = frozen.get('workflow_run_attempt')
             require(type(attempt) is int and attempt > 0, 'native-reservation-attempt-unproven')
             argv += ['--native-reservation-attempt', str(attempt)]
         if recovery is not None:
             recovery_unchanged()
-        result = public_primitive(argv, env=clean_environment(), **({'input': token.encode() + b'\n'} if reservation else {}))
+        result = public_primitive(argv, env=clean_environment(), **({'input': token.encode() + b'\n'} if reservation or ordinary else {}))
         completion = result.native_completion
         require(isinstance(completion, dict) and completion['revision'] == target
                 and (recovery is None or completion['operation_id'] == recovery['operationId']),
@@ -488,9 +496,9 @@ def main(arguments=None, token_stream=None):
         raise KeyboardInterrupt('owner lifecycle terminated')
     signal.signal(signal.SIGTERM, terminate)
     try:
-        require(len(args) == 1 or len(args) == 3 and args[0].startswith(('git-result-v1:', 'recover:'))
+        require(len(args) == 1 or len(args) == 3 and args[0].startswith(('git-result-v1:', 'git-available-v1:', 'recover:'))
                 and args[1] == '--installed-source' and Path(args[2]).is_absolute(), 'argument-contract')
-        if args[0].startswith('git-result-v1:'):
+        if args[0].startswith(('git-result-v1:', 'git-available-v1:')):
             token = git_intent.read_token(sys.stdin.buffer if token_stream is None else token_stream)
             run_git(args[0], token, installed_source=args[2] if len(args) == 3 else None)
         elif args[0].startswith('diagnose:'):

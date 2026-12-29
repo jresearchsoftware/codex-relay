@@ -108,6 +108,11 @@ its primary and every configured peer in that new run/attempt. It continues the
 existing deployment UUID, target and raw configuration, using fresh job/process
 proof. It does not reuse an earlier run's reservation proof.
 
+This also supplies the conservative recovery path for an interrupted ordinary
+Apply that never withdrew the pool. Recover keeps the original UUID, target and
+raw input snapshot; its exceptional full path may temporarily reserve the pool.
+It does not reinterpret an administrative Repair or clear `RUNTIME_PREPARED`.
+
 After reservation-backed maintenance has withdrawn routing labels, a fresh
 workflow cannot schedule its primary or holders yet. Inspect the original
 operation and confirm its original GitHub jobs have ended. Use the existing
@@ -476,6 +481,63 @@ paired refresh has its dedicated push workflow. Retired routing/recovery files
 are removed only after verifying their previously managed bytes. Publish and
 review that migration and reconcile selected-workflow ACLs before withdrawing
 shared legacy services. Preserve other consumers until their own transition.
+
+### Ordinary Apply and separate Runner maintenance
+
+The current Git projection schedules ordinary Apply on the primary General
+member, without peer holder jobs. The fixed helper and selected target must
+advertise `native-available-apply-v1`. Its
+`git-available-v1:apply:<installed>:<config>:<run>:<attempt>` invocation keeps the
+same verified 17-field receipt-v1 contract. An older wrapper or target refuses
+this optional invocation before installation. Upgrade the helper through the
+separately authorized compatible path before publishing this caller; no byte
+equality with the target workflow is required. Existing `git-result-v1` callers
+and original Recover reservations retain their supported behavior.
+
+Ordinary Apply holds the namespace deployment lock, physical pool deployment
+lock and the existing pool mutex through mutable readback, activation and final
+verification. It proves unchanged package/unit/registration/capacity resources,
+remote group/labels and live listeners, and refuses an outstanding maintenance
+fence. The primary job is bound to the actual run/attempt and local transport;
+unrelated peer jobs remain eligible and running. Compatible refresh jobs use
+that same primary, and direct pool writers retain their existing pool mutex.
+
+Accepted Preflight compares verified installed and selected source/configuration
+and checks current health. It selects affected roles; unknown service inputs
+retain the complete service path. A changed Native consumer project setting is
+published by that configuration's own task. An identical or provenance-only
+change republishes the exact raw snapshot, locator and current operation's
+receipt without reconfiguring unrelated services. Matching PIDs or earlier
+receipts are insufficient. Unaffected Native work may continue; changing an
+endpoint/runtime still requires its owning inactivity checks. Mutable selection
+and health are checked again before the operation's durable effect boundary.
+
+The existing artifact manifest records a retained Broker component revision
+when its code and effective configuration remain unchanged. Product provenance
+still advances to the selected SHA. The owning Broker verifier compares every
+retained runtime byte and its live loaded-source/configuration/access binding
+against the selected product; this is not a claim that the old process loaded
+different bytes. Changed Broker code uses its normal drain/reconcile path.
+
+If package, unit, registration, identity, capacity or another Runner resource
+requires work, ordinary Apply refuses with
+`ORDINARY_RUNNER_MAINTENANCE_REQUIRED_USE_ADMIN_INSTALL` or a specific unchanged
+resource predicate while the installation remains usable. Use the existing
+host-administrator `--phase install` route **without `--ordinary-apply`**, from
+outside every affected General Runner, with the exact accepted product/raw
+configuration and its required Git receipt. That separate maintenance path owns
+the original pause/drain/reconcile/restart/resume primitives and service intent.
+It remains available while the servicing runner cannot accept a job. This is
+routine Runner maintenance; an unfinishable target still needs separately
+authorized linked Repair. Capacity/topology changes remain their own owner
+decision; this optimization neither removes Production Runner nor qualifies a
+single-General-Runner topology.
+
+For an authorized local administrator, `--ordinary-apply` selects the same
+unchanged-pool proof from the public installer. The workflow token and hidden
+attempt argument are supplied only by the fixed helper. Source-only timing
+records share a per-invocation correlation UUID, not deployment authority; their
+phases and overlapping Ansible role/task intervals must not be added together.
 
 The fixed owner helper accepts
 `git-result-v1:apply:<installed>:<config>:<run>:<attempt>` and the corresponding

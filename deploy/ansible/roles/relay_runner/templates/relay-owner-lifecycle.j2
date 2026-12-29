@@ -13,7 +13,7 @@ fail() {
   exit 64
 }
 [[ "$#" -eq 1 ]] || fail ARGUMENT_CONTRACT_INVALID
-[[ "$1" =~ ^refresh-project-roots:[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+$ || "$1" =~ ^(apply|recover):[0-9a-f]{40}:[0-9a-f]{40}$ || "$1" =~ ^git-result-v1:(apply|recover):[0-9a-f]{40}:[0-9a-f]{40}:[1-9][0-9]{0,19}:[1-9][0-9]{0,15}$ || "$1" =~ ^diagnose:[0-9a-f]{40}(:relay-[0-9a-f]{12}-[a-z-]{1,40}-[A-Za-z0-9_-]{6,32}\.log)?$ ]] || fail ARGUMENT_CONTRACT_INVALID
+[[ "$1" =~ ^refresh-project-roots:[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+$ || "$1" =~ ^(apply|recover):[0-9a-f]{40}:[0-9a-f]{40}$ || "$1" =~ ^git-result-v1:(apply|recover):[0-9a-f]{40}:[0-9a-f]{40}:[1-9][0-9]{0,19}:[1-9][0-9]{0,15}$ || "$1" =~ ^git-available-v1:apply:[0-9a-f]{40}:[0-9a-f]{40}:[1-9][0-9]{0,19}:[1-9][0-9]{0,15}$ || "$1" =~ ^diagnose:[0-9a-f]{40}(:relay-[0-9a-f]{12}-[a-z-]{1,40}-[A-Za-z0-9_-]{6,32}\.log)?$ ]] || fail ARGUMENT_CONTRACT_INVALID
 [[ "$(/usr/bin/id -u)" == 0 ]] || fail ROOT_REQUIRED
 # Never use runner-controlled Git, Python environment or executable paths.
 PRODUCT_ROOT="$(/usr/bin/python3 -I - '{{ relay_install_root }}' "$1" 2>/dev/null <<'PY'
@@ -28,7 +28,7 @@ assert re.fullmatch('[0-9a-f]{40}', release.name) and release == install / 'rele
 root = release / 'reviewed-source'
 roots = [root]
 recovery_root = '{{ relay_owner_lifecycle_recovery_root | default("") }}'
-if recovery_root and sys.argv[2].startswith(('git-result-v1:', 'recover:')):
+if recovery_root and sys.argv[2].startswith(('git-result-v1:', 'git-available-v1:', 'recover:')):
     roots.append(Path(recovery_root))
 if sys.argv[2].startswith('refresh-project-roots:'):
     for path in [root / 'deploy' / 'project_root_refresh.py', root / 'deploy' / 'installed_config.py', root / 'deploy' / 'config.py']:
@@ -61,7 +61,7 @@ if [[ "$1" == refresh-project-roots:* ]]; then
     '/etc/{{ relay_install_root.rsplit("/", 1)[-1] }}/consumer.json' "${1#refresh-project-roots:}"
 fi
 {% if relay_owner_lifecycle_recovery_root | default('') %}
-if [[ "$1" == git-result-v1:* || "$1" == recover:* ]]; then
+if [[ "$1" == git-result-v1:* || "$1" == git-available-v1:* || "$1" == recover:* ]]; then
   exec /usr/bin/nsenter --mount=/proc/1/ns/mnt -- /usr/bin/env -i \
     HOME=/root PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
     /usr/bin/python3 '{{ relay_owner_lifecycle_recovery_root }}/deploy/owner_lifecycle.py' \

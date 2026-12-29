@@ -177,7 +177,8 @@ def packages(config, revision, source, defaults, *, fresh=False):
             **({'deferredCli': 'normal-fresh-base-package-setup'} if deferred else {})}
 
 
-def inspect(config, revision, source, defaults, *, acquire=True, token_supplied=False, fresh=False):
+def inspect(config, revision, source, defaults, *, acquire=True, token_supplied=False, fresh=False,
+            ordinary=False):
     from config import compile_inputs
     from native_maintenance import installed, idle
     from native_github_lifecycle import Installation
@@ -204,10 +205,23 @@ def inspect(config, revision, source, defaults, *, acquire=True, token_supplied=
     require(selected['revision'] == revision and selected['manifest'].get('runtime') == 'native',
             'PREFLIGHT_SELECTED_SOURCE_UNPROVEN')
     original = original_context(install, record)
+    plan = None
+    if ordinary:
+        from native_apply_plan import select
+        from native_maintenance import verify
+        require(record is None and original is not None
+                and original['manifest'].get('runtime') == 'native', 'ORDINARY_NATIVE_INSTALLATION_REQUIRED')
+        plan = select(original, {**selected, 'config': config})
+        require('runner' not in plan['components'], 'ORDINARY_RUNNER_MAINTENANCE_REQUIRED_USE_ADMIN_INSTALL')
+        # Health is a fresh supported-interface observation, not an earlier
+        # receipt, package version or live PID. It need not reject unaffected
+        # active Native work when no endpoint/runtime change is selected.
+        verify(original)
     require(not fresh or original is None and (record is None or record['previousRevision'] == 'none'),
             'PREFLIGHT_FRESH_BINDING_CHANGED')
     if original:
-        idle(original)
+        if plan is None or plan['idleRequired']:
+            idle(original)
         if original['manifest'].get('runtime') != 'native' and (original['source'] / 'controller/src/admission-cli.mjs').exists():
             observed = legacy_call(original, 'status')
             require(observed.get('active') == [] and observed.get('unknown') == []
@@ -235,6 +249,7 @@ def inspect(config, revision, source, defaults, *, acquire=True, token_supplied=
     Installation(broker_payload(config, revision, source)).reconcile(check=True)
     prepared = packages(config, revision, source, defaults, fresh=fresh) if acquire else {}
     return {'status': 'NATIVE_PREFLIGHT_VERIFIED', 'revision': revision, **prepared,
+        **({'applyPlan': plan} if plan is not None else {}),
         'remainingChecks': ['activation', 'installed-runtime-and-broker', 'paired-app-servers', 'runner-readiness']}
 
 
@@ -282,7 +297,7 @@ def main():
     else:
         print(json.dumps(inspect(payload['config'], payload['revision'], source, payload.get('defaults'),
             acquire=payload.get('acquire', True), token_supplied=payload.get('tokenSupplied', False),
-            fresh=payload.get('fresh', False)), sort_keys=True))
+            fresh=payload.get('fresh', False), ordinary=payload.get('ordinary', False)), sort_keys=True))
 
 
 if __name__ == '__main__':

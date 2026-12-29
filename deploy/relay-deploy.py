@@ -205,6 +205,9 @@ def arguments():
     parser.add_argument('--install-recovery-target')
     parser.add_argument('--lifecycle-recovery-operation')
     parser.add_argument('--native-reservation-attempt', type=int)
+    parser.add_argument('--ordinary-apply', action='store_true',
+                        help='Keep a verified unchanged General pool available; refuse Runner maintenance')
+    parser.add_argument('--native-ordinary-attempt', type=int, help=argparse.SUPPRESS)
     parser.add_argument('--authorize-repair', action='store_true')
     parser.add_argument('--repair-failed-operation')
     parser.add_argument('--repair-target')

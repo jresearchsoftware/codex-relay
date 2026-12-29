@@ -24,7 +24,7 @@ def test_render_preserves_regular_route_and_selects_bootstrap_for_git_lifecycle(
     normal = bootstrap.render(REPO, Path('/opt/example')).decode()
     recovered = bootstrap.render(REPO, Path('/opt/example'), '/var/lib/example/controllers/' + HEAD).decode()
     assert '--installed-source' not in normal
-    assert 'if [[ "$1" == git-result-v1:* || "$1" == recover:* ]]' in recovered
+    assert 'if [[ "$1" == git-result-v1:* || "$1" == git-available-v1:* || "$1" == recover:* ]]' in recovered
     assert '--installed-source "$PRODUCT_ROOT"' in recovered
     assert 'root = release /' in recovered
     for content in [normal, recovered]:
