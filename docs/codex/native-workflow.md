@@ -220,8 +220,13 @@ at substantive decisions; Architect/BigBoss advice grants no authority or verdic
 
 ## Execute and hand off the PR
 
-Developer follows the portable validation/handoff procedure and complete required
-[local validation](../../CONTRIBUTING.md#local-validation). Use installed
+Developer follows the portable validation/handoff procedure and complete applicable
+[local validation](../../CONTRIBUTING.md#local-validation). Apply the local
+[scope and evidence rules](../validation.md): reuse equivalent trusted CI for the
+exact published revision, supplement missing capabilities and retain explicit
+Task qualification. Coordinator resolves gaps. Review may overlap CI; final
+approval waits for complete current-result proof and resolved material warnings.
+Use installed
 `relay-native-github writer <owner/repo> ...` and the [canonical Writer example](../../deploy/native-github/README.md#developer-publish-and-complete-the-handoff).
 Preserve required identity, path/mode/blob inspection and non-force publication;
 read back expected App, repository/base/branch/full head and durable report.

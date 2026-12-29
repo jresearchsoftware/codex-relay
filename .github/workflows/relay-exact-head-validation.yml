@@ -14,6 +14,8 @@ jobs:
     name: Source checks
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      scope: ${{ steps.evidence.outputs.scope }}
     steps:
       - name: Check out candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -21,6 +23,13 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Explain affected validation scope
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/validation-scope.py
 
       - name: Set up Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -43,6 +52,7 @@ jobs:
           openssl version
 
       - name: Check whitespace
+        id: whitespace
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -50,31 +60,51 @@ jobs:
           git diff --check "$BASE_SHA" HEAD
 
       - name: Test Node.js components
+        id: node
         run: npm test
 
       - name: Qualify pinned governance and frozen product delivery
+        id: governance
         run: |
           python3 scripts/build-relay-guidance.py --check
           python3 scripts/prepare-relay-self-adoption.py --check
           python3 scripts/test-relay-guidance.py
           python3 scripts/test-qualify-vibevm.py
+          python3 scripts/qualify-notification-dispatcher.py
+          # Component-specific measurement/probe scripts are optional until
+          # their package revision introduces them. Removed scripts need no run.
+          for script in scripts/measure-notification-dispatcher.mjs scripts/notification-skill-probe.mjs; do
+            if [ -f "$script" ]; then node --check "$script"; fi
+          done
           python3 scripts/test-download-vibevm.py
           python3 scripts/download-vibevm.py "$RUNNER_TEMP/relay-vibe"
           python3 scripts/qualify-vibevm.py --vibe "$RUNNER_TEMP/relay-vibe"
           python3 scripts/qualify-relay-guidance-vpm.py --vibe "$RUNNER_TEMP/relay-vibe"
 
       - name: Qualify three Native consumers
+        id: consumers
         run: python3 scripts/qualify.py
 
       - name: Scan candidate
+        id: scan
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 scripts/check-candidate.py
+
+      - name: Verify applicable work before aggregate
+        id: evidence
+        if: ${{ always() }}
+        env:
+          VALIDATION_SCOPE: ${{ steps.scope.outputs.scope }}
+          STEP_OUTCOMES: ${{ toJSON(steps) }}
+        run: python3 scripts/validation-scope.py --verify-job source
 
   deployment:
     name: Deployment checks
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      scope: ${{ steps.evidence.outputs.scope }}
     steps:
       - name: Check out candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -82,6 +112,13 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Explain affected validation scope
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/validation-scope.py
 
       - name: Set up Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -104,19 +141,39 @@ jobs:
           openssl version
 
       - name: Verify surviving Native deployment and source boundaries
+        id: tests
         run: |
           python3 -m pip install pytest==8.3.5 PyYAML==6.0.2 Jinja2==3.1.6 ansible-core==2.17.14
           sudo ln -sf "$(command -v ansible-playbook)" /usr/local/bin/ansible-playbook
-          python3 scripts/test-deployment.py
-          python3 scripts/tests/test_check_candidate.py
+          if [ "${{ steps.scope.outputs.scope }}" = full ]; then
+            python3 scripts/test-deployment.py
+          else
+            # Role documents have deployment-tree consumers. Keep workflow and
+            # selector regression checks on every bounded path as well.
+            python3 scripts/test-deployment.py -- deploy/tests/test_local_codex_roles.py deploy/tests/test_consumer_workflows.py deploy/tests/test_validation_scope.py deploy/tests/test_validation_evidence_reuse.py
+          fi
+
+      - name: Exercise candidate scanner diagnostics
+        id: scanner
+        run: python3 scripts/tests/test_check_candidate.py
 
       - name: Qualify paired Project Root refresh across installed identities
+        id: refresh
+        if: ${{ steps.scope.outputs.scope == 'full' }}
         run: |
           sudo RELAY_TEST_DISPOSABLE_PROJECT_ROOTS=1 "$(command -v python3)" -m pytest -q -rs deploy/tests/test_project_root_refresh.py
 
+      - name: Verify applicable work before aggregate
+        id: evidence
+        if: ${{ always() }}
+        env:
+          VALIDATION_SCOPE: ${{ steps.scope.outputs.scope }}
+          STEP_OUTCOMES: ${{ toJSON(steps) }}
+        run: python3 scripts/validation-scope.py --verify-job deployment
+
   candidate:
     name: Candidate checks
-    needs: [source, deployment]
+    needs: [source, deployment, runtime, installed-runtime, publisher-readiness]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -125,15 +182,33 @@ jobs:
         env:
           SOURCE_RESULT: ${{ needs.source.result }}
           DEPLOYMENT_RESULT: ${{ needs.deployment.result }}
+          RUNTIME_RESULT: ${{ needs.runtime.result }}
+          INSTALLED_RESULT: ${{ needs.installed-runtime.result }}
+          PUBLISHER_RESULT: ${{ needs.publisher-readiness.result }}
+          SOURCE_SCOPE: ${{ needs.source.outputs.scope }}
+          DEPLOYMENT_SCOPE: ${{ needs.deployment.outputs.scope }}
+          RUNTIME_SCOPE: ${{ needs.runtime.outputs.scope }}
+          INSTALLED_SCOPE: ${{ needs.installed-runtime.outputs.scope }}
+          PUBLISHER_SCOPE: ${{ needs.publisher-readiness.outputs.scope }}
         run: |
           printf "Source checks: %s; Deployment checks: %s\n" "$SOURCE_RESULT" "$DEPLOYMENT_RESULT"
           test "$SOURCE_RESULT" = success
           test "$DEPLOYMENT_RESULT" = success
+          test "$RUNTIME_RESULT" = success
+          test "$INSTALLED_RESULT" = success
+          test "$PUBLISHER_RESULT" = success
+          case "$SOURCE_SCOPE" in full|documentation|roles|dispatcher|bounded) ;; *) exit 1 ;; esac
+          test "$DEPLOYMENT_SCOPE" = "$SOURCE_SCOPE"
+          test "$RUNTIME_SCOPE" = "$SOURCE_SCOPE"
+          test "$INSTALLED_SCOPE" = "$SOURCE_SCOPE"
+          test "$PUBLISHER_SCOPE" = "$SOURCE_SCOPE"
 
   runtime:
     name: Codex CLI compatibility
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      scope: ${{ steps.evidence.outputs.scope }}
     steps:
       - name: Check out exact candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -141,6 +216,13 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Explain affected validation scope
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/validation-scope.py
 
       - name: Set up Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -154,9 +236,13 @@ jobs:
           python-version: 3.11.16
 
       - name: Prepare CLI and installed App Server qualification dependencies
+        id: dependencies
+        if: ${{ steps.scope.outputs.scope == 'full' }}
         run: python3 -m pip install PyYAML==6.0.2 ansible-core==2.17.14
 
       - name: Prepare Ubuntu App Server sandbox
+        id: sandbox
+        if: ${{ steps.scope.outputs.scope == 'full' }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends bubblewrap apparmor-profiles
@@ -168,20 +254,44 @@ jobs:
           fi
 
       - name: Qualify exact official Codex release without model calls
+        id: release
+        if: ${{ steps.scope.outputs.scope == 'full' }}
         run: bash deploy/ansible/tests/qualify_codex_cli.sh
 
       - name: Verify the installed Standard App Server policy and command identity
+        id: installed
+        if: ${{ steps.scope.outputs.scope == 'full' }}
         run: python3 deploy/ansible/tests/qualify_installed_app_server.py --disposable-test
 
       - name: Test surviving CLI and Native deployment contracts
+        id: contracts
+        if: ${{ steps.scope.outputs.scope == 'full' }}
         run: |
           python3 -m unittest deploy.ansible.tests.test_codex_runtime_contract
           npm run test:deployment
+
+      - name: Record bounded runtime exclusion
+        id: exclusions
+        if: ${{ steps.scope.outputs.scope != 'full' }}
+        run: >-
+          echo "Scope ${{ steps.scope.outputs.scope }} retains common source/delivery and focused deployment checks;
+          no runtime, installation, runner or qualification inputs changed.
+          This exclusion supplies no installed or Privileged TEST proof."
+
+      - name: Verify applicable work before aggregate
+        id: evidence
+        if: ${{ always() }}
+        env:
+          VALIDATION_SCOPE: ${{ steps.scope.outputs.scope }}
+          STEP_OUTCOMES: ${{ toJSON(steps) }}
+        run: python3 scripts/validation-scope.py --verify-job runtime
 
   installed-runtime:
     name: Installed runtime proof
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      scope: ${{ steps.evidence.outputs.scope }}
     steps:
       - name: Check out exact candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -190,7 +300,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Explain affected validation scope
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/validation-scope.py
+
       - name: Exercise installed runtime and Node fixture on disposable Debian
+        id: installed
+        if: ${{ steps.scope.outputs.scope == 'full' }}
         run: |
           docker run --rm --privileged \
             --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/candidate,readonly" \
@@ -211,16 +330,41 @@ jobs:
               /usr/local/lib/relay-proof/bin/python3 deploy/ansible/tests/installed_runtime_proof.py
             '
 
+      - name: Record bounded runtime exclusion
+        id: exclusions
+        if: ${{ steps.scope.outputs.scope != 'full' }}
+        run: >-
+          echo "Scope ${{ steps.scope.outputs.scope }} retains common source/delivery and focused deployment checks;
+          no runtime, installation, runner or qualification inputs changed.
+          This exclusion supplies no installed or Privileged TEST proof."
+
+      - name: Verify applicable work before aggregate
+        id: evidence
+        if: ${{ always() }}
+        env:
+          VALIDATION_SCOPE: ${{ steps.scope.outputs.scope }}
+          STEP_OUTCOMES: ${{ toJSON(steps) }}
+        run: python3 scripts/validation-scope.py --verify-job installed-runtime
+
   publisher-readiness:
     name: Guidance publisher readiness
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      scope: ${{ steps.evidence.outputs.scope }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Explain affected validation scope
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/validation-scope.py
       - name: Check out accepted publisher
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -229,6 +373,7 @@ jobs:
           path: .publisher
           persist-credentials: false
       - name: Check exact candidate export without publication credentials
+        id: publisher
         env:
           SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -238,3 +383,11 @@ jobs:
           --binding vibe-publisher.json --package org.jresearch.ai/codex-relay
           --report "$RUNNER_TEMP/guidance-readiness.json"
           --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify applicable work before aggregate
+        id: evidence
+        if: ${{ always() }}
+        env:
+          VALIDATION_SCOPE: ${{ steps.scope.outputs.scope }}
+          STEP_OUTCOMES: ${{ toJSON(steps) }}
+        run: python3 scripts/validation-scope.py --verify-job publisher-readiness

@@ -54,6 +54,11 @@ filesystem/security invariants.
 
 ## Local validation
 
+Use [validation scope and evidence](docs/validation.md) for affected coverage,
+trusted exact-revision CI reuse and complementary capabilities. Developer owns
+coverage and remediation; independent review may overlap CI, with final approval
+held until all applicable proof and material warnings resolve.
+
 Run from the repository root on a native Linux filesystem, including WSL.
 Node's declared minimum is 22; the checked toolchain is Node 22.20.0,
 Python 3.11.2, Git 2.39.5 and OpenSSL 3.0.18 on Linux x86_64.
@@ -165,18 +170,25 @@ credential markers; it does not certify absence of private knowledge or secrets.
 Qualification uses temporary fixtures/keys and loopback mock GitHub. No model calls or live GitHub writes occur.
 
 The [Public CI workflow](.github/workflows/relay-exact-head-validation.yml) runs
-source checks and deployment checks in parallel for `main` and its PRs. Together
-they run Node tests, the complete remaining deployment pytest selection, three
-Native consumer checks, guidance regeneration/provenance checks, scanner
-regression cases, candidate scanning and whitespace checks. The
-ordinary hosted pytest run reports unavailable privileged or external package
-capabilities; it does not replace a Task's complete disposable Privileged TEST
-qualification. A separate privileged step exercises paired Project Root refresh,
-including a failed-root recovery. The stable `Candidate checks` aggregate runs
-after both jobs and succeeds only when both succeed; failed, cancelled, skipped
-or missing results fail it. Jobs executing source check out the exact PR head or
-pushed commit. Whitespace also checks
-the committed diff against the PR base or prior main head.
+source, deployment, CLI, installed-runtime and publisher checks in parallel for
+`main` and its PRs. Every main push retains full ordinary coverage. PRs use the
+[explicit conservative rules](docs/validation.md#conservative-public-ci-rules)
+for documentation, local roles and isolated Notification Dispatcher changes.
+Known component/documentation combinations retain their complete check union.
+All other inputs, incomplete comparisons and unsafe mixtures retain full ordinary
+coverage, including changes to shared validation and selection itself.
+
+Common checks retain Node, consumer, governance/boot, role/package delivery,
+scanner diagnostics, candidate scanning and whitespace coverage. Narrow PRs keep
+actual deployment-tree role, workflow and selector tests. Full scope retains both
+pytest trees and the separate privileged paired Project Root refresh proof.
+Each job logs its selection and exclusions and verifies required step outcomes.
+The stable `Candidate checks` aggregate requires every named job's success and
+matching completed scope; missing, cancelled, failed or unexpectedly skipped
+required work prevents a pass. Jobs check out the exact published PR head or
+pushed commit. Whitespace also checks the committed diff against the PR base or
+prior main head. Standard skip reasons remain attributable and do not replace
+required full disposable qualification.
 
 CI uses GitHub-hosted Ubuntu 24.04 with Node 22.20.0 and Python 3.11.16. It records
 resolved tools and candidate SHA, uses commit-pinned Actions, does not persist

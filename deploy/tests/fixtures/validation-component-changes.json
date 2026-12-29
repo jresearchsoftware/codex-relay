@@ -1,0 +1,155 @@
+{
+  "provenance": "Complete paginated GitHub PR filelists read on 2026-12-29; exact local Git comparisons verify both snapshots. Not a current-authority or qualification record.",
+  "cases": [
+    {
+      "pull_request": 418,
+      "source": "https://github.com/jresearchsoftware/codex-relay/pull/418",
+      "head": "633a5f5bd429662c4265514ecdd71828fac6ff8d",
+      "base": "ed79d2e3ea7cf93f17f67edbf060b674b46abb7a",
+      "merge_base": "ed79d2e3ea7cf93f17f67edbf060b674b46abb7a",
+      "changed_files": 20,
+      "expected_scope": "bounded",
+      "files": [
+        {
+          "path": "docs/qualification/task-417-dispatcher-interruption.md",
+          "status": "A"
+        },
+        {
+          "path": "packages/notification-dispatcher/LICENSES.json",
+          "status": "M"
+        },
+        {
+          "path": "packages/notification-dispatcher/README.md",
+          "status": "M"
+        },
+        {
+          "path": "packages/notification-dispatcher/publisher.json",
+          "status": "M"
+        },
+        {
+          "path": "packages/notification-dispatcher/skill/SKILL.md",
+          "status": "M"
+        },
+        {
+          "path": "packages/notification-dispatcher/skill/references/installation.md",
+          "status": "M"
+        },
+        {
+          "path": "packages/notification-dispatcher/skill/scripts/dispatcher.js",
+          "status": "M"
+        },
+        {
+          "path": "packages/notification-dispatcher/skill/scripts/session.js",
+          "status": "A"
+        },
+        {
+          "path": "packages/notification-dispatcher/test/dispatcher.test.mjs",
+          "status": "M"
+        },
+        {
+          "path": "packages/notification-dispatcher/test/fixtures/613939aa/PROVENANCE.json",
+          "status": "A"
+        },
+        {
+          "path": "packages/notification-dispatcher/test/fixtures/613939aa/SKILL.txt",
+          "status": "A"
+        },
+        {
+          "path": "packages/notification-dispatcher/test/fixtures/613939aa/dispatcher.js",
+          "status": "A"
+        },
+        {
+          "path": "packages/notification-dispatcher/test/qualification.test.mjs",
+          "status": "M"
+        },
+        {
+          "path": "packages/notification-dispatcher/test/session.test.mjs",
+          "status": "A"
+        },
+        {
+          "path": "packages/notification-dispatcher/test/work-comparison.test.mjs",
+          "status": "A"
+        },
+        {
+          "path": "packages/notification-dispatcher/vibe.toml",
+          "status": "M"
+        },
+        {
+          "path": "scripts/measure-notification-dispatcher.mjs",
+          "status": "A"
+        },
+        {
+          "path": "scripts/notification-skill-probe.mjs",
+          "status": "A"
+        },
+        {
+          "path": "scripts/qualify-notification-dispatcher.ps1",
+          "status": "M"
+        },
+        {
+          "path": "scripts/qualify-notification-dispatcher.py",
+          "status": "M"
+        }
+      ]
+    },
+    {
+      "pull_request": 410,
+      "source": "https://github.com/jresearchsoftware/codex-relay/pull/410",
+      "head": "2967d52d4ce4042febcf1c8e78f86afc9431435d",
+      "base": "aab3981e762ee5188041f4cc836076df5c1ed5cb",
+      "merge_base": "aab3981e762ee5188041f4cc836076df5c1ed5cb",
+      "changed_files": 12,
+      "expected_scope": "full",
+      "files": [
+        {
+          "path": "docs/codex/native-workflow.md",
+          "status": "M"
+        },
+        {
+          "path": "docs/qualification/task-409-notification-recovery.md",
+          "status": "A"
+        },
+        {
+          "path": "packages/notification-dispatcher/LICENSES.json",
+          "status": "M"
+        },
+        {
+          "path": "packages/notification-dispatcher/README.md",
+          "status": "M"
+        },
+        {
+          "path": "packages/notification-dispatcher/skill/SKILL.md",
+          "status": "M"
+        },
+        {
+          "path": "packages/notification-dispatcher/skill/references/installation.md",
+          "status": "M"
+        },
+        {
+          "path": "packages/notification-dispatcher/skill/scripts/dispatcher.js",
+          "status": "M"
+        },
+        {
+          "path": "packages/notification-dispatcher/test/dispatcher.test.mjs",
+          "status": "M"
+        },
+        {
+          "path": "packages/notification-dispatcher/test/qualification.test.mjs",
+          "status": "A"
+        },
+        {
+          "path": "packages/notification-dispatcher/vibe.toml",
+          "status": "M"
+        },
+        {
+          "path": "scripts/qualify-notification-dispatcher.ps1",
+          "status": "M"
+        },
+        {
+          "path": "scripts/qualify-notification-dispatcher.py",
+          "status": "M"
+        }
+      ]
+    }
+  ]
+}
