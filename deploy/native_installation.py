@@ -489,4 +489,6 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 if repairing:
                     from native_repair import verify_result
                     print('RELAY_OWNER_LIFECYCLE_RESULT=' + json.dumps(verify_result(repair_binding), sort_keys=True), flush=True)
-                print('RELAY_DEPLOYMENT_RESULT=PASS;phase=install;runtime=native;revision=' + revision, flush=True)
+                else:
+                    print('RELAY_DEPLOYMENT_RESULT=PASS;phase=install;runtime=native;revision=' + revision
+                          + ';operation=' + operation_id, flush=True)

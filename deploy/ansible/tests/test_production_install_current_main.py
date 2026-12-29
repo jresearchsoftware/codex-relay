@@ -248,32 +248,24 @@ class RunnerInstalledStateExecutionTests(unittest.TestCase):
             registration_before = (runner / '.runner').stat()
             service_state.write_text('active')
             (directory / 'units/runner.service').write_text('outdated unit fixture\n')
+            listener.write_text('#!/bin/sh\nprintf "2.335.0\\n"\n')
+            installed_before = (listener.stat().st_ino, listener.stat().st_mtime_ns, listener.read_bytes())
             result = fixture.run()
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertNotIn('outdated unit', (directory / 'units/runner.service').read_text())
+            self.assertIn('FIXTURE_PACKAGE_INSTALL_NEEDED=False', result.stdout)
+            self.assertEqual((listener.stat().st_ino, listener.stat().st_mtime_ns, listener.read_bytes()),
+                             installed_before)
             self.assertNotIn('lifecycle', trace.read_text())
-            # Native software remains authoritative in active and inactive
-            # instances, including versions below the newer bootstrap release.
-            for installed in ('2.335.0', '2.400.0'):
-                listener.write_text('#!/bin/sh\nprintf "' + installed + '\\n"\n')
-                installed_before = (listener.stat().st_ino, listener.stat().st_mtime_ns, listener.read_bytes())
-                for active_state in ('active', 'inactive'):
-                    service_state.write_text(active_state)
-                    result = fixture.run()
-                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertIn('FIXTURE_PACKAGE_INSTALL_NEEDED=False', result.stdout)
-                    self.assertEqual((listener.stat().st_ino, listener.stat().st_mtime_ns, listener.read_bytes()),
-                                     installed_before)
-            # Corrupt registered software is an explicit repair boundary; neither
-            # an inactive service nor the bootstrap archive authorizes overwrite.
-            listener.write_text('#!/bin/sh\nexit 7\n')
-            for active_state in ('active', 'inactive'):
-                service_state.write_text(active_state)
-                result = fixture.run()
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn('RUNNER_REGISTERED_PACKAGE_REPAIR_REQUIRED', result.stdout)
-                self.assertEqual(listener.read_text(), '#!/bin/sh\nexit 7\n')
+            # The real package-task matrix in test_runner_native_software.py
+            # owns older/current/newer versions, check/apply and damaged
+            # registered software, including actual runner UID and refusal
+            # before activity/cache effects. Keep full-role composition here:
+            # active older-version unit reconciliation above, then an inactive
+            # newer installation with exact retained state and zero changes.
             listener.write_text('#!/bin/sh\nprintf "2.400.0\\n"\n')
+            installed_before = (listener.stat().st_ino, listener.stat().st_mtime_ns, listener.read_bytes())
+            service_state.write_text('inactive')
             self.assertEqual(stat.S_IMODE(runner.stat().st_mode), 0o750)
             self.assertEqual(credential.stat().st_ino, identity)
             self.assertEqual(stat.S_IMODE(credential.stat().st_mode), 0o600)
@@ -284,6 +276,9 @@ class RunnerInstalledStateExecutionTests(unittest.TestCase):
             result = fixture.run()
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertRegex(result.stdout, r'changed=0\s+unreachable=0\s+failed=0')
+            self.assertIn('FIXTURE_PACKAGE_INSTALL_NEEDED=False', result.stdout)
+            self.assertEqual((listener.stat().st_ino, listener.stat().st_mtime_ns, listener.read_bytes()),
+                             installed_before)
             self.assertNotIn('lifecycle', trace.read_text())
 
     def test_unsafe_root_is_rejected_before_namespace_mutation(self):

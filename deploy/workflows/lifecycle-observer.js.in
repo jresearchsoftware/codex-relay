@@ -1,10 +1,11 @@
 // Summary values come only from validated protected-helper receipts. A child
 // exit or a changing current symlink alone never proves installed convergence.
-const exactRevision = value => /^[0-9a-f]{40}$/.test(value ?? '') ? value : 'unknown';
+const exactRevision = value => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value) ? value : 'unknown';
 const report = {
   requested: 'unknown', config: exactRevision(process.env.GITHUB_SHA),
   installed: 'unknown', installedConfig: 'unknown', outcome: 'unknown', terminal: null,
   message: null, pending: '', oversized: false, transportFailure: false, diagnosis: null,
+  terminalCount: 0, terminalInvalid: false,
   verification: 'unavailable',
   transportFailed(error, phase) {
     this.transportFailure = true;
@@ -23,6 +24,7 @@ const report = {
     while (this.pending.includes('\n')) {
       const end = this.pending.indexOf('\n');
       const line = this.pending.slice(0, end); this.pending = this.pending.slice(end + 1);
+      if (line.length > 8192 && line.startsWith('RELAY_OWNER_LIFECYCLE_RESULT=')) this.terminalInvalid = true;
       if (!this.oversized && line.length <= 8192) {
         if (line.startsWith('RELAY_OWNER_LIFECYCLE_REPORT=')) {
           try {
@@ -31,11 +33,13 @@ const report = {
           } catch { /* Missing or malformed operator report. */ }
         }
         if (line.startsWith('RELAY_GIT_PAIR=')) {
+          if (!process.env.EXPECTED_WORKFLOW_CONTRACT) this.terminalInvalid = true;
           try {
             const pair = JSON.parse(line.slice('RELAY_GIT_PAIR='.length));
             if (pair.config_sha === this.config && exactRevision(pair.product_sha) !== 'unknown') this.requested = pair.product_sha;
           } catch { /* An invalid receipt supplies no identity. */ }
         }
+        if (line.startsWith('RELAY_GIT_APPLY_VERIFIED=') && !process.env.EXPECTED_WORKFLOW_CONTRACT) this.terminalInvalid = true;
         const selected = /^RELAY_LIFECYCLE_SELECTED=([0-9a-f]{40});installed=[0-9a-f]{40};consumer=([0-9a-f]{40})$/.exec(line);
         if (selected && selected[2] === this.config) this.requested = selected[1];
         if (line.startsWith('RELAY_NATIVE_DIAGNOSIS=')) {
@@ -52,19 +56,53 @@ const report = {
                 && Object.keys(receipt).every(key => ['runtime', 'revision', 'log'].includes(key))) this.diagnosis = receipt.revision;
           } catch { /* Missing or malformed read-only diagnosis receipt. */ }
         }
-        const terminal = /^RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested=([0-9a-f]{40});config=([0-9a-f]{40});installed=([0-9a-f]{40});installed_config=([0-9a-f]{40})$/.exec(line);
-        if (terminal && terminal[2] === this.config && terminal[4] === this.config
-            && terminal[1] === terminal[3]) this.terminal = {requested: terminal[1], installed: terminal[3], installedConfig: terminal[4]};
-        const standalone = /^RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested=([0-9a-f]{40});installed=([0-9a-f]{40})$/.exec(line);
-        if (standalone && process.env.EXPECTED_WORKFLOW_CONTRACT && standalone[1] === standalone[2]) {
-          this.terminal = {requested: standalone[1], installed: standalone[2], installedConfig: 'unknown'};
+        if (line.startsWith('RELAY_OWNER_LIFECYCLE_RESULT=')) {
+          this.terminalCount += 1;
+          const standalone = /^RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested=([0-9a-f]{40});installed=([0-9a-f]{40})$/.exec(line);
+          if (process.env.EXPECTED_WORKFLOW_CONTRACT) {
+            if (standalone && standalone[1] === standalone[2]) this.terminal = {
+              requested: standalone[1], installed: standalone[2], installedConfig: 'unknown'};
+            else this.terminalInvalid = true;
+          } else {
+            try {
+              const raw = line.slice('RELAY_OWNER_LIFECYCLE_RESULT='.length);
+              const receipt = JSON.parse(raw);
+              const keys = ['schema_version','status','action','operation_id','workflow_run_id','workflow_run_attempt',
+                'product_repository','product_sha','config_repository','config_path','config_sha','config_blob_sha',
+                'config_sha256','source_policy','installed_product_sha','installed_config_sha','verification'];
+              const repository = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(value);
+              const positive = value => Number.isSafeInteger(value) && value > 0;
+              // Compact JSON round-trip rejects duplicate members and invisible
+              // alternate spellings; never choose the last contradictory value.
+              if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt) || JSON.stringify(receipt) !== raw ||
+                  Object.keys(receipt).length !== keys.length || !Object.keys(receipt).every(key => keys.includes(key)) ||
+                  receipt.schema_version !== 1 || receipt.status !== 'VERIFIED' || receipt.verification !== 'native-installation' ||
+                  typeof receipt.operation_id !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(receipt.operation_id) ||
+                  !['apply','recover'].includes(receipt.action) || receipt.action !== process.env.RELAY_LIFECYCLE_ACTION ||
+                  !positive(receipt.workflow_run_id) || String(receipt.workflow_run_id) !== process.env.GITHUB_RUN_ID ||
+                  !positive(receipt.workflow_run_attempt) || String(receipt.workflow_run_attempt) !== process.env.GITHUB_RUN_ATTEMPT ||
+                  !repository(receipt.config_repository) || receipt.config_repository !== process.env.GITHUB_REPOSITORY ||
+                  !repository(receipt.product_repository) ||
+                  typeof receipt.config_path !== 'string' || !/^[A-Za-z0-9_./-]{1,240}$/.test(receipt.config_path) ||
+                  receipt.config_path.split('/').some(part => ['', '.', '..'].includes(part)) ||
+                  !['product_sha','config_sha','config_blob_sha','installed_product_sha','installed_config_sha'].every(key => exactRevision(receipt[key]) !== 'unknown') ||
+                  receipt.config_sha !== this.config || receipt.installed_config_sha !== this.config ||
+                  receipt.product_sha !== receipt.installed_product_sha || typeof receipt.config_sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(receipt.config_sha256) ||
+                  !['accepted-main','accepted-ancestor','test-qualified-exact'].includes(receipt.source_policy)) throw new Error('receipt-unproven');
+              this.terminal = {requested: receipt.product_sha, installed: receipt.installed_product_sha, installedConfig: receipt.installed_config_sha};
+            } catch { this.terminalInvalid = true; }
+          }
         }
       }
       this.oversized = false;
     }
-    if (this.pending.length > 8192) { this.pending = ''; this.oversized = true; }
+    if (this.pending.length > 8192) {
+      if (this.pending.startsWith('RELAY_OWNER_LIFECYCLE_RESULT=')) this.terminalInvalid = true;
+      this.pending = ''; this.oversized = true;
+    }
   },
   finish(code) {
+    if (this.pending) this.observe(Buffer.from('\n'));
     if (this.transportFailure) code = 1;
     this.verification = 'unavailable';
     this.outcome = 'failed; installed result unknown';
@@ -76,7 +114,7 @@ const report = {
       } else {
         this.outcome = 'failed; diagnostic report unavailable'; code = 1;
       }
-    } else if (code === 0 && this.terminal) {
+    } else if (code === 0 && this.terminal && this.terminalCount === 1 && !this.terminalInvalid) {
       this.outcome = 'VERIFIED'; this.requested = this.terminal.requested;
       this.installed = this.terminal.installed; this.installedConfig = this.terminal.installedConfig;
       this.verification = 'Native installed source, configuration and required runtime services';

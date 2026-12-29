@@ -24,7 +24,7 @@ def test_render_preserves_regular_route_and_selects_bootstrap_for_git_lifecycle(
     normal = bootstrap.render(REPO, Path('/opt/example')).decode()
     recovered = bootstrap.render(REPO, Path('/opt/example'), '/var/lib/example/controllers/' + HEAD).decode()
     assert '--installed-source' not in normal
-    assert 'if [[ "$1" == git:* || "$1" == recover:* ]]' in recovered
+    assert 'if [[ "$1" == git-result-v1:* || "$1" == recover:* ]]' in recovered
     assert '--installed-source "$PRODUCT_ROOT"' in recovered
     assert 'root = release /' in recovered
     for content in [normal, recovered]:
@@ -131,7 +131,7 @@ def test_bootstrap_only_refreshes_transport_and_rejects_drift(
         controller = root / 'var/lib/fixture/owner-lifecycle-controllers' / HEAD
         assert final == bootstrap.render(controller, install, controller)
         for action in ['apply', 'recover']:
-            request = 'git:' + action + ':' + OLD + ':' + HEAD + ':31'
+            request = 'git-result-v1:' + action + ':' + OLD + ':' + HEAD + ':31:2'
             selected = subprocess.run([str(helper), request], text=True, capture_output=True, timeout=15)
             assert selected.returncode == 0, selected.stderr
             assert json.loads(selected.stdout.removeprefix('BOOTSTRAP_SELECTED=')) == [

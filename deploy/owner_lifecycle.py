@@ -62,11 +62,26 @@ def public_primitive(argv, **options):
     # This child owns target mutations. Its private/streamed diagnostics cannot
     # prove absence of effects to the outer process, including on interruption.
     observe_failure_state(effect='possible')
-    return run_child(argv, phase='owner-apply', dependency='public-deployment-primitive',
+    # This internal completion is consumed here, never forwarded as a second
+    # public success receipt. Observe the whole stream, not clipped diagnostics.
+    completion = None
+    completions = 0
+    def progress(line):
+        nonlocal completion, completions
+        if line.startswith('RELAY_DEPLOYMENT_RESULT='):
+            completions += 1
+            match = re.fullmatch(r'RELAY_DEPLOYMENT_RESULT=PASS;phase=install;runtime=native;revision=([0-9a-f]{40});operation=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})', line)
+            if match:
+                completion = {'revision': match[1], 'operation_id': match[2]}
+        else:
+            child_progress(line)
+    result = run_child(argv, phase='owner-apply', dependency='public-deployment-primitive',
                      # Native backend cleanup owns two bounded ten-second
                      # TERM/KILL waits in a separate session. Keep its owner
                      # alive through that escalation and ordinary unwinding.
-                     cleanup_timeout=30, forward=child_progress, **options)
+                     cleanup_timeout=30, forward=progress, **options)
+    result.native_completion = completion if completions == 1 else None
+    return result
 
 def git(root, *arguments, environment=None):
     argv = ['/usr/bin/git', '-c', 'core.hooksPath=/dev/null',
@@ -228,16 +243,19 @@ def git_result(install, target, receipt, desired):
     require(manifest.get('runtime') == 'native' and isinstance(attested, dict)
             and all(attested.get(key) == receipt.get(key) for key in keys)
             and all(manifest.get(key) == target for key in ['commit', 'installedRevision', 'resolvedRevision'])
-            and manifest.get('deploymentConfigSha256') == hashlib.sha256(raw).hexdigest(),
+            and manifest.get('deploymentConfigSha256') == hashlib.sha256(raw).hexdigest()
+            and receipt.get('config_sha256') == hashlib.sha256(raw).hexdigest(),
             'git-pair-readback-mismatch')
     effective, _ = selected_config(release / 'reviewed-source', raw)
     require(effective == desired, 'git-effective-config-readback-mismatch')
+    return {'installed_product_sha': manifest['installedRevision'],
+            'installed_config_sha': attested['config_sha']}
 
 
 def run_git(request, token, *, installed_source=None):
-    match = re.fullmatch(r'git:(apply|recover):([0-9a-f]{40}):([0-9a-f]{40}):([1-9][0-9]{0,19})', request)
+    match = re.fullmatch(r'git-result-v1:(apply|recover):([0-9a-f]{40}):([0-9a-f]{40}):([1-9][0-9]{0,19}):([1-9][0-9]{0,15})', request)
     require(os.geteuid() == 0 and match is not None, 'native-git-argument-contract')
-    action, installed, config_sha, run_id = match.groups()
+    action, installed, config_sha, run_id, dispatch_attempt = match.groups()
     install, binding, original = git_anchor(installed, installed_source)
     recovery = retained = retained_receipt = None
     if action == 'recover':
@@ -274,6 +292,9 @@ def run_git(request, token, *, installed_source=None):
                     'original-native-recovery-input-changed')
     frozen = git_intent.resolve_pair(binding, {'action': action, 'configSha': config_sha, 'runId': int(run_id)}, token)
     receipt, raw = frozen['receipt'], frozen['config_bytes']
+    attempt = frozen.get('workflow_run_attempt')
+    require(type(attempt) is int and 0 < attempt <= 9007199254740991
+            and attempt == int(dispatch_attempt), 'native-result-attempt-unproven')
     if recovery is not None:
         stable = ['config_repository', 'config_path', 'config_sha', 'config_blob_sha', 'config_sha256', 'product_repository']
         stable += [key for key in ['config_repository_id', 'product_repository_id'] if key in retained_receipt]
@@ -292,7 +313,10 @@ def run_git(request, token, *, installed_source=None):
     with tempfile.TemporaryDirectory(prefix='native-owner-', dir=stage) as temporary:
         work = Path(temporary)
         source = acquire_source(work / 'product', binding['productRepository'], target)
-        require('native-infrastructure-v1' in git_target_capability(source), 'native-target-required')
+        capabilities = git_target_capability(source)
+        require('native-infrastructure-v1' in capabilities, 'native-target-required')
+        require('native-installation-result-v1' in capabilities,
+                'native-installation-result-required')
         desired, values = selected_config(source, raw)
         require(Path(values['relay_install_root']) == install and desired['consumer']['owner'].casefold() == binding['owner'].casefold(),
                 'git-config-target-mismatch')
@@ -318,9 +342,18 @@ def run_git(request, token, *, installed_source=None):
             argv += ['--native-reservation-attempt', str(attempt)]
         if recovery is not None:
             recovery_unchanged()
-        public_primitive(argv, env=clean_environment(), **({'input': token.encode() + b'\n'} if reservation else {}))
-        git_result(install, target, receipt, desired)
-    print(f'RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested={target};config={config_sha};installed={target};installed_config={config_sha}', flush=True)
+        result = public_primitive(argv, env=clean_environment(), **({'input': token.encode() + b'\n'} if reservation else {}))
+        completion = result.native_completion
+        require(isinstance(completion, dict) and completion['revision'] == target
+                and (recovery is None or completion['operation_id'] == recovery['operationId']),
+                'native-installation-completion-unproven')
+        checked = git_result(install, target, receipt, desired)
+    terminal = {key: receipt[key] for key in ['action', 'workflow_run_id',
+        'product_repository', 'product_sha', 'config_repository', 'config_path', 'config_sha',
+        'config_blob_sha', 'config_sha256', 'source_policy']}
+    terminal.update(schema_version=1, status='VERIFIED', operation_id=completion['operation_id'],
+                    workflow_run_attempt=attempt, verification='native-installation', **checked)
+    print('RELAY_OWNER_LIFECYCLE_RESULT=' + json.dumps(terminal, sort_keys=True, separators=(',', ':')), flush=True)
 
 
 def run(request, *, installed_source=None):
@@ -453,9 +486,9 @@ def main(arguments=None, token_stream=None):
         raise KeyboardInterrupt('owner lifecycle terminated')
     signal.signal(signal.SIGTERM, terminate)
     try:
-        require(len(args) == 1 or len(args) == 3 and args[0].startswith(('git:', 'recover:'))
+        require(len(args) == 1 or len(args) == 3 and args[0].startswith(('git-result-v1:', 'recover:'))
                 and args[1] == '--installed-source' and Path(args[2]).is_absolute(), 'argument-contract')
-        if args[0].startswith('git:'):
+        if args[0].startswith('git-result-v1:'):
             token = git_intent.read_token(sys.stdin.buffer if token_stream is None else token_stream)
             run_git(args[0], token, installed_source=args[2] if len(args) == 3 else None)
         elif args[0].startswith('diagnose:'):
