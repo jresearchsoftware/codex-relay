@@ -111,8 +111,8 @@ corrected source without sending SIGCONT.
 
 A fresh contour reuses the qualified original e75 image
 `sha256:bfaec582467df60563e3b17f2c01302853d0a683c7e49ef28061bceb5d49b888`.
-Only its two original-source `/run` directories and the external API fixture's
-loopback name mapping need reconstruction after Docker creates fresh temporary
+Its two original-source `/run` directories and the external API fixture's
+loopback name mapping are reconstructed after Docker creates fresh temporary
 mounts. Its original public post-check passes. The real pre-current interruption
 then retains UUID `a81eb247-ce3c-4449-a124-dbb7af72b4bb`, target
 `2656ac95754fc652e8db78ebd209b0e324f032e6`, raw-config SHA256
@@ -139,3 +139,26 @@ the separate ordinary Apply before creating an operation. The fixture removed
 only those exact hashed extras after verifying every tracked byte and mode,
 moved imports to a separate working source and disabled bytecode. The original
 recovery had already completed before this fixture failure.
+
+The saved image also predates preparation of the separately owned TEST Privileged
+endpoint and the new namespaced Broker's trust for the synthetic API certificate.
+The first contained recovery correctly holds activation when that endpoint
+reports no managed permission profile. Installing the exact canonical public
+requirements template makes actual verification pass without restarting its
+daemon. Supported continuation keeps the original UUID/target/raw configuration
+and completes before a separate ordinary final-source Apply. Later actual App
+commands expose the missing namespaced `NODE_EXTRA_CA_CERTS` fixture drop-in;
+adding only that owned TEST transport trust makes both Apps work under root and
+the Standard UID, with actual lease retirement. Product source, credentials and
+the original operation record are not edited for either preparation step.
+
+The complete `4e33b40e2b356790e95eeca14731c80ee3fee732` root run reports
+1397 passes and three failures, with every tracked byte and mode unchanged.
+Those three new private-chroot cases omit the resolved Node binary when
+`/usr/bin/node` aliases `/usr/local/bin/node`; execution fails before the intended
+identity check. The fixture now binds only that root-owned, non-writable resolved
+executable read-only, retaining its private dispatcher and strict identity/secret
+checks. All three cases then pass in the same Docker environment. The actual
+Standard service's private mount view already runs the real Node alias and both
+App commands under its exact Unix UID/groups. The failed complete run remains a
+failure; the final Task PR records its fresh complete candidate result.

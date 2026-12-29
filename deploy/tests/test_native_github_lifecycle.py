@@ -439,6 +439,7 @@ def test_restrictive_umask_public_metadata_reaches_actual_client_as_ordinary_uid
     """
     import os
     import shutil
+    import stat
     import subprocess
     import tempfile
     import textwrap
@@ -448,6 +449,18 @@ def test_restrictive_umask_public_metadata_reaches_actual_client_as_ordinary_uid
         pytest.skip('private mount namespaces unavailable')
     with tempfile.TemporaryDirectory(prefix='relay-native-public-client-',dir='/run') as name:
         fs=Path(name)/'fs';fs.mkdir(mode=0o755)
+        # Supported images can expose /usr/bin/node as an alias into
+        # /usr/local/bin. Mirror only that resolved public executable; the
+        # lifecycle still needs its own writable /usr/local/bin dispatcher.
+        readonly_roots=[Path(path) for path in ['/usr/bin','/usr/lib','/usr/share','/lib','/lib64']]
+        resolved_node=Path('/usr/bin/node').resolve(strict=True)
+        node_info=resolved_node.stat()
+        assert stat.S_ISREG(node_info.st_mode) and node_info.st_uid==0 and not node_info.st_mode&0o022 and node_info.st_mode&0o111
+        extra_node='' if any(resolved_node.is_relative_to(path) for path in readonly_roots) else str(resolved_node)
+        if extra_node:
+            target=fs/resolved_node.relative_to('/')
+            target.parent.mkdir(parents=True,exist_ok=True)
+            target.touch()
         namespace='public-client-fixture';revision='a'*40
         runtime=fs/'opt'/namespace/'releases'/revision/'reviewed-source'
         for path in ['usr/bin','usr/lib','usr/share','lib','lib64','usr/local/bin','etc/systemd/system',
@@ -540,8 +553,10 @@ def test_restrictive_umask_public_metadata_reaches_actual_client_as_ordinary_uid
             if path.is_dir():path.chmod(0o755)
             elif not path.is_symlink():path.chmod(0o644)
         command=['unshare','--mount','--propagation','private','/bin/bash','-ec',
-            'for item in /usr/bin /usr/lib /usr/share /lib /lib64; do mount --bind "$item" "$1$item"; mount -o remount,bind,ro "$1$item"; done\nexec /usr/sbin/chroot "$1" /usr/bin/python3 -I /test/run.py "$2"',
-            'native-public-fixture',str(fs),scenario]
+            'for item in /usr/bin /usr/lib /usr/share /lib /lib64; do mount --bind "$item" "$1$item"; mount -o remount,bind,ro "$1$item"; done\n'
+            'if [[ -n "$3" ]]; then mount --bind "$3" "$1$3"; mount -o remount,bind,ro "$1$3"; fi\n'
+            'exec /usr/sbin/chroot "$1" /usr/bin/python3 -I /test/run.py "$2"',
+            'native-public-fixture',str(fs),scenario,extra_node]
         result=subprocess.run(command,capture_output=True,text=True,timeout=45)
         assert result.returncode==0,result.stdout+result.stderr
         assert json.loads(result.stdout)['ordinaryUid']==65534
