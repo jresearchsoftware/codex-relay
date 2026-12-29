@@ -80,7 +80,7 @@ is that Birch still uses local rules; responsible owner is the maintainer; next
 authorized action is disposition and a separately admitted reviewed file change.
 Manual PR work can continue under local rules now. The onboarding plan is
 complete; selected-topic operation is not READY until that authorized setup and
-readback occur. No live Codex or ChatGPT traversal has been demonstrated.
+readback occur. No live Codex traversal has been demonstrated.
 
 ## 2. Living evidence repository with routine direct-main updates
 
@@ -125,7 +125,7 @@ a changed general recommendation to the durable assessment/Decision route.
 Check that no selected protocol silently imports the deferred task mechanism.
 
 **Handoff.** Manual selected-topic access and these two paths are VERIFIED and
-READY for the stated manual scope. Codex/ChatGPT instruction loading and native
+READY for the stated manual scope. Codex instruction loading and native
 boot are NOT APPLICABLE because the owner selected neither. A future client
 route is DEFERRED, owned by Atlas's maintainer, with no impact on manual use;
 its next action would be a separately authorized client-binding change. Recheck
@@ -220,14 +220,9 @@ the current local canonical rules remain effective until the migration is accept
 
 **Read-only checks.** Compare the whole mapped baseline with the replacement and
 walk a new consumer without residual Delta rules. Follow root/nested/Codex routes
-and any supported ChatGPT binding separately; compare lock identity, slot content
-and generated boot. Confirm the native static INDEX entry reaches the intended
+separately. Compare lock identity, slot content and generated boot. Confirm the native static INDEX entry reaches the intended
 conditional protocol routes without claiming native dynamic-include behavior.
 Check removal leaves neither an uncovered obligation nor two canonical owners.
-Delta also uses ChatGPT for read-only review. Its proposed pinned-slot projector
-check finds current desired Instructions/custom/binding, but no owner
-export or live settings readback exists. Preserve unknown live rules; do not
-overwrite settings or equate generated consistency with client readiness.
 
 **Handoff.** GAP: until a qualifying accepted repair exists, the source-to-shared
 map identifies an omitted reusable obligation; impact is a weakened control-cost
@@ -238,17 +233,13 @@ local canonical slice meanwhile, without calling it a successful extraction.
 If the repair is available, candidate coverage may be VERIFIED statically, but
 acceptance/application remain DEFERRED to Delta. Onboarding planning completes;
 the proposed ownership transfer is not READY merely because leftover rules work.
-ChatGPT loading/settings are separately UNVERIFIED: source is absent live
-evidence; impact is that this review path cannot be promised; Delta's client
-owner must authorize application/readback and demonstrate the needed access.
-That gap need not block a separately accepted and verified manual route.
 
 ## 5. Non-GitHub, non-Relay manual route
 
 **Discover.** Elm uses a private Git server, a local change tracker and manual
 review. Its accepted binding unambiguously identifies change records, authorized
 execution, exact-result assessment and the durable result-publication location.
-No Codex, ChatGPT, VibeVM runtime or Relay is part of its supported workflow.
+No Codex, VibeVM runtime or Relay is part of its supported workflow.
 
 **Recommend and choose.** Select task handoff, proportional controls and requirement
 authority using the existing tracker binding. The owner chooses pinned readable
@@ -342,98 +333,36 @@ provenance. Report changed consumer contract and operator work in Hazel's existi
 review, preserving stronger local authority. These examples establish no live
 consumer migration, release, native test result or independent acceptance.
 
-## 9. Single-field Task closure
+## 9. Verify all completion conditions
 
-Iris has deliberately adopted Task Handoff and uses ordinary GitHub Issues and
-independent PR review, without Relay. These synthetic walks apply
-[TH-026](../protocols/task-handoff.md#TH-026); they grant no execution or merge
-authority and assert no live GitHub test result. Iris's adopted version and
-authoring tools support both spellings. A publication Task's charter contains
-one field followed by ordinary text:
-
-```text
-Issue closure policy: close-on-condition
-
-Keep this Issue open until the accepted package version is successfully
-published from its verified accepted revision. Once that is verified and
-no Task work remains, close through the ordinary authorized continuation.
-```
-
-| Actual Task/result boundary | Supported action and expected disposition |
-| --- | --- |
-| `close-authorized` or `close-on-final-result`. The designated final PR contains all remaining work, exact-head acceptance and required checks are satisfied, and merge completes the whole Task. | Use `Closes #N` or the supported native closing link. The authorized default-branch merge closes the Issue without another owner choice. |
-| That PR is abandoned and closes without merging. | The Issue stays open unless the owner separately authorizes an Issue disposition. The unmerged PR supplies no completion evidence. |
-| Two PRs are needed. The first Step publishes its Outcome and its PR is accepted and merged. The second PR is unfinished. | The first uses `Related to #N`. Only the PR that genuinely completes the Task may carry the closing link. Apply each result's exact-head review and checks. |
-| `close-authorized` or `close-on-final-result`. An accepted analytical result has no PR and no remaining work or protected hold. | Use the existing owner-authorized no-PR completion path and exact-result evidence. |
-| `keep-open` or `close-on-condition`. An accepted no-PR result also satisfies the stated condition. | Record the verification in the existing chronology and use the authorized no-PR completion path. |
-| `keep-open` or `close-on-condition`. The source PR merged, but exact-version publication is delayed, failed, unknown or for the wrong revision. | The PR uses a non-closing reference and the Issue stays open. Verify publication of the exact accepted version/revision. When the condition, required acceptance and all other obligations are verified, record the evidence and close through trusted continuation without policy conversion. |
-| Either condition spelling names a required Apply that fails, targets the wrong revision/environment, or has an unknown result. | Keep the Issue open. Verify a successful run at the intended revision/target and disposition of material warnings before successful completion. |
-| The owner verifies actual completion and records completed/fixed through the supported Issue path. | Use the actual completion evidence and preserve applicable acceptance and protected authority. |
-| The owner authorizes duplicate/superseded, cancellation or not-planned disposition while a completion condition remains unmet. Existing admitted or protected work has been reconciled. | Record the actual disposition through the supported status-reason path with a brief reason and the duplicate or replacement reference when available. Preserve the unmet condition and actual result history without claiming completion. |
-| An old admitted Task used `close-authorized` for separate closure after a required Apply, or a trusted Decision preserved an explicit earlier hold. | Read back the original field and applicable Decision in order under the then-qualified binding. Preserve their literal, authority and meaning, the hold and the terminal identity. A genuine change uses the trusted Decision path. |
-| The field is absent, invalid or has conflicting entries. | Prevent automatic closure and reconcile genuinely missing intent through current authority. The safeguard supplies no owner choice or new completion condition. |
-
-| Effective authoring combination for a fresh Task | Valid authoring choice |
-| --- | --- |
-| This Shared contract with manual authoring and locally supported aliases, as in Iris's example | Either spelling of the selected mode. |
-| This Shared contract with a client or runtime that recognizes only the existing spellings | Use `close-authorized` or `keep-open` as applicable. |
-| Alias-capable runtime but the project's accepted Shared guidance or pinned Skill still requires the existing spellings | Continue using the existing spellings. Runtime Apply alone changes no authoring guidance. |
-| Accepted Shared guidance, effective authoring tools, Skill and applicable runtime all support both spellings | The project may prefer the new spelling. The existing spelling remains equally valid during coexistence. |
-
-Iris's package publication does not adopt the package in another consumer.
-Unrelated PRs and optional future usage are not remaining Task obligations.
-
-
-## 10. Continuation preserves the Task objective
-
-Iris has adopted Task Handoff and uses manual execution with independent review.
-These synthetic scenarios apply [TH-010](../protocols/task-handoff.md#TH-010),
-[TH-013](../protocols/task-handoff.md#TH-013) and
-[TH-026](../protocols/task-handoff.md#TH-026). They illustrate existing authority,
-not new dispatch permission, automatic resume or live runtime qualification.
-The next prompt remains a short Task/Step/purpose and canonical link; the
-architect and executor reconstruct current authority from the linked records.
-
-| Canonical authority and latest result | Supported continuation and completion assessment |
-| --- | --- |
-| The Task requires a parser repair, user documentation and qualification. A terminal BLOCKED reports a broken test fixture; the owner authorizes the next Step with purpose "repair the fixture" and no scope amendment. | Preserve the terminal result and allocate the newly authorized Step. Repair the fixture, then finish the parser, documentation and qualification within authority before the independent review handoff. The fixture passing alone does not satisfy the original criteria. No charter copy or second approval for those ordinary corrections is needed. |
-| The Task requires a migration and recovery instructions. Independent review finds a migration bug; the next authorized handoff says "fix the review finding". Recovery instructions and one agreed check remain unfinished. | Fix the finding and complete the remaining instructions/check within admitted scope. Hand off the changed exact result for fresh applicable independent assessment. Neither resolving that finding nor the prior review accepts or completes the broader Task. |
-| The owner explicitly authorizes a diagnostic/research Step to compare two options and return evidence before a policy choice; implementation remains outside that Step. | Complete and hand off that bounded report, preserving implementation as remaining Task work pending the actual owner Decision and next authorized execution. The Task objective does not authorize choosing the policy, implementing it or replaying a terminal Step. This supported boundary is not an agent-invented diagnosis-only restriction. |
-| The Task includes a package release; the executor may repair and qualify source but lacks protected publication authority. The source blocker is cleared. | Complete other permitted source work and hand off its evidence at the review/publication boundary. Report exact-version publication as remaining work, keep the Task open as required, and use the existing authorized continuation. Do not acquire credentials, bypass independent review or claim publication from a passing source check. |
-
-A failed check is evidence for the next necessary correction, not authority to
-remove that check or change completion criteria. An ordinary result or discussion
-also cannot authorize a new feature, protected operation or policy. Such material
-changes use the existing owner Decision mechanism. Conversely, no new Decision
-or repeated approval is needed solely to preserve and execute already-authorized
-remaining work. Optional consumer adoption or later use adds no completion gate.
-
-## 11. Bounded results, orchestration and real boundaries
-
-Iris has adopted Task Handoff and Independent Review; Oak uses the same shared
-rules with its own manual binding. These illustrative walks establish no live
-execution, review, product compatibility or permission. Both retain the original
-charter and applicable later Decisions, including explicit supersession.
+Iris uses ordinary Issues and independent PR review under
+[TH-026](../protocols/task-handoff.md#TH-026). The Issue specifies in prose that
+release completes only when the exact accepted package is verifiably published.
 
 | Situation | Disposition |
 | --- | --- |
-| Iris inspects available original-run stores, establishes that the terminal record was cleaned or never retained, documents what remains unknown and completes all otherwise authorized investigation, patch and qualification. | Report the negative finding through the existing successful-with-limitations path. The Step does not prove the original cause or remedy; state remaining Task work. The absence alone is not BLOCKED. |
-| The essential record is known to exist but the required reader is denied access, and no meaningful independent authorized work remains. | Report BLOCKED with the denied access, required action affected and the next authority or access boundary. Do not try unsafe access or repeat futile attempts. |
-| A diagnostic correction passes source checks and has a verified exact-head PR; original consumer recovery remains unverified. | After the successful durable Outcome, follow the supported Ready handoff. Independent review assesses the patch and disclosed limits; the Task remains open for its real obligations. Ready is neither approval nor Task completion. |
-| A mandatory authorized operation cannot be performed or its required deliverable cannot safely be preserved. | Preserve available progress and report the actual obstruction and affected obligation. Do not call it successful research because some investigation was completed. |
-| The bounded report correctly says the cause is unknown and meets its criteria. A separate case omits a mandatory Step deliverable or claims a fix without required proof. | Assess the first on its merits and separately name open Task criteria; do not invent a patch defect from the closure gap. The second needs the appropriate negative or pending verdict tied to its binding obligation and affected boundary; never approve the unproven claim. |
-| A later owner-authorized Step follows a terminal result. | Preserve the earlier Outcome and identity, reconstruct the unchanged full goal plus applicable Decisions, and continue remaining authorized work without replaying the prior attempt or treating uncertainty as permission for protected operations. |
-| A new authorized branch has a clean admitted base but no remote branch yet. Another PR is described as currently Draft. | The existing-branch remote-head guard does not apply before new branch creation. Current Draft state alone is not a lasting hold: use the supported verified Ready handoff when its conditions are met. |
-| A revisable input mistake, ordinary failed test or agent assumption prevents one attempt, while useful correction remains authorized. | Correct and test in the current execution. A real inaccessible credential boundary stops only that affected operation; finish independent authorized work without acquiring credentials or inventing busywork. |
-| A procedure adds a repeat handoff that protects no additional invariant. | Reuse sufficient evidence and omit the redundant handoff within authority. A Writer-only self-approval restriction still allows an independent Reviewer to perform authorized review, and does not remove the owner's merge authority. |
-| Oak receives a problem report with authority to correct a known in-scope input. | Establish material facts, correct and verify the input, and state the disposition and next action. If authority is absent, recommend a specific path and identify the actual choice or permission needed. An explicitly discussion-only report receives analysis and recommendation, not implementation. |
-| The owner says “publish this CR” versus “publish this CR and continue” within the existing Task. | For the first, verify authorized publication and stop at that requested boundary. For the second, verify publication and applicable checks, then carry out the supported continuation without a ceremonial question. Preserve required preview and publication permission. |
-| A supported automatic dispatch is requested; its routing workflow is green. | Inspect native evidence of actual admission/start, not merely the workflow or label. A deterministic input rejection with known effects can be corrected within authority and resubmitted through the native route; reconcile ambiguous effects first to avoid duplicate launches. |
-| The requested continuation uses a manual executor, or a real capability/authority boundary prevents dispatch. | Return the complete startable manual handoff when that is the requested result. Otherwise report the exact stopped action, supporting evidence and next necessary disposition; do not fabricate a Step or expand permission. |
+| Two PRs deliver the source and build changes. Publication remains pending. | Track each exact reviewed head. Both PRs use non-closing references. Record publication evidence after integration and close only with delegated authority. |
+| One PR's authorized merge satisfies the final condition. | That PR alone may use the supported closing link. Read back the integration and Issue state. |
+| A bounded analysis is the agreed result. | Identify the report and evidence in the Issue, obtain independent assessment and verify any remaining criteria before authorized closure. |
+| The owner cancels while publication remains uncertain. | Reconcile outstanding protected effects and record the actual disposition without a completion claim. |
 
-These walks add no status, checklist, repeated approval, dispatch prerequisite,
-background monitor or runtime implementation. Other consumers adopt independently.
+## 10. Continue the agreed work
 
+Under [TH-010](../protocols/task-handoff.md#TH-010) and
+[TH-008](../protocols/task-handoff.md#TH-008), a failed fixture or review finding
+identifies the next correction. Complete the other original requirements as
+well. A deliberately bounded research assignment returns its report and preserves
+the owner's later choice about any implementation.
+
+## 11. Recover a handoff without replay
+
+Iris pushes the tracked branch and loses acknowledgement of its Ready transition.
+The executor reads back the already-published PR number, exact head and state.
+If the same head is already Ready, continue to CI and independent assessment.
+If the head changed, reconcile the source and authority before mutation. For a
+correction, verify Draft before editing, publish the revised head and evidence,
+and obtain fresh independent assessment. The previous review stays attributable
+to the earlier head. These walks describe expected behavior in a fixture.
 
 ## 12. Operational evidence and deferred defects
 

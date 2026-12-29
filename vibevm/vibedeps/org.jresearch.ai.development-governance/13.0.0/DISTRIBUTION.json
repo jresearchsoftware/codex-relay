@@ -1,0 +1,32 @@
+{
+  "package": "org.jresearch.ai/development-governance",
+  "payload_sha256": "8f02eeb3c2da645898242fe2fe47a9c51528933daaebc8cc7fa9bc6c030f98e0",
+  "schema": 1,
+  "sha256": {
+    "CHANGELOG.md": "514ec46815bf53a17a65006d552d1ecade294f225875eb96f1ccc7e36e552f3f",
+    "LICENSE": "89a08ec77ff61e57c9e2da6d604d696bbe894f7f6f70de0d557022b2a9a8b853",
+    "README.md": "2f97d117edafdb2dc729ab359e8efb9eedad937dc9eae5e116a938115ddedb2d",
+    "vibe.toml": "8fde1a07386d1b2e2547d4766e5a34e212ecc53fa2adc39054a9f12688664a7d",
+    "vibevm/vibespecs/boot/development-governance.md": "d2cb5eb296490663d653a3fe315678fdf77da1797661136e5e047f7a38ab65bc",
+    "vibevm/vibespecs/guides/engineering-methods.md": "01103c8d52ab6ebd1acfecbce35e7b425db4d747094c6a2ac76289b875906248",
+    "vibevm/vibespecs/guides/human-command-interaction.md": "7591ac240ea5da1f352ba6746557dc028260029367811c066b3e5e4dde58d390",
+    "vibevm/vibespecs/guides/onboarding-examples.md": "6048e35654b84aeb8f12c89122816517ef8fad73f21f1da7479952233cdff465",
+    "vibevm/vibespecs/guides/onboarding.md": "af6fa11afab57894fb80a138552491c9ab9919058277e793df9921e7f0143852",
+    "vibevm/vibespecs/guides/small-improvements.md": "c5788b45972703ca42b509acade1e7b073cd144a9c67df63770f58355eaf419c",
+    "vibevm/vibespecs/protocols/context-loading.md": "a65b20cae499cb443d2abc2e0f4176e0d191ce848249daab859fe8056abddf48",
+    "vibevm/vibespecs/protocols/contract-and-decision-maintenance.md": "229c23e53c755b697f6686fdfd80fc48d587f571469043ab80eae65ee0ce1b6a",
+    "vibevm/vibespecs/protocols/github-repository-governance.md": "e21d88cd7ec067b2eef13719b9e69f5fdcf06e1aa5ea9d88ca17855c2849e545",
+    "vibevm/vibespecs/protocols/human-command-interaction.md": "205c158ba7c388e40c709959bf96a45346da3ce6266fa34ffad0b58ac1959790",
+    "vibevm/vibespecs/protocols/independent-review.md": "96aa4c90a594c01bbac712f0acf17159b379ca4ab680cecd8aa90f55a66b54c0",
+    "vibevm/vibespecs/protocols/package-versioning.md": "e43e73ab61bf68238ee77ebe4b818e86ffe7bbd4888b3d4b3b6e619168d20a58",
+    "vibevm/vibespecs/protocols/proportional-controls.md": "6f0ee2a2545032e2eefa530c0ce5a86370b248f92d3685e559b657576f690bc6",
+    "vibevm/vibespecs/protocols/requirement-authority.md": "b9fb381d0cac403be5a6fa8456fcc7cce592e1a4d7a6cbf93deed41abdd66b38",
+    "vibevm/vibespecs/protocols/self-adoption.md": "d49a3a8bdb648cfbc24a823e7f6e9abb6315f71ded6677453c0260849255ece4",
+    "vibevm/vibespecs/protocols/small-improvements.md": "0252cb8717057bb1d07062dd3909f03a0c398171a7be8c4efadb468e9af00eb1",
+    "vibevm/vibespecs/protocols/task-handoff.md": "7d8c4dbaad11cb83cd1acb0506e31383c264de15689b6912c67d948bdb558794"
+  },
+  "source_path": "packages/development-governance",
+  "source_repository": "https://github.com/jresearchsoftware/shared-governance",
+  "source_revision": "b117bae263402b4b62ab676ae96a057b5504dce9",
+  "version": "13.0.0"
+}

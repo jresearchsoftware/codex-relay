@@ -9,6 +9,7 @@ import test from 'node:test';
 const root = resolve(import.meta.dirname, '../../..');
 const qualifier = join(root, 'scripts/qualify-notification-dispatcher.ps1');
 const packageRoot = join(root, 'packages/notification-dispatcher');
+const developmentPin = JSON.parse(readFileSync(join(root, 'toolchain/vibevm-development.json'), 'utf8'));
 const digest = value => createHash('sha256').update(value).digest('hex');
 const pwsh = process.platform === 'linux' && spawnSync('pwsh', ['-NoLogo', '-NoProfile', '-Command', 'exit 0']).status === 0;
 
@@ -55,7 +56,8 @@ with zipfile.ZipFile(sys.argv[2], 'w') as archive:
     source_revision: sourceRevision, export_payload_sha256: payload,
     native_content_hash: 'sha256:' + 'c'.repeat(64), scope: 'user', repeat_status: 'unchanged',
     helper_sha256: skillHashes['scripts/dispatcher.js'], session_sha256: skillHashes['scripts/session.js'], skill_sha256: skillHashes['SKILL.md'], sha256: skillHashes,
-    tool: { version: '1.0.12', platform: 'linux-x86_64-musl' } };
+    tool: { version: developmentPin.version, platform: 'linux-x86_64-musl',
+      sha256: developmentPin.linux_x86_64_musl_binary.sha256 } };
   const userArchive = (name, data = provenance) => {
     writeFileSync(join(user, 'PROJECTION.json'), JSON.stringify(data));
     return zip(user, name);
@@ -74,7 +76,7 @@ const fs=require('node:fs'),path=require('node:path');
 const args=process.argv.slice(2),scenario=${JSON.stringify(scenario)},calls=${JSON.stringify(calls)};
 fs.appendFileSync(calls,JSON.stringify(args)+String.fromCharCode(10));
 const output=value=>process.stdout.write(JSON.stringify(value));
-if(args.includes('--version')){process.stdout.write('vibe 1.0.12'+String.fromCharCode(10));process.exit(0)}
+if(args.includes('--version')){process.stdout.write('vibe '+(scenario==='wrong-version'?'0.0.0':${JSON.stringify(developmentPin.version)})+String.fromCharCode(10));process.exit(0)}
 if(args.includes('list')){output({count:1,skills:[{package:'org.jresearch.ai/notification-dispatcher'}]});process.exit(0)}
 if(!args.includes('skill')){output({status:'installed'});process.exit(0)}
 const scope=args[args.indexOf('--scope')+1],dry=args.includes('--dry-run');
@@ -158,5 +160,19 @@ const results=scopes.map(scope=>{const target=scope==='project'?project:user,exi
     const { exit, report, projections } = run('escape-project', { preview: 'project' });
     assert.equal(exit, 1); assert.match(report.error, /Project target escapes disposable isolation/);
     assert.equal(projections.length, 1); assert.ok(projections[0].includes('--dry-run'));
+  });
+  await t.test('a matching executable digest does not waive the actual tool version', () => {
+    const { exit, report, nativeCalls, projections } = run('wrong-version', { preview: 'project' });
+    assert.equal(exit, 1); assert.match(report.error, /Wrong development tool version/);
+    assert.deepEqual(nativeCalls, [['--version']]);
+    assert.deepEqual(projections, []);
+  });
+  await t.test('USER projection tool version and binary evidence must match the development pin', () => {
+    for (const tool of [{ ...provenance.tool, version: '0.0.0' }, { ...provenance.tool, sha256: '0'.repeat(64) }]) {
+      const userZip = userArchive('wrong-tool-' + sequence + '.zip', { ...provenance, tool });
+      const { exit, report, nativeCalls } = run('live-drift', { preview: 'project', userZip });
+      assert.equal(exit, 1); assert.match(report.error, /Wrong USER projection tool evidence/);
+      assert.deepEqual(nativeCalls, []);
+    }
   });
 });

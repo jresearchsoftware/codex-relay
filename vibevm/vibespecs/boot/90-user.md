@@ -1,7 +1,7 @@
 # Local routing conventions
 
 Apply human-owned root AGENTS once. It adopts all eleven complete Shared
-Governance 12.5.2 protocols under their own triggers. The immutable package boot
+Governance 13.0.0 protocols under their own triggers. The immutable package boot
 pointer routes full topics; [local bindings](../../../docs/relay-guidance-ownership.md)
 retain Native authority and protected boundaries. Ordinary startup reads accepted
 committed files offline. Candidate generation does not replace the independently

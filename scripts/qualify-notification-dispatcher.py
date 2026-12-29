@@ -175,7 +175,8 @@ process.stdout.write('SELECTED_HELPER_OK\\n');})().catch(e=>{console.error(e.mes
 
 def native(vibe, publisher, revision, export_to=None, archive_to=None, user_archive_to=None):
     pin = json.loads((ROOT / "toolchain/vibevm-development.json").read_text())
-    require(hashlib.sha256(vibe.read_bytes()).hexdigest() == pin["linux_x86_64_musl_binary"]["sha256"], "Development VibeVM pin mismatch")
+    tool_sha256 = hashlib.sha256(vibe.read_bytes()).hexdigest()
+    require(tool_sha256 == pin["linux_x86_64_musl_binary"]["sha256"], "Development VibeVM pin mismatch")
     with tempfile.TemporaryDirectory(prefix="relay-notification-") as temporary:
         root = Path(temporary)
         home, settings, consumer = (root / name for name in ("home", "settings", "consumer"))
@@ -192,7 +193,8 @@ def native(vibe, publisher, revision, export_to=None, archive_to=None, user_arch
             require((result.returncode != 0) if fail else result.returncode == 0,
                     "Native command failed: " + " ".join(args) + "\n" + result.stderr + result.stdout)
             return result
-        require(subprocess.check_output([str(vibe), "--version"], env=env, text=True).strip() == "vibe " + pin["version"], "Tool version mismatch")
+        tool_version = subprocess.check_output([str(vibe), "--version"], env=env, text=True).strip()
+        require(tool_version == "vibe " + pin["version"], "Tool version mismatch")
         registry = root / "registry"
         destination = registry / "org.jresearch.ai/notification-dispatcher/v1.2.0"
         files, receipt = export(publisher, revision, destination)
@@ -287,6 +289,7 @@ def native(vibe, publisher, revision, export_to=None, archive_to=None, user_arch
         require(not (development / ".agents/skills/codex-relay").exists(), "Opt-in touched another Skill")
         require(not (development / "vibe.lock").exists() and not (development / "AGENTS.md").exists(), "Opt-in introduced policy resolution")
         return {"native": "PASS", "source_revision": revision, "publisher_revision": PUBLISHER,
+                "tool_version": tool_version, "tool_sha256": tool_sha256,
                 "export_payload_sha256": receipt["payload_sha256"], "native_content_hash": selected["content_hash"],
                 "archive_sha256": archive_hash,
                 "user_projection_archive_sha256": user_archive_hash,

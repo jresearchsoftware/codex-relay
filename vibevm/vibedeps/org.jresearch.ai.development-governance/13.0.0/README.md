@@ -2,7 +2,7 @@
 
 `org.jresearch.ai/development-governance` is one passive MIT-licensed VibeVM
 flow. One manifest version covers its conditional boot, eleven protocols, optional
-operator guides and manually invoked [ChatGPT maintenance assets](tools/chatgpt/README.md).
+operator guides.
 It has no hooks, executable capabilities, dependencies or native Codex Skills.
 Ordinary reading requires no Python, VibeVM command or external service.
 
@@ -31,19 +31,11 @@ optional and separately authorized, preserving supported workflow exceptions.
 This is MAJOR against 11.0.0 because it adds mandatory operator work; see the
 [worked choices](vibevm/vibespecs/guides/onboarding-examples.md) and changelog.
 
-Version 12.5.0 adds equally valid spellings to the single
-[`Issue closure policy` field](vibevm/vibespecs/protocols/task-handoff.md#TH-026).
-`close-on-final-result` or `close-authorized` closes at the accepted result that
-completes the whole Task, via the designated completing PR's default-branch merge
-or the existing authorized no-PR path. `close-on-condition` or `keep-open` uses
-a non-closing reference and trusted continuation after the stated condition and
-required acceptance are verified. Package publication uses the condition-based
-mode and verifies the exact accepted version/revision. Consumers may prefer new
-spellings where their effective guidance and tools support them. Existing spellings,
-historical authority, ordinary owner-authorized dispositions and supported
-workflows remain valid, making this a MINOR change against 12.4.2.
-See the [closure examples](vibevm/vibespecs/guides/onboarding-examples.md#9-single-field-task-closure)
-and changelog for operator impact and migration.
+Version 13.0.0 is a MAJOR transition from 12.5.5. The adopted
+[handoff protocol](vibevm/vibespecs/protocols/task-handoff.md) uses Native
+assignments and ordinary records. It retires structured execution and closure
+fields and ChatGPT Projects maintenance. Frozen assignments retain their accepted
+contract. Each consumer owns its adoption and the recovery of prior obligations.
 
 Version 6.0.0 extends [Package Versioning](vibevm/vibespecs/protocols/package-versioning.md#PV-014)
 with evidence-based dependency floors, justified constraints, explicit resolved
@@ -68,7 +60,7 @@ approval/wait stage or topic adoption; see the 3.0.0 → 4.0.0 changelog entry.
 | [Proportional controls — PC](vibevm/vibespecs/protocols/proportional-controls.md) | Proposed security, validation or operator controls, including behaviorally free hardening. |
 | [Requirement authority — RA](vibevm/vibespecs/protocols/requirement-authority.md) | Binding requirements versus revisable engineering choices. |
 | [Package versioning — PV](vibevm/vibespecs/protocols/package-versioning.md) | Explicitly adopted package lifecycle, preparation, versions, dependency compatibility and consumer updates. |
-| [Task handoff — TH](vibevm/vibespecs/protocols/task-handoff.md) | Explicitly adopted Task/Step authority, Outcome, independent-review handoff, acceptance and continuation. |
+| [Task handoff — TH](vibevm/vibespecs/protocols/task-handoff.md) | Explicitly adopted ordinary authority, result evidence, independent assessment and continuation. |
 | [Producer self-adoption — SA](vibevm/vibespecs/protocols/self-adoption.md) | Explicitly adopted use of guidance a producer authors, with accepted-source/candidate separation. |
 | [GitHub repository governance — GH](vibevm/vibespecs/protocols/github-repository-governance.md) | Explicitly adopted workflow/protection decisions preserving PR, direct-main, distribution and mixed paths. |
 | [Independent review — IR](vibevm/vibespecs/protocols/independent-review.md) | Explicitly adopted assessment methodology, evidence, complete affected behavior, findings and rereview. |
@@ -99,14 +91,6 @@ This is a MAJOR change from the former per-candidate opt-in contract. Existing
 consumers need their own accepted adoption; installation/update alone does not
 activate the topic or override local canonical rules. CD/TH/RA retain their owners.
 
-For adopted Task Handoff, [TH-028](vibevm/vibespecs/protocols/task-handoff.md#TH-028)
-adds executor-owned Draft/Ready handoff for applicable implementation PRs: Draft
-before newly admitted work; verified successful Outcome before verified Ready
-for independent review. Automation ownership and supported local capabilities
-remain with each project. Ready grants no approval, merge or completion authority.
-This mandatory lifecycle change requires deliberate consumer migration; updating
-the dependency alone activates no new topic or tooling.
-
 The [onboarding procedure](vibevm/vibespecs/guides/onboarding.md) and
 [worked examples](vibevm/vibespecs/guides/onboarding-examples.md) are loaded on an
 explicit human onboarding request. The optional
@@ -117,7 +101,7 @@ are operator aids, not additional normative topics or adoption mechanisms.
 <a id="DG-001"></a>
 **DG-001 — Stable rule addresses.**
 
-An explicit anchor such as [TH-006](vibevm/vibespecs/protocols/task-handoff.md#TH-006)
+An explicit anchor such as [TH-018](vibevm/vibespecs/protocols/task-handoff.md#TH-018)
 names a meaningful obligation with its qualifiers and exceptions. Its following
 text through the next labeled rule or section belongs to that rule. IDs identify
 meaning, not paragraph order, headings or line numbers. Keep an ID when that
@@ -126,8 +110,7 @@ rule, retain a resolvable old anchor with an unambiguous destination/supersessio
 note and record the mapping in the changelog. Existing heading links remain valid.
 The 3.0.0 changelog maps material previously unnumbered 2.7.0 sections; there
 were no earlier rule IDs to retire. Guide addresses ON/EM and boot DG-002 locate
-conditional procedures/routes; they confer no topic adoption. Client maintenance
-assets remain governance-neutral implementation aids. IDs require no database,
+conditional procedures/routes and confer no topic adoption. IDs require no database,
 service or per-sentence attestation.
 
 Canonical source is [shared-governance](https://github.com/jresearchsoftware/shared-governance).

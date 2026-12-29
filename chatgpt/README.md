@@ -29,8 +29,9 @@ and [migration order](../docs/relay-skill-compatibility.md#upgrade-order-and-rec
 Reconcile existing attempts under their original frozen authority before
 migration. Prior immutable releases, historical bootstrap material and original
 attempt evidence remain readable; their presence does not offer a fresh
-ChatGPT control path. Shared Governance's reusable generator and each consumer's
-own files, live settings and history remain with their owners. Separately
+ChatGPT control path. Shared Governance 13.0.0 also removes its generator and
+retires the new-work TH-029 duty. Historical editions preserve that tool and its
+original contracts; each consumer's own files, live settings and history remain with their owners. Separately
 governed consumers retain their own adopted obligations. This source change
 does not edit settings, migrate a consumer, retire a live service, perform a
 former live comparison or claim effective client qualification. Runtime Broker,

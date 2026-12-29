@@ -20,17 +20,17 @@ no additional approval gate or permission to mutate another project.
 ## How owners and assistants discuss results
 
 In the relevant project's context, a working conversation often starts with a
-Codex Outcome, an independent review, a research report or a failed attempt.
+Codex result, an independent review, a research report or a failed attempt.
 The owner and assistant examine the evidence, clarify uncertainties and weigh
 findings and alternatives. They may settle on acceptance, a correction, a Task
-Decision, an authorized next Step, further inquiry or no further work. Necessary
+Decision, authorized continuation, further inquiry or no further work. Necessary
 Decisions, result links and handoffs are recorded in the project's existing
 canonical records.
 
-A common example is Outcome → discussion → Decision → authorized continuation
-→ later Outcome. A chat is a place to collaborate. It can cover several actions
+A common example is result → discussion → owner choice → authorized continuation
+→ later result. A chat is a place to collaborate. It can cover several actions
 and artifacts, stay open for discussion after a result, or be followed by a
-fresh chat that starts with a later Outcome. Permission, scope, Task and Step
+fresh chat that starts with a later result. Permission, scope, Task and assignment
 identity, formal acceptance, publication and completion follow the project's
 accepted binding and its applicable [Task Handoff](../protocols/task-handoff.md)
 and [Independent Review](../protocols/independent-review.md) rules.
@@ -92,7 +92,7 @@ if using a later accepted version; availability does not change earlier choices.
 | [Proportional controls](../protocols/proportional-controls.md) | Controls, validation or operator work are proposed. Compare concrete harm, existing protection, cost and cheaper alternatives, including accepted risk; preserve supported environments. |
 | [Requirement authority](../protocols/requirement-authority.md) | A local constraint's binding status is disputed. Trace accepted authority versus revisable engineering choices; origin alone permits no removal of real protections. |
 | [Package versioning](../protocols/package-versioning.md) | The project produces/consumes versioned packages. Decide compatibility, pin/update and release ownership; retain local policy if not adopting this topic. |
-| [Task handoff](../protocols/task-handoff.md) | Governed execution/continuation needs a common contract. Bind the local tracker, authorization, Step, canonical Outcome, review strategy and identity without importing a product schema. |
+| [Task handoff](../protocols/task-handoff.md) | Governed execution/continuation needs a common contract. Bind the local tracker, authority, assignment, result evidence, review strategy and identity without importing a product schema. |
 | [Self-adoption](../protocols/self-adoption.md) | A producer consumes guidance it authors. Bind accepted source independently of candidate rules; ordinary consumers need not adopt this topic. |
 | [GitHub repository governance](../protocols/github-repository-governance.md) | GitHub working paths/protections are relevant. Select per-path controls and inspect effective configuration, preserving direct-main, publication and mixed exceptions. |
 | [Independent review](../protocols/independent-review.md) | The owner wants the common assessment method. Bind actual primary evidence, review sufficiency, specialist methods and reviewer identity; Task Handoff adoption alone does not select it. |
@@ -164,7 +164,7 @@ Keep these layers explicit in the plan:
 | Availability/materialization | Choose an accepted source/release and supported file or package route. For VibeVM, deliberately edit the receiving project's requirement and use normal install/update with its lock; preserve its supported version and native conventions. | Chosen source/version, lock identity, installed payload and receipt agree. An install exit code proves no policy adoption. Manual canonical file/Git reading can be sufficient without VibeVM. |
 | Normative adoption | Owner selects topics and local exceptions in accepted human-owned AGENTS or equivalent policy. | Exact reviewed adoption text, canonical owner decision and preserved obligations; a dependency alone is insufficient. |
 | Project routing/agent instructions | Add precise conditional links from existing accepted entrypoints to selected full guidance and local bindings. Preserve root/nested instructions, contributor paths and the supported client hierarchy. | Follow the actual route to readable accepted files; check relevant conditions, relative links and nested behavior. |
-| Client binding | Bind manual/Codex/ChatGPT paths only where used. Keep tracker, role, language, permissions, specialist and product routes local. | Relevant client/readback evidence, with static desired text separated from live loading/settings. |
+| Client binding | Bind manual or Codex paths only where used. Keep tracker, role, language, permissions, specialist and product routes local. | Relevant client/readback evidence, with static desired text separated from live loading/settings. |
 | Repository/tool configuration | Identify necessary checks, review/writer permissions, branch/tag rules, release/publication and manual operator steps. Route relevant optional GitHub choices through GH-014 where adopted. | Attributable choices remain distinct from observed values, authorized supported readback and ordinary existing run evidence for each applicable path. Protected mutation is a separate receiving-project action. |
 | Migration/integration | Reconcile canonical duplicates and commit source, dependencies/generated routes and human guidance together where that layout is selected. | Reviewable exact result, applicable validation, acceptance and rollback under the project's own workflow. |
 
@@ -189,7 +189,6 @@ Select the following checks by the chosen scope; do not create unrelated gates.
 | Selected guidance | Open the exact accepted full files via the intended manual/client route. Confirm adoption and local binding, not just file presence. Check material local/shared obligations after proposed duplicate removal. |
 | Native dependency/boot, if used | Compare requirement, selected lock version/content identity, installed manifest/slot receipt and canonical payload using existing exporter/integrity tooling. Read STATIC if present, then every applicable INDEX entry in order and its conditional protocol links. Check committed ready files from a clean checkout where that is the project's contract. A package check/installer return code alone cannot establish effective routing. |
 | Codex or another repository agent, if used | Inspect actual root/inherited/nested instruction routes and generated blocks without replacing custom text. Use supported read-only client observations/probes when needed for the intended claim. Report unavailable startup/platform/model evidence; static files do not prove model compliance or runtime identity. |
-| ChatGPT, if used | Preserve reviewed custom instructions and source-controlled desired text. If selecting the package's optional maintenance tool (package-root `tools/chatgpt/README.md`), use the pinned slot's one projector with the consumer's binding/custom files; inspect its content check/diff rather than copying a per-project generator. For projects intentionally using generated Instructions and adopting TH-029, a task changing the complete effective text requires owner-controlled live reconciliation after acceptance/integration and before completion, even without an application clause; unchanged text retains earlier gaps without a new application duty. Sources upload remains separately selected. A raw owner export comparison proves that comparison, not live UI currentness or reliable model loading. Canonical access need not depend on optional Sources caches. |
 | Task, review and validation | Walk a normal change using the local tracker/authority, result and review path. Inspect meaningful check triggers, exact-head run/results and warning evidence, reviewer availability/identity and continuation permissions. A single-account attributed assessment does not satisfy a distinct native reviewer rule. A new project without runs reports proposed validation as unverified; no artificial mutation is needed. |
 | GitHub, if used | Follow the adopted [repository protocol](../protocols/github-repository-governance.md#verify-what-github-actually-enforces), or the local equivalent: inspect merge/delete options, classic protection, applicable inherited branch/tag rulesets, enforcement, targeting and bypass details with existing access. Under GH-014, distinguish owner answers, unresolved questions and observed/application state. Inspect required checks/review identities and allowed writers for both source and publication paths. An empty branch-rules result does not inspect tag/classic protection; inaccessible or ambiguous 404 evidence is unverified. |
 | Publication or another host, if used | Trace the accepted-source-to-artifact/version route and writer scope through existing evidence. Preserve retained branches and immutable published refs; use the host's own permission/review interfaces or durable manual records. No GitHub or Relay adapter is required. |
@@ -236,7 +235,7 @@ routing and workflow evidence are sufficient under project authority. Explain
 any nonblocking exception. Otherwise say **NOT READY for <scope>** and name the
 blocker, or **PLAN COMPLETE; SETUP DEFERRED** when discovery/planning is the
 agreed result. Partial readiness is useful: a manual path may work while a
-ChatGPT or publication path remains unqualified. An unobserved live-client
+Codex or publication path remains unqualified. An unobserved live-client
 guarantee cannot be inferred from a static validator or prose walkthrough.
 
 <a id="ON-008"></a>

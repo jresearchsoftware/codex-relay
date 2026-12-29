@@ -8,7 +8,13 @@ task branch. This integration uses independently accepted source and guidance
 `ea2e041f6b25cffd7d6ac17ec56da446d85493b1`; merging the PR into `main` remains
 outside the assignment. The surviving Native candidate checks replace retired
 Controller/Rust checks. Earlier receipts retain their original source identities;
-the combined candidate receives fresh checks and source-bound archives. Windows observations
+the combined candidate receives fresh checks and source-bound archives. Concurrent
+accepted `ed79d2e3ea7cf93f17f67edbf060b674b46abb7a` (#420) is also integrated
+under that authority. Its VibeVM 1.0.15 pin and pin-derived qualification checks
+are retained alongside 1.2.0/session integrity checks; shipped package/runtime
+bytes are unchanged. The continuation keeps its frozen ea2e041 execution guidance
+and Shared 12.5.2 adoption; newly accepted Shared 13.0.0 files are integration
+data for this assignment. Windows observations
 below belong to candidate `613939aa39110f00de9d109375c5b946fdb62aff`; the revised
 head, checks, archive hashes and repeat Windows result belong to the PR.
 The 29 December correction cycle retained 1.2.0 before its first accepted main
@@ -189,7 +195,8 @@ Final canonical/alternate Skill hashes are respectively
 
 ## Exact-candidate projections and Windows preparation
 
-Linux uses hash-verified VibeVM 1.0.12 and accepted Shared Publisher
+Earlier correction receipts use hash-verified VibeVM 1.0.12. The candidate
+integrated with #420 uses the reviewed development pin, VibeVM 1.0.15, and accepted Shared Publisher
 `7c83caaf9157d4cecac145477177203871205128` against the exact committed candidate.
 Both JS files, Skill, inventory/license/empty dependency closure and project/USER
 projections are checked. Synthetic 1.2.1 adds an inert projection file so update/
@@ -202,7 +209,9 @@ python3 scripts/qualify-notification-dispatcher.py --vibe /absolute/verified/vib
 ```
 
 PM verifies exact source and handed-off archive/helper/session/Skill/script
-hashes. Use reviewed Windows VibeVM 1.0.12 and its official platform digest.
+hashes. For this integrated candidate, use task-local Windows VibeVM 1.0.15 and
+its verified official platform digest, matching `toolchain/vibevm-development.json`.
+This changes no personal tool or frozen package installation guidance.
 One PowerShell 7 action yields one private JSON report:
 
 ```powershell

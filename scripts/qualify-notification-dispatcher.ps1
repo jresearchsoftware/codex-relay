@@ -9,7 +9,8 @@ param(
     [ValidateSet('both', 'split')][string]$ProofMode = 'both',
     [ValidateSet('both', 'project')][string]$PreviewScope = 'both',
     [string]$UserProjectionArchive,
-    [string]$ExpectedUserProjectionSha256
+    [string]$ExpectedUserProjectionSha256,
+    [string]$DevelopmentPin = (Join-Path $PSScriptRoot '../toolchain/vibevm-development.json')
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -44,6 +45,7 @@ function CheckInventory([string]$Directory, [string[]]$Expected) {
 }
 
 try {
+    $pin = Get-Content -LiteralPath $DevelopmentPin -Raw | ConvertFrom-Json
     Check ($ProofMode -eq 'split' -or $PreviewScope -eq 'both') 'Project-only preview requires split proof'
     $Vibe = (Resolve-Path -LiteralPath $Vibe).Path
     $ExportArchive = (Resolve-Path -LiteralPath $ExportArchive).Path
@@ -82,7 +84,8 @@ try {
         Check ($userProvenance.package -ceq $receipt.package -and $userProvenance.version -ceq $receipt.version) 'USER projection package mismatch'
         Check ($userProvenance.source_revision -ceq $SourceRevision -and $userProvenance.export_payload_sha256 -ceq $receipt.payload_sha256) 'USER projection source/export mismatch'
         Check ($userProvenance.scope -ceq 'user' -and $userProvenance.repeat_status -ceq 'unchanged') 'Missing native USER install/repeat evidence'
-        Check ($userProvenance.tool.version -ceq '1.0.12' -and $userProvenance.tool.platform -ceq 'linux-x86_64-musl') 'Wrong USER projection tool evidence'
+        Check ($userProvenance.tool.version -ceq $pin.version -and $userProvenance.tool.platform -ceq 'linux-x86_64-musl' -and
+            $userProvenance.tool.sha256 -ceq $pin.linux_x86_64_musl_binary.sha256) 'Wrong USER projection tool evidence'
         Check ($userProvenance.helper_sha256 -ceq $ExpectedHelperSha256.ToLowerInvariant()) 'USER projection helper mismatch'
         Check ($userProvenance.session_sha256 -ceq $ExpectedSessionSha256.ToLowerInvariant()) 'USER projection session mismatch'
         Check ($userProvenance.skill_sha256 -ceq $receipt.sha256.'skill/SKILL.md') 'USER projection Skill mismatch'
@@ -145,7 +148,7 @@ auth = "none"
         return $stdout
     }
     $version = (InvokeVibe @('--version')).Trim()
-    Check ($version -ceq 'vibe 1.0.12') 'Wrong development tool version'
+    Check ($version -ceq ('vibe ' + $pin.version)) 'Wrong development tool version'
     $null = InvokeVibe @('--offline','--json','install','--no-default-registry','--assume-yes')
     $listed = InvokeVibe @('--offline','--json','skill','list') | ConvertFrom-Json
     Check ($listed.count -eq 1 -and $listed.skills[0].package -ceq $receipt.package) 'Wrong selected Skill provider'
