@@ -8,12 +8,20 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-SCOPES = ('full', 'documentation', 'roles', 'dispatcher')
+SCOPES = ('full', 'documentation', 'roles', 'dispatcher', 'bounded')
 ROLE_NAMES = ('architect', 'bigboss', 'task-coordinator', 'developer', 'project-manager',
               'reviewer', 'role-cards')
 ROLE_PATHS = {f'docs/codex/{name}.md' for name in ROLE_NAMES} | {
     f'.codex/agents/{name}.toml' for name in
     ('architect', 'bigboss', 'coordinator', 'developer', 'project_manager', 'reviewer')}
+# These scripts qualify/measure only this independent package. Their shared
+# toolchain/provider inputs stay outside the allowlist and retain full coverage.
+DISPATCHER_SCRIPTS = {
+    'scripts/qualify-notification-dispatcher.py',
+    'scripts/qualify-notification-dispatcher.ps1',
+    'scripts/measure-notification-dispatcher.mjs',
+    'scripts/notification-skill-probe.mjs',
+}
 # Source/delivery checks deliberately remain common: instructions and package
 # changes reach boot, export, role projection and indirect consumer contracts.
 REQUIRED_STEPS = {
@@ -34,7 +42,7 @@ def category(name):
     if name == 'README.md' or (name.startswith(('docs/qualification/', 'docs/evidence/',
                                               'docs/audits/')) and path.suffix == '.md'):
         return 'documentation'
-    if name.startswith('packages/notification-dispatcher/'):
+    if name.startswith('packages/notification-dispatcher/') or name in DISPATCHER_SCRIPTS:
         return 'dispatcher'
     # In particular: AGENTS, boot/governance, validation guidance and scripts,
     # workflows, installation/runtime and all unknown paths use full coverage.
@@ -47,8 +55,12 @@ def select(paths, *, complete=True, event='pull_request'):
     if not complete or not paths:
         return 'full', 'comparison unavailable, incomplete or empty'
     categories = {category(path) for path in paths}
-    if None in categories or len(categories) != 1:
-        return 'full', 'unknown, sensitive, broad or mixed changed inputs'
+    if None in categories:
+        return 'full', 'unknown, sensitive or ambiguous changed inputs'
+    if len(categories) > 1:
+        # All three bounded categories retain the same source/delivery and
+        # focused deployment checks, so their union is already fully covered.
+        return 'bounded', 'known check union: ' + ', '.join(sorted(categories))
     scope, = categories
     return scope, 'every changed input belongs to the bounded ' + scope + ' scope'
 

@@ -1,6 +1,7 @@
 """Exercise complete Git comparisons and actual CI evidence failure paths."""
 import copy
 import importlib.util
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -19,12 +20,12 @@ spec.loader.exec_module(scope)
     (['docs/codex/developer.md', '.codex/agents/reviewer.toml'], 'roles'),
     (['packages/notification-dispatcher/skill/SKILL.md',
       'packages/notification-dispatcher/test/dispatcher.test.mjs'], 'dispatcher'),
-    (['README.md', 'docs/codex/reviewer.md'], 'full'),
+    (['README.md', 'docs/codex/reviewer.md'], 'bounded'),
     (['packages/notification-dispatcher/skill/SKILL.md', 'deploy/native-github/client.mjs'], 'full'),
     (['scripts/validation-scope.py'], 'full'),
     (['deploy/tests/test_validation_scope.py'], 'full'),
     (['.github/workflows/relay-exact-head-validation.yml'], 'full'),
-    (['scripts/qualify-notification-dispatcher.py'], 'full'),
+    (['scripts/qualify-notification-dispatcher.py'], 'dispatcher'),
     (['docs/validation.md'], 'full'),
     (['AGENTS.md'], 'full'),
     (['vibevm/vibespecs/boot/90-user.md'], 'full'),
@@ -38,6 +39,48 @@ def test_conservative_behavior_categories(paths, expected):
     assert scope.select(paths)[0] == expected
     assert scope.select(paths, event='push')[0] == 'full'
     assert scope.select(paths, complete=False)[0] == 'full'
+
+
+def test_complete_component_and_documentation_union_keeps_its_checks():
+    paths = ['packages/notification-dispatcher/skill/scripts/dispatcher.js',
+             *sorted(scope.DISPATCHER_SCRIPTS), 'docs/qualification/component-result.md',
+             'README.md', 'docs/codex/developer.md']
+    selected, reason = scope.select(paths)
+    assert selected == 'bounded'
+    assert reason == 'known check union: dispatcher, documentation, roles'
+    # A common or unknown dependency changes the guarantees, not just the label.
+    for shared in ('scripts/test-deployment.py', 'toolchain/vibevm-development.json',
+                   'docs/codex/native-workflow.md', 'scripts/unclassified-component.mjs'):
+        assert scope.select([*paths, shared])[0] == 'full'
+    assert scope.select(paths, event='push')[0] == 'full'
+    assert scope.select(paths, complete=False)[0] == 'full'
+    # Every required non-runtime command is identical to each individual narrow
+    # category's checks. Runtime exclusions still require an executed diagnostic.
+    for job, checks in scope.REQUIRED_STEPS.items():
+        actual = {name: {'outcome': 'success'} for name in (*checks, 'scope', 'exclusions')}
+        scope.verify_job(job, selected, actual)
+        for individual in ('documentation', 'roles', 'dispatcher'):
+            scope.verify_job(job, individual, actual)
+
+
+def test_pinned_real_whole_component_changes_and_sensitive_dependency():
+    fixture = json.loads((ROOT / 'deploy/tests/fixtures/validation-component-changes.json').read_text())
+    first, second = fixture['cases']
+    assert (first['head'], first['changed_files']) == ('633a5f5bd429662c4265514ecdd71828fac6ff8d', 20)
+    assert (second['head'], second['changed_files']) == ('2967d52d4ce4042febcf1c8e78f86afc9431435d', 12)
+    for example in fixture['cases']:
+        paths = [entry['path'] for entry in example['files']]
+        assert len(paths) == len(set(paths)) == example['changed_files']
+        assert scope.select(paths)[0] == example['expected_scope']
+        assert scope.select(paths, event='push')[0] == 'full'
+    first_paths = [entry['path'] for entry in first['files']]
+    assert sum(path.startswith('packages/notification-dispatcher/') for path in first_paths) == 15
+    assert scope.DISPATCHER_SCRIPTS.issubset(first_paths)
+    second_paths = [entry['path'] for entry in second['files']]
+    assert 'docs/codex/native-workflow.md' in second_paths
+    # Removing that shared workflow input gives a known bounded union; no PR
+    # number or report filename is used by production selection.
+    assert scope.select([p for p in second_paths if p != 'docs/codex/native-workflow.md'])[0] == 'bounded'
 
 
 @pytest.fixture

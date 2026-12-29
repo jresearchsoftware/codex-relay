@@ -269,7 +269,8 @@ complete applicable candidate set before handoff under [validation scope and
 evidence](docs/validation.md), reusing equivalent trusted CI for the exact published
 revision and supplementing missing capabilities. Changed inputs, material environment
 differences, diagnosis, missing proof or an explicit independent requirement justify
-repetition. Full ordinary CI remains on main and for validation machinery changes;
+repetition. Full ordinary CI remains on main and for shared validation machinery
+and selection changes;
 required full disposable qualification retains its single zero-skip invocation.
 Close active references when moving an entrypoint or identifier. Deterministic PASS does not replace independent judgment. Read the
 [product boundaries and validation handoff](vibevm/vibespecs/boot/90-user.md#preserve-the-product-boundaries).

@@ -174,8 +174,9 @@ source, deployment, CLI, installed-runtime and publisher checks in parallel for
 `main` and its PRs. Every main push retains full ordinary coverage. PRs use the
 [explicit conservative rules](docs/validation.md#conservative-public-ci-rules)
 for documentation, local roles and isolated Notification Dispatcher changes.
-All other inputs, incomplete comparisons and mixtures retain full ordinary
-coverage, including changes to validation and selection itself.
+Known component/documentation combinations retain their complete check union.
+All other inputs, incomplete comparisons and unsafe mixtures retain full ordinary
+coverage, including changes to shared validation and selection itself.
 
 Common checks retain Node, consumer, governance/boot, role/package delivery,
 scanner diagnostics, candidate scanning and whitespace coverage. Narrow PRs keep

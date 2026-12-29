@@ -48,15 +48,19 @@ complete B result. Until missing required proof exists, Reviewer cannot approve.
 allowlist. Each job compares the entire PR from its merge base to the exact head
 using complete Git history. Rename detection is disabled so both old and new
 paths participate; deletions participate too. Missing/ambiguous history, invalid
-revisions, shallow comparison, unsupported path/status, empty changes or mixed
-categories select full ordinary coverage. There is no general dependency engine.
+revisions, shallow comparison, unsupported path/status, empty changes or unknown
+dependencies select full ordinary coverage. Known bounded categories can combine:
+all three retain the same source/delivery and focused deployment commands, so the
+union is already covered. The `bounded` selection names that known union in logs.
+There is no general dependency engine.
 
 | Scope | Changed inputs | Retained coverage |
 | --- | --- | --- |
 | Documentation | `README.md`; Markdown under `docs/qualification/`, `docs/evidence/`, `docs/audits/` | Common source/delivery checks and focused deployment dependencies |
 | Roles | The six `.codex/agents/*.toml` role definitions; their six `docs/codex/` guides and `role-cards.md` | Common source/delivery checks and actual `deploy/tests/test_local_codex_roles.py`, workflow and selector regressions |
-| Dispatcher | Only `packages/notification-dispatcher/` | Common Node package regressions, Dispatcher structural/integrity qualification, delivery checks and focused deployment dependencies |
-| Full | Every push to `main`; unknown/mixed/broad/sensitive changes; all other paths | Full ordinary source, deployment, CLI, installed-runtime and publisher checks |
+| Dispatcher | `packages/notification-dispatcher/` and its four explicitly owned qualification/measurement/probe scripts below | Common Node package regressions, Dispatcher structural/integrity qualification, delivery checks and focused deployment dependencies |
+| Bounded combination | Any union of the three known categories, such as Dispatcher plus its qualification report | The complete common source/delivery and focused deployment union; no component requirement is removed |
+| Full | Every push to `main`; unknown, shared, ambiguous or sensitive changes and unsafe mixtures; all other paths | Full ordinary source, deployment, CLI, installed-runtime and publisher checks |
 
 Common source checks remain whitespace (working tree and committed diff), full
 `npm test`, pinned governance regeneration/provenance, VibeVM/role/delivery
@@ -64,8 +68,21 @@ qualification, Dispatcher structural qualification, three Native consumers and
 candidate scanning. Scanner diagnostics run in the deployment job. Every narrow
 scope also runs local-role, workflow, selector and evidence-reuse pytest files through the normal
 deployment entrypoint. This retains deployment-tree dependencies of role documents.
-Dispatcher Node tests use the canonical package and its PowerShell qualification
-fixtures; actual Windows qualification remains separately required when assigned.
+Dispatcher ownership also covers these exact paths:
+
+- `scripts/qualify-notification-dispatcher.py` and `.ps1` export/project and qualify
+  only the independent package. Its Node package tests exercise the structural
+  qualifier and actual PowerShell fixture path.
+- `scripts/measure-notification-dispatcher.mjs` measures deterministic package
+  behavior and is imported by the package work-comparison regression.
+- `scripts/notification-skill-probe.mjs` creates an isolated Skill-translation
+  fixture using the selected Dispatcher helper/session, without live API effects.
+
+The measurement and probe scripts receive Node syntax checks when present.
+Their introducing component revision must retain the applicable package tests;
+explicit Windows/model-translation qualification remains separately required when
+assigned. Generic Markdown reports under the listed evidence directories can
+accompany any bounded component. No Task number or report-name match is used.
 
 In narrow scopes only, the rest of deployment pytest, privileged paired Project
 Root refresh, Codex CLI installation/service probes and the disposable Debian
@@ -74,9 +91,11 @@ inputs outside these allowlists. The named jobs remain present, explain those
 exclusions and execute their applicable work. No installed effect or privileged
 capability is inferred from a scoped success. Sensitive instructions such as
 `AGENTS.md`, governance/boot, Native workflow, validation guidance, selection rules,
-workflows, validation scripts, deployment, runtime and runner changes use full
-ordinary coverage. Changes to package-specific qualifiers outside the Dispatcher
-directory also use full coverage. Mixtures use full coverage.
+workflows, shared validation scripts, deployment, runtime and runner changes use
+full ordinary coverage. The four proven Dispatcher-specific scripts above are
+component inputs; their shared toolchain, Publisher/provider and other unknown
+inputs remain full. Different bounded categories alone do not force full scope.
+An added common Native workflow or unknown dependency does.
 
 Each job checks actual required step outcomes before exposing its completed scope.
 `Candidate checks` retains its stable name and requires every named job to succeed

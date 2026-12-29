@@ -104,7 +104,7 @@ class ConsumerWorkflowTests(unittest.TestCase):
             # A green job without its completed applicable-work evidence fails.
             self.assertNotEqual(execute({**environment, name + '_SCOPE': ''}), 0)
             self.assertNotEqual(execute({**environment, name + '_SCOPE': 'roles'}), 0)
-        for scope in ('documentation', 'roles', 'dispatcher'):
+        for scope in ('documentation', 'roles', 'dispatcher', 'bounded'):
             self.assertEqual(execute({**environment, **{name + '_SCOPE': scope for name in variables}}), 0)
         source_commands = '\n'.join(step.get('run', '') for step in jobs['source']['steps'])
         deployment_commands = '\n'.join(step.get('run', '') for step in jobs['deployment']['steps'])

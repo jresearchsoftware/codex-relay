@@ -71,6 +71,11 @@ jobs:
           python3 scripts/test-relay-guidance.py
           python3 scripts/test-qualify-vibevm.py
           python3 scripts/qualify-notification-dispatcher.py
+          # Component-specific measurement/probe scripts are optional until
+          # their package revision introduces them. Removed scripts need no run.
+          for script in scripts/measure-notification-dispatcher.mjs scripts/notification-skill-probe.mjs; do
+            if [ -f "$script" ]; then node --check "$script"; fi
+          done
           python3 scripts/test-download-vibevm.py
           python3 scripts/download-vibevm.py "$RUNNER_TEMP/relay-vibe"
           python3 scripts/qualify-vibevm.py --vibe "$RUNNER_TEMP/relay-vibe"
@@ -192,7 +197,7 @@ jobs:
           test "$RUNTIME_RESULT" = success
           test "$INSTALLED_RESULT" = success
           test "$PUBLISHER_RESULT" = success
-          case "$SOURCE_SCOPE" in full|documentation|roles|dispatcher) ;; *) exit 1 ;; esac
+          case "$SOURCE_SCOPE" in full|documentation|roles|dispatcher|bounded) ;; *) exit 1 ;; esac
           test "$DEPLOYMENT_SCOPE" = "$SOURCE_SCOPE"
           test "$RUNTIME_SCOPE" = "$SOURCE_SCOPE"
           test "$INSTALLED_SCOPE" = "$SOURCE_SCOPE"

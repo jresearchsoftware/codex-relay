@@ -59,7 +59,9 @@ candidate scanning; leave unrelated work untouched. Use
 checks and equivalent trusted exact-published-revision CI reuse. Developer owns
 coverage/CI remediation, Coordinator resolves gaps and independent review may
 overlap CI; final approval waits for required proof and warning disposition.
-Unknown/sensitive changes and validation changes retain full ordinary coverage.
+Unknown/sensitive changes and shared validation or selection changes retain full
+ordinary coverage. Proven component-specific checks and known documentation
+combinations retain their complete check union.
 Run focused feedback while correcting and satisfy the complete applicable set
 before handoff, reusing adequate current proof:
 
