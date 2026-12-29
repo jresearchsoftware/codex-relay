@@ -1,5 +1,6 @@
 """Public consumer wiring; no installed runner or GitHub qualification is implied."""
 
+import itertools
 import json
 import os
 from pathlib import Path
@@ -66,9 +67,11 @@ class ConsumerWorkflowTests(unittest.TestCase):
         self.assertEqual(set(self.validation['on']), {'pull_request', 'push'})
         self.assertEqual(self.validation['permissions'], {'contents': 'read'})
         self.assertEqual(self.validation['jobs']['candidate']['name'], 'Candidate checks')
-        for job in self.validation['jobs'].values():
+        for key, job in self.validation['jobs'].items():
             self.assertEqual(job['runs-on'], 'ubuntu-24.04')
             self.assertNotIn('permissions', job)
+            if key == 'candidate':
+                continue  # This aggregate executes no candidate source.
             checkout = job['steps'][0]
             self.assertEqual(checkout['with']['ref'], '${{ github.event.pull_request.head.sha || github.sha }}')
             self.assertIs(checkout['with']['persist-credentials'], False)
@@ -77,6 +80,44 @@ class ConsumerWorkflowTests(unittest.TestCase):
                 if 'uses' in step:
                     self.assertRegex(step['uses'], r'^[A-Za-z0-9_/-]+@[0-9a-f]{40}$')
         self.assertFalse((WORKFLOWS / 'ci.yml').exists(), 'Avoid duplicate candidate check producers')
+
+    def test_candidate_aggregate_preserves_all_predecessor_failures(self):
+        jobs = self.validation['jobs']
+        aggregate = jobs['candidate']
+        self.assertEqual(aggregate['needs'], ['source', 'deployment'])
+        self.assertEqual(aggregate['if'], '${{ always() }}')
+        step, = aggregate['steps']
+        self.assertEqual(step['env'], {
+            'SOURCE_RESULT': '${{ needs.source.result }}',
+            'DEPLOYMENT_RESULT': '${{ needs.deployment.result }}',
+        })
+        self.assertNotIn('continue-on-error', step)
+        self.assertNotIn('if', step)
+        for source, deployment in itertools.product(['success', 'failure', 'cancelled', 'skipped', ''], repeat=2):
+            with self.subTest(source=source, deployment=deployment):
+                result = subprocess.run(['bash', '--noprofile', '--norc', '-euo', 'pipefail', '-c', step['run']],
+                    env={'PATH': os.environ['PATH'], 'SOURCE_RESULT': source, 'DEPLOYMENT_RESULT': deployment},
+                    text=True, capture_output=True)
+                self.assertEqual(result.returncode == 0, source == deployment == 'success', result.stdout)
+
+        source_commands = '\n'.join(step.get('run', '') for step in jobs['source']['steps'])
+        deployment_commands = '\n'.join(step.get('run', '') for step in jobs['deployment']['steps'])
+        for command in ('npm test', 'python3 scripts/build-relay-guidance.py --check',
+                        'python3 scripts/prepare-relay-self-adoption.py --check',
+                        'python3 scripts/qualify-relay-guidance-vpm.py',
+                        'python3 scripts/qualify.py', 'python3 scripts/check-candidate.py'):
+            self.assertIn(command, source_commands)
+        self.assertIn('git diff --check "$BASE_SHA" HEAD', source_commands)
+        for command in ('python3 scripts/test-deployment.py', 'python3 scripts/tests/test_check_candidate.py',
+                        'RELAY_TEST_DISPOSABLE_PROJECT_ROOTS=1', 'deploy/tests/test_project_root_refresh.py'):
+            self.assertIn(command, deployment_commands)
+        for key in ('source', 'deployment'):
+            self.assertNotIn('needs', jobs[key])
+            self.assertNotIn('if', jobs[key])
+            self.assertNotIn('continue-on-error', jobs[key])
+            for step in jobs[key]['steps']:
+                self.assertNotIn('continue-on-error', step)
+                self.assertNotIn('if', step)
 
     def test_cli_compatibility_keeps_targeted_unprivileged_qualification(self):
         steps = self.validation['jobs']['runtime']['steps']

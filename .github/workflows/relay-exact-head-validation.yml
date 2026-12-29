@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  candidate:
-    name: Candidate checks
+  source:
+    name: Source checks
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -63,6 +63,46 @@ jobs:
           python3 scripts/qualify-vibevm.py --vibe "$RUNNER_TEMP/relay-vibe"
           python3 scripts/qualify-relay-guidance-vpm.py --vibe "$RUNNER_TEMP/relay-vibe"
 
+      - name: Qualify three Native consumers
+        run: python3 scripts/qualify.py
+
+      - name: Scan candidate
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/check-candidate.py
+
+  deployment:
+    name: Deployment checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.20.0
+          package-manager-cache: false
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: 3.11.16
+
+      - name: Record candidate and toolchain
+        run: |
+          git rev-parse HEAD
+          node --version
+          npm --version
+          python3 --version
+          git --version
+          openssl version
+
       - name: Verify surviving Native deployment and source boundaries
         run: |
           python3 -m pip install pytest==8.3.5 PyYAML==6.0.2 Jinja2==3.1.6 ansible-core==2.17.14
@@ -74,13 +114,21 @@ jobs:
         run: |
           sudo RELAY_TEST_DISPOSABLE_PROJECT_ROOTS=1 "$(command -v python3)" -m pytest -q -rs deploy/tests/test_project_root_refresh.py
 
-      - name: Qualify three Native consumers
-        run: python3 scripts/qualify.py
-
-      - name: Scan candidate
+  candidate:
+    name: Candidate checks
+    needs: [source, deployment]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every candidate check to succeed
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: python3 scripts/check-candidate.py
+          SOURCE_RESULT: ${{ needs.source.result }}
+          DEPLOYMENT_RESULT: ${{ needs.deployment.result }}
+        run: |
+          printf "Source checks: %s; Deployment checks: %s\n" "$SOURCE_RESULT" "$DEPLOYMENT_RESULT"
+          test "$SOURCE_RESULT" = success
+          test "$DEPLOYMENT_RESULT" = success
 
   runtime:
     name: Codex CLI compatibility

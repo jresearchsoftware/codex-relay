@@ -143,7 +143,9 @@ When a Task requires identical unit coverage on both App Server routes, run
 the complete unit suite in each actual environment at the same candidate SHA
 and reconcile their case inventories. Preserve pytest's `--case-report`
 JSON and Node TAP with per-test output alongside the
-revision, environment, commands and exit statuses. Use pytest collection on
+revision, environment, commands and exit statuses. Each executed pytest phase
+records its duration in seconds, so fixture setup, test calls and teardown can
+be profiled without another run. Use pytest collection on
 each route even when preflight prevents execution. A selected case with no
 execution phases is only a collection record. A local UID switch can exercise a
 permission-dependent case. The Task still needs evidence from each App Server
@@ -163,14 +165,17 @@ credential markers; it does not certify absence of private knowledge or secrets.
 Qualification uses temporary fixtures/keys and loopback mock GitHub. No model calls or live GitHub writes occur.
 
 The [Public CI workflow](.github/workflows/relay-exact-head-validation.yml) runs
-Node tests, the complete remaining deployment pytest selection, three Native
-consumer checks, guidance regeneration/provenance checks, scanner regression
-cases, candidate scanning and whitespace checks for `main` and its PRs. The
+source checks and deployment checks in parallel for `main` and its PRs. Together
+they run Node tests, the complete remaining deployment pytest selection, three
+Native consumer checks, guidance regeneration/provenance checks, scanner
+regression cases, candidate scanning and whitespace checks. The
 ordinary hosted pytest run reports unavailable privileged or external package
 capabilities; it does not replace a Task's complete disposable Privileged TEST
 qualification. A separate privileged step exercises paired Project Root refresh,
-including a failed-root recovery. The stable check name is `Candidate checks`.
-Every job checks out the exact PR head or pushed commit. Whitespace also checks
+including a failed-root recovery. The stable `Candidate checks` aggregate runs
+after both jobs and succeeds only when both succeed; failed, cancelled, skipped
+or missing results fail it. Jobs executing source check out the exact PR head or
+pushed commit. Whitespace also checks
 the committed diff against the PR base or prior main head.
 
 CI uses GitHub-hosted Ubuntu 24.04 with Node 22.20.0 and Python 3.11.16. It records
