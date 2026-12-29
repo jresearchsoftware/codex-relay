@@ -15,7 +15,6 @@ import stat
 import subprocess
 import sys
 import tempfile
-import urllib.request
 
 sys.dont_write_bytecode = True
 if __name__ == '__main__':
@@ -48,9 +47,16 @@ def download(url, destination, *, digest=None):
                     'PREFLIGHT_CACHED_PACKAGE_DIGEST_CHANGED')
         return
     descriptor, temporary = tempfile.mkstemp(prefix='.acquire-', dir=destination.parent)
+    os.close(descriptor)
     try:
-        with os.fdopen(descriptor, 'wb') as stream, urllib.request.urlopen(url, timeout=60) as response:
-            shutil.copyfileobj(response, stream)
+        # Match the supported official installer transport. Generic urllib's
+        # redirect/User-Agent combination is refused by the official endpoint.
+        # Ignore root curl configuration and keep child diagnostics private.
+        acquired = subprocess.run(['/usr/bin/curl', '--disable', '--fail', '--location', '--silent',
+            '--show-error', '--connect-timeout', '20', '--max-time', '600', '--output', temporary, url],
+            env={'PATH': '/usr/bin:/bin', 'HOME': '/nonexistent'}, capture_output=True, timeout=630)
+        require(acquired.returncode == 0, 'PREFLIGHT_PACKAGE_ACQUISITION_FAILED')
+        with open(temporary, 'rb') as stream:
             stream.flush()
             os.fsync(stream.fileno())
         require(digest is None or hashlib.sha256(Path(temporary).read_bytes()).hexdigest() == digest,
@@ -101,7 +107,8 @@ def packages(config, revision, source, defaults):
     from config import compile_inputs
     values = compile_inputs(config)
     install = Path(values['relay_install_root'])
-    cache = directory(Path(defaults['relay_runner_package_cache_root']) / 'native-preflight'
+    cache_root = Path(values['relay_runner_package_cache_root'])
+    cache = directory(cache_root / 'native-preflight'
                       / config['environment']['namespace'] / revision)
     version = defaults['relay_codex_cli_version']
     current_binary = install / 'codex-runtime/bin/codex'
@@ -147,7 +154,7 @@ def packages(config, revision, source, defaults):
     if any(not (path / 'bin/Runner.Listener').is_file() for path in roots):
         runner_version = defaults['relay_runner_package_version']
         name = 'actions-runner-linux-x64-' + runner_version + '.tar.gz'
-        runner_archive = Path(defaults['relay_runner_package_cache_root']) / name
+        runner_archive = cache_root / name
         download('https://github.com/actions/runner/releases/download/v' + runner_version + '/' + name,
                  runner_archive, digest=defaults['relay_runner_package_sha256'])
         result = subprocess.run(['/usr/bin/python3', '-I', str(source /

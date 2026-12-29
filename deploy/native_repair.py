@@ -163,11 +163,14 @@ class Binding:
         operation.require(operation.read(operation.repair_archive_path(self.path, self.value)) == self.value,
                           'REPAIR_COMPLETION_ARCHIVE_CHANGED')
         return {'schemaVersion': 1, 'kind': 'native-administrative-repair-result', 'action': 'repair',
+            'status': 'VERIFIED', 'verification': 'native-installation',
             'transport': 'owner-local', 'operationId': self.value['operationId'],
             'failedOperationId': self.args.repair_failed_operation,
+            'productRepository': self.receipt['product_repository'],
             'selectedProduct': self.identity['revision'], 'installedProduct': self.identity['revision'],
             'configSha256': hashlib.sha256(self.raw).hexdigest(),
-            'configSource': self.receipt.get('source', 'owner-git'), 'verification': 'verified'}
+            'installedConfigSha256': hashlib.sha256(self.raw).hexdigest(),
+            'configSource': self.receipt.get('source', 'owner-git')}
 
 
 def maintain_pool(binding, action, guard, pool_guard, reader):
@@ -243,7 +246,15 @@ def maintain_pool(binding, action, guard, pool_guard, reader):
         os.close(descriptor)
 
 
-def verify_result(binding):
+def verify_apps(binding):
+    """Functional access before restoring pool eligibility, Broker-owned."""
+    from native_preflight import broker_payload
+    from native_github_lifecycle import Installation
+    return Installation(broker_payload(binding.config, binding.identity['revision'],
+        binding.install / 'current/reviewed-source')).verify_access()
+
+
+def verify_result(binding, *, pending=False, apps_verified=False):
     """Only exact installed/runtime/pool readback can produce terminal success."""
     from native_maintenance import installed, verify
     current = installed(binding.install / 'current/reviewed-source')
@@ -251,6 +262,8 @@ def verify_result(binding):
         and current['configRaw'].encode() == binding.raw
         and current['manifest'].get('gitConfigReceipt') == binding.receipt, 'REPAIR_INSTALLED_PAIR_CHANGED')
     verify(current)
+    if not apps_verified:
+        verify_apps(binding)
     import managed_pool as pool
     from pool_authorization import installation_authorization
     contract = pool.pool_contract(binding.config)
@@ -272,4 +285,7 @@ def verify_result(binding):
             and host.registration(member) == record.get('runnerId')
             and (host.ready(member) and matches[0].get('status') == 'online'
                  if saved['active'] else host.removal_stopped(member)), 'REPAIR_RUNNER_READINESS_UNPROVEN')
+    if pending:
+        operation.require(operation.read(binding.path) == binding.value, 'REPAIR_PENDING_CHANGED')
+        return None
     return binding.result()

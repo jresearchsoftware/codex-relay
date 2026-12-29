@@ -501,6 +501,32 @@ WantedBy=sockets.target
         return {'instance': self.ns, 'revision': self.p['revision'], 'enabled': self.p.get('enabled', False),
                 'verified': True}
 
+    def verify_access(self):
+        """Use each installed App client for bounded read-only repository access.
+
+        Token issuance, permission checks and retirement remain Broker-owned.
+        No credential material or repository response is returned to the caller.
+        Disabled installations make no functional App-access claim.
+        """
+        if not self.p.get('enabled'):
+            return {'writer': 'disabled', 'reviewer': 'disabled'}
+        result = {}
+        for role in ['writer', 'reviewer']:
+            repositories = self.p['apps'][role]['repositories']
+            require(bool(repositories), 'APP_REPOSITORIES_UNPROVEN')
+            for repository in repositories:
+                observed = subprocess.run([str(self.launcher), '--instance', self.ns, role, repository,
+                    'gh', 'api', '--method', 'GET', 'repos/' + repository, '--jq', '.full_name'],
+                    env={'PATH': '/usr/bin:/bin', 'HOME': '/nonexistent', 'LANG': 'C.UTF-8'},
+                    capture_output=True, timeout=120)
+                if observed.returncode:
+                    raise ValueError('NATIVE_GITHUB_' + role.upper() + '_ACCESS_OR_RETIREMENT_UNPROVEN') from subprocess.CalledProcessError(
+                        observed.returncode, 'installed-native-' + role + '-read',
+                        output=observed.stdout, stderr=observed.stderr)
+                require(observed.stdout.strip() == repository.encode(), role.upper() + '_REPOSITORY_READBACK_UNPROVEN')
+            result[role] = 'verified'
+        return result
+
     def verify_process(self, runtime, revision):
         state = systemctl('show', self.unit + '.service', '-p', 'MainPID', '--value').stdout.strip()
         require(bool(re.fullmatch(b'[1-9][0-9]*', state)) if self.p.get('enabled') else state == b'0',

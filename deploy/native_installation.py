@@ -100,6 +100,7 @@ def _checkout_config(args, root, original, digest, consumer):
 def run(args, root, *, source_identity, apply_guard, release_guard, run_backend):
     observe_failure_state(phase=args.phase)
     repairing = args.phase == 'repair'
+    observe_failure_state(repair=repairing)
     repair_binding = None
     if repairing:
         # This explicit administrative path must not run privileged Git against
@@ -256,6 +257,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         return
     if phase in ['check', 'post-check']:
         observed = inventory()
+        observe_failure_state(installed=observed['revision'], active_effect='not-entered')
         require(observed['revision'] == revision, 'INSTALLED_REVISION_MISMATCH')
         result = target_command(['/opt/' + namespace + '/relay-native-maintenance', 'verify'])
         require(result == {'status': 'NATIVE_RUNTIME_VERIFIED', 'revision': revision}, 'FINAL_PROOF_UNPROVEN')
@@ -310,6 +312,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         pool_guard = apply_guard(target, key, pool_namespace)
         stack.callback(release_guard, pool_guard)
         observed = inventory()
+        observe_failure_state(installed=observed['revision'], active_effect='not-entered')
         native_services = {'productionRunner': values['relay_production_runner_service_name']}
         if args.expected_installed_head:
             require(observed['revision'] == args.expected_installed_head, 'STARTING_INSTALLATION_CHANGED')
@@ -348,6 +351,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                  'workflow_run_id': receipt['workflow_run_id'], 'workflow_run_attempt': args.native_reservation_attempt},
                 reservation_token, maintenance_reader=reader)
         if reservation_preparation:
+            observe_failure_state(phase='reservation-preparation', active_effect='possible')
             preparation_unchanged()
             # Settle the old holders before package acquisition or backend effects.
             pool_maintenance('pause', recover, {'source': str(root)})
@@ -407,10 +411,12 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                         argv.append('--check')
                     result = run_backend(argv, root / 'deploy/ansible', env, log, guard, pool_guard)
                     require(result == 0, 'BACKEND_FAILED_INSPECT_PRIVATE_LOG')
+                observe_failure_state(phase='stage')
                 print('RELAY_NATIVE_PROGRESS=stage;target=' + revision, flush=True)
                 backend('stage')
                 source = '/opt/' + namespace + '/releases/' + revision + '/reviewed-source'
                 if not reservation_preparation:
+                    observe_failure_state(phase='upgrade-preflight')
                     print('RELAY_NATIVE_PROGRESS=upgrade-preflight;target=' + revision, flush=True)
                     prepared = target_command(['/usr/bin/python3', '-I', source + '/deploy/native_preflight.py'],
                         {'action': 'inspect', 'config': config, 'revision': revision}, timeout=900)
@@ -434,6 +440,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                         + ';target=' + revision + ';config_sha256=' + config_sha
                         + ';next=repeat-exact-owner-repair', flush=True)
                 prepare_source = str(helper_root) if reservation_preparation else source
+                observe_failure_state(phase='prepare', active_effect='possible')
                 operation = target_command(['/usr/bin/python3', '-I', prepare_source + '/deploy/native_transition.py'],
                     {'action': 'prepare', 'config': config, 'configSha256': config_sha, 'revision': revision,
                      'recover': recover, 'nativeServices': native_services,
@@ -450,9 +457,11 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 operation_id = operation['operationId']
                 if observed['pool']:
                     for action in ['pause', 'drain']:
+                        observe_failure_state(phase='pool-' + action)
                         print('RELAY_NATIVE_PROGRESS=pool-' + action + ';target=' + revision, flush=True)
                         pool_maintenance(action, operation_id, reader)
                 values['relay_native_operation'] = operation
+                observe_failure_state(phase='repair-apply' if repairing else 'apply')
                 print('RELAY_NATIVE_PROGRESS=apply;target=' + revision, flush=True)
                 if reservation_preparation:
                     pool_maintenance('verify', operation_id, reader)
@@ -460,12 +469,18 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 if reservation_preparation:
                     preparation_unchanged()
                     pool_maintenance('verify', operation_id, reader)
+                observe_failure_state(phase='activation')
                 require(target_command(['/usr/bin/python3', '-I', source + '/deploy/native_transition.py'],
                                {'action': 'activate', 'config': config, 'revision': revision,
                                 'nativeServices': native_services}) ==
                         {'status': 'NATIVE_SERVICES_ACTIVATED', 'revision': revision}, 'ACTIVATION_PROOF_UNPROVEN')
+                observe_failure_state(phase='runtime-verification')
                 require(target_command(['/opt/' + namespace + '/relay-native-maintenance', 'verify']) ==
                         {'status': 'NATIVE_RUNTIME_VERIFIED', 'revision': revision}, 'FINAL_PROOF_UNPROVEN')
+                if repairing:
+                    from native_repair import verify_apps
+                    observe_failure_state(phase='apps-verification')
+                    verify_apps(repair_binding)
                 if reservation_preparation:
                     preparation_unchanged()
                     # Eligibility restoration still belongs to the original
@@ -479,16 +494,20 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                     return
                 if observed['pool']:
                     for action in ['restart', 'resume']:
+                        observe_failure_state(phase='pool-' + action)
                         pool_maintenance(action, operation_id)
                 else:
                     reconcile_pool(target, key, config, revision, guard, extra_guard=pool_guard,
                                    config_digest=config_sha)
+                if repairing:
+                    from native_repair import verify_result
+                    verify_result(repair_binding, pending=True, apps_verified=True)
+                observe_failure_state(phase='completion')
                 require(target_command(['/usr/bin/python3', '-I', source + '/deploy/native_transition.py'],
                     {'action': 'complete', 'config': config, 'revision': revision, 'operationId': operation_id}) ==
                     {'status': 'NATIVE_INSTALLATION_VERIFIED', 'revision': revision}, 'COMPLETION_PROOF_UNPROVEN')
                 if repairing:
-                    from native_repair import verify_result
-                    print('RELAY_OWNER_LIFECYCLE_RESULT=' + json.dumps(verify_result(repair_binding), sort_keys=True), flush=True)
+                    print('RELAY_OWNER_LIFECYCLE_RESULT=' + json.dumps(repair_binding.result(), sort_keys=True), flush=True)
                 else:
                     print('RELAY_DEPLOYMENT_RESULT=PASS;phase=install;runtime=native;revision=' + revision
                           + ';operation=' + operation_id, flush=True)
