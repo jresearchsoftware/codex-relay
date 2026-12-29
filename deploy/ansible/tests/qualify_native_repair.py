@@ -19,6 +19,7 @@ from pathlib import Path
 import signal
 import shutil
 import ssl
+import stat
 import subprocess
 import sys
 import tarfile
@@ -511,8 +512,22 @@ try{console.log(JSON.stringify(await c.request('command/exec',{
         return value['stdout']
 
     standard = app_server_identity(NAMESPACE)
-    owner_socket = ('/root/.codex/app-server-control/app-server-control.sock' if owner_direct
-                    else '/run/' + NAMESPACE + '-owner-app-server/control.sock')
+    owner_socket = '/run/' + NAMESPACE + '-owner-app-server/control.sock'
+    if owner_direct:
+        # This is the known daemon created by prepare_owner_server, accessible
+        # only to its root owner. The official reference is a symlink; retain
+        # the installed client's strict canonical-socket guard.
+        assert os.geteuid() == 0
+        reference = Path('/root/.codex/app-server-control/app-server-control.sock')
+        assert reference.lstat().st_uid == 0
+        for parent in [reference.parent, *reference.parent.parents]:
+            info = parent.lstat()
+            assert stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022
+        canonical = reference.resolve(strict=True)
+        info, parent_info = canonical.lstat(), canonical.parent.lstat()
+        assert stat.S_ISSOCK(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o077
+        assert stat.S_ISDIR(parent_info.st_mode) and parent_info.st_uid == 0 and not parent_info.st_mode & 0o022
+        owner_socket = str(canonical)
     endpoints = [('standard-app-server', '/run/' + NAMESPACE + '-app-server/control.sock',
         '/var/lib/' + NAMESPACE + '/app-server/home', pwd.getpwnam(standard).pw_uid),
         ('privileged-owning-app-server' if owner_direct else 'privileged-app-server', owner_socket, '/root', 0)]
