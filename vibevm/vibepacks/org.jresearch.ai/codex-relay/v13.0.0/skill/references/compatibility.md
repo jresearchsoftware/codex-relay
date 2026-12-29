@@ -1,59 +1,60 @@
-# Native compatibility and historical withdrawal
+# Compatibility and migration
 
-Guidance 13.0.0 is a **MAJOR** from 12.1.0: the product removes Controller execution,
-ready commands/routing, Step/admission, worker import, legacy Writer publication,
-machine authority/CR processing, admitted manual handoff/Outcome transport and
-execution recovery endpoints, together with Rust Reviewer MCP, dedicated Cargo
-build, services/timers/ingress/checks. This is not a compatible runtime-only update.
-Prior released payloads and historical evidence retain their bytes.
+13.0.0 is a **major** change from frozen 12.1.0: new delivery is VibeVM-only,
+the portable workflow is Native, six thin roles accompany one Skill, standalone
+new-release delivery and ChatGPT Projects product bootstrap are retired. Prior
+immutable releases, historical evidence and other consumers' files/settings are
+preserved. Runtime/Broker, refresh workflow and deployment retirement/separation
+have their own lifecycle; this package changes none of them.
 
-The surviving Native Broker keeps both GitHub App identities and credential
-boundaries. Codex CLI, Standard and Privileged App Servers, managed worktrees,
-independent review, required runners and paired Project Root refresh remain.
-Removing the Rust daemon does not revoke the Reviewer App or authorize removal
-of shared TLS/nginx resources. Retain Broker adoption, leases and revocation.
+Upgrade order: reconcile original active assignments and publication obligations;
+preserve the accepted consumer state; review local authority and desired Native
+adoption; resolve the new package/Shared roots through VibeVM; project Skill;
+plan/apply role migration; verify a fresh supported session. Source acceptance
+is not package publication, install, live runtime qualification or fleet rollout.
+Consumers control adoption and merge/closure/privilege choices.
 
-An existing installation is unchanged until its deployment owner deliberately
-applies the selected accepted product/configuration. Consumer role/workflow
-migration is separate from product source retirement. Preserve consumer AGENTS,
-local policy, model defaults, checks, access and overlays; installing this Skill
-neither adopts a candidate role package nor changes another project's governance.
+## Original work and frozen guidance
 
-## Outstanding legacy obligations
+Retained Controller and manual assignments finish/recover through their original
+frozen authority, source and supported installation. Do not infer a new route
+from this Skill replacing a file. Relay's immutable 12.1.0 package retains its
+original manual, schemas and recovery evidence. Keep that accepted source
+available before removing any older local copy. Do not copy its mandatory
+Steps/Outcomes into new Native work or fabricate old admission for Native.
 
-Before withdrawing a shared runtime, identify exact installed product/config,
-separate Broker ownership, active Native assignments and unresolved historical
-execution, publication, maintenance or recovery. Use existing GitHub and protected
-installation records. An open historical PR alone is not evidence of an active
-attempt. Preserve useful commits, unknown work and exact immutable identities.
+## Exact #366 temporary two-role kit
 
-Settle unresolved old operations under their original frozen source, permissions
-and result/recovery contract before removing that runtime. The accepted Relay
-source at `c7460990234cd046b95fe33218a1c0fcc4d83c17` preserves pre-retirement
-contracts. Older operations may require their own earlier source. Neither this
-Skill nor source availability grants execution, credential or protected mutation
-authority. Do not redispatch an old attempt as Native, rewrite its result, fabricate
-admission/readiness or introduce an execution ledger to hide uncertainty.
+The accepted kit is `deploy/examples/consumer-roles` at Relay source
+`0e89c784cc31930c3117ea37d7bb6965c5dd5252` (PR #368), also retained by the accepted
+increment-B baseline. Run roles install first as a plan with `--migrate-366`,
+review its differences, then add `--apply`. Only exact accepted kit bytes for
+coordinator/developer are eligible. A name match or similar prose is insufficient.
+Missing four new roles are installed normally; modified existing roles conflict
+and remain untouched. Additional roles and local configuration remain intact.
 
-Coordinate consumer migration, exact workflow/event/runner-group ACL transition,
-Broker adoption and deployment while old maintenance eligibility still works.
-Hold new maintenance-sensitive Native assignments and account separately for
-managed Standard and owner-operated Privileged activity. A historical Controller
-drain never proved direct Native users idle. Preserve shared services and other
-consumers. Source acceptance performs none of those external effects.
+`--migrate-relay` is for this producer's exact six accepted Relay-local role files
+at `aab3981e762ee5188041f4cc836076df5c1ed5cb`. It is not a consumer migration
+fallback. Both migrations recognize checksums shipped in the same Skill, create
+the ordinary role ownership receipt, and are no-ops on repeat installation.
 
-D+E qualification uses clean install, direct upgrade from historical Deployment
-Apply 61.1 product `e75fe9a1bee20cdac82d573949ad0d89afbb4c42` plus separate Broker,
-repeated Apply and interruption/recovery in owned disposable TEST. Distinguish
-modeled and exercised host effects. An intermediate upgrade requires demonstrated
-need. Performance optimization and runner resizing remain deferred to F.
+## Existing standalone or native copies
 
-## Guidance delivery compatibility
+No new standalone artifact or standalone build/verification route is supported.
+The immutable 12.1.0 standalone copy keeps its original conservative removal
+helper for migration only. Use its reviewed plan/removal against its own ownership
+receipt before native projection, preserving local additions/edits. Restore
+modified owned files from accepted source only after saving/reconciling the edit.
+Unknown/unreceipted content must be investigated by its owner, never deleted by
+new install. VibeVM refuses ownership collisions; do not bypass that diagnosis.
 
-Standalone includes an attributed immutable Shared Governance snapshot. Native
-VibeVM delivery routes to the consuming project's reviewed lock/selected slot,
-not its nested publisher closure or a bundled fallback. Preserve exact selected
-versions and source evidence. A newer Shared major alone neither proves
-incompatibility nor adopts policy; assess the interfaces/semantics actually used.
-Missing required files or incompatible installed capabilities are explicit gaps,
-not authority to fall back to removed Controller transports.
+For an existing VibeVM Skill, retain its old portable receipt/seed while changing
+selected version, use VibeVM's supported Skill projection, and preserve unknown
+files. If its old provider is no longer selected, restore the previous coherent
+lock/slot/projection before migrating; do not invent ownership. Consumer AGENTS,
+local adapters and additional role names remain consumer-owned.
+
+ChatGPT Projects is no longer a supported Relay control interface. Do not generate
+or require Project Settings text for new Native use. Shared tooling and other
+projects' effective Instructions obligations remain their owners' responsibility;
+this retirement writes no live Settings and does not erase historical evidence.

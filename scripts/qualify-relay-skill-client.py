@@ -16,13 +16,15 @@ import threading
 import time
 
 
-ROOT = Path(__file__).resolve().parents[1]
-# One actual deployment pin owns both App Server and standalone CLI probes.
-import yaml
-_PIN = yaml.safe_load((ROOT / 'deploy/ansible/group_vars/all.yml').read_text()).get('relay_codex_cli_version')
-if not isinstance(_PIN, str) or not re.fullmatch(r'[0-9]+[.][0-9]+[.][0-9]+', _PIN):
-    raise RuntimeError('Selected Codex CLI version is unavailable')
-VERSION = 'codex-cli ' + _PIN
+def codex_version():
+    variables = (Path(__file__).resolve().parents[1] / "deploy/ansible/group_vars/all.yml").read_text()
+    match = re.search(r"(?m)^relay_codex_cli_version:\s*[\"']?([0-9]+[.][0-9]+[.][0-9]+)[\"']?\s*$", variables)
+    if match is None:
+        raise RuntimeError("Pinned Codex CLI version unavailable")
+    return "codex-cli " + match[1]
+
+
+VERSION = codex_version()
 NAME = "codex-relay"
 
 
@@ -249,8 +251,8 @@ def qualify(binary, skill):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--codex", required=True, type=Path, help="native Codex executable matching the current deployment CLI pin")
-    parser.add_argument("--skill", required=True, type=Path, help="standalone codex-relay artifact directory")
+    parser.add_argument("--codex", required=True, type=Path, help=f"native {VERSION} executable")
+    parser.add_argument("--skill", required=True, type=Path, help="VibeVM-resolved/projected codex-relay Skill directory")
     args = parser.parse_args()
     try:
         result = qualify(args.codex.resolve(strict=True), args.skill.resolve(strict=True))

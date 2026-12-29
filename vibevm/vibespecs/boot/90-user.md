@@ -6,7 +6,7 @@ pointer routes full topics; [local bindings](../../../docs/relay-guidance-owners
 retain Native authority and protected boundaries. Ordinary startup reads accepted
 committed files offline. Candidate generation does not replace the independently
 frozen accepted guidance. New work uses the [Native workflow](../../../docs/codex/native-workflow.md)
-and [local Skill](../../../.agents/skills/codex-relay-native/SKILL.md).
+and the [single portable Skill](../../../packages/codex-relay/skill/SKILL.md).
 
 Resolve the conversation role through [AGENTS](../../../AGENTS.md#conversation-role-at-startup)
 independently of target/profile. [Role cards](../../../docs/codex/role-cards.md)

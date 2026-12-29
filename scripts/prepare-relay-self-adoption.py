@@ -37,7 +37,7 @@ def expected(root=ROOT):
     qualification.require(metadata["name"] == "codex-relay" and metadata["version"] == SELF_VERSION,
                           "Self-adoption requires the owner-selected first-party " + SELF_VERSION + " identity")
     qualification.check_package(root / qualification.SLOT)
-    artifact = qualification.files_in(root / "guidance/artifacts/vpm")
+    artifact = qualification.public_export(root)
     qualification.require(artifact, "Build Relay guidance artifacts before native source staging")
     return {SELF_SOURCE: artifact}
 
@@ -51,7 +51,8 @@ def stage(root=ROOT, check=False):
         qualification.check_first_party_registry(root, packages[SELF_SOURCE])
         return {"native_registry": "PASS", "files": len(expected_files)}
     # Do not delete unknown files or version history to make a candidate pass.
-    # Repeated edits of this unpublished candidate may replace known export files.
+    # Published versions retain their accepted bytes; assess any export change
+    # and select a compatible new version before staging altered release content.
     for package, files in packages.items():
         target = root / package
         qualification.require(not target.is_symlink(), "Native registry target is a symlink")
@@ -76,9 +77,25 @@ def stage(root=ROOT, check=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="compare generated registry inputs without writing")
+    parser.add_argument("--seed", action="store_true", help="write portable Skill seed after verifying the native projection")
     args = parser.parse_args()
     try:
-        print(json.dumps(stage(check=args.check), sort_keys=True))
+        if args.seed:
+            qualification = load("qualify-vibevm")
+            package = expected()[SELF_SOURCE]
+            skill = {name.removeprefix("skill/"): data for name, data in package.items()
+                     if name.startswith("skill/")}
+            qualification.require(qualification.files_in(ROOT / PROJECTION) == skill,
+                                  "Run native Skill projection before creating its portable seed")
+            lines = ['schema = 1', 'skill = "codex-relay"']
+            import hashlib
+            for name, data in sorted(skill.items()):
+                lines += ['\n[[file]]', 'path = ' + json.dumps(name),
+                          'sha256 = ' + json.dumps(hashlib.sha256(data).hexdigest())]
+            (ROOT / SKILL_RECEIPT).write_text('\n'.join(lines) + '\n')
+            print(json.dumps({"portable_skill_seed": "GENERATED", "files": len(skill)}))
+        else:
+            print(json.dumps(stage(check=args.check), sort_keys=True))
     except (OSError, ValueError, RuntimeError, KeyError) as error:
         print(str(error), file=sys.stderr)
         return 1

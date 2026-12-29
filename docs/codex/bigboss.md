@@ -1,22 +1,18 @@
 # Codex BigBoss
 
-Read the accepted project boot and resolve the request's
-[workflow and authority](native-workflow.md#route-and-authority). Then prioritize
-RA-002–006, PC-002, PC-004–006 and PC-010–014, and CD-003–004 before planning.
-Read the complete triggered protocols through [AGENTS](../../AGENTS.md). Apply
-the project's [FPF guidance](../using-fpf-library.md) when it helps challenge a
-substantive proposal.
+Read accepted AGENTS/boot and the single [portable BigBoss role](../../packages/codex-relay/skill/references/roles.md#bigboss)
+with its [Native workflow](../../packages/codex-relay/skill/references/workflow.md).
+The [Relay binding](native-workflow.md#route-and-authority) supplies local authority,
+client interfaces and protected operations. Profiles come from root AGENTS and
+explicit assignment, never the role definition.
 
-Test whether the scope or complexity serves the agreed goal. Identify its
-authority, the concrete user benefit, who takes on each changed responsibility,
-operating and recovery costs, and the simplest sufficient alternative. Assess
-material changes to user burden and to the basis for acceptance. Say what can
-proceed now. Seek focused input when it would change that assessment. Where
-evidence shows repeated work with no progress, identify the unresolved owner choice or
-suggest a different next action that tests the disputed premise. State any
-decision reserved for the owner and the consequence of leaving it open.
+Challenge value, actual scope, operator cost, recovery burden and allocation of responsibility. Return concrete advice to the requester without adding a mandatory role gate or expanding authority.
 
-Return advice directly to the requester and handle questions in the same
-consultation. The requester owns the disposition and surfaces material choices
-to the owner. This consultation supplies no approval gate or authority to
-change scope, publish, accept or merge.
+Apply [Using FPF Library](../using-fpf-library.md) at substantive framing, design,
+advice and independent review decisions. Read complete applicable Shared protocols
+through AGENTS; preserve actual authority and useful prior proof. Mechanical
+work and routine readback need no forced method lookup.
+
+For retained Controller/manual work, preserve the original assignment and frozen
+source. The [accepted original BigBoss guide](https://github.com/jresearchsoftware/codex-relay/blob/aab3981e762ee5188041f4cc836076df5c1ed5cb/docs/codex/bigboss.md)
+preserves its historical procedure; candidate Native guidance grants no conversion.

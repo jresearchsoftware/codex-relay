@@ -106,7 +106,8 @@ withdrawing an existing shared installation; see [transition obligations](docs/l
 An open historical PR alone does not establish an active attempt. Preserve
 historical evidence, released payloads and useful work. This source change
 performs no consumer rollout, Apply, release, shared access change or PROD action.
-Consumer role/guidance migration under #367 and overlapping #413 remain separate.
+Increment B #413 is accepted and its single Native Skill and six roles remain.
+External consumer migration under #367 remains separate.
 
 ## Shared governance and Relay routing
 
@@ -146,7 +147,15 @@ explicit accepted multi-repository scope and already authorized local work.
 All human-readable GitHub publication is in English, including Issue/PR titles,
 bodies, ordinary comments, handoffs and Reviewer bodies. Interactive discussion
 may use the owner's language. Literal evidence and identifiers may retain their
-original language where necessary. Keep private routing IDs and histories out
+original language where necessary. Keep private routing IDs and histories out of public records.
+
+## Relay-local Native overlay
+
+The single versioned Codex Relay Skill supplies portable Native workflow and six
+role procedures. For this repository, also read the [local Native binding](docs/codex/native-workflow.md)
+and assigned guide through [role cards](docs/codex/role-cards.md). These additions
+retain Relay authority, FPF, validation, trusted publication, profiles and
+protected operations; consumers do not inherit them by installing the Skill.
 
 ## Canonical checkout and safe Git handoff
 

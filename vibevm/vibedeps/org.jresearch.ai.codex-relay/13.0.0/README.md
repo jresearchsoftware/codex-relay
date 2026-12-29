@@ -1,18 +1,12 @@
-# Codex Relay 13.0.0 guidance package
+# Codex Relay 13.0.0
 
-Generated source candidate for `org.jresearch.ai/codex-relay`. It describes the immutable pinned
-Relay contract with accepted baseline `c7460990234cd046b95fe33218a1c0fcc4d83c17` and native shared requirement
-`>=12.1.0`. The consumer selects its reviewed exact lock identity. `skill/PROVENANCE.json` binds every projected byte and authoring input.
-Acceptance, package publication and consumer adoption remain separate.
+One VibeVM-only portable Native Skill and six thin model-neutral Codex roles.
+Accepted development baseline: `aab3981e762ee5188041f4cc836076df5c1ed5cb`. This generated
+candidate is not publication or consumer adoption. `skill/PROVENANCE.json` binds
+all Skill bytes and authoring inputs. Consumer AGENTS and local authority remain.
 
-Acquire this package by an explicitly selected immutable revision through the
-supported VibeVM package interface identified by `skill/references/product/vibevm.json`. The generated sibling
-`vpm-consumer.toml.in` shows both required immutable Git source roots; the native
-package declares the semantic lower-bound edge, while 1.0.7 ignores transitive Git
-source tables. Then explicitly project its Skill with
-`vibe skill install --skill codex-relay --agent codex --scope project --yes`.
-Read shared protocols from the consuming project lock and selected slot, as
-described by `skill/references/shared-protocols.md`. Nested dependency slots are
-frozen publisher closure evidence only; they never select consumer policy.
-Ordinary Codex use reads the resulting files offline. See the source repository's
-`docs/relay-guidance.md` for install, drift, update, rollback and removal evidence.
+Resolve this exact reviewed package and Shared Governance through VibeVM 1.0.12;
+read `skill/references/installation.md`, then project Skill and its bundled roles.
+Native VibeVM owns Skill projection; the same resolved Skill's role script covers
+its missing Codex-role projection. Verify discovery in a fresh supported session.
+No runtime, deployment, credential or Settings operation occurs on installation.

@@ -22,9 +22,10 @@ unresolved historical operations before withdrawing their frozen runtime; see
 [transition obligations](docs/legacy-retirement.md).
 
 The independently installable [product Skill](packages/codex-relay/skill/SKILL.md)
-explains the surviving product and migration boundary. Consumer role distribution
-and migration under #367/#413 remain separate; this change does not adopt a
-candidate consumer workflow or alter another project's authority.
+supplies the accepted single Native workflow and six roles from increment B
+#413. The [local binding](docs/codex/native-workflow.md) adds Relay authority and
+protected-operation policy. External consumer migration under #367 remains
+separately owned; source integration changes no other project's authority.
 
 ## Architecture and trust
 

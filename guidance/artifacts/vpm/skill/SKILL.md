@@ -1,54 +1,37 @@
 ---
 name: codex-relay
-description: Use Codex Relay Native infrastructure, separate GitHub App access, exact-result publication and independent review, and reconcile migration from retired Controller installations under the owning project's authority.
+description: Coordinate owner-authorized Native work with bounded Codex roles, Developer validation, independent review, recovery and an attributable handoff. Preserve consumer authority and integration policy.
 ---
 
 # Codex Relay
 
-This Skill supplies product guidance **13.0.0**, a breaking source candidate
-until independently accepted and published. It describes Native infrastructure;
-it supplies no Task, credential, privilege, verdict, integration, deployment or
-closure authority. Use the owning project's accepted workflow and live agreed
-requirements. Preserve consumer AGENTS, roles, language, checks, profiles and
-local overlays. Installing files does not migrate that project's workflow.
+Version **13.0.0** supplies one portable Native workflow and six model-neutral
+Codex roles. Read accepted project AGENTS and applicable boot first, then the
+[workflow](references/workflow.md) and assigned [role](references/roles.md).
+The assignment supplies goal, accepted source, checkout, profile, allowed effects
+and evidence. Installed capabilities grant no authority.
 
-The current product retains Standard and Privileged Codex App Servers, Codex CLI,
-managed worktrees/runners, paired Project Root refresh and the Native credential
-Broker with separate Writer and Reviewer GitHub Apps. Controller execution,
-ready commands, Step/admission, worker import/legacy Writer publication, machine
-authority/CR processing, admitted manual Outcome transport and Rust Reviewer MCP
-are retired together. Do not invent admission/readiness responses or another
-execution ledger. See [compatibility and withdrawal](references/compatibility.md)
-for unresolved historical operations before an existing installation removes
-its frozen runtime. An old open PR alone is not an active attempt.
+Consumers own language, checks, profiles, additional roles, protected operations,
+merge, closure and privilege. Follow their local overlays. Relay development
+settings and host paths are not consumer requirements. Use applicable adopted
+[Shared principles](references/shared-protocols.md) without a second policy source
+or topic adoption by installation. Native uses ordinary requirements, assignments,
+results and review; it is outside Shared Task Handoff unless a consumer retains
+a different binding.
 
-Read only the references needed for the action:
+- [Workflow](references/workflow.md): intake through completion, including zero
+  or multiple PRs, recovery, corrections and optional notifications.
+- [Roles](references/roles.md): project_manager, coordinator, developer, reviewer,
+  architect and bigboss. Advisors participate when a question needs them.
+- [Installation](references/installation.md): VibeVM, same-package role projection,
+  reviewable lifecycle, trust, checkout and fresh-session verification.
+- [Compatibility](references/compatibility.md): upgrade order, exact #366 kit,
+  older standalone copies and original assignments.
+- [Diagnostics](references/diagnostics.md): missing roles, conflicts and recovery.
+- [Examples](references/examples.md): bounded work and consumer-owned integration.
 
-- [Workflow](references/workflow.md): owner authority, Native publication,
-  independent exact-result review and integration boundaries.
-- [Compatibility](references/compatibility.md): breaking retirement, frozen
-  historical source and separately authorized consumer migration.
-- [Diagnostics](references/diagnostics.md): warnings, uncertain effects,
-  maintenance and recovery.
-- [Examples](references/examples.md): synthetic ordinary Native interactions.
-- [Installation](references/installation.md): guidance delivery, reviewed updates
-  and rollback, separate from runtime Apply.
-
-Use the assembled [shared protocol route](references/shared-protocols.md) for
-complete relevant Shared Governance topics where adopted by the owning project:
-Context Loading, Independent Review, Contract/Decision Maintenance, Proportional
-Controls, Requirement Authority, Package Versioning, Self-Adoption, GitHub
-Repository Governance and Human Command Interaction. Read full triggered topics,
-including exceptions. Local adoption and authority remain consumer-owned.
-The current Native product supplies no Shared Task Handoff lifecycle machinery;
-an existing consumer keeps its own selected adoption until it deliberately
-migrates. Relay-local Native and role guidance is distinct from other consumers'
-role distribution. Small Improvements is a separate project adoption.
-
-Resolve project scope before controlling a lifecycle. Relevant external reads
-and ordinary incoming contribution proposals remain allowed; another project's
-Task control, review, merge, closure, release and deployment belong in its own
-context. An explicit accepted multi-repository scope remains valid. Freeze
-independently accepted guidance for producer work; candidate Skill/AGENTS/boot
-cannot govern their own execution or acceptance. Report unavailable capabilities
-and evidence gaps rather than substituting a retired transport.
+VibeVM is the sole supported delivery channel for new versions. This Skill does
+not install a runtime, broker, notification service or ChatGPT Project Instructions.
+Original Controller/manual work retains its frozen guidance and recovery route;
+reconcile it before adoption. Candidate guidance cannot govern its own development
+or acceptance. Source acceptance, publication and consumer adoption are distinct.

@@ -1,13 +1,35 @@
-# Temporary Codex roles for Relay consumers
+# Retained Task #366 role-kit migration evidence
 
-Use these example files when a routed App Server Coordinator cannot select the
+This directory preserves the exact temporary two-role kit and its original
+qualification for [Task #366](https://github.com/jresearchsoftware/codex-relay/issues/366),
+accepted at `0e89c784cc31930c3117ea37d7bb6965c5dd5252`. It is historical
+migration evidence, not the installation route for a new Relay release. Preserve
+the two TOML files and original proof below; file presence does not establish
+effective role discovery in another checkout or runtime.
+
+New delivery is the **13.0.0** distribution `org.jresearch.ai/codex-relay` through
+VibeVM: one portable Native Skill and six model-neutral roles from the same
+resolved distribution. Follow the [canonical installation reference](../../../packages/codex-relay/skill/references/installation.md)
+and [compatibility/migration order](../../../docs/relay-skill-compatibility.md#upgrade-order-and-recovery).
+The selected Skill's role helper offers explicit `--migrate-366` only for these
+exact accepted two-role bytes. Modified files refuse mutation and remain intact;
+local policy and additional roles stay consumer-owned. Reconcile original
+attempts under their frozen authority before migration. Consumer adoption,
+runtime Broker, refresh workflow and deployment changes retain separate owners.
+
+## Historical purpose
+
+The original temporary kit addressed a routed App Server Coordinator that could not select the
 native `developer` type. The routed Coordinator receives its instructions
 from Relay. It requires the native `developer` role. The `coordinator` role
 file is for ordinary project conversations that choose to delegate; it does not
 change who starts a routed execution. Both roles defer to consumer policy and
 the authority in the assignment.
 
-## Install and verify
+## Historical install and verification procedure
+
+The following procedure records the original kit's use and evidence boundary.
+Use the canonical installation reference above for new delivery and migration.
 
 1. Inspect the consumer's existing `.codex/agents/` files and configured roles.
    Add the two example TOMLs under that directory through the consumer's normal
@@ -33,8 +55,9 @@ the authority in the assignment.
 
 To roll back, revert the installation commit or restore the previous definitions
 from version control, then start a fresh session. Leave active attempts bound to
-their original source. Managed distribution and migration are tracked in
-[Task #367](https://github.com/jresearchsoftware/codex-relay/issues/367).
+their original source. Managed distribution and migration were assigned to
+[Task #367](https://github.com/jresearchsoftware/codex-relay/issues/367), whose
+accepted Native VibeVM-only distribution supersedes this temporary delivery procedure.
 
 ## Qualification for Task #366
 

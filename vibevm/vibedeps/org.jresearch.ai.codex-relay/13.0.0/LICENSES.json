@@ -1,11 +1,9 @@
 {
-  "schema": 1,
-  "package": "org.jresearch.ai/codex-relay",
-  "version": "13.0.0",
-  "license": "MIT",
-  "redistribution_authority": "https://github.com/jresearchsoftware/codex-relay/issues/169#issuecomment-6314092881",
   "components": [
     {
+      "contract_revision": "aab3981e762ee5188041f4cc836076df5c1ed5cb",
+      "copyright": "Copyright (c) 2026 Codex Relay contributors",
+      "license_file": "LICENSE",
       "paths": [
         "LICENSE",
         "README.md",
@@ -13,27 +11,13 @@
         "skill/**",
         "vibevm/vibespecs/boot/codex-relay.md"
       ],
-      "copyright": "Copyright (c) 2026 Codex Relay contributors",
-      "license_file": "LICENSE",
-      "source": "https://github.com/jresearchsoftware/codex-relay",
-      "contract_revision": "c7460990234cd046b95fe33218a1c0fcc4d83c17"
-    },
-    {
-      "paths": [
-        "vibevm/vibedeps/org.jresearch.ai.development-governance/12.1.0/**"
-      ],
-      "copyright": [
-        "Copyright (c) 2026 shared-governance contributors",
-        "Copyright (c) 2026 Codex Relay contributors (derived governance text)"
-      ],
-      "license_files": [
-        "vibevm/vibedeps/org.jresearch.ai.development-governance/12.1.0/LICENSE"
-      ],
-      "source": "https://github.com/jresearchsoftware/shared-governance",
-      "source_revision": "e4b5b738ae0918014dd06b5616fe37a5dcb93290",
-      "distribution_revision": "8dfe533015339e560ba923bb58961595b9e544f3",
-      "purpose": "Frozen release-closure evidence only; consumer-selected locked dependency supplies native Skill protocols."
+      "source": "https://github.com/jresearchsoftware/codex-relay"
     }
   ],
-  "external_references": "Links to GitHub, OpenAI, VibeVM and optional FPF are references. No external binary, FPF corpus or third-party library is included."
+  "external_references": "Links to GitHub, OpenAI, VibeVM and optional FPF are references. No external binary, FPF corpus or third-party library is included.",
+  "license": "MIT",
+  "package": "org.jresearch.ai/codex-relay",
+  "redistribution_authority": "https://github.com/jresearchsoftware/codex-relay/issues/169#issuecomment-6314092881",
+  "schema": 1,
+  "version": "13.0.0"
 }

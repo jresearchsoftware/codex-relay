@@ -24,7 +24,8 @@ repository-scoped operations. It grants no assignment, substantive independence,
 publication, verdict or integration authority. An unresolved historical operation
 retains its original source and authority until settled before [shared withdrawal](legacy-retirement.md).
 Existing released guidance and other consumers' policies remain immutable and
-separately adopted. #367/#413 consumer role migration is not adopted by this work.
+separately adopted. Accepted B #413 supplies one Native Skill and six roles. External #367 consumer
+migration remains separately authorized.
 
 Independent Review owns full exact-result assessment, primary evidence, coupled
 behavior, finding provenance and changed-head reassessment. Native source PRs

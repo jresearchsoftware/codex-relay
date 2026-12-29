@@ -61,6 +61,7 @@ jobs:
           python3 scripts/test-download-vibevm.py
           python3 scripts/download-vibevm.py "$RUNNER_TEMP/relay-vibe"
           python3 scripts/qualify-vibevm.py --vibe "$RUNNER_TEMP/relay-vibe"
+          python3 scripts/qualify-relay-guidance-vpm.py --vibe "$RUNNER_TEMP/relay-vibe"
 
       - name: Verify surviving Native deployment and source boundaries
         run: |

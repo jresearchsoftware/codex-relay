@@ -40,7 +40,17 @@ open. The listed patterns are examples for Coordinator and Developer work.
 
 Apply the useful method to the actual question. Relay authority, domain evidence and independent acceptance retain their existing owners. No new tool installation, startup download or standard output form is required.
 
-[Issue #314](https://github.com/jresearchsoftware/codex-relay/issues/314) tracks the project adoption. The root project and native role definitions route through the [role cards](codex/role-cards.md) and individual role guides. Claude and Gemini route through their authored entrypoints. Relay's own generated ChatGPT Project Instructions use is [retired by owner authority](../chatgpt/README.md); the reusable consumer support and other projects' applicability remain separate. An instruction link establishes routing. Actual retrieval and application need evidence from the client or role in question.
+[Issue #314](https://github.com/jresearchsoftware/codex-relay/issues/314) tracks
+the project adoption. The root project and native role definitions route through
+the [role cards](codex/role-cards.md) and individual role guides. Claude and Gemini
+route through their authored entrypoints. Relay's own generated Instructions
+use and ChatGPT Projects as a supported Relay control interface for new releases
+are [retired by owner authority](../chatgpt/README.md). Shared Governance retains
+ownership of its reusable ChatGPT generator; other projects retain their own
+adoption, tooling, settings, history and applicable obligations. Those Shared
+tools are not a supported Relay control interface. An instruction link establishes
+routing. Actual retrieval and application need evidence from the client or role
+in question.
 
 For example, after a launch acknowledgement is lost, the Coordinator can check the original event, run and Writer records under its existing read authority. An admitted run with no Developer activity and a published result whose acknowledgement was lost require different follow-through. OPS.6 keeps permission, execution and records distinct, and SYSE.38 uses readback at the last verified boundary to distinguish those cases. With CMP.14, the requirement is that repeated observation of an attempt can return its existing result while Writer retains ownership of duplicate suppression. C.39.QR keeps the owner's question about actual conversation delivery open after publication has been confirmed. C.11.DUA supports a small independent-thread re-entry probe first, because it can establish whether a candidate native transport is viable before spending effort on production integration. Installed Desktop delivery remains a separate observation.
 

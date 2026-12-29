@@ -8,6 +8,10 @@ review using the Reviewer App, and PM performs authorized guarded integration.
 GitHub and the original private assignment retain the evidence. There is no
 Controller execution state machine or replacement execution ledger.
 
+The accepted [portable Skill](../packages/codex-relay/skill/SKILL.md) owns the
+single Native workflow and six roles. [Local role guides](codex/role-cards.md) add
+Relay-only authority and validation; package installation adopts no local policy.
+
 ## Components and responsibility
 
 | Component | Owns | Boundary |

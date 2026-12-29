@@ -1,4 +1,4 @@
-# Generated from guidance/source.json; candidate content, no external publication.
+# Generated source candidate; external publication is separately authorized.
 [package]
 group = "org.jresearch.ai"
 name = "codex-relay"
@@ -7,7 +7,7 @@ kind = "flow"
 frozen = true
 license = "MIT"
 epoch = 1
-description = "Codex Relay workflow Skill using consumer-locked shared protocols"
+description = "Portable Native Relay workflow and six model-neutral Codex roles"
 
 [boot_snippet]
 source = "vibevm/vibespecs/boot/codex-relay.md"
@@ -21,4 +21,4 @@ link = "dynamic"
 name = "codex-relay"
 path = "skill"
 agents = ["codex"]
-include = ["SKILL.md", "LICENSE", "PROVENANCE.json", "references/**", "scripts/**"]
+include = ["SKILL.md", "LICENSE", "PROVENANCE.json", "references/**", "roles/**", "scripts/**"]

@@ -1,62 +1,42 @@
-# Synthetic Native examples
+# Native examples
 
-These examples illustrate authority and evidence; repository names, numbers and
-hashes are synthetic. They grant no operation permission and do not impose Relay's
-local role policy on another consumer.
+## Bounded Developer assignment
 
-## Agreed implementation
+Coordinator supplies: “Implement the agreed input-validation correction for
+Task #123 in this assigned checkout and branch, under accepted project AGENTS
+and source revision. You own the parser and its regression cases; another writer
+owns documentation. Preserve their work. Allowed effects include local changes,
+checks and the project's trusted Draft PR publication. Return the exact result,
+validation, warnings and limitations directly here. Independent acceptance,
+merge and deployment retain their own authority.”
 
-The owner says “Implement the agreed behavior in Task #23.” The responsible
-coordinator verifies the current Issue requirements, accepted guidance, actual
-App-managed worktree and prior activity. Developer owns a distinct task branch,
-source, validation, CI and Writer App publication. An Issue alone would not have
-started this work. No Step, ready label, admission or machine Outcome is needed.
+Developer confirms the binding, corrects the case and affected behavior, runs
+required validation, publishes and verifies its durable exact-head handoff.
+Coordinator assigns a fresh independent Reviewer. A source change after findings
+re-enters Draft and obtains renewed review of the complete updated head.
 
-Developer publishes a Draft PR with ordinary behavior/evidence and `Related to
-#23`. After the completed exact-head handoff is durable, Developer marks it Ready
-and verifies the same head/state. A fresh independent Reviewer uses the Reviewer
-App to assess the complete head and publishes an ordinary exact-commit review.
-Required checks and material warnings resolve before final approval. The authorized
-owner/PM then performs guarded integration and verifies paired refresh and any
-remaining obligations.
+## Consumer reserves merge for owner
 
-## Corrections on the same PR
+Consumer AGENTS allows implementation and independent review but reserves merge
+to the owner. Reviewer approval does not change that. PM reports the verified
+PR/head, acceptance/check evidence and remaining owner merge action. Installing
+six roles or obtaining broker access cannot delegate merge. A different consumer
+may explicitly give PM standing guarded merge and closure authority; its local
+overlay supplies that permission, never this package.
 
-Reviewer identifies an accepted-requirement violation with concrete evidence.
-The coordinator returns it to the same Developer, who re-enters Draft before
-source changes, corrects the behavior and coupled paths, validates and hands back
-the updated exact head. Reviewer assesses the complete changed result and prior
-finding disposition. Old-head approval does not carry forward. There is no new
-Task, Step, executable CR or duplicate PR solely for this correction.
+## Zero or multiple PRs
 
-## Report without a PR
+An investigation returns the actual report and evidence with no artificial PR.
+Material research receives an independent assessment; an owner-selected
+recommendation still needs adoption authority. A two-PR change identifies both
+exact heads and their independent checks/reviews. PM verifies the combined goal
+and remaining obligations; acceptance or integration of one does not complete
+the other. Intermediate PRs use non-closing Task references.
 
-The owner asks for a substantial installation comparison. The executor returns
-an identifiable report with primary evidence, uncertainty, warnings and any
-reserved choice. Independent assessment addresses that actual report. Do not
-create an empty commit, fictional result SHA, artificial PR approval or machine
-Task Approval. Report acceptance does not adopt a recommendation or authorize
-its implementation.
+## Unavailable fixture discovery
 
-## Lost publication acknowledgement
-
-The Writer client's push returns an uncertain transport result. Read the original
-remote branch/PR and exact head before another mutation. If the intended commit
-is present, retain that publication and continue its existing handoff. If evidence
-is inconclusive, report the exact missing source and stop dependent mutation.
-Do not force-push, recreate the PR or dispatch another implementation attempt.
-
-## Interrupted maintenance and retirement
-
-The installation owner plans to withdraw an old shared Controller runtime.
-First identify exact installed source/configuration, separate Broker, direct Native
-work and unresolved historical operations. An old open PR alone is not activity
-proof. Settle genuine old obligations through their frozen original contract,
-coordinate consumer workflow/ACL migration and then use the selected deployment
-interface. Keep both App credentials, shared TLS/nginx and other consumers intact.
-No fake readiness response or replacement execution ledger is introduced.
-
-A disposable TEST exercise reports which clean install, direct historical upgrade,
-repeated Apply and interruption/recovery effects actually ran, and which transport
-or external effects were simulated. It grants no PROD rollout, release or shared
-access changes.
+A clean fixture successfully resolves/project Skills and roles. The runtime has
+no supported way to start or inspect a session in that fixture. Record lifecycle
+checks as passed and six-role discovery/profile/delegation as unavailable.
+Request the supported fixture launch/readback through its responsible owner.
+Do not report a static TOML check or the current Relay session's roles as proof.
