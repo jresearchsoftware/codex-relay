@@ -201,8 +201,13 @@ product Apply or repair an unhealthy pre-current runtime.
 The supported direct baseline is Apply 61.1 product
 `e75fe9a1bee20cdac82d573949ad0d89afbb4c42`, with its separate Native Broker.
 No intermediate product release is required by this composition. For Git-driven
-maintenance, refresh the fixed owner lifecycle helper from the newly accepted
-Native source **before** dispatching the migration:
+maintenance, follow the [caller/helper compatibility matrix, receipt contract and
+first-transition runbook](apply-compatibility.md) before dispatching the migration.
+The first v4 to Native transition requires a coordinated reviewed workflow and
+fixed-helper bootstrap. A new product SHA or cosmetic template change alone
+does not: ordinary compatible updates Apply first and reconcile proposals afterward.
+Refresh the fixed owner lifecycle helper from the newly accepted Native source
+only inside the separately authorized transition window:
 
 ```sh
 python3 deploy/relay-deploy.py --config /owner/relay.json --connection local \
@@ -305,8 +310,12 @@ are removed only after verifying their previously managed bytes. Publish and
 review that migration and reconcile selected-workflow ACLs before withdrawing
 shared legacy services. Preserve other consumers until their own transition.
 
-The fixed owner helper accepts `git:apply:<installed>:<config>:<run>` and the
-corresponding `git:recover` using a transient authorized workflow token on stdin.
+The fixed owner helper accepts
+`git-result-v1:apply:<installed>:<config>:<run>:<attempt>` and the corresponding
+`git-result-v1:recover` using a transient authorized workflow token on stdin.
+The prefix explicitly selects the [structured terminal result ABI](apply-compatibility.md#terminal-success-receipt).
+Legacy `git:` calls and receipt-v1 calls to older wrappers refuse before helper
+execution. An older Native v5 label alone does not establish this ABI.
 The non-Git installed interface accepts `apply:<installed>:<consumer-head>` and
 `recover:<installed>:<consumer-head>`. `diagnose:<installed>` returns bounded
 Native installation identity. The old stop/resume commands controlled Controller

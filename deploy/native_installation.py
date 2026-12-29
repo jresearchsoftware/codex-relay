@@ -436,4 +436,5 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 require(target_command(['/usr/bin/python3', '-I', source + '/deploy/native_transition.py'],
                     {'action': 'complete', 'config': config, 'revision': revision, 'operationId': operation_id}) ==
                     {'status': 'NATIVE_INSTALLATION_VERIFIED', 'revision': revision}, 'COMPLETION_PROOF_UNPROVEN')
-                print('RELAY_DEPLOYMENT_RESULT=PASS;phase=install;runtime=native;revision=' + revision, flush=True)
+                print('RELAY_DEPLOYMENT_RESULT=PASS;phase=install;runtime=native;revision=' + revision
+                      + ';operation=' + operation_id, flush=True)

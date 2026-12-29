@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'deploy'))
 import config
 import workflow_projection
+from workflow_fixture import git_terminal
 
 HEAD = 'a' * 40
 CONSUMER_HEAD = 'c' * 40
@@ -102,7 +103,7 @@ def installed_runtime(tmp_path):
         'request=sys.argv[-1]\n'
         'if control.get("receipt",True):\n'
         ' if request.startswith("diagnose:"):print(\'RELAY_NATIVE_DIAGNOSIS={"runtime":"native","revision":"' + HEAD + '"}\')\n'
-        ' elif request.startswith("git:"):print("RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested=' + HEAD + ';config=' + CONSUMER_HEAD + ';installed=' + HEAD + ';installed_config=' + CONSUMER_HEAD + '")\n'
+        ' elif request.startswith("git-result-v1:"):print(control["terminal"])\n'
         ' else:print("RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested=' + HEAD + ';installed=' + HEAD + '")\n'
         'sys.exit(control.get("exit",0))\n')
     sudo_stub.chmod(0o755)
@@ -118,10 +119,14 @@ def installed_runtime(tmp_path):
                 .replace('/usr/bin/node', NODE))
         environment = {key: value for key, value in selected['env'].items() if '${{' not in value}
         environment.update(RUNNER_NAME=runner, FIXTURE_USER=user, GITHUB_SHA=CONSUMER_HEAD,
+                           GITHUB_REPOSITORY='example-org/private-config', GITHUB_RUN_ATTEMPT='2',
                            GITHUB_TOKEN='', RELAY_LIFECYCLE_ACTION='apply',
                            RECOVERY_OPERATION='inspect', RECOVERY_RUN_ID='99',
                            RECOVERY_ATTEMPT_ID='run-99', RECOVERY_AUTHORIZATION_ID='', RECOVERY_HEAD='')
         environment.update(overrides)
+        control.write_text(json.dumps({**json.loads(control.read_text()), 'terminal': git_terminal(
+            action=environment['RELAY_LIFECYCLE_ACTION'], product=HEAD, config=CONSUMER_HEAD,
+            repository=environment['GITHUB_REPOSITORY'], run=int(environment.get('GITHUB_RUN_ID', '31')))}))
         return subprocess.run(['bash', '--noprofile', '--norc', '-euo', 'pipefail', '-c', code],
                               env={**os.environ, **environment}, text=True, capture_output=True,
                               timeout=20)
@@ -176,7 +181,7 @@ def test_private_git_actions_include_explicit_recover_through_each_existing_memb
             assert result.returncode == 0, result.stderr
             assert calls(result) == [{'kind': 'lifecycle', 'slot': None, 'args': [
                 '-n', '/usr/local/sbin/codex-relay-owner-lifecycle',
-                'git:' + action + ':' + HEAD + ':' + CONSUMER_HEAD + ':31']}]
+                'git-result-v1:' + action + ':' + HEAD + ':' + CONSUMER_HEAD + ':31:2']}]
             assert 'synthetic-private-workflow-token' not in result.stdout + result.stderr
 
 
@@ -277,7 +282,7 @@ def test_opt_in_apply_and_recover_check_primary_and_installed_capability_before_
                 assert result.returncode == 0, result.stderr
                 assert calls(result) == [{'kind': 'lifecycle', 'slot': None, 'args': [
                     '-n', '/usr/local/sbin/codex-relay-owner-lifecycle',
-                    'git:' + action + ':' + HEAD + ':' + CONSUMER_HEAD + ':731']}]
+                    'git-result-v1:' + action + ':' + HEAD + ':' + CONSUMER_HEAD + ':731:2']}]
             else:
                 assert result.returncode != 0 and calls(result) == []
                 expected = ('RELAY_RECOVERY_PRIMARY_TRANSPORT_REQUIRED' if action == 'recover' and member['id'] != 'primary'

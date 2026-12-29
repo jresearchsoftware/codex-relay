@@ -1,0 +1,19 @@
+{
+  "action": "apply",
+  "config_blob_sha": "dddddddddddddddddddddddddddddddddddddddd",
+  "config_path": "prod/relay.json",
+  "config_repository": "example/private",
+  "config_sha": "cccccccccccccccccccccccccccccccccccccccc",
+  "config_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "installed_config_sha": "cccccccccccccccccccccccccccccccccccccccc",
+  "installed_product_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "operation_id": "12345678-1234-1234-1234-123456789abc",
+  "product_repository": "example/relay",
+  "product_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "schema_version": 1,
+  "source_policy": "accepted-main",
+  "status": "VERIFIED",
+  "verification": "native-installation",
+  "workflow_run_attempt": 2,
+  "workflow_run_id": 123
+}

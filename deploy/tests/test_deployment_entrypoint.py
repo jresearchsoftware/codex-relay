@@ -140,6 +140,8 @@ def test_focused_scope_does_not_require_full_prerequisites_and_propagates_failur
     assert phases['setup']['outcome'] == phases['teardown']['outcome'] == 'passed'
     assert phases['call']['outcome'] == 'failed'
     assert 'AssertionError' in phases['call']['reason']
+    assert all(isinstance(phase['duration_seconds'], (int, float)) and phase['duration_seconds'] >= 0
+               for phase in phases.values())
 
 
 def test_full_scope_rejects_noexec_run_before_collection(deployment, tmp_path):

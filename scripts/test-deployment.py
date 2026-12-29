@@ -49,7 +49,7 @@ class CaseReport:
             self.cases[item.nodeid]['selected'] = True
 
     def pytest_runtest_logreport(self, report):
-        phase = {'outcome': report.outcome}
+        phase = {'outcome': report.outcome, 'duration_seconds': report.duration}
         if isinstance(report.longrepr, tuple):
             phase['reason'] = report.longrepr[2]
         elif getattr(report.longrepr, 'reprcrash', None):
@@ -132,7 +132,7 @@ def main():
         help='use the current root UID on an already authorized, isolated disposable Linux host',
     )
     parser.add_argument('--case-report', type=lambda path: Path(path).resolve(),
-                        help='write collected IDs, selected cases and per-phase results to a JSON file')
+                        help='write collected IDs, selected cases and per-phase results/timings to a JSON file')
     args, pytest_args = parser.parse_known_args()
     if pytest_args[:1] == ['--']:
         pytest_args = pytest_args[1:]
