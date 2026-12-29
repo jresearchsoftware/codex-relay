@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'deploy'))
 from workflow_projection import PRODUCTION, render, render_deployment
 from test_consumer_workflows import javascript, self_config
+from workflow_fixture import git_terminal
 
 REQUESTED = 'a' * 40
 INSTALLED = 'b' * 40
@@ -61,7 +62,7 @@ def workflow_fixture(request, tmp_path):
             program = program.replace('await new Promise(resolve => {',
                 'setImmediate(() => child.stdout.emit("error",Object.assign(new Error("private-output-error"),{code:"EIO"})));\nawait new Promise(resolve => {')
         result = subprocess.run([NODE, '--input-type=module', '-e', program], text=True, capture_output=True,
-            env={**os.environ, 'GITHUB_SHA': sha, 'GITHUB_RUN_ID': '123',
+            env={**os.environ, 'GITHUB_SHA': sha, 'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '2', 'GITHUB_REPOSITORY': 'example/private',
                  **({'EXPECTED_WORKFLOW_CONTRACT': 'relay-workflows-v5'} if request.param == 'installed' else {}), 'RELAY_LIFECYCLE_ACTION': action,
                  'RELAY_DIAGNOSTIC_LOG': log, 'RELAY_GIT_TOKEN': WORKFLOW_TOKEN,
                  'GITHUB_STEP_SUMMARY': str(summary)})
@@ -69,9 +70,8 @@ def workflow_fixture(request, tmp_path):
     return run, request.param
 
 
-def receipt(kind):
-    return (f'RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested={REQUESTED};config={CONFIG};'
-            f'installed={REQUESTED};installed_config={CONFIG}' if kind == 'git' else
+def receipt(kind, action='apply'):
+    return (git_terminal(action=action) if kind == 'git' else
             f'RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested={REQUESTED};installed={REQUESTED}')
 
 
@@ -90,9 +90,9 @@ def test_missing_or_unproven_receipt_cannot_be_a_success(workflow_fixture, failu
     actual = receipt(kind)
     if failure == 'missing': actual = ''
     elif failure == 'malformed': actual += ';private=private-source-value'
-    elif failure == 'wrong-product': actual = actual.replace('installed=' + REQUESTED, 'installed=' + INSTALLED)
+    elif failure == 'wrong-product': actual = actual.replace('"installed_product_sha":"' + REQUESTED, '"installed_product_sha":"' + INSTALLED) if kind == 'git' else actual.replace('installed=' + REQUESTED, 'installed=' + INSTALLED)
     elif failure == 'wrong-config':
-        actual = receipt('git').replace('installed_config=' + CONFIG, 'installed_config=' + RETAINED_CONFIG)
+        actual = receipt('git').replace('"installed_config_sha":"' + CONFIG, '"installed_config_sha":"' + RETAINED_CONFIG)
     elif failure == 'retired': actual = actual.replace('VERIFIED', 'OPEN')
     result, summary = run([actual], exit_code=7 if failure == 'child-failed' else 0)
     assert result.returncode != 0
@@ -113,10 +113,10 @@ def test_output_failure_wins_over_a_successful_receipt_and_close(workflow_fixtur
 @pytest.mark.parametrize('action', ['apply', 'recover'])
 def test_git_helper_token_is_only_on_protected_stdin(workflow_fixture, tmp_path, action):
     run, kind = workflow_fixture
-    result, summary = run([receipt(kind)], action=action)
+    result, summary = run([receipt(kind, action=action)], action=action)
     assert result.returncode == 0, result.stderr
     call = json.loads((tmp_path / 'helper-call').read_text())
-    expected = f'git:{action}:{INSTALLED}:{CONFIG}:123' if kind == 'git' else f'{action}:{INSTALLED}:{CONFIG}'
+    expected = f'git-result-v1:{action}:{INSTALLED}:{CONFIG}:123:2' if kind == 'git' else f'{action}:{INSTALLED}:{CONFIG}'
     assert call['argv'] == ['-n', '/usr/local/sbin/codex-relay-owner-lifecycle', expected]
     assert call['stdin'] == (WORKFLOW_TOKEN if kind == 'git' else '')
     assert call['has_token_env'] is False
@@ -172,3 +172,50 @@ def test_selected_native_diagnostic_log_requires_exact_bounded_metadata(workflow
         assert json.loads((tmp_path/'helper-call').read_text())['argv'][-1]==f'diagnose:{INSTALLED}:{name}'
     else:assert 'failed; diagnostic report unavailable' in summary
     assert 'private-log-content' not in summary
+
+
+@pytest.mark.parametrize('workflow_fixture', ['git'], indirect=True)
+@pytest.mark.parametrize('fault', ['duplicate', 'contradictory', 'duplicate-key', 'escaped-key', 'truncated',
+    'trailing-marker', 'oversized', 'cross-run', 'cross-attempt', 'cross-action', 'cross-repository',
+    'unknown-field', 'missing-field', 'pending-recovery', 'legacy-pair', 'legacy-readback', 'legacy-terminal'])
+def test_ambiguous_stale_or_nonterminal_evidence_never_verifies(workflow_fixture, fault):
+    run, _ = workflow_fixture
+    good = receipt('git')
+    value = json.loads(good.split('=', 1)[1])
+    lines = [good]
+    if fault == 'duplicate': lines.append(good)
+    elif fault == 'contradictory': lines.append(good.replace(REQUESTED, INSTALLED))
+    elif fault == 'duplicate-key': lines = [good[:-1] + ',"status":"VERIFIED"}']
+    elif fault == 'escaped-key': lines = [good[:-1] + ',"sta\\u0074us":"VERIFIED"}']
+    elif fault == 'truncated': lines = [good[:-1]]
+    elif fault == 'trailing-marker': lines.append('RELAY_OWNER_LIFECYCLE_RESULT=')
+    elif fault == 'oversized': lines.insert(0, good + ' ' * 9000)
+    elif fault == 'cross-run': value['workflow_run_id'] += 1
+    elif fault == 'cross-attempt': value['workflow_run_attempt'] += 1
+    elif fault == 'cross-action': value['action'] = 'recover'
+    elif fault == 'cross-repository': value['config_repository'] = 'other/config'
+    elif fault == 'unknown-field': value['private'] = 'private-fixture-value'
+    elif fault == 'missing-field': del value['config_blob_sha']
+    elif fault == 'pending-recovery': lines = ['RELAY_RESERVATION_RECOVERY=RUNTIME_PREPARED;deployment=pending']
+    elif fault == 'legacy-pair': lines.insert(0, 'RELAY_GIT_PAIR={"product_sha":"' + INSTALLED + '"}')
+    elif fault == 'legacy-readback': lines.append('RELAY_GIT_APPLY_VERIFIED={}')
+    elif fault == 'legacy-terminal': lines = [f'RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested={REQUESTED};config={CONFIG};installed={REQUESTED};installed_config={CONFIG}']
+    if fault in ['cross-run','cross-attempt','cross-action','cross-repository','unknown-field','missing-field']:
+        lines = ['RELAY_OWNER_LIFECYCLE_RESULT=' + json.dumps(value, separators=(',', ':'))]
+    result, summary = run(lines)
+    assert result.returncode != 0
+    assert '| Verified installed product | unknown |' in summary
+    assert '| Lifecycle outcome | VERIFIED |' not in summary
+    assert 'private-fixture-value' not in summary
+
+
+@pytest.mark.parametrize('workflow_fixture', ['git'], indirect=True)
+@pytest.mark.parametrize('field', ['product_repository','config_repository','config_path','product_sha',
+    'config_sha','config_blob_sha','config_sha256','operation_id','workflow_run_id','workflow_run_attempt'])
+def test_json_arrays_cannot_coerce_into_receipt_field_types(workflow_fixture, field):
+    run, _ = workflow_fixture
+    value = json.loads(receipt('git').split('=', 1)[1])
+    value[field] = [value[field]]
+    result, summary = run(['RELAY_OWNER_LIFECYCLE_RESULT=' + json.dumps(value, separators=(',', ':'))])
+    assert result.returncode != 0
+    assert '| Verified installed product | unknown |' in summary
