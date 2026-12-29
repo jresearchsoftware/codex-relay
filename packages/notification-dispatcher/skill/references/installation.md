@@ -10,7 +10,7 @@ background process or new registry is required.
 ## Project
 
 Before public distribution, use the reviewed source export as a local-directory
-registry at `REGISTRY/org.jresearch.ai/notification-dispatcher/v1.1.0/`. Obtain
+registry at `REGISTRY/org.jresearch.ai/notification-dispatcher/v1.2.0/`. Obtain
 the export from the exact accepted Git source using the existing Shared
 Publisher's tree-v1 exporter. Do not copy an ambient personal Skill as an export.
 For isolated candidate tests, use a disposable consumer and settings/home.
@@ -21,7 +21,7 @@ path. Preserve unrelated requirements, registries and project overlays.
 
 ```toml
 [requires.packages]
-"org.jresearch.ai/notification-dispatcher" = "=1.1.0"
+"org.jresearch.ai/notification-dispatcher" = "=1.2.0"
 
 [[registry]]
 name = "reviewed-notification-dispatcher"
@@ -36,7 +36,7 @@ vibe --offline --json skill install --skill notification-dispatcher --agent code
 ```
 
 The Codex project destination is `.agents/skills/notification-dispatcher/`.
-Read `SKILL.md` there explicitly and load only its sibling helper, with the digest
+Read `SKILL.md` there explicitly and load only its sibling helper and session facade, with both digests
 embedded in that selected Skill. Native install/lock/slot evidence identifies the
 package bytes; a successful projection alone does not establish client loading.
 Public Git/registry acquisition can replace the temporary local registry only
@@ -80,7 +80,7 @@ still requires the default both-scope preview and containment of both targets;
 combining it with project-only preview is rejected before native calls.
 
 Both split variants require the same verified Linux USER projection archive,
-complete source/export linkage, file inventory, helper digest and selected
+complete source/export linkage, file inventory, both runtime digests and selected
 loader checks. Linux separately performs native USER install/repeat in its
 isolated test home. Its exact verified
 Skill bytes and source/hash provenance are transported unchanged into a Windows
@@ -95,10 +95,10 @@ establishes live Desktop discovery or callbacks.
 
 User and project projections occupy separate directories. Do not rely on an
 agent's same-name precedence to choose one. Explicitly read the intended full
-`SKILL.md` path and verify its version, helper directory and embedded digest at
+`SKILL.md` path and verify its version, runtime directory and both embedded digests at
 each selection. The loader in that Skill takes the selected directory; it never
-searches HOME or falls back to another copy. Clear `nd.code` and reload when
-switching. A mismatched or unavailable helper stops that load.
+searches HOME or falls back to another copy. Clear cached code (`nd.open`, `nd.code`, `nd.session`) and reload when
+switching, after reconciling outstanding state and effects. A mismatched or unavailable helper stops that load.
 
 Automatic name-only selection between different copies is outside this
 contract. To make ordinary name discovery deterministic, keep only the chosen
@@ -111,50 +111,68 @@ the actual Windows client and explicitly loaded path separately.
 
 ## Update and rollback
 
-Before updating, reconcile any active/unknown sends and outstanding watches with
-their original native records. Registrations remain volatile; never introduce a
-subscription file. Ordinary wait timeouts, slice-budget yields, idle/no-change
-reads and nonmatching intermediate finals never expire or pause an existing
-watch. Launch the Skill's complete continuous `pump` cell and hold its returned
-running cell with `functions.wait` until it settles. Ordinary `run` slices stay
-inside that one executable pump; do not finalize a dispatcher turn while a pump
-or observing watch remains. Bind the actual current dispatcher thread/turn and
-preserve the incremental history frontier, pending commands, per-item handling
-and reply records, and explicit processed-item receipts. Ordinary idle self-reads
-are throttled to five seconds; forced entry/delivery checks retain visible
-cancel precedence. The frontier advances across completed self-tool history
-without discarding pending commands. Use handleInbox on each native item;
-malformed JSON rejects without mutation, and beginReply/settleReply prevent
-duplicate or uncertain LIST resend. Only receipt items after handling them.
-The confirmed native wait interruption
-also returns control. Empty wakes and source changes are not inbox commands.
-The copyable cells request 60-second yields, with mandatory continued waiting if the
-host returns a running cell earlier. This does not lengthen inbox backoff or
-guarantee indefinite cell lifetime or an input-delivery SLA. Provider-invisible
-queued messages may materialize only at an outer yield; the helper cannot read
-an input absent from native history. Elapsed
-time or a count of empty returns is not an error. Actual evidence/read errors
-and uncertain sends still need their documented reconciliation.
-Version 1.1.0 also recovers transient wait transport failures inside that pump,
-retaining sender/source/anchor/history identity and discarding affected wait
-cursors. Wait retry delays are 5, 10, 20, 40, then at most 60 seconds, with
-history/inbox checks about every five seconds during backoff and reset on a
-successful wait. Preserve the volatile inbox's recovery state across command
-handling; no new WATCH or repeated assignment is needed. Denied/invalid requests,
-explicit cancellation, unavailable tools, malformed results, failed reads and
-unverifiable history still need their existing error disposition. A lost
-volatile state needs manual reconciliation; automatic observation retries do
-not replay callback/LIST sends with unknown delivery.
+Before updating, reconcile active/unknown sends and outstanding watches against
+original native records. Registrations and session state remain volatile; never
+introduce a subscription file. Native runtime code is cached as strings once per
+functions runtime, not regenerated for each command or stored as live functions.
+The facade loads one complete `nd.state` snapshot per cell and preserves it after
+operations. Event keys remain bound to their original verified rows; callbacks
+and sender-scoped LIST rows keep their existing public shape.
+
+Run only the selected Skill's exact short cells. Direct model-translated
+subscribe/cancel/reject operations record handling before their local receipts;
+LIST takes a sender-scoped snapshot and receipts only after outcome/pause. Several
+explicit commands may share one arrival-ordered cell. Delivery and settlement
+select the same stable key/ID from the same once-loaded rows in each cell, including
+copy-on-load state. A cancelled event never selects another recipient. Only the
+narrow delivery method gets a send callback and records the attempt before sending.
+Unknown effects stay paused; only actual native/recipient evidence permits
+settlement or positive non-delivery reconciliation. No guessed success schema.
+
+Active sources retain long held observation cells and immediate canonical native
+interruption. Continue functions.wait on the actual running cell; no background
+execution is promised. Exact interruption saves state and ends the cell without
+a subsequent read or sleep. The next model cell drains actual pending native
+items. Timeouts, nonmatches and ordinary internal slices do not expire watches.
+The final delivery method owns the fresh pre-send inbox check; normal scans are
+throttled and identical source pages are shared only within one observation pass.
+
+Inactive-only observation deliberately returns `inactive` to the model after
+45 seconds of detected inactivity, including an active-to-inactive transition
+inside a long cell. Internal slices and retry backoff cannot renew this budget;
+clock rollback returns rather than extending it. The next actual pump invocation
+starts a fresh window and reads actual now-visible input. This owner-authorized
+30–60 s target is a provider-visibility refresh, not an inbox event, watch expiry,
+a guarantee about 1.1.0 or a delivery SLA. Inactive source rechecks use 5/10/15 s
+and independent inbox checks normally use 15 s. Those polls cannot expose a
+provider-invisible queue. The earlier five-second polling schedule did not prove
+responsiveness. Native call completion, host scheduling, model latency and later
+provider materialization remain outside the code scheduling bound. Periodic model
+re-entry is limited to this inactive-only phase; active-only native waits cap at
+120 s and mixed waits at 10 s inside the long cell.
+
+Version 1.2.0 retains #409 transient wait recovery, verified sender/source/anchor/
+history identity and affected-cursor clearing. Retry delays remain 5/10/20/40/60 s,
+with source/inbox checks about every five seconds during backoff. An already-running
+inactive deadline may return first without losing retry state. Denied/invalid or
+cancelled requests, unavailable tools, malformed results, failed reads and
+unverifiable history retain their manual reconciliation paths. Observation retries
+never replay unknown callback/LIST delivery or the original work. Lost state needs
+manual PM reconciliation before fresh registration. Do not initialize empty state
+merely because code was reloaded or a cell returned.
 A projection update does not restart the dispatcher or grant
 send permission. Choose the new reviewed package version, intentionally update
 the consumer's requirement and native lock with `vibe update`, inspect selected
 slot/version/content hash, and repeat explicit `skill install` in the same scope.
-Confirm the actual projected bytes and reload the helper. Existing protocol-1
+Confirm the complete projected inventory and both runtime digests, then reload the selected cached code. Existing protocol-1
 clients need no handshake.
 
 For rollback, restore the previous accepted consumer requirement, lock and
 complete slots together, then repeat offline `skill install` in the same scope.
-Read back version and helper digest. Preserve unrelated files and overlays.
+Read back the version, complete inventory and digests declared by that selected
+previous version: 1.2.0 has both runtime scripts, while 1.1.0 has only dispatcher.js.
+Native projection must remove obsolete owned files such as session.js when
+rolling back to a version that does not declare them. Preserve unrelated files and overlays.
 VibeVM refuses unsafe drift/collisions; diagnose the actual output rather than
 forcing an overwrite. `vibe skill uninstall --skill notification-dispatcher
 --agent codex --scope project --yes` (or `--scope user`) removes only the owned

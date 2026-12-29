@@ -18,6 +18,7 @@
         "skill/agents/openai.yaml",
         "skill/references/installation.md",
         "skill/scripts/dispatcher.js",
+        "skill/scripts/session.js",
         "vibe.toml"
       ],
       "destination": "https://github.com/jrs-vibevm/org.jresearch.ai.notification-dispatcher.git",
