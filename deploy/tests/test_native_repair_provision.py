@@ -37,6 +37,15 @@ def first_pool(monkeypatch):
         if selection['fault']=='ownership':raise pool.PoolError('ownership conflict')
         return {'status':'PASS'}
     monkeypatch.setattr(pool,'installation_plan',plan)
+    # This unit isolates the observer and owner-plan boundary. Protected helper
+    # ancestry is proved separately by Binding and the installed qualifier;
+    # an ordinary contributor's source checkout is not a root installation.
+    import source_verification
+    def selected_template(path,**options):
+        assert path==ROOT/'deploy/ansible/roles/relay_runner/templates/relay-managed-pool.service.j2'
+        assert options=={'boundary':ROOT}
+        return path.read_bytes(),None
+    monkeypatch.setattr(source_verification,'protected_read',selected_template)
     state=SimpleNamespace(read=lambda:selection['state'])
     github=SimpleNamespace(runners=lambda:selection['remote'])
     return binding,contract,state,host,github,selection
