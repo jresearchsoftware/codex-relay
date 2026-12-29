@@ -420,11 +420,9 @@ def test_site_stages_source_before_native_accounts_and_selects_current_after_ful
     owner = next(i for i, task in enumerate(post) if task.get('ansible.builtin.include_role', {}).get('tasks_from') == 'production-local-apply.yml')
     assert pool < owner < selected
     assert all(task['when'] == "relay_native_phase == 'apply'" or "relay_native_phase == 'apply'" in task['when'] for task in post)
-    # Native transition owns live endpoint observation/activation after these
-    # roles have materialized the final broker/account/service inputs.
-    engine = (ROOT / 'deploy/native_installation.py').read_text()
-    assert engine.index("backend('stage')") < engine.index("print(preflight_pool") < engine.index("'action': 'prepare'")
-    assert engine.index("'action': 'prepare'") < engine.index("backend('apply')") < engine.index("'action': 'activate'") < engine.index("'action': 'complete'")
+    # Actual engine ordering and refusal are exercised in test_pool_preflight;
+    # first-provision continuation has its own verified no-backend path. Text
+    # position cannot establish control-flow ordering across those branches.
 
 
 @pytest.mark.parametrize('directory_index',range(4))

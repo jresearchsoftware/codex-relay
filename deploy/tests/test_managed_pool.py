@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 from types import SimpleNamespace
 
 import pytest
@@ -181,6 +182,26 @@ def test_foreign_remote_beyond_capacity_refuses_before_creating_primary_or_state
         pool.reconcile(contract,state,github,host)
     assert state.value is None and state.writes==[] and host.mutations==[] and host.services==set()
     assert github.tokens==github.label_mutations==[] and github.values=={999:foreign}
+
+
+@pytest.mark.skipif(os.geteuid()!=0,reason='actual protected root ancestry and modes')
+@pytest.mark.parametrize('damage',['none','unsafe-parent','alias','dangling','file-parent'])
+def test_optional_state_observes_missing_root_without_creating_or_trusting_unsafe_ancestors(damage):
+    with tempfile.TemporaryDirectory(prefix='relay-pool-optional-',dir='/run') as name:
+        root=Path(name)
+        parent=root/'planned'
+        if damage=='unsafe-parent':parent.mkdir(mode=0o777);parent.chmod(0o777)
+        elif damage=='alias':parent.symlink_to(root)
+        elif damage=='dangling':parent.symlink_to(root/'nonexistent')
+        elif damage=='file-parent':parent.write_text('unrelated fixture')
+        pending=parent/'unmaterialized-pool'
+        before=sorted(path.name for path in root.iterdir())
+        if damage=='none':
+            assert pool.read_optional_state(pending) is None
+        else:
+            with pytest.raises((pool.PoolError,NotADirectoryError)):
+                pool.read_optional_state(pending)
+        assert sorted(path.name for path in root.iterdir())==before and not pending.exists()
 
 
 def test_public_capacity_is_one_scalar_and_internal_recovery_routes_stay_stable():

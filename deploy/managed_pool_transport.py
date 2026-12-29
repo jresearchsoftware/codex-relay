@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from types import SimpleNamespace
 
 from managed_pool import require
 from ansible_transport import TargetProcess
@@ -103,7 +104,7 @@ try:
     pool.require(payload['action'] == 'preflight', 'ACTION_UNSUPPORTED')
     github.qualify(contract, maintenance_reader=payload.get('maintenanceReader'))
     from pathlib import Path
-    if pool.State(Path('/var/lib/codex-relay-pools') / contract['name']).read() is None:
+    if pool.read_optional_state(Path('/var/lib/codex-relay-pools') / contract['name']) is None:
         pool.require_absent_remote_members(contract, github.runners())
     print('MANAGED_POOL_PREFLIGHT=PASS')
 except Exception as error:
@@ -210,7 +211,8 @@ def preflight_pool(target, key, config, guard=None, *, local=False, extra_guard=
         from pool_authorization import installation_authorization
         contract = pool.pool_contract(config)
         pool.maintenance_reader_source(contract, maintenance_reader)
-        state = pool.State(Path('/var/lib/codex-relay-pools') / contract['name'])
+        state_root = Path('/var/lib/codex-relay-pools') / contract['name']
+        state = SimpleNamespace(read=lambda: pool.read_optional_state(state_root))
         intent = (state.read() or {}).get('maintenance')
         if repair_binding is not None:
             repair_binding.unchanged()

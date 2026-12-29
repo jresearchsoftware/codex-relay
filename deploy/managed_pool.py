@@ -185,6 +185,18 @@ class State:
             temporary.unlink(missing_ok=True)
 
 
+def read_optional_state(root):
+    """Observe a fresh uncreated pool without overlooking existing ancestors."""
+    root = Path(root)
+    missing = False
+    for parent in [root, *root.parents]:
+        try:
+            protected(parent, directory=True)
+        except FileNotFoundError:
+            missing = True
+    return None if missing else State(root).read()
+
+
 class GitHub:
     def __init__(self, token, organization):
         self.token, self.organization = token, organization
