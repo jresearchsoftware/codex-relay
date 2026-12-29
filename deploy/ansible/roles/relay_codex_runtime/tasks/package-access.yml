@@ -7,9 +7,9 @@
            '{{ relay_codex_package_home }}',
            '{{ (relay_codex_package_install_dir if relay_codex_install_needed | default(false) | bool else relay_codex_install_dir) }}/codex',
            '{{ relay_codex_cli_version }}',
-           '{{ "normalize" if relay_codex_install_needed | default(false) | bool else "check" }}']
+           '{{ "normalize" if relay_codex_install_needed | default(false) | bool and relay_prepared_codex_package | default("") | length == 0 else "check" }}']
   register: relay_codex_package_qualified
-  changed_when: relay_codex_install_needed | default(false) | bool
+  changed_when: relay_codex_install_needed | default(false) | bool and relay_prepared_codex_package | default('') | length == 0
 
 - name: Publish the same fixed CLI entrypoint to the qualified immutable payload
   ansible.builtin.file:

@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 
 import pytest
@@ -115,6 +116,40 @@ def test_root_probes_reject_mutated_payload(package):
     os.chown(auxiliary, 65534, 65534)
     with pytest.raises(ValueError, match='CODEX_PACKAGE_LINK_UNSAFE'):
         guard.qualify(home, command, '0.160.0')
+
+
+def test_actual_package_access_role_checks_already_normalized_preflight_promotion(package):
+    if not shutil.which('ansible-playbook'):
+        pytest.skip('requires Ansible for source task execution')
+    root,home,_,command,binary,_=package
+    binary.write_text('#!/bin/sh\nprintf "codex-cli 0.160.0\\n"\n')
+    binary.chmod(0o755)
+    guard.qualify(home,command,'0.160.0',normalize=True)
+    sys.path.insert(0,str(ROOT.parent))
+    from native_preflight import promote_cli
+    staged=root/'prepared'
+    shutil.copytree(home,staged/'package-home')
+    (staged/'package-bin').mkdir()
+    (staged/'package-bin/codex').symlink_to(staged/'package-home'/binary.relative_to(home))
+    target=root/'promoted-install'
+    promote_cli(staged,target,ROOT.parent.parent,'0.160.0')
+    actual=target/'codex-runtime'
+    assert stat.S_IMODE((actual/'package-home').stat().st_mode)==0o755
+    play=root/'promoted-package.yml'
+    play.write_text(yaml.safe_dump([{'hosts':'localhost','connection':'local','gather_facts':False,
+        'vars':{'ansible_python_interpreter':'/usr/bin/python3','relay_codex_cli_version':'0.160.0',
+            'relay_codex_package_home':str(actual/'package-home'),
+            'relay_codex_package_install_dir':str(actual/'package-bin'),
+            'relay_codex_install_dir':str(actual/'bin'),'relay_codex_binary_path':str(actual/'bin/codex'),
+            'relay_codex_install_needed':True,'relay_prepared_codex_package':str(staged),
+            'relay_codex_user':'root','relay_codex_home':str(root/'private-home')},
+        'tasks':[{'ansible.builtin.include_role':{'name':'relay_codex_runtime','tasks_from':'package-access'}}]}]))
+    for _ in range(2):
+        result=subprocess.run(['ansible-playbook','-i','localhost,',str(play)],capture_output=True,text=True,
+            timeout=60,env={**os.environ,'ANSIBLE_ROLES_PATH':str(ROOT/'roles'),'ANSIBLE_NOCOLOR':'1'})
+        assert result.returncode==0,result.stdout+result.stderr
+        assert 'changed=0' in result.stdout
+        guard.qualify(actual/'package-home',actual/'bin/codex','0.160.0')
 
 
 def test_source_runtime_reconciliation_preserves_arg0_alias_targets_on_repeated_apply(package):
