@@ -14,6 +14,7 @@ import re
 import stat
 import subprocess
 import sys
+import time
 
 if __name__ == '__main__':
     sys.dont_write_bytecode = True
@@ -227,6 +228,14 @@ def native_targets(context):
                 # caller; a newly prepared inactive service stays inactive.
                 continue
             candidate = {'nativeSocket': target['socketPath'], 'node': '/usr/bin/node'}
+            proxy = '/run/' + namespace + '-owner-app-server/control.sock'
+            if (os.geteuid() == 0 and environment.get('ownerAppServerProxy') is True
+                    and target['socketPath'] == proxy
+                    and service(namespace + '-owner-app-server-proxy.socket').get('ActiveState') in ['inactive', 'failed']):
+                # The root-only maintenance observer can inspect the exact
+                # existing upstream owned by this managed proxy without starting
+                # a deliberately stopped listener or changing daemon authority.
+                candidate['nativeSocket'] = '/root/.codex/app-server-control/app-server-control.sock'
             if target.get('codexHome'):
                 candidate['codexHome'] = target['codexHome']
             if not any(item['nativeSocket'] == candidate['nativeSocket'] or
@@ -346,6 +355,24 @@ def verify(context):
     return {'status': 'NATIVE_RUNTIME_VERIFIED', 'revision': context['revision']}
 
 
+def desired_service_intent(retained, config):
+    """Keep old maintenance intent while honoring explicit first provision.
+
+    The proxy's original public contract activates a newly configured listener.
+    A previously configured listener instead retains actual stopped/enabled
+    intent across maintenance. Standard activation remains owner-controlled.
+    """
+    from native_operation import validate
+    validate(retained)
+    result = {unit: dict(value) for unit, value in retained['previousActive'].items()}
+    socket = config['environment']['namespace'] + '-owner-app-server-proxy.socket'
+    previous = json.loads(retained['previousConfig']) if retained['previousConfig'] is not None else {}
+    if (socket in result and config['environment'].get('ownerAppServerProxy') is True
+            and previous.get('environment', {}).get('ownerAppServerProxy') is not True):
+        result[socket] = {'active': True, 'enabled': True}
+    return result
+
+
 def verify_preserved_services(context, retained, *, remote_runners=None):
     """Repair and its archive readback retain the same original service intent.
 
@@ -365,7 +392,7 @@ def verify_preserved_services(context, retained, *, remote_runners=None):
             and production in retained['previousActive'], 'PRODUCTION_SERVICE_INTENT_UNPROVEN')
     relevant = {production, namespace + '-app-server.service', namespace + '-app-server-control.socket',
                 namespace + '-owner-app-server-proxy.socket'}
-    for unit, intent in retained['previousActive'].items():
+    for unit, intent in desired_service_intent(retained, context['config']).items():
         if unit not in relevant:
             continue
         observed = service(unit)
@@ -395,11 +422,27 @@ def verify_preserved_services(context, retained, *, remote_runners=None):
             'PRODUCTION_REGISTRATION_OR_REMOTE_READINESS_UNPROVEN')
     matches = [row for row in remote_runners if row.get('id') == registration or row.get('name') == member['name']]
     require(len(matches) == 1 and matches[0].get('id') == registration
-        and matches[0].get('name') == member['name'] and matches[0].get('status') == 'online'
+        and matches[0].get('name') == member['name']
         and isinstance(matches[0].get('labels'), list)
         and set(values['relay_runner_labels']) <= {row.get('name') for row in matches[0]['labels'] if isinstance(row, dict)},
+        'PRODUCTION_REGISTRATION_OR_REMOTE_READINESS_UNPROVEN')
+    require(matches[0].get('status') == 'online',
         'PRODUCTION_RUNNER_READINESS_UNPROVEN')
     return {'production': 'verified-active', 'serviceIntent': 'verified'}
+
+
+def wait_preserved_services(context, retained, remote_read, *, timeout=30,
+                            now=time.monotonic, wait=time.sleep):
+    """Observe a restarted Production listener becoming online without restart."""
+    from native_operation import NativeOperationError
+    deadline = now() + timeout
+    while True:
+        try:
+            return verify_preserved_services(context, retained, remote_runners=remote_read())
+        except NativeOperationError as error:
+            if error.code != 'NATIVE_OPERATION_PRODUCTION_RUNNER_READINESS_UNPROVEN' or now() >= deadline:
+                raise
+            wait(min(1, max(0, deadline - now())))
 
 
 def main(arguments=None):

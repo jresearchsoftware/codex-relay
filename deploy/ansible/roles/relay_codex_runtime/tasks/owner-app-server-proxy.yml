@@ -40,6 +40,7 @@
           - '{{ relay_general_runner_user }}'
       check_mode: false
       changed_when: false
+      when: not ansible_check_mode | bool or relay_dispatch_identity_materialized | default(true) | bool
 
     - name: Inspect the stable owner App Server socket without changing private paths
       ansible.builtin.stat:
@@ -65,12 +66,14 @@
       loop: [socket, service]
       register: owner_proxy_templates
 
-    - name: Start the owner proxy listener and reload a changed unit
+    - name: Converge the original owner proxy listener intent and reload a changed unit
       ansible.builtin.systemd:
         name: '{{ relay_namespace }}-owner-app-server-proxy.socket'
         daemon_reload: '{{ owner_proxy_templates.changed }}'
-        enabled: true
-        state: '{{ "restarted" if owner_proxy_templates.changed else "started" }}'
+        enabled: '{{ relay_owner_app_server_proxy_enabled_intent | default(true) | bool }}'
+        state: >-
+          {{ ("restarted" if owner_proxy_templates.changed else "started")
+             if relay_owner_app_server_proxy_active_intent | default(true) | bool else "stopped" }}
       when: not ansible_check_mode | bool
 
 - name: Revoke access to the owner App Server on explicit disable

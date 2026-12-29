@@ -475,6 +475,11 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                         print('RELAY_NATIVE_PROGRESS=pool-' + action + ';target=' + revision, flush=True)
                         pool_maintenance(action, operation_id, reader)
                 values['relay_native_operation'] = operation
+                from native_maintenance import desired_service_intent
+                proxy = desired_service_intent(operation, config).get(namespace + '-owner-app-server-proxy.socket')
+                if proxy is not None:
+                    values['relay_owner_app_server_proxy_active_intent'] = proxy['active']
+                    values['relay_owner_app_server_proxy_enabled_intent'] = proxy['enabled']
                 observe_failure_state(phase='repair-apply' if repairing else 'apply')
                 print('RELAY_NATIVE_PROGRESS=apply;target=' + revision, flush=True)
                 if reservation_preparation:
@@ -511,10 +516,12 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                         observe_failure_state(phase='pool-' + action)
                         pool_maintenance(action, operation_id)
                 else:
+                    observe_failure_state(phase='pool-reconcile')
                     reconcile_pool(target, key, config, revision, guard, extra_guard=pool_guard,
                                    config_digest=config_sha)
                 if repairing:
                     from native_repair import verify_result
+                    observe_failure_state(phase='repair-final-verification')
                     verify_result(repair_binding, pending=True, apps_verified=True)
                 observe_failure_state(phase='completion')
                 require(target_command(['/usr/bin/python3', '-I', source + '/deploy/native_transition.py'],

@@ -289,10 +289,17 @@ disabled Broker makes no functional App-access claim. Final exact installed/raw
 configuration, App Server and runner proof precedes terminal success.
 Previously-active Production also needs its actual service identity/process,
 matching existing registration and online configured runner readback using the
-existing organization-runner read authority. An intentionally inactive or
+existing organization-runner read authority. A restarted Production listener has
+a bounded 30-second readiness observation without another restart. An intentionally inactive or
 unregistered Production Runner stays inactive; Repair acquires no registration
 authority. Archive-only readback verifies the same retained Standard, proxy,
 Production and pool service intent even after the canonical pending file is gone.
+An already configured owner proxy preserves its observed active/enabled intent;
+first provision retains the normal enabled/active setup behavior. When that
+managed proxy was deliberately stopped, root maintenance observes its exact
+existing owner-daemon upstream with the configured home. This verifies owner-daemon
+health and preserved proxy state, without claiming that the stopped proxy is available.
+An active or foreign endpoint keeps its configured transport and cannot fall back.
 
 `RELAY_REPAIR_PENDING` identifies the new correction UUID, failed UUID and exact
 pair. After interruption, inspect it and repeat the same authorized command with
