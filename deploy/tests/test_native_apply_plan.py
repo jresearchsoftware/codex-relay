@@ -80,11 +80,21 @@ def test_runner_resource_changes_select_separate_administrative_maintenance(pair
     assert plan['kind'] == 'runner-maintenance' and 'runner' in plan['components']
 
 
-def test_unknown_service_input_keeps_the_complete_service_path(pair):
+def test_unknown_service_input_keeps_the_complete_installation_path(pair):
     old, new = pair
     write(new, 'deploy/new-common-module.py', 'new')
     plan = planning.select(old, new)
-    assert plan['components'] == planning.SERVICE_COMPONENTS and plan['idleRequired']
+    assert plan['components'] == planning.COMPONENTS and plan['idleRequired']
+
+
+@pytest.mark.parametrize('path', ['deploy/ansible/group_vars/all.yml',
+                                'deploy/ansible/tasks/managed-pool-member.yml'])
+def test_shared_runner_inputs_cannot_skip_runner_rendering_or_maintenance(pair, path):
+    old, new = pair
+    write(old, path, 'relay_runner_exec_start: "{{ relay_runner_root }}/run.sh"\n')
+    write(new, path, 'relay_runner_exec_start: "{{ relay_runner_root }}/run.sh --changed"\n')
+    plan = planning.select(old, new)
+    assert plan['kind'] == 'runner-maintenance' and 'runner' in plan['components']
 
 
 def test_broker_code_change_advances_its_own_loaded_source(pair):

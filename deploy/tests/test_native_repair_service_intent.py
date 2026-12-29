@@ -67,6 +67,20 @@ def test_intentionally_inactive_standard_and_unregistered_production_stay_inacti
         'production':'preserved-inactive','serviceIntent':'verified'}
 
 
+def test_ordinary_schema_two_and_repair_schema_three_keep_separate_authority(record,monkeypatch):
+    context,repair,_=contour(record,monkeypatch,standard=False)
+    ordinary=json.loads(repair['repair']['failedRecordRaw'])
+    ordinary_context={**context,'revision':ordinary['target_head']}
+    assert maintenance.verify_ordinary_services(ordinary_context,ordinary)=={
+        'production':'preserved-inactive','serviceIntent':'verified'}
+    with pytest.raises(ValueError,match='REPAIR_SERVICE_INTENT_BINDING_UNPROVEN'):
+        maintenance.verify_preserved_services(ordinary_context,ordinary)
+    with pytest.raises(ValueError,match='ORDINARY_SERVICE_INTENT_BINDING_UNPROVEN'):
+        maintenance.verify_ordinary_services(context,repair)
+    # Neither readback fabricates another pending record.
+    assert not record.exists()
+
+
 @pytest.mark.parametrize('fault',[None,'stopped','wrong-user','unregistered','offline','foreign-registration'])
 def test_preserved_active_production_needs_actual_service_identity_registration_and_readiness(record,monkeypatch,fault):
     context,value,states=contour(record,monkeypatch,production=True)

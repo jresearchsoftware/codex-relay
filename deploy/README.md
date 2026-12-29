@@ -503,8 +503,10 @@ unrelated peer jobs remain eligible and running. Compatible refresh jobs use
 that same primary, and direct pool writers retain their existing pool mutex.
 
 Accepted Preflight compares verified installed and selected source/configuration
-and checks current health. It selects affected roles; unknown service inputs
-retain the complete service path. A changed Native consumer project setting is
+and checks current health. It selects affected roles; unknown shared inputs
+retain the complete installation path, including Runner maintenance through the
+administrator route. They cannot silently skip a Production Runner default or
+an indirect member-template dependency. A changed Native consumer project setting is
 published by that configuration's own task. An identical or provenance-only
 change republishes the exact raw snapshot, locator and current operation's
 receipt without reconfiguring unrelated services. Matching PIDs or earlier

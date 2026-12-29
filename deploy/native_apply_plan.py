@@ -1,7 +1,7 @@
 """Conservative Native Apply selection from verified releases and live readback.
 
 This is a small role allowlist, not a second installer. Unknown inputs retain
-the full service path. Runner resources have their own administrative path;
+the full installation path. Runner resources have their own administrative path;
 ordinary Apply never repairs a runner while its lifecycle job is executing.
 """
 import copy
@@ -60,7 +60,10 @@ def select(original, selected):
                       'deploy/ansible/tasks/managed-pool.yml']:
             components.add('runner')
         else:
-            components.update(SERVICE_COMPONENTS)
+            # A shared defaults/playbook/helper input can change Production or
+            # General Runner rendering outside the physical pool unit template.
+            # Its absence from a component allowlist is no unchanged proof.
+            components.update(COMPONENTS)
     old_values, new_values = compile_inputs(original['config']), compile_inputs(selected['config'])
     values = {key for key in old_values.keys() | new_values.keys()
               if old_values.get(key) != new_values.get(key)}
@@ -69,9 +72,7 @@ def select(original, selected):
     if values and values <= {'relay_native_consumer', 'relay_repository_app_server_targets'}:
         components.add('consumer')
     elif values:
-        components.update(SERVICE_COMPONENTS)
-        if any('runner' in key for key in values):
-            components.add('runner')
+        components.update(COMPONENTS)
     old_config, new_config = copy.deepcopy(original['config']), copy.deepcopy(selected['config'])
     old_config['source'].pop('revision', None)
     new_config['source'].pop('revision', None)
@@ -173,7 +174,7 @@ def verify_pool(config, source, *, workflow=None, token=None, retained=None):
         require(verify_runner_reservation(token=token, workflow_run=workflow, holders=holders) is not None,
                 'ORDINARY_PRIMARY_TRANSPORT_UNPROVEN')
     if retained is not None:
-        from native_maintenance import installed, verify_preserved_services
+        from native_maintenance import installed, verify_ordinary_services
         context = installed('/opt/' + config['environment']['namespace'] + '/current/reviewed-source')
-        verify_preserved_services(context, retained, remote_runners=remote)
+        verify_ordinary_services(context, retained, remote_runners=remote)
     return {'status': 'NATIVE_UNCHANGED_POOL_VERIFIED'}

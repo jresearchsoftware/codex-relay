@@ -403,11 +403,24 @@ def verify_preserved_services(context, retained, *, remote_runners=None):
     for new registration authority. General members retain their pool verifier.
     """
     from native_operation import validate
-    from config import compile_inputs
-    from managed_pool import Host
     validate(retained)
     require(retained['schemaVersion'] == '3' and retained['target_head'] == context['revision'],
             'REPAIR_SERVICE_INTENT_BINDING_UNPROVEN')
+    return _verify_service_intent(context, retained, remote_runners=remote_runners)
+
+
+def verify_ordinary_services(context, retained, *, remote_runners=None):
+    """Ordinary Apply uses its schema-2 snapshot, never Repair authority."""
+    from native_operation import validate
+    validate(retained)
+    require(retained['schemaVersion'] == '2' and retained['target_head'] == context['revision'],
+            'ORDINARY_SERVICE_INTENT_BINDING_UNPROVEN')
+    return _verify_service_intent(context, retained, remote_runners=remote_runners, prefix='ORDINARY')
+
+
+def _verify_service_intent(context, retained, *, remote_runners, prefix='REPAIR'):
+    from config import compile_inputs
+    from managed_pool import Host
     namespace = context['install'].name
     values = compile_inputs(context['config'])
     production = context['manifest'].get('nativeServices', {}).get('productionRunner')
@@ -422,13 +435,13 @@ def verify_preserved_services(context, retained, *, remote_runners=None):
         if intent['active']:
             require(observed.get('ActiveState') == 'active' and (not unit.endswith('.service')
                 or re.fullmatch('[1-9][0-9]*', observed.get('MainPID', '')) is not None),
-                'REPAIR_PRESERVED_ACTIVE_SERVICE_UNPROVEN')
+                prefix + '_PRESERVED_ACTIVE_SERVICE_UNPROVEN')
         else:
             require(observed.get('LoadState') == 'not-found' or observed.get('ActiveState') in ['inactive', 'failed']
                 and observed.get('MainPID', '0') == observed.get('ControlPID', '0') == '0',
-                'REPAIR_PRESERVED_INACTIVE_SERVICE_CHANGED')
+                prefix + '_PRESERVED_INACTIVE_SERVICE_CHANGED')
         require((observed.get('UnitFileState') in ['enabled', 'enabled-runtime']) is intent['enabled'],
-                'REPAIR_PRESERVED_ENABLEMENT_CHANGED')
+                prefix + '_PRESERVED_ENABLEMENT_CHANGED')
     if not retained['previousActive'][production]['active']:
         return {'production': 'preserved-inactive', 'serviceIntent': 'verified'}
     observed = service(production)

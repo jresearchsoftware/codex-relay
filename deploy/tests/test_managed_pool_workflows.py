@@ -98,6 +98,7 @@ def installed_runtime(tmp_path):
     (source / '.relay-source.json').write_text(json.dumps({'revision': HEAD}))
     compatibility = source / 'deploy/workflows/contract.json'
     shutil.copyfile(ROOT / 'deploy/workflows/contract.json', compatibility)
+    shutil.copyfile(ROOT / 'deploy/installation-contract.json', source / 'deploy/installation-contract.json')
     identity_stub = tmp_path / 'id-fixture'
     identity_stub.write_text('#!/bin/sh\nset -eu\nprintf \'%s\\n\' "$FIXTURE_USER"\n')
     identity_stub.chmod(0o755)
@@ -112,7 +113,7 @@ def installed_runtime(tmp_path):
         'request=sys.argv[-1]\n'
         'if control.get("receipt",True):\n'
         ' if request.startswith("diagnose:"):print(\'RELAY_NATIVE_DIAGNOSIS={"runtime":"native","revision":"' + HEAD + '"}\')\n'
-        ' elif request.startswith("git-result-v1:"):print(control["terminal"])\n'
+        ' elif request.startswith(("git-result-v1:","git-available-v1:")):print(control["terminal"])\n'
         ' else:print("RELAY_OWNER_LIFECYCLE_RESULT=VERIFIED;requested=' + HEAD + ';installed=' + HEAD + '")\n'
         'sys.exit(control.get("exit",0))\n')
     sudo_stub.chmod(0o755)
@@ -165,7 +166,7 @@ def test_all_six_general_members_execute_native_apply_and_recover_transport(inst
                 '-n', '/usr/local/sbin/codex-relay-owner-lifecycle', action + ':' + HEAD + ':' + CONSUMER_HEAD]}]
 
 
-def test_private_git_actions_include_explicit_recover_through_each_existing_member(installed_runtime):
+def test_private_git_actions_use_primary_and_keep_explicit_original_recover(installed_runtime):
     execute, _ = installed_runtime
     value = private_git_configuration()
     workflow = yaml.safe_load(workflow_projection.render_deployment(
@@ -174,28 +175,30 @@ def test_private_git_actions_include_explicit_recover_through_each_existing_memb
     selected = step(workflow)
     selector = workflow['jobs']['lifecycle']['runs-on']
     selectors = json.loads(selector.split("fromJSON('", 1)[1].split("')", 1)[0])
-    assert selectors['ordinary'] == {'group': value['environment']['generalRunner']['group'], 'labels': [
-        'self-hosted', 'Linux', 'X64', config.general_pool_label(value)]}
-    assert selectors['recover'] == {**selectors['ordinary'], 'labels': [
-        *selectors['ordinary']['labels'], config.execution_slot_label(value, value['consumer']['executionSlots'][0])]}
+    assert selectors['ordinary'] == selectors['recover'] == {
+        'group': value['environment']['generalRunner']['group'], 'labels': [
+        'self-hosted', 'Linux', 'X64', config.general_pool_label(value),
+        config.execution_slot_label(value, value['consumer']['executionSlots'][0])]}
     for member in value['consumer']['executionSlots'][:6]:
         for action in ['apply', 'recover']:
             result = execute(selected, member['runnerName'], member['runnerUser'],
                              GITHUB_RUN_ID='31', RELAY_LIFECYCLE_ACTION=action,
                              RELAY_GIT_TOKEN='synthetic-private-workflow-token')
-            if action == 'recover' and member['id'] != 'primary':
+            if member['id'] != 'primary':
                 assert result.returncode != 0 and calls(result) == []
-                assert 'RELAY_RECOVERY_PRIMARY_TRANSPORT_REQUIRED' in result.stderr
+                assert ('RELAY_RECOVERY_PRIMARY_TRANSPORT_REQUIRED' if action == 'recover'
+                        else 'RELAY_AVAILABLE_APPLY_HELPER_UPGRADE_REQUIRED') in result.stderr
                 continue
             assert result.returncode == 0, result.stderr
             assert calls(result) == [{'kind': 'lifecycle', 'slot': None, 'args': [
                 '-n', '/usr/local/sbin/codex-relay-owner-lifecycle',
-                'git-result-v1:' + action + ':' + HEAD + ':' + CONSUMER_HEAD + ':31:2']}]
+                ('git-available-v1:' if action == 'apply' else 'git-result-v1:')
+                + action + ':' + HEAD + ':' + CONSUMER_HEAD + ':31:2']}]
             assert 'synthetic-private-workflow-token' not in result.stdout + result.stderr
 
 
 @pytest.mark.parametrize('capacity', [1, 4, 6, 32])
-def test_opt_in_reservation_projects_the_same_members_for_apply_and_recover(capacity):
+def test_opt_in_reservation_keeps_only_recover_holders_and_apply_on_primary(capacity):
     value = private_git_configuration(capacity, reservation=True)
     workflow = yaml.safe_load(workflow_projection.render_deployment(value, HEAD, ROOT)[workflow_projection.PRODUCTION])
     jobs = workflow['jobs']
@@ -204,20 +207,22 @@ def test_opt_in_reservation_projects_the_same_members_for_apply_and_recover(capa
     specification = json.loads(selector.split("fromJSON('", 1)[1].split("')", 1)[0])
     slots = value['consumer']['executionSlots'][:capacity]
     assert specification['apply'] == specification['recover']
-    assert specification['apply']['labels'] == [*specification['ordinary']['labels'],
-                                               config.execution_slot_label(value, slots[0])]
+    shared_labels = ['self-hosted', 'Linux', 'X64', config.general_pool_label(value)]
+    assert specification['apply']['labels'] == [*shared_labels, config.execution_slot_label(value, slots[0])]
+    assert specification['ordinary'] == specification['apply']
     assert "inputs.action == 'apply' && 'apply' || inputs.action == 'recover' && 'recover' || 'ordinary'" in selector
     if capacity > 1:
         reserve = jobs['reserve']
         assert reserve['name'] == 'Reserve General runner ${{ matrix.slot }}'
-        assert "(inputs.action == 'apply' || inputs.action == 'recover')" in reserve['if']
+        assert "inputs.action == 'recover'" in reserve['if']
+        assert "inputs.action == 'apply'" not in reserve['if']
         assert reserve['strategy']['fail-fast'] is False and reserve['permissions'] == {'actions': 'read'}
         assert reserve['timeout-minutes'] == 245
         assert reserve['runs-on'] == '${{ fromJSON(matrix.runs_on) }}'
         assert [member['slot'] for member in reserve['strategy']['matrix']['include']] == [slot['id'] for slot in slots[1:]]
         for member, slot in zip(reserve['strategy']['matrix']['include'], slots[1:]):
             assert json.loads(member['runs_on']) == {**specification['ordinary'], 'labels': [
-                *specification['ordinary']['labels'], config.execution_slot_label(value, slot)]}
+                *shared_labels, config.execution_slot_label(value, slot)]}
         assert reserve['steps'][0]['env']['RELAY_HOLDER_SLOT'] == '${{ matrix.slot }}'
     assert workflows(value) == workflows(private_git_configuration(capacity))
 
@@ -237,7 +242,7 @@ const github = { repository, event_name: 'workflow_dispatch', actor: owner, trig
 for (const action of ['apply', 'recover']) {
   const inputs = {action};
   for (const name of ['lifecycle', 'reserve']) {
-    assert.equal(evaluate(workflow.jobs[name].if, github, inputs), true, `${name}:${action}`);
+    assert.equal(evaluate(workflow.jobs[name].if, github, inputs), name === 'lifecycle' || action === 'recover', `${name}:${action}`);
     for (const changed of [{repository:'foreign/config'}, {event_name:'push'},
       {event_name:'pull_request'}, {event_name:'pull_request_target'}, {actor:'foreign'},
       {triggering_actor:'foreign'}, {ref:'refs/heads/candidate'}, {ref:'refs/tags/main'}]) {
@@ -280,21 +285,24 @@ def test_opt_in_apply_and_recover_check_primary_and_installed_capability_before_
     selected, = workflow['jobs']['lifecycle']['steps']
     members = value['consumer']['executionSlots'][:6]
     installation = workflow_contract.parent.parent / 'installation-contract.json'
-    for capable in [False, True]:
-        capabilities = ['git-desired-v1'] + (['managed-pool-reservation-v1'] if capable else [])
+    for mode in ['none', 'reservation-only', 'ordinary']:
+        capabilities = ['git-desired-v1'] + (['managed-pool-reservation-v1'] if mode != 'none' else [])
+        if mode == 'ordinary':capabilities.append('native-available-apply-v1')
         installation.write_text(json.dumps({'schemaVersion': 1, 'capabilities': capabilities}))
         for member in members:
             result = execute(selected, member['runnerName'], member['runnerUser'], GITHUB_RUN_ID='731',
                              GITHUB_RUN_ATTEMPT='2', RELAY_LIFECYCLE_ACTION=action,
                              RELAY_GIT_TOKEN='synthetic-fresh-workflow-token')
-            if capable and member['id'] == 'primary':
+            if mode != 'none' and (action == 'recover' or mode == 'ordinary') and member['id'] == 'primary':
                 assert result.returncode == 0, result.stderr
                 assert calls(result) == [{'kind': 'lifecycle', 'slot': None, 'args': [
                     '-n', '/usr/local/sbin/codex-relay-owner-lifecycle',
-                    'git-result-v1:' + action + ':' + HEAD + ':' + CONSUMER_HEAD + ':731:2']}]
+                    ('git-available-v1:' if action == 'apply' else 'git-result-v1:')
+                    + action + ':' + HEAD + ':' + CONSUMER_HEAD + ':731:2']}]
             else:
                 assert result.returncode != 0 and calls(result) == []
                 expected = ('RELAY_RECOVERY_PRIMARY_TRANSPORT_REQUIRED' if action == 'recover' and member['id'] != 'primary'
+                            else 'RELAY_AVAILABLE_APPLY_HELPER_UPGRADE_REQUIRED' if mode == 'reservation-only' and member['id'] == 'primary'
                             else 'RELAY_POOL_RESERVATION_RUNTIME_UNQUALIFIED')
                 assert expected in result.stderr
             assert 'synthetic-fresh-workflow-token' not in result.stdout + result.stderr
@@ -313,7 +321,9 @@ def test_fresh_reservation_never_calls_helper_with_missing_or_invalid_runtime_co
     workflow = yaml.safe_load(workflow_projection.render_deployment(value, HEAD, ROOT)[workflow_projection.PRODUCTION])
     selected, = workflow['jobs']['lifecycle']['steps']
     installation = workflow_contract.parent.parent / 'installation-contract.json'
-    if fault != 'missing-file':
+    if fault == 'missing-file':
+        installation.unlink()
+    else:
         invalid = ('{' if fault == 'invalid-json' else json.dumps({'schemaVersion': 2 if fault == 'schema' else 1,
             'capabilities': 'managed-pool-reservation-v1' if fault == 'capabilities' else ['managed-pool-reservation-v1']}))
         installation.write_text(invalid)

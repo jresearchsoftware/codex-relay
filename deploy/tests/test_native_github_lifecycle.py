@@ -413,7 +413,11 @@ def test_site_stages_source_before_native_accounts_and_selects_current_after_ful
     assert roles == ['relay_artifacts', 'relay_base', 'relay_runtime', 'relay_codex_runtime',
                      'relay_native_github', 'relay_runner']
     assert 'when' not in apply['roles'][0]
-    assert all(role['when'] == "relay_native_phase == 'apply'" for role in apply['roles'][1:])
+    components = ['base', 'runtime', 'cli', 'broker', 'runner']
+    assert all(role['when'] == "relay_native_phase == 'apply' and '" + component + "' in relay_native_components"
+               for role, component in zip(apply['roles'][1:], components))
+    defaults = yaml.safe_load((ROOT / 'deploy/ansible/group_vars/all.yml').read_text())
+    assert set(defaults['relay_native_components']) == {*components, 'owner'}
     post = apply['post_tasks']
     pool = next(i for i, task in enumerate(post) if task.get('ansible.builtin.include_tasks') == 'tasks/managed-pool.yml')
     selected = next(i for i, task in enumerate(post) if task.get('ansible.builtin.file', {}).get('dest') == '{{ relay_install_root }}/current')
