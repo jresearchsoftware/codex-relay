@@ -29,7 +29,7 @@ def engine(tmp_path, monkeypatch):
                                    '--resolved-revision', Fixture.revision, '--log-root', str(tmp_path / 'logs')]):
         args = cli.arguments()
     events = []
-    selection = {'pool': True, 'failure': None, 'proof': None, 'badReceipt': None}
+    selection = {'pool': True, 'failure': None, 'proof': None, 'badReceipt': None, 'upgradeProof': None}
     monkeypatch.setattr(installation, 'qualify_identity', lambda *args: None)
 
     def target(_target, key, argv, **kwargs):
@@ -40,6 +40,12 @@ def engine(tmp_path, monkeypatch):
         elif 'packages' in data:
             value = {'status': 'PASS'}
             events.append('apt')
+        elif data.get('action') == 'inspect':
+            assert argv[-1].endswith('/deploy/native_preflight.py')
+            assert set(data['defaults']) == {'relay_codex_cli_version','relay_codex_installer_url',
+                'relay_runner_package_version','relay_runner_package_sha256'}
+            events.append('upgrade-preflight')
+            value = selection['upgradeProof'] or {'status':'NATIVE_PREFLIGHT_VERIFIED','revision':Fixture.revision}
         elif 'action' in data:
             events.append(data['action'])
             if data['action'] == 'prepare':
@@ -74,7 +80,7 @@ def engine(tmp_path, monkeypatch):
     def backend(argv, cwd, env, log, *guards):
         inventory = json.loads(Path(argv[argv.index('-i') + 1]).read_text())
         values, = inventory['all']['children']['relay']['hosts'].values()
-        events.append('backend-' + values['relay_native_phase'])
+        events.append('backend-preview' if '--check' in argv else 'backend-' + values['relay_native_phase'])
         return 0
     def run():
         return installation.run(args, root, source_identity=cli.source_identity,
@@ -94,8 +100,8 @@ def test_pool_api_or_identity_failure_stops_after_source_stage_before_any_live_o
     engine.selection['failure'] = code
     with pytest.raises(PoolError, match=code):
         engine.run()
-    assert engine.events[:4] == ['inventory', 'apt', 'backend-stage', 'preflight']
-    assert engine.events[4:] == ['release', 'release']
+    assert engine.events[:6] == ['inventory', 'apt', 'backend-stage', 'upgrade-preflight', 'backend-preview', 'preflight']
+    assert engine.events[6:] == ['release', 'release']
     assert not any(item in engine.events for item in ['prepare', 'backend-apply', 'pool-pause', 'pool-drain'])
 
 
@@ -103,7 +109,7 @@ def test_pool_api_or_identity_failure_stops_after_source_stage_before_any_live_o
 def test_successful_preflight_preserves_actual_native_mutation_and_final_proof_order(engine, existing_pool):
     engine.selection['pool'] = existing_pool
     engine.run()
-    assert engine.events[:5] == ['inventory', 'apt', 'backend-stage', 'preflight', 'prepare']
+    assert engine.events[:7] == ['inventory', 'apt', 'backend-stage', 'upgrade-preflight', 'backend-preview', 'preflight', 'prepare']
     assert engine.events.index('backend-apply') < engine.events.index('activate') < engine.events.index('verify')
     assert engine.events.index('verify') < engine.events.index('complete')
     if existing_pool:
@@ -111,6 +117,13 @@ def test_successful_preflight_preserves_actual_native_mutation_and_final_proof_o
         assert engine.events.index('verify') < engine.events.index('pool-resume')
     else:
         assert engine.events.index('verify') < engine.events.index('reconcile')
+
+
+def test_unproven_dependency_preview_refuses_before_operation_or_live_pool_changes(engine):
+    engine.selection['upgradeProof'] = {'status':'NATIVE_PREFLIGHT_VERIFIED','revision':'f'*40}
+    with pytest.raises(ValueError,match='UPGRADE_PREFLIGHT_UNPROVEN_OLD_INSTALLATION_RETAINED'):
+        engine.run()
+    assert engine.events == ['inventory','apt','backend-stage','upgrade-preflight','release','release']
 
 @pytest.mark.parametrize('point', ['activate', 'verify', 'complete'])
 def test_exit_zero_with_unproven_native_receipt_cannot_report_success(engine, point, capsys):
