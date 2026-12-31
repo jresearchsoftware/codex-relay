@@ -5,6 +5,8 @@ and [PR #437](https://github.com/jresearchsoftware/codex-relay/pull/437).
 The failing source and accepted execution guidance are
 `81e6ee228a86603f86f05d199592f1c7b8faf22b`. The exercised corrected product is
 `6cdc38993e29d6ecf29cb92bf48146e43fb6fbc5`.
+Its complete `deploy` tree is `4439993c24f570d02dc87694a3906233db867e4a`;
+the subsequent evidence-only commits retain those exact runtime and test bytes.
 [Deployment #77](https://github.com/jresearchsoftware/codex-relay-deployment/issues/77)
 supplied read-only dependency evidence. No production recovery was attempted.
 
@@ -49,7 +51,7 @@ permissions or production recovery.
 The owner explicitly canceled additional Relay Repair/Recover qualification and
 disposable setup, retaining deployment recovery under Deployment's separately
 authorized work. The unfinished installed qualification scenario was withdrawn
-from this candidate; no temporary workflow, disposable container, host service
+from this candidate; no temporary workflow, Docker/systemd guest, host service
 or host configuration was created or changed. No Apply, Repair or Recover was
 executed. Canceled additional qualification is not an acceptance prerequisite
 for this source fix. Normal regression checks, ordinary exact-head CI and
