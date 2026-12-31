@@ -137,7 +137,8 @@ before retrying; do not assume loss from silence or blindly duplicate messages.
 Missing Skill, denied send, missing or ambiguous dispatcher, lost context/watch
 or an unmarked failed/interrupted turn leaves task execution and ordinary PM
 status checks available. On a changed Dispatcher binding, reconcile the actual
-old cell, its complete pending inbox and uncertain deliveries before rebinding
+old cell, its complete pending inbox and all intervening terminal-turn commands
+in chronological order, plus uncertain deliveries, before rebinding
 the verified current turn. Preserve all PMs' original senders, anchors, conditions
 and handled LIST snapshots. The selected Skill owns the stopped-turn drain and
 transition; an older installation lacking it leaves that recovery unavailable,

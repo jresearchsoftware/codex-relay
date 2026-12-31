@@ -295,6 +295,52 @@ test('a current-turn UNWATCH wins over an event whose marker arrives during stop
   assert.equal(sent.length,0);assert.equal(f.cache.get('nd.state').rows.length,0);
 });
 
+test('three-turn reconciliation drains intervening WATCH/LIST/UNWATCH chronologically across turn/item pages without losing either PM', async () => {
+  let changed=false;const sent=[];
+  const middle=[native('watch-b','pm-b'),native('list-b','pm-b'),native('cancel-a','pm-a'),native('list-a','pm-a')];
+  const f=await fixture({initialSender:'pm-a',read:async(name,args,items)=>{
+    if (args.threadId!=='dispatcher') return {thread:{id:args.threadId,hostId:args.hostId},turns:[turn('anchor','completed','READY')]};
+    if (!changed) return {thread:{id:'dispatcher',hostId:'local'},turns:[{id:'current',status:'inProgress',items,nextItemCursor:null}]};
+    if (args.itemCursor) return {threadId:'dispatcher',turnId:'middle',items:middle.slice(0,2),nextItemCursor:null};
+    if (args.cursor==='middle-page') return {thread:{id:'dispatcher',hostId:'local'},turns:[
+      {id:'middle',status:'completed',items:middle.slice(2),nextItemCursor:'older-middle-items',itemPage:{hasMore:true}}],page:{nextCursor:'old-page'}};
+    if (args.cursor==='old-page') return {thread:{id:'dispatcher',hostId:'local'},turns:[{id:'current',status:'interrupted',items,nextItemCursor:null}]};
+    return {thread:{id:'dispatcher',hostId:'local'},turns:[{id:'next',status:'inProgress',items:[],nextItemCursor:null}],page:{nextCursor:'middle-page'}};
+  },send:async args=>{sent.push({recipient:args.threadId,payload:JSON.parse(args.prompt)});return 'Confirmed fixture send'}});
+  await f.register('watch','pm-a');changed=true;
+  await f.cell("const s=(0,eval)(load('nd.open'));text(await s.reconcile())");
+  assert.deepEqual(f.output.at(-1).map(item=>item.id),middle.map(item=>item.id));
+  await f.register('watch-b','pm-b');
+  await f.cell("const s=(0,eval)(load('nd.open'));s.snapshot('list-b','pm-b');s.cancel('cancel-a','pm-a',{hostId:'local',threadId:'source',turnId:'anchor'});s.snapshot('list-a','pm-a')");
+  await f.cell("const s=(0,eval)(load('nd.open'));text(await s.reconcile())");
+  assert.deepEqual(f.output.at(-1).map(item=>item.id),['list-b','list-a'],'repeated drain reuses receipts without replay');
+  assert.equal(f.cache.get('nd.state').rows.length,1);
+  await f.cell("const s=(0,eval)(load('nd.open'));s.bind({hostId:'local',threadId:'dispatcher',turnId:'next',processedIds:[]});await s.inbox()");
+  for (const id of ['list-b','list-a']) await f.cell("const s=(0,eval)(load('nd.open'));await s.deliver({kind:'reply',id:'"+id+"'},tools.codex_app__send_message_to_thread);s.settle({kind:'reply',id:'"+id+"'},'sent')");
+  assert.deepEqual(sent.map(entry=>[entry.recipient,entry.payload.map(row=>row.sender)]),[['pm-b',['pm-b']],['pm-a',[]]]);
+  await f.cell(observation);await f.cell(delivery.replace('VERIFIED_EVENT_KEY','event-2'));
+  await f.cell(settlement.replace('VERIFIED_EVENT_KEY','event-2'));
+  assert.equal(sent.length,3);assert.equal(sent[2].recipient,'pm-b');
+  assert.equal(sent[2].payload.registrationTurn,'anchor');
+  assert.equal(f.cache.get('nd.state').rows.length,0,'cancelled A never receives the ready source callback');
+});
+
+test('unsettled or incomplete intervening history blocks transition without erasing the original watch', async () => {
+  for (const bad of ['in-progress','missing-items','conflicting-native-id']) {
+    let changed=false;
+    const f=await fixture({read:async(name,args,items)=>({thread:{id:'dispatcher',hostId:'local'},turns:changed
+      ? [{id:'next',status:'inProgress',items:[],nextItemCursor:null},
+        {id:'middle',status:bad==='in-progress'?'inProgress':'completed',
+          ...(bad==='missing-items'?{}:{items:bad==='conflicting-native-id'?[native('watch','other')]:[],nextItemCursor:null})},
+        {id:'current',status:'interrupted',items,nextItemCursor:null}]
+      : [{id:'current',status:'inProgress',items,nextItemCursor:null}]})});
+    await f.register();const saved=f.cache.get('nd.state');changed=true;
+    await assert.rejects(f.cell("const s=(0,eval)(load('nd.open'));await s.reconcile()"));
+    assert.deepEqual(f.cache.get('nd.state'),saved);
+    await assert.rejects(f.cell("const s=(0,eval)(load('nd.open'));s.bind({hostId:'local',threadId:'dispatcher',turnId:'next',processedIds:[]})"),/Reconcile the old/);
+  }
+});
+
 test('stopped inbox recovery follows both turn and item pages and refuses missing or unverifiable history without resetting state', async () => {
   for (const bad of [false,'missing','active-old','wrong-thread','wrong-items']) {
     let changed=false;

@@ -56,7 +56,7 @@ failed/truncated JSON or a digest mismatch stops loading without fallback.
 ```js
 store('nd.open',null);store('nd.code',null);store('nd.session',null)
 const r=await tools.exec_command({cmd:`$root='SELECTED_SKILL_DIRECTORY'
-$expected=@{'dispatcher.js'='23F6E875C01085A6891E8B43F61208A385D2409232F7D7943B147713D1A3B0DE';'session.js'='DA1991AC243606DA3265D4079713E043F44D6FCAA7C5278C6BF978A701705E43'}
+$expected=@{'dispatcher.js'='D6F4249ADC0FD9517DE8BA1BB1DD93CC927347F8B2462CF93DBCEC2EEB32B8F7';'session.js'='DA1991AC243606DA3265D4079713E043F44D6FCAA7C5278C6BF978A701705E43'}
 $code=@{}
 foreach($name in @('dispatcher.js','session.js')) {
   $path=Join-Path $root ('scripts/'+$name)
@@ -257,8 +257,10 @@ text(await s.reconcile())
 ```
 
 This read-only operation proves the old bound turn is terminal, reads its complete
-remaining inbox through turn/item pagination and records which different current
-in-progress turn was observed. It does not interpret, replay or receipt commands.
+remaining inbox **and every intervening terminal turn**, oldest turn/item first,
+through complete pagination, and records which different current in-progress
+turn was observed. Missing or nonterminal intervening history blocks transition;
+never skip it to bind a newer turn. It does not interpret, replay or receipt commands.
 Handle the returned old pending native items explicitly in arrival order, using
 their original senders and current authority. Reconcile any `sending` or unknown
 event/LIST outcome through its original native attempt and recipient history;

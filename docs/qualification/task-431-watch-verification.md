@@ -60,6 +60,7 @@ Its added cases exercise:
 | PM A confirmed; PM B WATCH unprocessed during binding change | Old inbox drained; A retained; B handled under original native sender; old empty B snapshot preserved; fresh B LIST contains B only |
 | Marker during recovery and current UNWATCH | Ready event keeps source/registration identity; fresh current-turn inbox checkpoint processes cancellation before any send |
 | Old turn/item pagination, missing history or wrong identities | Complete stopped inbox read; invalid history leaves stored state unchanged and blocks transition |
+| More than one elapsed Dispatcher turn | Drain all intervening terminal turns in chronological order across turn/item pagination; retain WATCH/LIST sender isolation and honour UNWATCH before callback |
 | Unknown callback or LIST send | Attempt saved before send, stays unknown, blocks rebind and replay |
 | Genuine volatile deletion | Entire runtime deleted; source B completed result read directly; only verified outstanding A is freshly registered; sender spoof rejected and no callback replay |
 | UNWATCH with unknown callback | Unknown evidence retained; pending cancellation wins after positive non-delivery settlement |
@@ -157,3 +158,15 @@ Windows visibility domain. Actual two-PM Native client/model qualification and
 Windows recipient wake therefore remain **unperformed**, requiring PM's supported
 isolated contour. Deterministic regressions and CI do not close this gap. Required
 qualification gaps remain visible for independent non-approving assessment.
+
+## Independent-review correction
+
+The initial source head `8bfc3a65a46d7a3a15659962fcf1b8caca971013` drained only
+the originally bound terminal turn. Independent review reproduced an unprocessed
+UNWATCH in an intervening terminal turn being skipped before binding the newest
+turn, allowing an unwanted callback (P1; #431 required behavior 2/3). The corrected
+reader drains the old tail and every intervening terminal turn, oldest first,
+with complete item pagination, sender/identity checks and receipt reuse. Missing
+or active intermediate history stops transition. A three-turn regression includes
+intermediate WATCH/LIST/UNWATCH, repeated reconciliation and separate PM replies;
+cancelled A receives no event while B remains independently deliverable.

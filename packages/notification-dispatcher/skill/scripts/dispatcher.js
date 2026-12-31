@@ -170,50 +170,65 @@
     check(first.thread?.id===inbox.threadId && first.thread?.hostId===inbox.hostId, 'Wrong inbox thread')
     let turn = first.turns?.[0]
     let currentTurn
+    const intervening=[]
     if (stopped) {
-      check(turn?.id!==inbox.turnId && turn?.status==='inProgress', 'Require a different verified current dispatcher turn')
+      check(id(turn?.id) && turn.id!==inbox.turnId && turn.status==='inProgress', 'Require a different verified current dispatcher turn')
       currentTurn=turn.id
       let history=first
-      const cursors=new Set()
+      const cursors=new Set(),turns=new Set()
       while (true) {
-        turn=history.turns?.find(item=>item.id===inbox.turnId)
-        if (turn) break
+        check(Array.isArray(history.turns), 'Missing old inbox turns')
+        let found=false
+        for (const candidate of history.turns) {
+          check(id(candidate.id) && !turns.has(candidate.id), 'Repeated or invalid old inbox turn')
+          turns.add(candidate.id)
+          if (candidate.id===currentTurn) continue
+          check(['completed','failed','interrupted'].includes(candidate.status), 'Old dispatcher turn is not stopped')
+          if (candidate.id===inbox.turnId) {turn=candidate;found=true;break}
+          intervening.push(candidate)
+        }
+        if (found) break
         const cursor=history.page?.nextCursor
         check(typeof cursor==='string' && cursor && !cursors.has(cursor), 'Old inbox turn missing; reconcile true history loss')
         cursors.add(cursor)
         history=await read('read_thread',{...args,cursor})
         check(history.thread?.id===inbox.threadId && history.thread?.hostId===inbox.hostId, 'Wrong old inbox thread')
       }
-      check(['completed','failed','interrupted'].includes(turn.status), 'Old dispatcher turn is not stopped')
     } else check(turn?.id===inbox.turnId && turn.status==='inProgress', 'Dispatcher current turn changed; reconcile binding')
     const identity = item => JSON.stringify([item.type,item.namespace,item.name,item.tool,
       item.type==='functionCallOutput' && item.namespace==='codex_app' && item.name==='send_message_to_thread'
         && item.output?.text?.trimStart().startsWith('<codex_delegation') ? item.output.text : null])
     const stable = item => typeof item.id==='string' && item.id.length>0 &&
       (item.type==='functionCallOutput' || item.type==='dynamicToolCall' && item.status==='completed')
-    const seen = new Set(), chunks = []
-    let page = turn, found = !inbox.frontier
-    while (true) {
-      check(Array.isArray(page.items), 'Missing inbox items')
-      const at = inbox.frontier ? page.items.findIndex(item=>item.id===inbox.frontier.id) : -1
-      if (at>=0) {
-        check(identity(page.items[at])===inbox.frontier.identity, 'Conflicting inbox history frontier')
-        chunks.unshift(page.items.slice(at+1))
-        found=true
-        break
+    const turnItems=async (sourceTurn,frontier) => {
+      const seen = new Set(), chunks = []
+      let page = sourceTurn, found = !frontier
+      while (true) {
+        check(Array.isArray(page.items), 'Missing inbox items')
+        const at = frontier ? page.items.findIndex(item=>item.id===frontier.id) : -1
+        if (at>=0) {
+          check(identity(page.items[at])===frontier.identity, 'Conflicting inbox history frontier')
+          chunks.unshift(page.items.slice(at+1))
+          found=true
+          break
+        }
+        // Native pages are newest chunks; each chunk is chronological.
+        chunks.unshift(page.items)
+        const cursor = page.nextItemCursor
+        check(!page.itemPage?.hasMore || cursor, 'Incomplete inbox item page without supported cursor')
+        if (!cursor) break
+        check(typeof cursor==='string' && !seen.has(cursor), 'Repeated or invalid inbox item cursor')
+        seen.add(cursor)
+        page = await read('read_thread',{...args,itemCursor:cursor})
+        check(page.threadId===inbox.threadId && page.turnId===sourceTurn.id, 'Wrong inbox continuation')
       }
-      // Native pages are newest chunks; each chunk is chronological.
-      chunks.unshift(page.items)
-      const cursor = page.nextItemCursor
-      check(!page.itemPage?.hasMore || cursor, 'Incomplete inbox item page without supported cursor')
-      if (!cursor) break
-      check(typeof cursor==='string' && !seen.has(cursor), 'Repeated or invalid inbox item cursor')
-      seen.add(cursor)
-      page = await read('read_thread',{...args,itemCursor:cursor})
-      check(page.threadId===inbox.threadId && page.turnId===inbox.turnId, 'Wrong inbox continuation')
+      check(found, 'Inbox history frontier missing; reconcile true history loss')
+      return chunks.flat()
     }
-    check(found, 'Inbox history frontier missing; reconcile true history loss')
-    const items = chunks.flat(), incoming = new Map()
+    const originalItems=await turnItems(turn,inbox.frontier),items=[...originalItems],incoming=new Map()
+    // Drain every terminal turn since the original binding, oldest first. The
+    // current in-progress inbox is read after bind, including its cancellations.
+    for (const newer of intervening.reverse()) items.push(...await turnItems(newer))
     for (const item of items) {
         if (item.type!=='functionCallOutput' || item.namespace!=='codex_app' || item.name!=='send_message_to_thread') continue
         check(typeof item.id==='string' && item.id.length>0 && item.id.length<=1024, 'Missing native item identity')
@@ -235,7 +250,9 @@
     for (const item of incoming.values())
       if (!inbox.processedIds.includes(item.id) && !pending.some(x=>x.id===item.id)) pending.push(item)
     inbox.pending=pending
-    const newest=items.filter(stable).at(-1)
+    // Retain the original turn's frontier so repeated reconciliation can safely
+    // re-read intervening turns with the existing handled/processed-ID receipts.
+    const newest=originalItems.filter(stable).at(-1)
     if (newest) inbox.frontier={id:newest.id,identity:identity(newest)}
     inbox.lastReadAt=now()
     if (stopped) inbox.reconciledTo=currentTurn
