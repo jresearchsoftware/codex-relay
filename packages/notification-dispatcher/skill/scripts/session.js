@@ -18,10 +18,15 @@
       current()
       if (state.inbox.hostId===inbox.hostId && state.inbox.threadId===inbox.threadId && state.inbox.turnId===inbox.turnId) return
       check(state.inbox.hostId===inbox.hostId && state.inbox.threadId===inbox.threadId, 'Keep the owner-designated dispatcher thread')
-      check(load('nd.pumpRunning')!==true && !(state.inbox.pending??[]).length
-        && !(state.inbox.handled??[]).some(record=>['sending','unknown','paused','ready'].includes(record.replyState)),
-      'Reconcile the old native cell, pending input and replies before changing the inbox turn')
-      state.inbox={...inbox,...(state.inbox.waitRecovery ? {waitRecovery:state.inbox.waitRecovery} : {})}
+      check(state.inbox.reconciledTo===inbox.turnId && load('nd.pumpRunning')!==true
+        && !(state.inbox.pending??[]).some(item=>!state.inbox.handled?.some(record=>record.id===item.id))
+        && !(state.inbox.handled??[]).some(record=>['sending','unknown'].includes(record.replyState))
+        && !state.rows.some(row=>row.state==='sending' || row.reason==='delivery-unknown'),
+      'Reconcile the old native cell, pending input and uncertain deliveries before changing the inbox turn')
+      const old=state.inbox
+      state.inbox={...inbox,processedIds:[...new Set([...old.processedIds,...inbox.processedIds])],
+        pending:old.pending??[],handled:old.handled??[],
+        ...(old.waitRecovery ? {waitRecovery:old.waitRecovery} : {})}
     } else state={schema:1,rows:[],inbox,nextKey:1}
     save()
   }
@@ -47,6 +52,12 @@
   }
   async function inbox() {
     current();const pending=await nd.readInbox(state.inbox)
+    save();return pending
+  }
+  async function reconcile() {
+    current()
+    check(load('nd.pumpRunning')!==true,'Reconcile the actual old cell before reading its stopped inbox')
+    const pending=await nd.readInbox(state.inbox,{stopped:true})
     save();return pending
   }
   function selected(selection) {
@@ -99,5 +110,5 @@
       return {reason,pending:state.inbox.pending,deliveries:deliveries(),next:nd.next(state.rows)}
     } finally {save();store('nd.pumpRunning',false)}
   }
-  return {bind,subscribe,cancel,snapshot,reject,inbox,deliveries,deliver,settle,pause,observe,discover:nd.discover}
+  return {bind,subscribe,cancel,snapshot,reject,inbox,reconcile,deliveries,deliver,settle,pause,observe,discover:nd.discover}
 })

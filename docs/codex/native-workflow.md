@@ -61,7 +61,8 @@ This procedure applies exclusively to Native assignments. Controller automatic
 and manual workflows remain outside its scope. It uses the independent
 [`notification-dispatcher` Skill](../../packages/notification-dispatcher/skill/SKILL.md)
 through its supported Client interface; that Skill owns discovery, installation
-selection, helper integrity, wire messages and delivery. The accepted package is
+selection, helper integrity, wire messages and delivery. The historical installed
+baseline is
 `org.jresearch.ai/notification-dispatcher@1.1.0`, protocol 1. Its
 [installation guide](../../packages/notification-dispatcher/skill/references/installation.md)
 and [#402 installed evidence](https://github.com/jresearchsoftware/codex-relay/issues/402#issuecomment-8150373713)
@@ -84,10 +85,24 @@ turn or repeat dispatch to obtain a registration anchor. Keep the mapping in
 the original conversation; exclude private routing IDs and histories from public
 Task, PR and qualification reports.
 
-Report a confirmed WATCH send as registration sent, separately from any evidence
-of observation or event delivery. WATCH needs no acknowledgement, dispatcher
-handshake or standing PM wait. End the PM turn normally while work proceeds.
-Registration does not require the Coordinator to acknowledge or wait for it.
+Immediately after each WATCH attempt, automatically request the existing
+sender-scoped LIST from the same verified dispatcher through the Skill Client
+procedure. This adds no protocol field, ACK or handshake. Verify native origin,
+the causal post-WATCH LIST snapshot/reply and the exact sender, source host,
+Coordinator, initial work turn and conditions. Protocol 1 has no request ID:
+a delayed matching snapshot is not fresh merely because it arrived after LIST.
+Use the Skill's native request/handled-snapshot/delivery evidence; unavailable
+causal evidence leaves monitoring unconfirmed. Bound each episode to two LIST
+requests (initial plus one follow-up) and 60 seconds of active verification,
+excluding native call/provider completion. An early, empty or missing reply does
+not establish WATCH rejection and does not authorize a duplicate WATCH.
+
+Report registration sent, confirmed observation at the verified snapshot,
+already completed handoff, or unavailable/unconfirmed monitoring distinctly.
+If the matching handoff already exists, read and reconcile the actual result
+without re-registering or replaying a callback. End the PM turn normally when
+bounded verification completes/expires. Launch and Coordinator execution remain
+independent; the Coordinator need not acknowledge or wait for monitoring.
 
 The Native Task Coordinator ends its final substantive report with one exact,
 standalone line `RELAY_HANDOFF` when responsibility for the next material action
@@ -121,9 +136,26 @@ appropriate. Reconcile an uncertain send using the original native evidence
 before retrying; do not assume loss from silence or blindly duplicate messages.
 Missing Skill, denied send, missing or ambiguous dispatcher, lost context/watch
 or an unmarked failed/interrupted turn leaves task execution and ordinary PM
-status checks available. Explain known monitoring gaps, read the original work,
-and re-register outstanding work after reconciliation and recovered permission
-or capability. Use no persistence, recovery service or recurring schedule.
+status checks available. On a changed Dispatcher binding, reconcile the actual
+old cell, its complete pending inbox and all intervening terminal-turn commands
+in chronological order, plus uncertain deliveries, before rebinding
+the verified current turn. Preserve all PMs' original senders, anchors, conditions
+and handled LIST snapshots. The selected Skill owns the stopped-turn drain and
+transition; an older installation lacking it leaves that recovery unavailable,
+without a silent update or empty-state reset.
+
+For genuine volatile loss, automatically reconcile verified original PM and
+Coordinator histories and registration, LIST, UNWATCH, callback and current
+permission evidence through the Skill Client procedure. A matching handoff,
+including one arriving during recovery, is read directly without registration
+or callback replay. Recover still-outstanding observation only from its original
+verified PM sender and original anchor after the prior attempt is positively
+reconciled and current notification permission is clear. Permit at most one
+recovery WATCH per episode, reserving its LIST within the same two-request budget.
+Do not start repeated episodes from silence alone.
+Cancellation/revocation, missing history or unknown delivery remains an explicit
+gap; do not blindly resend or redispatch work. One PM cannot reconstruct another
+PM's authority. Use no persistence, recovery service or recurring schedule.
 
 The [notification qualification cases](native-workflow-test.md#qualify-native-notification-handoffs-403)
 separate source fixtures from actual Standard and Privileged TEST idle PM wake.

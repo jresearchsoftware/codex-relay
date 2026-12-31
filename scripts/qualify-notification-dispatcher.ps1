@@ -53,12 +53,12 @@ try {
     Check ((Hash $ExportArchive) -eq $ExpectedArchiveSha256.ToLowerInvariant()) 'Export archive hash mismatch'
     Check ($SourceRevision -cmatch '^[0-9a-f]{40}$') 'Expected full source revision'
     $registry = Join-Path $taskRoot 'registry'
-    $packageRoot = Join-Path $registry 'org.jresearch.ai/notification-dispatcher/v1.2.0'
+    $packageRoot = Join-Path $registry 'org.jresearch.ai/notification-dispatcher/v2.0.0'
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($packageRoot))
     ExpandCheckedArchive $ExportArchive $packageRoot
     $receipt = Get-Content -LiteralPath (Join-Path $packageRoot 'DISTRIBUTION.json') -Raw | ConvertFrom-Json
     Check ($receipt.package -ceq 'org.jresearch.ai/notification-dispatcher') 'Wrong package'
-    Check ($receipt.version -ceq '1.2.0') 'Wrong version'
+    Check ($receipt.version -ceq '2.0.0') 'Wrong version'
     Check ($receipt.source_revision -ceq $SourceRevision) 'Wrong source revision'
     $expectedNames = @($receipt.sha256.PSObject.Properties.Name) + 'DISTRIBUTION.json'
     CheckInventory $packageRoot $expectedNames
@@ -109,7 +109,7 @@ try {
 name = "notification-windows-fixture"
 version = "0.0.0"
 [requires.packages]
-"org.jresearch.ai/notification-dispatcher" = "=1.2.0"
+"org.jresearch.ai/notification-dispatcher" = "=2.0.0"
 [[registry]]
 name = "reviewed-fixture"
 url = $registryLiteral
@@ -186,7 +186,7 @@ auth = "none"
         $loadedCode = Get-Content -LiteralPath $helperPath -Raw
         Check ($loadedCode.Contains('return {discover,readInbox,subscribe,cancel,snapshot,reject,beginReply,settleReply,ackInbox,run,pump,next,beginSend,settleSend}')) 'Wrong helper loaded'
         $loadedSession = Get-Content -LiteralPath $sessionPath -Raw
-        Check ($loadedSession.Contains('return {bind,subscribe,cancel,snapshot,reject,inbox,deliveries,deliver,settle,pause,observe,discover:nd.discover}')) 'Wrong session loaded'
+        Check ($loadedSession.Contains('return {bind,subscribe,cancel,snapshot,reject,inbox,reconcile,deliveries,deliver,settle,pause,observe,discover:nd.discover}')) 'Wrong session loaded'
         $locations[$row.scope] = $skillPath
     }
     if ($ProofMode -eq 'split') {
@@ -197,12 +197,12 @@ auth = "none"
         $loadedCode = Get-Content -LiteralPath (Join-Path $selectedUser 'scripts/dispatcher.js') -Raw
         Check ($loadedCode.Contains('return {discover,readInbox,subscribe,cancel,snapshot,reject,beginReply,settleReply,ackInbox,run,pump,next,beginSend,settleSend}')) 'Wrong transported helper loaded'
         $loadedSession = Get-Content -LiteralPath (Join-Path $selectedUser 'scripts/session.js') -Raw
-        Check ($loadedSession.Contains('return {bind,subscribe,cancel,snapshot,reject,inbox,deliveries,deliver,settle,pause,observe,discover:nd.discover}')) 'Wrong transported session loaded'
+        Check ($loadedSession.Contains('return {bind,subscribe,cancel,snapshot,reject,inbox,reconcile,deliveries,deliver,settle,pause,observe,discover:nd.discover}')) 'Wrong transported session loaded'
     }
     $repeated = InvokeVibe ($install + @($applyScope,'--yes')) | ConvertFrom-Json
     Check (@($repeated.results | Where-Object status -ne 'unchanged').Count -eq 0) 'Repeat projection changed bytes'
     @{
-        result = 'PASS'; source_revision = $SourceRevision; version = '1.2.0'; protocol = 1
+        result = 'PASS'; source_revision = $SourceRevision; version = '2.0.0'; protocol = 1
         probe_os = [Runtime.InteropServices.RuntimeInformation]::OSDescription
         export_payload_sha256 = $receipt.payload_sha256; archive_sha256 = $ExpectedArchiveSha256.ToLowerInvariant()
         vibe_version = $version; vibe_sha256 = $ExpectedVibeSha256.ToLowerInvariant()

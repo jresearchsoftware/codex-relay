@@ -20,7 +20,7 @@ const delegation = (id, command = '{"action":"LIST"}') => ({ type: 'functionCall
 test('public package inventory, license and selected helper remain coherent', () => {
   const facts = JSON.parse(execFileSync('python3', ['scripts/qualify-notification-dispatcher.py'], { encoding: 'utf8' }));
   assert.equal(facts.structural, 'PASS');
-  assert.equal(facts.version, '1.2.0');
+  assert.equal(facts.version, '2.0.0');
   assert.deepEqual(facts.included_dependencies, []);
 });
 function helper(read, sleep = async () => {}, now = () => Date.now(), self = async () => inboxPage()) {
