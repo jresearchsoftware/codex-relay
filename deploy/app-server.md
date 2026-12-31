@@ -308,6 +308,12 @@ for active/waiting work, queued input and goals. Hold new input during maintenan
 these observations do not atomically exclude later client activity. Unknown or
 active work prevents disruption.
 
+The shared idle probe verifies each loaded thread's identity, explicit ephemeral
+type and idle status. Codex App Server 0.180.0 has no queued-submission or goal
+support for ephemeral threads, so verified idle ephemeral threads need neither
+API. Persistent threads retain queue and goal inspection. Missing or conflicting
+thread evidence, active flags and unexpected protocol errors still stop maintenance.
+
 Unchanged loaded inputs preserve the running process. Changed executable, unit,
 requirements, account view or effective groups follow the same protected
 maintenance operation and original service intent. Verification observes the
