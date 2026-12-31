@@ -1,0 +1,468 @@
+{
+  "acceptedSource": {
+    "revision": "8bf77e04affc1cb919b6962c611d36c74f038eeb",
+    "tree": "228a89edef863e75d57ccdb49d1f77357d3b740e"
+  },
+  "benchmarkProviderFunctionsAstSha256": "07b0c94fdab6e2b24dfc5c701a8103be07d0a08610ff60454161ba1ff5231ff6",
+  "cache": "Same full setup prepares official CLI/Runner archives and dependencies before both measurements",
+  "capacity": 2,
+  "cleanup": {
+    "completedUtc": "2026-12-29T16:19:19.858968+00:00",
+    "coordinatorReleasedUtc": "2026-12-29T16:20:14.019847+00:00",
+    "holderAfterRelease": null,
+    "lockStatusAfterRelease": "FREE",
+    "ownedCgroupProcessesRemaining": 0,
+    "ownedContainersRemoved": 7,
+    "ownedImageAndBuildScratchRemoved": true,
+    "ownedMountsRemaining": 0,
+    "postReadbackUtc": "2026-12-29T16:19:44.951659+00:00"
+  },
+  "configurationBytesIdenticalAcrossComparedSides": true,
+  "coupledGit": {
+    "boundedConfigurationBehavior": {
+      "originalRevision": "517a1bc92984c1c7c0dd39d9bc6480a5a2b80a84",
+      "previousStandardRootUnchanged": true,
+      "privilegedUid": 0,
+      "results": {
+        "privileged": {
+          "revision": "9bef3e865d99fea841c4f961ab56a153abf88ba1",
+          "status": "updated"
+        },
+        "standard": {
+          "revision": "9bef3e865d99fea841c4f961ab56a153abf88ba1",
+          "status": "updated"
+        }
+      },
+      "standardUid": 994,
+      "transportModel": "only exact synthetic repository HTTPS fetch maps to local bare Git",
+      "updatedRevision": "9bef3e865d99fea841c4f961ab56a153abf88ba1"
+    },
+    "busyPeer": {
+      "preservedAcrossThreeApplies": true,
+      "remoteBusyModeled": true,
+      "uid": 997
+    },
+    "distinctOperationIds": 3,
+    "fieldCount": 17,
+    "receipts": 3,
+    "reportSha256": "c7dd7746a6c197bba6bcdf9b8864d9a46bec416afd434ed6174df2c051b22b39",
+    "source": {
+      "revision": "96cf0a6fb1d114039f52b390a4a9519b8eb7a4a9",
+      "tree": "c148b871d944f477d8525c7c269112c4bf258ca2"
+    }
+  },
+  "distributions": {
+    "codex": {
+      "provider": "official distribution",
+      "sha256": "046cfe6da4cb02263537141873d63f8a7b457062aabc4a47d99a08c37ccec51b",
+      "version": "codex-cli 0.180.0"
+    },
+    "runnerBackend": {
+      "archiveSha256": "c136f1c7c679b9f32fdc14866a192d9e612d9bd790ac2ee006b5da6a9a97c22a",
+      "injection": "/usr/bin/ansible-playbook extra-vars external-inputs.json",
+      "installedListenerSha256": "f0d864880b659a38df1d920fb5633f8f4b7d1cce705ccd37889610c2957d7020",
+      "liveRunnerJobAcceptanceProven": false,
+      "provider": "declared synthetic distribution and SDK"
+    },
+    "runnerPreflight": {
+      "present": true,
+      "provider": "official checksum-bound preflight acquisition",
+      "sha256": "baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40"
+    }
+  },
+  "frozenDrivers": {
+    "measurementDriverSha256": "61da38d32c1694c947e05367c99dae180ae9f7301758d4515e85ca3af5866191",
+    "providerDriverSha256": "fa78518307b79d81c77ccfedda90151212d6ff22e0bece45f24b6d74ea9d77a8",
+    "sha256": "bcfea6174f8e4640199d1157455c529d52eb17e49a9ee721c366e504c92a8e7e"
+  },
+  "imageSha256": "d8fd56cc84e8a7b86fe0feac47f716408806244b7303910f22118c4407636c4d",
+  "limits": [
+    "Single comparable observation per workload, not a population speed estimate",
+    "GitHub source/config/job/authorization and Runner SDK/job scheduling modeled",
+    "No real workflow dispatch, queue, remote source acquisition, provider billing, live Runner acceptance or PROD measured",
+    "Holder occupancy includes modeled scheduling/preparation and observed polling release; it is not Node-only runtime",
+    "Native phase spans and Ansible role/task intervals overlap; do not sum them"
+  ],
+  "measurementBoundary": "public installer process with actual N1 reservation or N2 ordinary dispatch flags/token and primary cgroup",
+  "ownerInstallerAdminFullVersusOrdinary": {
+    "boundary": "Different comparison: owner/local default admin maintain_pool versus explicit ordinary. Not N1 reserved workflow cost.",
+    "rows": [
+      {
+        "afterLogSha256": "5376582e2948d22dddc2f1e58a69c3df0e497699e7654388628aef8fbbebdfa4",
+        "afterSeconds": 49.450547,
+        "beforeLogSha256": "b3070f44a5171a6d069c209ebd82c1ac52849faa19d775409abfa5c722070adb",
+        "beforeSeconds": 104.893168,
+        "workload": "product-update"
+      },
+      {
+        "afterLogSha256": "5fa0ae2cdf4eb769589aa71ca4badcbc4bbe0c2d44df42c20a7b6f28d5c54528",
+        "afterSeconds": 26.513045,
+        "beforeLogSha256": "2d2624e018b3f0ac6cae24ff197ef27771968054ae72f62441b2f13a8759e28b",
+        "beforeSeconds": 101.65973,
+        "workload": "identical-repeat"
+      },
+      {
+        "afterLogSha256": "754c95e67e3326d82be782d375e0705aec0742cd4429fb11ef26d577bed7fc40",
+        "afterSeconds": 29.157342,
+        "beforeLogSha256": "2a36f43ab7f0f4163e6176dcb91d0f471740fd8a76fe76a6965d11fec8fefa73",
+        "beforeSeconds": 107.307076,
+        "workload": "source-only-sha"
+      },
+      {
+        "afterLogSha256": "17d7409ef5423081e80b4bfd67296aa21b3e0c6e879cf85ded863bf2be193e10",
+        "afterSeconds": 31.71397,
+        "beforeLogSha256": "e8077c3455158f3baf4dd1977959d86138ddb3af5c45d2d5029dc54ec3354513",
+        "beforeSeconds": 103.576883,
+        "workload": "configuration-only"
+      },
+      {
+        "afterLogSha256": "4d6286b1bed8cc7ba640c49238cf08bac8a99071b7ab2f7da957dec69785e1fc",
+        "afterSeconds": 26.442918,
+        "beforeLogSha256": "5115af0e4419e8b4d74d9cccc54a7121db4669926cdf6a26a7424eb494d51840",
+        "beforeSeconds": 102.651142,
+        "workload": "raw-provenance-only"
+      },
+      {
+        "afterLogSha256": "53695518083cc2ad2f9a47f1a614be19bc5244a9ee08e448fe1dead78fedbce7",
+        "afterSeconds": 106.98134,
+        "beforeLogSha256": "32d70b3c81bc5c4fb69219bfc2887a2cf7a31fb3cbfd782e2189b7e6bf70cb1e",
+        "beforeSeconds": 111.155686,
+        "workload": "runner-maintenance-admin"
+      }
+    ]
+  },
+  "pairs": [
+    {
+      "configSha256": "9d4590c977b7b19d9afd939621d4e694ad88497605be8b1c288a8c21e9359c5c",
+      "n1": {
+        "harnessThroughReleaseSeconds": 105.119196,
+        "holderSchedulingThroughObservedReleaseSeconds": [
+          105.17455
+        ],
+        "holderScriptSha256": "6f92bd50dafd3e330ea0d7fb7a69ef80a3690cfe23dbdba8d2e9d25151ecb021",
+        "installerSeconds": 104.10863,
+        "logSha256": "0832d142364388c167df182df7da434bc19f50382af47f3e363c4fa297cf0c1d",
+        "modeledRunnerMinutes": 3.488053,
+        "phases": {
+          "ansibleBackendSeconds": [
+            8.267,
+            31.226,
+            39.679
+          ],
+          "nativeSeconds": {}
+        },
+        "source": {
+          "revision": "f1f936dcfa89ffb64b5dc06a7ef7fbdd14c9daf3",
+          "tree": "43aa406ed5d1ef4c896e505f59a6e8f88abb3fcf"
+        }
+      },
+      "n1GeneralProcessesPreserved": true,
+      "n2": {
+        "harnessThroughReleaseSeconds": 41.69365,
+        "installerSeconds": 41.692942,
+        "logSha256": "3bfa6d9dc9a36a381648bc47296e045aab7532b8fefce4ad385473fd5b25bb0d",
+        "modeledRunnerMinutes": 0.694882,
+        "phases": {
+          "ansibleBackendSeconds": [
+            8.769,
+            8.368,
+            10.118
+          ],
+          "nativeSeconds": {
+            "native-activate": 0.448,
+            "native-apply": 10.12,
+            "native-apt": 2.252,
+            "native-complete": 2.352,
+            "native-locks": 0.233,
+            "native-pool-proof": 4.024,
+            "native-preflight": 1.201,
+            "native-prepare": 1.701,
+            "native-preview": 8.369,
+            "native-runtime": 0.749,
+            "native-stage": 8.77,
+            "native-transport": 2.318
+          }
+        },
+        "source": {
+          "revision": "d9a5115e8dd45692720061f2956dfa70808a84ab",
+          "tree": "9b937a8778beb0412b4b7dab0fb50fc68dcaec32"
+        }
+      },
+      "n2AllTrackedProcessesPreserved": true,
+      "newOperationForEachApply": true,
+      "workload": "product-update"
+    },
+    {
+      "configSha256": "9d4590c977b7b19d9afd939621d4e694ad88497605be8b1c288a8c21e9359c5c",
+      "n1": {
+        "harnessThroughReleaseSeconds": 105.15312,
+        "holderSchedulingThroughObservedReleaseSeconds": [
+          105.20719
+        ],
+        "holderScriptSha256": "6f92bd50dafd3e330ea0d7fb7a69ef80a3690cfe23dbdba8d2e9d25151ecb021",
+        "installerSeconds": 101.616984,
+        "logSha256": "e0e0356c0946d7b9e25073ae0ebf835c911812e7291f2eae619ad1b596edd1c0",
+        "modeledRunnerMinutes": 3.44707,
+        "phases": {
+          "ansibleBackendSeconds": [
+            5.518,
+            31.526,
+            40.58
+          ],
+          "nativeSeconds": {}
+        },
+        "source": {
+          "revision": "f1f936dcfa89ffb64b5dc06a7ef7fbdd14c9daf3",
+          "tree": "43aa406ed5d1ef4c896e505f59a6e8f88abb3fcf"
+        }
+      },
+      "n1GeneralProcessesPreserved": true,
+      "n2": {
+        "harnessThroughReleaseSeconds": 26.149103,
+        "installerSeconds": 26.148711,
+        "logSha256": "29961344cebb519af59469f4b4626ab79d89c43a5795878a03c5b79854cdb7be",
+        "modeledRunnerMinutes": 0.435812,
+        "phases": {
+          "ansibleBackendSeconds": [
+            5.521,
+            7.318
+          ],
+          "nativeSeconds": {
+            "native-activate": 0.449,
+            "native-apply": 7.319,
+            "native-apt": 2.252,
+            "native-complete": 2.002,
+            "native-locks": 0.217,
+            "native-pool-proof": 3.363,
+            "native-preflight": 1.204,
+            "native-prepare": 1.701,
+            "native-runtime": 0.749,
+            "native-stage": 5.521,
+            "native-transport": 2.318
+          }
+        },
+        "source": {
+          "revision": "d9a5115e8dd45692720061f2956dfa70808a84ab",
+          "tree": "9b937a8778beb0412b4b7dab0fb50fc68dcaec32"
+        }
+      },
+      "n2AllTrackedProcessesPreserved": true,
+      "newOperationForEachApply": true,
+      "workload": "identical-repeat"
+    },
+    {
+      "configSha256": "9d4590c977b7b19d9afd939621d4e694ad88497605be8b1c288a8c21e9359c5c",
+      "n1": {
+        "harnessThroughReleaseSeconds": 105.117259,
+        "holderSchedulingThroughObservedReleaseSeconds": [
+          105.175504
+        ],
+        "holderScriptSha256": "6f92bd50dafd3e330ea0d7fb7a69ef80a3690cfe23dbdba8d2e9d25151ecb021",
+        "installerSeconds": 104.204798,
+        "logSha256": "fb96bcad4035be0158a8d83cda4fb2b8c9948752f2028468299791b68a00af4e",
+        "modeledRunnerMinutes": 3.489672,
+        "phases": {
+          "ansibleBackendSeconds": [
+            7.719,
+            31.477,
+            39.628
+          ],
+          "nativeSeconds": {}
+        },
+        "source": {
+          "revision": "020190151cea7e4002c2acdaba1ed093c9df9ece",
+          "tree": "5e7417d8d470af3c11a0890720874cce4280597f"
+        }
+      },
+      "n1GeneralProcessesPreserved": true,
+      "n2": {
+        "harnessThroughReleaseSeconds": 29.31191,
+        "installerSeconds": 29.309794,
+        "logSha256": "903e79f7b9a3c3dde5dc36077c0a42ba718455afbebac530f2d66cf14a4944af",
+        "modeledRunnerMinutes": 0.488497,
+        "phases": {
+          "ansibleBackendSeconds": [
+            7.768,
+            7.367
+          ],
+          "nativeSeconds": {
+            "native-activate": 0.448,
+            "native-apply": 7.368,
+            "native-apt": 2.201,
+            "native-complete": 2.352,
+            "native-locks": 0.242,
+            "native-pool-proof": 3.868,
+            "native-preflight": 1.215,
+            "native-prepare": 1.851,
+            "native-runtime": 0.752,
+            "native-stage": 7.769,
+            "native-transport": 2.266
+          }
+        },
+        "source": {
+          "revision": "51c78f7bc0daf989b28a60245efd64510be89f66",
+          "tree": "7662c3ac5f501975d53e305169678e0a2d9f6921"
+        }
+      },
+      "n2AllTrackedProcessesPreserved": true,
+      "newOperationForEachApply": true,
+      "workload": "source-only-sha"
+    },
+    {
+      "configSha256": "f6e7b94a2763ff98fa80b39ea3797d33617aaae568315f1bac5afc8eea4f6b63",
+      "n1": {
+        "harnessThroughReleaseSeconds": 105.108426,
+        "holderSchedulingThroughObservedReleaseSeconds": [
+          105.17001
+        ],
+        "holderScriptSha256": "6f92bd50dafd3e330ea0d7fb7a69ef80a3690cfe23dbdba8d2e9d25151ecb021",
+        "installerSeconds": 101.518854,
+        "logSha256": "9b7e27aa78a8307e26d8347283954d0701653381cd4d295fc9f8fd237c9b32cd",
+        "modeledRunnerMinutes": 3.444814,
+        "phases": {
+          "ansibleBackendSeconds": [
+            5.417,
+            32.278,
+            39.378
+          ],
+          "nativeSeconds": {}
+        },
+        "source": {
+          "revision": "020190151cea7e4002c2acdaba1ed093c9df9ece",
+          "tree": "5e7417d8d470af3c11a0890720874cce4280597f"
+        }
+      },
+      "n1GeneralProcessesPreserved": true,
+      "n2": {
+        "harnessThroughReleaseSeconds": 32.235622,
+        "installerSeconds": 32.234853,
+        "logSha256": "f07325f01ddb74f2b671cd433ef980bc9d51c184d57279e030aad8dc754d8d0a",
+        "modeledRunnerMinutes": 0.537248,
+        "phases": {
+          "ansibleBackendSeconds": [
+            5.518,
+            5.317,
+            7.568
+          ],
+          "nativeSeconds": {
+            "native-activate": 0.449,
+            "native-apply": 7.569,
+            "native-apt": 2.252,
+            "native-complete": 2.108,
+            "native-locks": 0.225,
+            "native-pool-proof": 3.644,
+            "native-preflight": 1.201,
+            "native-prepare": 1.702,
+            "native-preview": 5.318,
+            "native-runtime": 0.749,
+            "native-stage": 5.519,
+            "native-transport": 2.318
+          }
+        },
+        "source": {
+          "revision": "51c78f7bc0daf989b28a60245efd64510be89f66",
+          "tree": "7662c3ac5f501975d53e305169678e0a2d9f6921"
+        }
+      },
+      "n2AllTrackedProcessesPreserved": true,
+      "newOperationForEachApply": true,
+      "workload": "configuration-only"
+    },
+    {
+      "configSha256": "3985779811f87cda06579f2918994efb258fbb0cfa68fdc1c08705b224b2ccc9",
+      "n1": {
+        "harnessThroughReleaseSeconds": 105.133425,
+        "holderSchedulingThroughObservedReleaseSeconds": [
+          105.187146
+        ],
+        "holderScriptSha256": "6f92bd50dafd3e330ea0d7fb7a69ef80a3690cfe23dbdba8d2e9d25151ecb021",
+        "installerSeconds": 100.33482,
+        "logSha256": "32746f7df7c10b1250a39bd56d7d40a514181deeced247b50a1b51d15525c843",
+        "modeledRunnerMinutes": 3.425366,
+        "phases": {
+          "ansibleBackendSeconds": [
+            5.469,
+            31.425,
+            39.429
+          ],
+          "nativeSeconds": {}
+        },
+        "source": {
+          "revision": "020190151cea7e4002c2acdaba1ed093c9df9ece",
+          "tree": "5e7417d8d470af3c11a0890720874cce4280597f"
+        }
+      },
+      "n1GeneralProcessesPreserved": true,
+      "n2": {
+        "harnessThroughReleaseSeconds": 25.826433,
+        "installerSeconds": 25.824345,
+        "logSha256": "91eb0e145b4d734af42f94b3d84c4697bbc67941a3d30de55cbcbeab3ea78065",
+        "modeledRunnerMinutes": 0.430406,
+        "phases": {
+          "ansibleBackendSeconds": [
+            5.467,
+            7.318
+          ],
+          "nativeSeconds": {
+            "native-activate": 0.452,
+            "native-apply": 7.319,
+            "native-apt": 2.252,
+            "native-complete": 1.952,
+            "native-locks": 0.227,
+            "native-pool-proof": 3.304,
+            "native-preflight": 1.149,
+            "native-prepare": 1.701,
+            "native-runtime": 0.749,
+            "native-stage": 5.468,
+            "native-transport": 2.318
+          }
+        },
+        "source": {
+          "revision": "51c78f7bc0daf989b28a60245efd64510be89f66",
+          "tree": "7662c3ac5f501975d53e305169678e0a2d9f6921"
+        }
+      },
+      "n2AllTrackedProcessesPreserved": true,
+      "newOperationForEachApply": true,
+      "workload": "raw-provenance-only"
+    }
+  ],
+  "qualification": {
+    "collectionIssues": 0,
+    "deploymentNodePassed": 27,
+    "npmPassed": 96,
+    "pythonCollected": 1784,
+    "pythonPassed": 1784,
+    "pythonPassedPhases": 5352,
+    "skips": 0,
+    "source": {
+      "revision": "96cf0a6fb1d114039f52b390a4a9519b8eb7a4a9",
+      "tree": "c148b871d944f477d8525c7c269112c4bf258ca2"
+    },
+    "summarySha256": "b7e53da10924f64e22a6d7a1430efa5951b5cc23aff188bb56fba25e607049c6",
+    "trackedInputsSha256": "181b1f2dcde49c790a89d907bc69e94706769d554058f2e731c84f979fdabf13"
+  },
+  "qualifiedRuntimeSource": {
+    "revision": "96cf0a6fb1d114039f52b390a4a9519b8eb7a4a9",
+    "tree": "c148b871d944f477d8525c7c269112c4bf258ca2"
+  },
+  "rawProfileSha256": {
+    "baseline": "a9db15c62594ce19e297d07730381339a8208a309092f6d0b126d227bf4bacbe",
+    "candidate": "b0e1797e5b837ab3d23b7fb4d9d17751f990154aae1f9cc2366ee7ea635c1958"
+  },
+  "schemaVersion": 1,
+  "sdkModel": {
+    "archiveSha256": "c136f1c7c679b9f32fdc14866a192d9e612d9bd790ac2ee006b5da6a9a97c22a",
+    "binarySha256": "f0d864880b659a38df1d920fb5633f8f4b7d1cce705ccd37889610c2957d7020",
+    "kind": "declared Listener/Worker process model; no actual Runner SDK job acceptance",
+    "sourceSha256": "983e9890e6d7f909e346491dc02c0b02b43b997c685d8c79a46c28c50e0a71e2"
+  },
+  "tools": {
+    "kernel": "6.1.0-40-amd64",
+    "node": "v22.20.0",
+    "npm": "10.9.3",
+    "powershell": "7.6.10",
+    "python": "3.11.2 (main, Oct  7 2026, 12:35:07) [GCC 12.2.0]\n8.3.5 6.0.2 3.1.6 2.17.14",
+    "systemd": "systemd 252 (252.39-1~deb12u2)\n+PAM +AUDIT +SELINUX +APPARMOR +IMA +SMACK +SECCOMP +GCRYPT -GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 -IDN +IPTC +KMOD +LIBCRYPTSETUP +LIBFDISK +PCRE2 -PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD -BPF_FRAMEWORK -XKBCOMMON +UTMP +SYSVINIT default-hierarchy=unified"
+  }
+}

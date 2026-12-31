@@ -6,15 +6,15 @@
   roles:
     - role: relay_artifacts
     - role: relay_base
-      when: relay_native_phase == 'apply'
+      when: relay_native_phase == 'apply' and 'base' in relay_native_components
     - role: relay_runtime
-      when: relay_native_phase == 'apply'
+      when: relay_native_phase == 'apply' and 'runtime' in relay_native_components
     - role: relay_codex_runtime
-      when: relay_native_phase == 'apply'
+      when: relay_native_phase == 'apply' and 'cli' in relay_native_components
     - role: relay_native_github
-      when: relay_native_phase == 'apply'
+      when: relay_native_phase == 'apply' and 'broker' in relay_native_components
     - role: relay_runner
-      when: relay_native_phase == 'apply'
+      when: relay_native_phase == 'apply' and 'runner' in relay_native_components
   post_tasks:
     - name: Converge the selected owner App Server transport
       ansible.builtin.include_role:
@@ -22,17 +22,27 @@
         tasks_from: owner-app-server-proxy.yml
       when:
         - relay_native_phase == 'apply'
+        - "'cli' in relay_native_components"
         - relay_owner_app_server_proxy_configured | default(false) | bool
 
     - name: Install only the existing configured physical General Runner capacity
       ansible.builtin.include_tasks: tasks/managed-pool.yml
-      when: relay_native_phase == 'apply'
+      when: relay_native_phase == 'apply' and 'runner' in relay_native_components
 
     - name: Preserve the fixed owner lifecycle and local Apply interfaces
       ansible.builtin.include_role:
         name: relay_runner
         tasks_from: production-local-apply.yml
-      when: relay_native_phase == 'apply'
+      when: relay_native_phase == 'apply' and ('owner' in relay_native_components or 'runner' in relay_native_components)
+
+    - name: Publish only a changed Native consumer setting through its owning interface
+      ansible.builtin.copy:
+        content: '{{ relay_native_consumer | to_nice_json }}'
+        dest: '{{ relay_config_root }}/consumer.json'
+        owner: root
+        group: root
+        mode: '0600'
+      when: relay_native_phase == 'apply' and 'consumer' in relay_native_components and 'runtime' not in relay_native_components
 
     - name: Select the fully staged Native source after all runtime roles
       ansible.builtin.file:
@@ -48,4 +58,4 @@
     - name: Load Native unit definitions before the same-operation activation
       ansible.builtin.systemd:
         daemon_reload: true
-      when: relay_native_phase == 'apply'
+      when: relay_native_phase == 'apply' and (['cli', 'runner', 'owner'] | intersect(relay_native_components) | length > 0)

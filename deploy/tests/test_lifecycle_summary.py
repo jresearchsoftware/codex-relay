@@ -44,6 +44,7 @@ def workflow_fixture(request, tmp_path):
     (source / '.relay-source.json').write_text(json.dumps({'revision': INSTALLED}))
     (source / 'deploy/workflows/contract.json').write_text(json.dumps({
         'workflowContract': 'relay-workflows-v5', 'parallelWorkflowContract': 'relay-workflows-v5'}))
+    (source / 'deploy/installation-contract.json').write_bytes((ROOT / 'deploy/installation-contract.json').read_bytes())
     (install / 'current').symlink_to(release)
     helper = tmp_path / 'sudo-fixture'
     summary = tmp_path / 'summary'
@@ -65,6 +66,7 @@ def workflow_fixture(request, tmp_path):
             env={**os.environ, 'GITHUB_SHA': sha, 'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '2', 'GITHUB_REPOSITORY': 'example/private',
                  **({'EXPECTED_WORKFLOW_CONTRACT': 'relay-workflows-v5'} if request.param == 'installed' else {}), 'RELAY_LIFECYCLE_ACTION': action,
                  'RELAY_DIAGNOSTIC_LOG': log, 'RELAY_GIT_TOKEN': WORKFLOW_TOKEN,
+                 'RELAY_EXECUTION_SLOT': 'primary',
                  'GITHUB_STEP_SUMMARY': str(summary)})
         return result, summary.read_text()
     return run, request.param
@@ -127,7 +129,8 @@ def test_git_helper_token_is_only_on_protected_stdin(workflow_fixture, tmp_path,
     result, summary = run([receipt(kind, action=action)], action=action)
     assert result.returncode == 0, result.stderr
     call = json.loads((tmp_path / 'helper-call').read_text())
-    expected = f'git-result-v1:{action}:{INSTALLED}:{CONFIG}:123:2' if kind == 'git' else f'{action}:{INSTALLED}:{CONFIG}'
+    prefix = 'git-available-v1' if action == 'apply' else 'git-result-v1'
+    expected = f'{prefix}:{action}:{INSTALLED}:{CONFIG}:123:2' if kind == 'git' else f'{action}:{INSTALLED}:{CONFIG}'
     assert call['argv'] == ['-n', '/usr/local/sbin/codex-relay-owner-lifecycle', expected]
     assert call['stdin'] == (WORKFLOW_TOKEN if kind == 'git' else '')
     assert call['has_token_env'] is False

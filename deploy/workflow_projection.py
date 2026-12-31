@@ -152,7 +152,7 @@ def render(config, revision, source_root, repository=None, *, deployment=False):
         primary = next(slot for slot in slots if slot['id'] == 'primary')
         recovery_runs_on = {'group': general['group'], 'labels': [
             *general_labels, execution_slot_label(config, primary)]}
-        selectors = {'recover': recovery_runs_on, 'ordinary': general_runs_on}
+        selectors = {'recover': recovery_runs_on, 'ordinary': recovery_runs_on}
         selector = "inputs.action == 'recover' && 'recover' || 'ordinary'"
         if pool_reservation:
             from intent_install import contract as installation_contract
@@ -178,6 +178,14 @@ def render(config, revision, source_root, repository=None, *, deployment=False):
                 "              throw new Error('RELAY_POOL_RESERVATION_RUNTIME_UNQUALIFIED');\n"
                 "            }\n"
                 "          }\n")
+        values['OWNER_RESERVATION_RUNTIME_CHECK'] += (
+            "          if (action === 'apply') {\n"
+            "            const contract = JSON.parse(await readFile(`${release}/reviewed-source/deploy/installation-contract.json`, 'utf8'));\n"
+            "            if (process.env.RELAY_EXECUTION_SLOT !== 'primary' || contract.schemaVersion !== 1 ||\n"
+            "                !Array.isArray(contract.capabilities) || !contract.capabilities.includes('native-available-apply-v1')) {\n"
+            "              throw new Error('RELAY_AVAILABLE_APPLY_HELPER_UPGRADE_REQUIRED');\n"
+            "            }\n"
+            "          }\n")
         selectors = json.dumps(selectors, separators=(',', ':'))
         values['GENERAL_RUNS_ON_YAML'] = json.dumps("${{ fromJSON('" + selectors
             + "')[" + selector + "] }}")

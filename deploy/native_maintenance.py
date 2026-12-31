@@ -326,6 +326,23 @@ def verify(context):
     from config import app_server_identity, compile_inputs
     from native_github_lifecycle import Installation
     values = compile_inputs(config)
+    if 'nativeComponentRevisions' in context['manifest']:
+        consumer_path = Path('/etc') / namespace / 'consumer.json'
+        protected(consumer_path)
+        require(stat.S_IMODE(consumer_path.stat().st_mode) == 0o600
+                and json.loads(consumer_path.read_bytes()) == values['relay_native_consumer'],
+                'NATIVE_CONSUMER_EFFECTIVE_STATE_UNPROVEN')
+        replacements = {**values, 'relay_production_runner_service_name': context['manifest']['nativeServices']['productionRunner'],
+                        'relay_production_operation_state_path': str(install / 'relay-production-operation-state')}
+        for name in ['relay-native-maintenance', 'relay-codex-smoke', 'relay-runner-enable-start']:
+            path = install / name
+            protected(path)
+            expected = (context['source'] / 'deploy/ansible/roles/relay_runtime/templates' / (name + '.j2')).read_text()
+            for key, value in replacements.items():
+                if isinstance(value, str):
+                    expected = expected.replace('{{ ' + key + ' }}', value)
+            require('{{' not in expected and path.read_text() == expected
+                    and stat.S_IMODE(path.stat().st_mode) == 0o700, 'NATIVE_HELPER_EFFECTIVE_STATE_UNPROVEN')
     selection = config['environment'].get('nativeGithub', {})
     users = selection.get('users', []) + ([app_server_identity(namespace)] if config['environment'].get('appServer') else [])
     apps = {}
@@ -336,7 +353,13 @@ def verify(context):
             'privateKeyFile': values.get('relay_' + role + '_credential_key_file') or
                               '/etc/' + namespace + '/' + role + '-credentials/github-app-private-key.pem',
             'repositories': values['relay_writer_repositories'] if role == 'writer' else values['relay_reviewer_repositories']}
-    Installation({'namespace': namespace, 'revision': context['revision'], 'source': str(context['source']),
+    # Product provenance may advance without replacing identical loaded Broker
+    # code. Its owner still proves the exact retained source, every runtime byte,
+    # configuration, access group and loaded process binding against this target.
+    broker_revision = context['manifest'].get('nativeComponentRevisions', {}).get('broker', context['revision'])
+    require(isinstance(broker_revision, str) and re.fullmatch('[a-f0-9]{40}', broker_revision),
+            'BROKER_COMPONENT_REVISION_UNPROVEN')
+    Installation({'namespace': namespace, 'revision': broker_revision, 'source': str(context['source']),
                   'enabled': selection.get('enabled', False), 'default': selection.get('default', False),
                   'adoptLegacy': selection.get('adoptLegacy', False), 'users': sorted(set(users)), 'apps': apps}).verify()
     import app_server_adoption as adoption
@@ -386,11 +409,24 @@ def verify_preserved_services(context, retained, *, remote_runners=None):
     for new registration authority. General members retain their pool verifier.
     """
     from native_operation import validate
-    from config import compile_inputs
-    from managed_pool import Host
     validate(retained)
     require(retained['schemaVersion'] == '3' and retained['target_head'] == context['revision'],
             'REPAIR_SERVICE_INTENT_BINDING_UNPROVEN')
+    return _verify_service_intent(context, retained, remote_runners=remote_runners)
+
+
+def verify_ordinary_services(context, retained, *, remote_runners=None):
+    """Ordinary Apply uses its schema-2 snapshot, never Repair authority."""
+    from native_operation import validate
+    validate(retained)
+    require(retained['schemaVersion'] == '2' and retained['target_head'] == context['revision'],
+            'ORDINARY_SERVICE_INTENT_BINDING_UNPROVEN')
+    return _verify_service_intent(context, retained, remote_runners=remote_runners, prefix='ORDINARY')
+
+
+def _verify_service_intent(context, retained, *, remote_runners, prefix='REPAIR'):
+    from config import compile_inputs
+    from managed_pool import Host
     namespace = context['install'].name
     values = compile_inputs(context['config'])
     production = context['manifest'].get('nativeServices', {}).get('productionRunner')
@@ -405,13 +441,13 @@ def verify_preserved_services(context, retained, *, remote_runners=None):
         if intent['active']:
             require(observed.get('ActiveState') == 'active' and (not unit.endswith('.service')
                 or re.fullmatch('[1-9][0-9]*', observed.get('MainPID', '')) is not None),
-                'REPAIR_PRESERVED_ACTIVE_SERVICE_UNPROVEN')
+                prefix + '_PRESERVED_ACTIVE_SERVICE_UNPROVEN')
         else:
             require(observed.get('LoadState') == 'not-found' or observed.get('ActiveState') in ['inactive', 'failed']
                 and observed.get('MainPID', '0') == observed.get('ControlPID', '0') == '0',
-                'REPAIR_PRESERVED_INACTIVE_SERVICE_CHANGED')
+                prefix + '_PRESERVED_INACTIVE_SERVICE_CHANGED')
         require((observed.get('UnitFileState') in ['enabled', 'enabled-runtime']) is intent['enabled'],
-                'REPAIR_PRESERVED_ENABLEMENT_CHANGED')
+                prefix + '_PRESERVED_ENABLEMENT_CHANGED')
     if not retained['previousActive'][production]['active']:
         return {'production': 'preserved-inactive', 'serviceIntent': 'verified'}
     observed = service(production)

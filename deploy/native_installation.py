@@ -8,6 +8,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
+import uuid
 
 from ansible_transport import connection_vars, run_target
 from config import loads, compile_inputs, deployment_repository, require as input_require
@@ -108,6 +110,10 @@ def _checkout_config(args, root, original, digest, consumer):
 
 
 def run(args, root, *, source_identity, apply_guard, release_guard, run_backend):
+    timing_operation = str(uuid.uuid4())
+    ordinary = getattr(args, 'ordinary_apply', False)
+    ordinary_attempt = getattr(args, 'native_ordinary_attempt', None)
+    apply_plan = None
     observe_failure_state(phase=args.phase)
     repairing = args.phase == 'repair'
     observe_failure_state(repair=repairing)
@@ -227,13 +233,25 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         target['connection'] = 'local'
     elif args.connection:
         target['connection'] = args.connection
+    require(not ordinary or os.geteuid() == 0 and target.get('connection') == 'local'
+            and phase == 'install' and not repairing and not reservation_preparation,
+            'ORDINARY_APPLY_OWNER_LOCAL_INSTALL_REQUIRED')
+    require(ordinary_attempt is None or ordinary and type(ordinary_attempt) is int and ordinary_attempt > 0,
+            'ORDINARY_APPLY_DISPATCH_INVALID')
     key = Path(target.get('identityFile', '/unused-local-identity')).expanduser()
     qualify_identity(target, key)
     namespace = config['environment']['namespace']
 
     def target_command(argv, data=None, timeout=330):
+        started = time.monotonic()
         result = run_target(target, key, list(map(str, argv)), input=json.dumps(data) if data is not None else None,
                             timeout=timeout, local=target.get('connection') == 'local' and os.geteuid() == 0)
+        module = Path(str(argv[-1])).name
+        phase = ('native-' + str(data['action']) if module == 'native_transition.py' and isinstance(data, dict)
+                 else 'native-preflight' if module == 'native_preflight.py'
+                 else 'native-runtime' if module == 'verify' else 'native-transport')
+        print('RELAY_APPLY_TIMING=operation=' + timing_operation + ';phase=' + phase
+              + ';wall_ms=' + str(round((time.monotonic() - started) * 1000)), flush=True)
         if result.returncode:
             try:
                 require(False, 'TARGET_OPERATION_UNPROVEN_INSPECT_ORIGINAL_LOG')
@@ -315,12 +333,21 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 and receipt.get('workflow_run_id') is not None, 'NATIVE_RESERVATION_BINDING_REQUIRED')
         from git_intent import read_token
         reservation_token = read_token(sys.stdin.buffer)
+    ordinary_token = None
+    if ordinary_attempt is not None:
+        require(args.native_reservation_attempt is None and receipt.get('workflow_run_id') is not None,
+                'ORDINARY_APPLY_DISPATCH_INVALID')
+        from git_intent import read_token
+        ordinary_token = read_token(sys.stdin.buffer)
     with ExitStack() as stack:
+        lock_started = time.monotonic()
         guard = apply_guard(target, key, namespace)
         stack.callback(release_guard, guard)
         pool_namespace = 'codex-relay-pool-' + config['environment']['generalRunner']['name']
         pool_guard = apply_guard(target, key, pool_namespace)
         stack.callback(release_guard, pool_guard)
+        print('RELAY_APPLY_TIMING=operation=' + timing_operation + ';phase=native-locks;wall_ms='
+              + str(round((time.monotonic() - lock_started) * 1000)), flush=True)
         observed = inventory()
         observe_failure_state(installed=observed['revision'], active_effect='not-entered')
         native_services = {'productionRunner': values['relay_production_runner_service_name']}
@@ -342,6 +369,31 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 'configSha256': hashlib.sha256(raw).hexdigest()}, 'PENDING_INSPECT_BEFORE_RECOVERY')
             require(recover is None or observed['operationPending'], 'RECOVERY_RECORD_MISSING')
         require(reservation_token is None or observed['pool'], 'NATIVE_RESERVATION_POOL_REQUIRED')
+        if ordinary:
+            require(recover is None and not observed['operationPending'] and observed['pool'],
+                    'ORDINARY_APPLY_REQUIRES_SETTLED_NATIVE_POOL')
+            from native_apply_plan import select, pool_guard as acquire_pool_guard, verify_pool
+            from native_maintenance import installed
+            original = installed('/opt/' + namespace + '/current/reviewed-source')
+            apply_plan = select(original, {'source': root, 'revision': revision, 'config': config})
+            require('runner' not in apply_plan['components'],
+                    'ORDINARY_RUNNER_MAINTENANCE_REQUIRED_USE_ADMIN_INSTALL')
+            descriptor = acquire_pool_guard(config, root)
+            stack.callback(os.close, descriptor)
+            values['relay_native_components'] = apply_plan['components']
+            values['relay_native_component_revisions'] = {'broker': apply_plan['brokerRevision']}
+
+        def verify_ordinary_pool(source, retained=None):
+            if not ordinary:
+                return
+            started = time.monotonic()
+            require(guard.poll() is None and pool_guard.poll() is None, 'DEPLOYMENT_GUARD_LOST')
+            verify_pool(config, source, workflow=({'config_repository': receipt['config_repository'],
+                'config_sha': receipt['config_sha'], 'workflow_run_id': receipt['workflow_run_id'],
+                'workflow_run_attempt': ordinary_attempt} if ordinary_attempt is not None else None),
+                token=ordinary_token, retained=retained)
+            print('RELAY_APPLY_TIMING=operation=' + timing_operation + ';phase=native-pool-proof;wall_ms='
+                  + str(round((time.monotonic() - started) * 1000)), flush=True)
         def pool_maintenance(action, operation_id, reader=None):
             if repairing:
                 from native_repair import maintain_pool as repair_pool
@@ -370,9 +422,12 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         defaults = yaml.safe_load((root / 'deploy/ansible/group_vars/all.yml').read_text())
         from apt_preflight import __file__ as apt_source
         print('RELAY_NATIVE_PROGRESS=package-preflight;target=' + revision, flush=True)
+        apt_started = time.monotonic()
         apt = target_command(['/usr/bin/python3', '-I', '-c', Path(apt_source).read_text()],
                              {'packages': list(dict.fromkeys([*defaults['relay_base_packages'], 'python3-apt']))}, timeout=570)
         require(apt.get('status') == 'PASS', 'APT_PREREQUISITES_UNPROVEN')
+        print('RELAY_APPLY_TIMING=operation=' + timing_operation + ';phase=native-apt;wall_ms='
+              + str(round((time.monotonic() - apt_started) * 1000)), flush=True)
         if apt.get('warningCount'):
             print('RELAY_DEPLOYMENT_WARNING=apt-acquisition-warnings;count=' + str(apt['warningCount']), flush=True)
         with tempfile.TemporaryDirectory(prefix='relay-native-install-') as temporary:
@@ -422,13 +477,18 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                     inventory_path = work / 'inventory.json'
                     inventory_path.write_text(json.dumps({'all': {'children': {'relay': {'hosts': {target['host']: host}}}}}))
                     env = {**os.environ, 'ANSIBLE_CONFIG': str(root / 'deploy/ansible/ansible.cfg'),
-                           'ANSIBLE_NOCOLOR': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
+                           'ANSIBLE_NOCOLOR': '1', 'PYTHONDONTWRITEBYTECODE': '1',
+                           'RELAY_TIMING_OPERATION': timing_operation}
                     argv = ['ansible-playbook', '-i', str(inventory_path), str(root / 'deploy/ansible/site.yml')]
                     if check:
                         argv.append('--syntax-check' if syntax else '--check')
                     log.flush()
                     before = log.tell()
+                    started = time.monotonic()
                     result = run_backend(argv, root / 'deploy/ansible', env, log, guard, pool_guard)
+                    print('RELAY_APPLY_TIMING=operation=' + timing_operation + ';phase=native-'
+                        + ('preview' if check else selected) + ';wall_ms='
+                        + str(round((time.monotonic() - started) * 1000)), flush=True)
                     require(result == 0, 'BACKEND_FAILED_INSPECT_PRIVATE_LOG')
                     log.flush()
                     with log_path.open('rb') as preview:
@@ -444,22 +504,30 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                     prepared = target_command(['/usr/bin/python3', '-I', source + '/deploy/native_preflight.py'],
                         {'action': 'inspect', 'config': config, 'revision': revision,
                          'fresh': observed['revision'] is None,
+                         **({'ordinary': True} if ordinary else {}),
                          'tokenSupplied': bool(os.environ.get('CODEX_ACCESS_TOKEN')),
                          'defaults': {key: defaults[key] for key in ['relay_codex_cli_version',
                              'relay_codex_installer_url', 'relay_runner_package_version',
                              'relay_runner_package_sha256']}}, timeout=1800)
                     require(prepared.get('status') == 'NATIVE_PREFLIGHT_VERIFIED' and prepared.get('revision') == revision,
                             'UPGRADE_PREFLIGHT_UNPROVEN_OLD_INSTALLATION_RETAINED')
+                    if ordinary:
+                        require(prepared.get('applyPlan') == apply_plan, 'ORDINARY_APPLY_PLAN_CHANGED')
+                        print('RELAY_NATIVE_APPLY_PLAN=' + json.dumps(apply_plan, sort_keys=True), flush=True)
                     values['relay_prepared_codex_package'] = prepared.get('preparedCli') or ''
                     if prepared.get('deferredCli'):
                         print('RELAY_NATIVE_PREFLIGHT_PENDING=cli-package;requires=normal-fresh-base-package-setup', flush=True)
-                    preview_complete = backend('apply', check=True, syntax=observed['revision'] is None)
+                    preview_complete = (backend('apply', check=True, syntax=observed['revision'] is None)
+                        if apply_plan is None or apply_plan['components'] else True)
                 reader = ({'source': str(root), 'helperRevision': revision, 'recoveryOperation': recover}
                     if repairing else {'source': str(helper_root), 'helperRevision': helper_identity['revision'],
                            'recoveryOperation': recover} if reservation_preparation else {'source': source})
                 preflight_options = {'repair_binding': repair_binding} if repairing else {}
-                print(preflight_pool(target, key, config, guard, extra_guard=pool_guard,
-                                     maintenance_reader=reader, **preflight_options), flush=True)
+                if ordinary:
+                    verify_ordinary_pool(source)
+                else:
+                    print(preflight_pool(target, key, config, guard, extra_guard=pool_guard,
+                                         maintenance_reader=reader, **preflight_options), flush=True)
                 if repairing:
                     provision_continuation = repair_binding.pool_provision is not None and observed['pool']
                     if provision_continuation:
@@ -499,6 +567,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 operation = target_command(['/usr/bin/python3', '-I', prepare_source + '/deploy/native_transition.py'],
                     {'action': 'prepare', 'config': config, 'configSha256': config_sha, 'revision': revision,
                      'recover': recover, 'nativeServices': native_services,
+                     **({'applyPlan': apply_plan} if ordinary else {}),
                      **({'repair': True} if repairing else {}),
                      **({'recoveryHelper': {'revision': helper_identity['revision'], 'operationId': recover}}
                         if reservation_preparation else {}),
@@ -510,7 +579,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 require(operation['target_head'] == revision and operation['configSha256'] == config_sha
                         and recover in [None, operation['operationId']], 'PREPARE_PROOF_UNPROVEN')
                 operation_id = operation['operationId']
-                if observed['pool']:
+                if observed['pool'] and not ordinary:
                     for action in ['pause', 'drain']:
                         observe_failure_state(phase='pool-' + action)
                         print('RELAY_NATIVE_PROGRESS=pool-' + action + ';target=' + revision, flush=True)
@@ -532,6 +601,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 observe_failure_state(phase='activation')
                 require(target_command(['/usr/bin/python3', '-I', source + '/deploy/native_transition.py'],
                                {'action': 'activate', 'config': config, 'revision': revision,
+                                **({'components': apply_plan['components']} if ordinary else {}),
                                 'nativeServices': native_services}) ==
                         {'status': 'NATIVE_SERVICES_ACTIVATED', 'revision': revision}, 'ACTIVATION_PROOF_UNPROVEN')
                 observe_failure_state(phase='runtime-verification')
@@ -552,7 +622,9 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                           + ';helper=' + helper_identity['revision']
                           + ';target=' + revision + ';deployment=pending', flush=True)
                     return
-                if observed['pool']:
+                if ordinary:
+                    verify_ordinary_pool(source, operation)
+                elif observed['pool']:
                     for action in ['restart', 'resume']:
                         observe_failure_state(phase='pool-' + action)
                         pool_maintenance(action, operation_id)
