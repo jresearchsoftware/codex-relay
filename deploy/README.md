@@ -409,8 +409,13 @@ If that protected context or the existing mount capability cannot be proved,
 only the affected installation stops before withdrawal for original settlement.
 Receipt history alone is not evidence that an operation remains unfinished.
 Namespaced legacy units and helpers are withdrawn after drain and Native proof.
-Only a source-matching Relay nginx fragment is removed, followed by real nginx
-validation and reload; on failure its bytes are restored. Shared nginx/Docker,
+Only a source-matching Relay nginx fragment is removed. Docker withdrawal also
+accepts the exact [bundled historical template](legacy-templates/README.md) from
+`c0e0b5c`, including when the original release contains the later template; system
+nginx still requires its original release's shape. Both use the same conservative
+full-template placeholder comparison and namespace/file checks. Unknown shapes
+refuse before removal. Removal is followed by real nginx validation and reload;
+on failure its bytes and metadata are restored. Shared nginx/Docker,
 foreign fragments, TLS certificates and other installations remain owned by
 their existing operators. Native does not provision an MCP ingress.
 
