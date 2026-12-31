@@ -90,6 +90,39 @@ def test_both_paired_native_endpoints_are_observed_independently():
     assert result == {'status': 'NATIVE_RUNTIME_IDLE', 'revision': 'a' * 40}
     assert [value['nativeSocket'] for value in observed] == [
         '/run/example-standard/control.sock', '/run/example-owner/control.sock']
+    assert 'environment' not in observed[0] and observed[1]['environment'] == 'privileged'
+
+
+@pytest.mark.parametrize('same', ['socket', 'home'])
+@pytest.mark.parametrize('managed', [False, True])
+def test_target_deduplication_preserves_both_permission_contracts(same, managed):
+    value = context()
+    value['config']['environment']['appServer'] = managed
+    bindings = value['config']['consumer']['repositoryAppServerTargets']
+    pair = bindings['example/project']
+    if managed:
+        pair['codexHome'] = '/var/lib/example/app-server/codex-home'
+    privileged = pair['privileged']
+    privileged['socketPath' if same == 'socket' else 'codexHome'] = pair['socketPath' if same == 'socket' else 'codexHome']
+    # A later Standard binding must not disappear behind an earlier Privileged
+    # observation, while repeated bindings for the same role still deduplicate.
+    bindings['example/second'] = {**privileged, 'privileged': dict(privileged)}
+    targets = maintenance.native_targets(value)
+    assert sum(target.get('environment') == 'privileged' for target in targets) == 1
+    assert any('environment' not in target for target in targets)
+    if not managed:
+        assert len(targets) == 2
+    else:
+        assert targets[0]['unit'] == 'example-app-server.service'
+
+
+def test_privileged_role_comes_only_from_nested_binding():
+    value = context()
+    pair = value['config']['consumer']['repositoryAppServerTargets']['example/project']
+    pair['environment'] = 'privileged'
+    targets = maintenance.native_targets(value)
+    assert 'environment' not in targets[0]
+    assert targets[1]['environment'] == 'privileged'
 
 
 @pytest.mark.parametrize('busy', [True, False])
@@ -164,7 +197,8 @@ def test_stopped_managed_owner_proxy_uses_its_exact_existing_upstream_without_ac
     targets=maintenance.native_targets(value)
     assert targets==[{'nativeSocket':'/run/standard/control.sock','node':'/usr/bin/node'},
         {'nativeSocket':'/run/fixture-owner-app-server/control.sock' if active else
-            '/root/.codex/app-server-control/app-server-control.sock','node':'/usr/bin/node','codexHome':'/root/.codex'}]
+            '/root/.codex/app-server-control/app-server-control.sock','node':'/usr/bin/node',
+            'environment':'privileged','codexHome':'/root/.codex'}]
     assert observed==['fixture-owner-app-server-proxy.socket']
 
 

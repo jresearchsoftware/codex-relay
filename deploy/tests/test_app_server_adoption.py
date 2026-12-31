@@ -251,7 +251,8 @@ def test_native_config_rpc_tracks_managed_policy_across_project_trust_changes(tm
                         'allowedPermissionProfiles': {':danger-full-access': True}, **requirements}
         config = {'default_permissions': ':danger-full-access', **config}
         shared = Path(__file__).parents[2] / 'deploy/app-server-connection.mjs'
-        client.write_text('export { MANAGED_PERMISSION_PROFILE, PREDECESSOR_PERMISSION_PROFILE, verifyManagedTarget } from '
+        client.write_text('export { MANAGED_PERMISSION_PROFILE, PREDECESSOR_PERMISSION_PROFILE, verifyManagedTarget, '
+            'selectAppServerPermissionProfile, appServerCommandPermissions } from '
             + json.dumps(shared.as_uri()) + ';\n'
             + 'export async function connectAppServer() { return { codexHome: "/fixture/codex-home", '
             + 'async request(method, params) { switch (method) {'
@@ -287,6 +288,19 @@ def test_native_config_rpc_tracks_managed_policy_across_project_trust_changes(tm
     with pytest.raises(subprocess.CalledProcessError) as failed:
         probe({}, {}, uid=0)
     assert failed.value.stderr == 'APP_SERVER_IDENTITY_UNPROVEN\n'
+
+
+def test_managed_adoption_cannot_select_external_privileged_contract(monkeypatch):
+    observed = []
+
+    def run(_argv, **kwargs):
+        observed.append(json.loads(kwargs['input']))
+        return SimpleNamespace(returncode=0, stdout=b'{}')
+
+    monkeypatch.setattr(adoption, 'subprocess', SimpleNamespace(run=run))
+    monkeypatch.setattr(adoption, 'pwd', SimpleNamespace(getpwnam=lambda _: SimpleNamespace(pw_uid=501)))
+    assert adoption.probe({'user': 'managed', 'environment': 'privileged'}, 123, False) == {}
+    assert observed[0]['environment'] == 'standard' and observed[0]['uid'] == 501
 
 
 

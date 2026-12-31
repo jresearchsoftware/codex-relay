@@ -8,6 +8,7 @@ https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/app-server-protocol/
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import socket
@@ -282,6 +283,113 @@ def test_adoption_wrapper_executes_the_shared_probe_before_disruption(peer, monk
     else:
         assert adoption.native_idle({**peer.payload, 'unit': 'synthetic.service'}) is None
     assert len(executed) == 1
+
+
+@pytest.fixture
+def activation_peer(peer, monkeypatch, tmp_path):
+    """Run the actual activation verifier and connection; only the peer is modeled."""
+    home = str(tmp_path)
+    state = {'permissions': {'sandboxPolicy': {'type': 'dangerFullAccess'}},
+             'response': {'result': {'exitCode': 0, 'stdout': f'{os.getuid()}\n', 'stderr': ''}}}
+    peer.state['overrides'].update({
+        'initialize': {'result': {'platformOs': 'linux', 'codexHome': home}},
+        'configRequirements/read': {'result': {'requirements': {
+            'defaultPermissions': ':danger-full-access',
+            'allowedPermissionProfiles': {':danger-full-access': True}}}},
+        'config/read': {'result': {'config': {'default_permissions': ':danger-full-access'}}}})
+
+    def identity(params):
+        assert params == {'cwd': home, **state['permissions'], 'timeoutMs': 5000,
+                          'outputBytesCap': 128, 'command': ['/usr/bin/id', '-u']}
+        return state['response']
+
+    peer.state['overrides']['command/exec'] = identity
+    results = []
+
+    def native_node(argv, **kwargs):
+        assert argv == ['/usr/bin/node', '--input-type=module', '--eval', adoption.PROBE]
+        # Locate setup-node's binary without changing the configured endpoint,
+        # verifier, protocol, effective UID or real socket trust checks.
+        result = subprocess.run([shutil.which('node'), *argv[1:]], **kwargs)
+        results.append(result)
+        return result
+
+    monkeypatch.setattr(maintenance, 'subprocess', SimpleNamespace(run=native_node))
+
+    def verify(privileged=True, explicit_home=True):
+        binding = {'socketPath': peer.payload['nativeSocket']}
+        if explicit_home:
+            binding['codexHome'] = home
+        pair = {'socketPath': '/unselected/standard.sock', 'privileged': binding} if privileged else binding
+        context = {'config': {'environment': {'namespace': 'synthetic'},
+                             'consumer': {'repositoryAppServerTargets': {'example/project': pair}}}}
+        state['permissions'] = ({'sandboxPolicy': {'type': 'dangerFullAccess'}} if privileged
+                                else {'permissionProfile': ':danger-full-access'})
+        return maintenance.verify_target(maintenance.native_targets(context)[-1])
+
+    return SimpleNamespace(verify=verify, state=state, peer=peer, results=results, home=home)
+
+
+def test_activation_verifier_accepts_existing_privileged_without_managed_policy(activation_peer):
+    value = activation_peer
+    value.peer.state['overrides']['configRequirements/read'] = {'result': {'requirements': None}}
+    value.peer.state['overrides']['config/read'] = {'result': {'config': {}}}
+    assert value.verify() == {'codexHome': value.home, 'sandboxPolicy': {'type': 'dangerFullAccess'}}
+    assert [method for method, _ in value.peer.calls] == ['initialize', 'command/exec']
+
+
+@pytest.mark.parametrize('explicit_home', [False, True])
+def test_activation_verifier_keeps_external_standard_profile_and_home_discovery(activation_peer, explicit_home):
+    value = activation_peer
+    observed = value.verify(privileged=False, explicit_home=explicit_home)
+    assert observed['codexHome'] == value.home
+    assert observed['defaultPermissions'] == ':danger-full-access'
+    assert len(observed['requirements']) == 64
+    assert [method for method, _ in value.peer.calls] == [
+        'initialize', 'configRequirements/read', 'config/read', 'command/exec']
+
+
+@pytest.mark.parametrize('privileged', [False, True])
+@pytest.mark.parametrize('fault', ['home', 'uid', 'refused', 'exit', 'stderr'])
+def test_activation_verifier_refuses_wrong_identity_or_unsuccessful_command(activation_peer, privileged, fault):
+    value = activation_peer
+    if fault == 'home':
+        value.peer.state['overrides']['initialize']['result']['codexHome'] = '/different/home'
+    elif fault == 'uid':
+        value.state['response']['result']['stdout'] = f'{os.getuid() + 1}\n'
+    elif fault == 'refused':
+        value.state['response'] = {'error': {'code': -32600, 'message': 'private command refusal'}}
+    else:
+        value.state['response']['result']['exitCode' if fault == 'exit' else 'stderr'] = (
+            1 if fault == 'exit' else 'private command warning')
+    with pytest.raises(ValueError, match='PAIRED_APP_SERVER_UNPROVEN'):
+        value.verify(privileged=privileged)
+    assert value.results[-1].returncode == 1
+    diagnostic = ('HOME_MISMATCH' if fault == 'home' else 'PROBE_CONNECTIVITY_UNVERIFIED' if fault == 'refused'
+                  else 'IDENTITY_UNPROVEN')
+    assert value.results[-1].stderr == f'APP_SERVER_{diagnostic}\n'.encode()
+    if fault == 'home':
+        assert [method for method, _ in value.peer.calls] == ['initialize']
+
+
+@pytest.mark.parametrize('fault', ['requirements', 'default', 'sandbox', 'predecessor'])
+def test_activation_verifier_does_not_relax_standard_to_privileged(activation_peer, fault):
+    value = activation_peer
+    if fault == 'requirements':
+        value.peer.state['overrides']['configRequirements/read'] = {'result': {'requirements': None}}
+    elif fault == 'default':
+        value.peer.state['overrides']['config/read'] = {'result': {'config': {}}}
+    elif fault == 'sandbox':
+        value.peer.state['overrides']['config/read']['result']['config']['sandbox_mode'] = 'workspace-write'
+    else:
+        value.peer.state['overrides']['configRequirements/read']['result']['requirements'][
+            'allowedPermissionProfiles']['relay-developer'] = True
+    with pytest.raises(ValueError, match='PAIRED_APP_SERVER_UNPROVEN'):
+        value.verify(privileged=False)
+    assert not any(method == 'command/exec' for method, _ in value.peer.calls)
+    diagnostic = value.results[-1].stderr.decode().strip()
+    assert adoption.re.fullmatch(adoption.PROBE_DIAGNOSTIC, diagnostic)
+    assert diagnostic.startswith('APP_SERVER_CONFIG_UNPROVEN' if fault == 'sandbox' else 'APP_SERVER_PROFILE_MISMATCH;')
 
 
 @pytest.mark.parametrize('busy', [False, True])

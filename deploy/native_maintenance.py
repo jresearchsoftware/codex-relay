@@ -218,16 +218,18 @@ def native_targets(context):
     # native endpoint, separately from the managed Standard service/proxy.
     configured = config['consumer'].get('repositoryAppServerTargets', {})
     for pair in configured.values():
-        for target in [pair, pair.get('privileged')] if isinstance(pair, dict) else []:
+        for target, privileged in [(pair, False), (pair.get('privileged'), True)] if isinstance(pair, dict) else []:
             if not isinstance(target, dict) or not target.get('socketPath'):
                 continue
-            if standard and not target.get('codexHome') and target['socketPath'] == (
+            if standard and not privileged and not target.get('codexHome') and target['socketPath'] == (
                     '/run/' + namespace + '-app-server/control.sock'):
                 # This known proxy belongs to the managed endpoint above.
                 # Its home is installation-defined even when omitted by the
                 # caller; a newly prepared inactive service stays inactive.
                 continue
             candidate = {'nativeSocket': target['socketPath'], 'node': '/usr/bin/node'}
+            if privileged:
+                candidate['environment'] = 'privileged'
             proxy = '/run/' + namespace + '-owner-app-server/control.sock'
             if (os.geteuid() == 0 and environment.get('ownerAppServerProxy') is True
                     and target['socketPath'] == proxy
@@ -238,8 +240,12 @@ def native_targets(context):
                 candidate['nativeSocket'] = '/root/.codex/app-server-control/app-server-control.sock'
             if target.get('codexHome'):
                 candidate['codexHome'] = target['codexHome']
-            if not any(item['nativeSocket'] == candidate['nativeSocket'] or
-                    candidate.get('codexHome') and item.get('codexHome') == candidate['codexHome'] for item in targets):
+            # One endpoint can occur in several repository bindings. Reuse an
+            # observation only within the same role: Privileged readiness must
+            # never stand in for the stricter Standard permission contract.
+            if not any(item.get('environment') == candidate.get('environment') and
+                    (item['nativeSocket'] == candidate['nativeSocket'] or
+                     candidate.get('codexHome') and item.get('codexHome') == candidate['codexHome']) for item in targets):
                 targets.append(candidate)
     return targets
 

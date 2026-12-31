@@ -221,6 +221,14 @@ distinct Codex homes and disjoint checkout paths. Preparation and maintenance
 verify the configured home against each actual owning endpoint. An unavailable
 or incompatible endpoint is a boundary to inspect in that environment.
 
+Activation readiness checks Standard's managed `:danger-full-access` requirements
+and effective default profile. Privileged readiness uses the existing explicit
+native `sandboxPolicy: {type: 'dangerFullAccess'}` command permission; the owner
+daemon does not need a managed Standard profile or `default_permissions` setting.
+Both checks must execute the identity command successfully through the selected
+socket and match the configured Codex home and its owner UID. A Privileged
+observation never substitutes for Standard readiness, even when bindings overlap.
+
 `environment.ownerAppServerProxy: true` can expose the existing owner server at
 `/run/<namespace>-owner-app-server/control.sock`. The root-owned `0660` listener
 forwards to `/root/.codex/app-server-control/app-server-control.sock` through
