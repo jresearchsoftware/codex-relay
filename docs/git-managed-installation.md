@@ -73,8 +73,10 @@ affected withdrawal, while independent authorized work may continue.
 
 Verify the actual selected source closure and loaded surviving services,
 Standard and Privileged access, CLI smoke, Native Broker identities/revocation,
-General readiness and actual Production Runner activation as applicable. Preserve
-runner capacity and registrations. No Rust health or deleted Controller import
+General readiness and original-operation service intent as applicable. New
+installations require no Production Runner; use the [staged retirement
+runbook](dedicated-runner-retirement.md) for existing resources. Preserve real
+runner capacity and registrations until their separately authorized transition. No Rust health or deleted Controller import
 may stand in for these observations. Verify paired Project Root refresh and its
 failed-job recovery through the existing protected helper and workflow.
 

@@ -55,6 +55,15 @@ def test_runtime_helper_update_does_not_service_runners_or_reload_either_app_ser
     assert plan['components'] == ['runtime'] and not plan['idleRequired']
 
 
+def test_owner_entrypoint_installation_is_independent_of_runner_maintenance(pair):
+    old, new = pair
+    path = 'deploy/ansible/roles/relay_runner/tasks/owner-lifecycle.yml'
+    write(old, path, 'old')
+    write(new, path, 'new')
+    plan = planning.select(old, new)
+    assert plan['components'] == ['owner'] and not plan['idleRequired']
+
+
 def test_bounded_consumer_project_setting_has_its_actual_owner(pair):
     old, new = pair
     repository = old['config']['consumer']['repository']

@@ -61,10 +61,13 @@ source integration alone deploys neither. Keep configuration and credentials
 outside model-writable workspaces. Reconcile interrupted operation evidence
 before another cutover; do not claim readiness with an invented legacy response.
 
-General runners remain for refresh and owner lifecycle transport. Production
-Runner activation is a separate real runner concern, independent of Rust MCP.
-Readiness must establish the surviving service and actual runner operation.
-No capacity reduction or performance redesign follows from retirement.
+General runners provide refresh and owner lifecycle transport. New installation
+and activation require no dedicated Production Runner. Legacy runner input and
+manifests remain readable as migration/recovery evidence; source integration does
+not retire an existing host runner or reduce a shared pool. The
+[staged retirement runbook](dedicated-runner-retirement.md) separates consumer
+migration, original-operation settlement, reversible stop and later removal.
+Independent host administration remains available when no runner accepts work.
 
 One [paired Project Root refresh](../deploy/app-server.md#project-root-refresh)
 job updates Standard then Privileged through the existing protected helper and

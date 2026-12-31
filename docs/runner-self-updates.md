@@ -113,17 +113,17 @@ lifecycle workflow.
    root, Unix user and execution history. Repeat sequentially for the remaining
    General Runners; migrate the former transport only after another verified
    runner can carry the private lifecycle.
-4. Treat the distinct Production Runner separately after the General pool is
-   viable and no production job is running. Preserve its Reviewer activation
-   gate and service dependency. Use its own ID/root/user and the same stopped
-   migration, then observe health and the permitted production job path.
-5. Record evidence for all seven registrations, both settings files, actual
+4. A legacy dedicated Production Runner is outside current provisioning.
+   Preserve its original identity and outstanding obligations until its owner
+   follows the [staged retirement runbook](dedicated-runner-retirement.md).
+   Do not register, restart or re-create it through current Apply.
+5. Record evidence for every retained registration, both settings files, actual
    running versions, service health and accepted public routing/recovery and
    private lifecycle jobs. GitHub's latest public release alone does not prove
    the version offered to this installation or successful job handoff. Keep the
    Task open until its authorized operational completion conditions hold.
 
-The dedicated runner owns its software root, diagnostics, versioned update
+Each physical runner owns its software root, diagnostics, versioned update
 directories and work root. Existing systemd writable-path restrictions permit
 updates only within those namespaces. No root-owned recursive extraction,
 credential widening or new shared writable parent is needed for native updates.
