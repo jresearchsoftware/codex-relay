@@ -27,13 +27,17 @@ def legacy_production_status(namespace, unit, *, root=Path('/'), observed=None):
         'package': install / 'runner',
     }
     present = {key: os.path.lexists(path) for key, path in paths.items()}
+    unavailable = False
     if observed is None and root == Path('/'):
         result = subprocess.run(['/usr/bin/systemctl', 'show', unit,
             '--property=LoadState,ActiveState,MainPID,ControlPID,UnitFileState'],
             capture_output=True, text=True, timeout=30)
         if result.returncode in [0, 4]:
             observed = dict(row.split('=', 1) for row in result.stdout.splitlines() if '=' in row)
-    if observed and (observed.get('ActiveState') == 'active' or observed.get('MainPID', '0') != '0'
+        unavailable = not observed or 'LoadState' not in observed
+    if unavailable:
+        state = 'unproven'
+    elif observed and (observed.get('ActiveState') == 'active' or observed.get('MainPID', '0') != '0'
                      or observed.get('ControlPID', '0') != '0'):
         state = 'retained-active'
     elif not any(present.values()) and (not observed or observed.get('LoadState') == 'not-found'):
@@ -165,6 +169,7 @@ def inventory(namespace, pool, production_service, *, root=Path('/'), recovery_o
             selected=namespace+'-runner.service' if 'instance' in original['environment'] else 'relay-runner.service'
         require(selected is None or selected in ['relay-runner.service',namespace+'-runner.service'],'ORIGINAL_SERVICE_INVALID')
         production_service=selected
+        legacy_service=selected or legacy_service
         result['productionService']=selected
     elif install.exists():
         require(not any(install.iterdir()) or result['operationPending']

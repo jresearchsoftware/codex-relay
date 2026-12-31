@@ -29,7 +29,7 @@ def test_explicit_token_source_is_bounded_protected_and_copied_only_after_valida
         elif unsafe=='parent-write':root.chmod(0o775)
         values=dict(relay_codex_credential_source_file=str(source),relay_codex_access_token_file=str(dest),
             relay_codex_user=pwd.getpwuid(65534).pw_name,relay_codex_group=grp.getgrgid(65534).gr_name,
-            relay_runner_user=pwd.getpwuid(1).pw_name,relay_codex_token_required=True)
+            relay_dispatch_user=pwd.getpwuid(1).pw_name,relay_codex_token_required=True)
         names=['Verify the explicitly supplied protected Codex token source','Provision the explicit owner-held Codex access token',
             'Inspect the Codex token destination without reading its contents','Require a protected non-empty token destination for authenticated execution',
             'Probe token visibility as the unprivileged relay runner without reading it','Require the runner to be unable to read the Codex access token']

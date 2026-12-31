@@ -71,7 +71,7 @@ def test_bounded_consumer_project_setting_has_its_actual_owner(pair):
 
 @pytest.mark.parametrize('path', [
     'deploy/ansible/roles/relay_runner/templates/relay-managed-pool.service.j2',
-    'deploy/ansible/roles/relay_runner/tasks/main.yml', 'deploy/managed_pool.py'])
+    'deploy/ansible/tasks/managed-pool-member.yml', 'deploy/managed_pool.py'])
 def test_runner_resource_changes_select_separate_administrative_maintenance(pair, path):
     old, new = pair
     write(old, path, 'old')

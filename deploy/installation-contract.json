@@ -9,6 +9,7 @@
     "native-infrastructure-v1",
     "native-upgrade-preflight-v1",
     "native-available-apply-v1",
+    "native-no-dedicated-runner-v1",
     "native-owner-repair-v1",
     "native-installation-result-v1"
   ]

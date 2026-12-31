@@ -23,7 +23,9 @@ def inspect(root):return inventory('fixture','general','fixture-runner.service',
 
 def test_fresh_namespace_is_read_only_and_has_no_synthetic_runtime(contour):
     before=set(contour.rglob('*'))
-    assert inspect(contour)=={'namespace':'fixture','revision':None,'pool':False,'operationPending':False,'operation':None,'productionService':'fixture-runner.service'}
+    result=inspect(contour)
+    assert result.pop('legacyProduction')['state']=='absent'
+    assert result=={'namespace':'fixture','revision':None,'pool':False,'operationPending':False,'operation':None,'productionService':'fixture-runner.service'}
     assert set(contour.rglob('*'))==before
 
 
@@ -120,6 +122,7 @@ def test_original_e75_log_leaf_is_inspectable_without_chown_migration_or_log_rea
     alias=fixture['logs']/'original.link';alias.symlink_to(fixture['root']/'missing')
     before={path:stamp(path.lstat()) for path in fixture['root'].rglob('*')}
     result=inspect(fixture['root'])
+    assert result.pop('legacyProduction')['state']=='absent'
     assert result=={'namespace':'fixture','revision':'a'*40,'pool':False,'operationPending':False,
                     'operation':None,'productionService':'relay-runner.service'}
     assert {path:stamp(path.lstat()) for path in fixture['root'].rglob('*')}==before

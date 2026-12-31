@@ -3,12 +3,7 @@ relay_manage_base_packages: true
 relay_native_components: [base, runtime, cli, broker, runner, owner]
 relay_reviewer_user: relay-reviewer
 relay_reviewer_group: relay-reviewer
-relay_runner_user: relay-runner
-relay_runner_group: relay-runner
-relay_runner_service_name: relay-runner.service
-relay_production_runner_service_name: relay-runner.service
 relay_general_runner_service_name: relay-general-runner.service
-relay_runner_service_unit_path: /etc/systemd/system/{{ relay_runner_service_name }}
 relay_install_root: /opt/codex-relay
 relay_config_root: /etc/codex-relay
 relay_state_root: /var/lib/codex-relay
@@ -18,7 +13,6 @@ relay_production_operation_state_path: '{{ relay_install_root }}/relay-productio
 relay_production_operation_lock_path: '{{ relay_runtime_root }}/production-operation.lock'
 relay_release_root: '{{ relay_install_root }}/releases'
 relay_deployment_profile: qualification
-relay_production_runner_name: relay-production-relay
 relay_reviewer_credential_root: '{{ relay_config_root }}/reviewer-credentials'
 relay_reviewer_credential_key_file: '{{ relay_reviewer_credential_root }}/github-app-private-key.pem'
 relay_reviewer_app_id: '1001'
@@ -78,31 +72,9 @@ relay_runner_package_sha256: baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d
 relay_runner_package_cache_root: /var/cache/codex-relay
 relay_runner_package_archive: '{{ relay_runner_package_cache_root }}/actions-runner-{{ relay_runner_package_platform
   }}-{{ relay_runner_package_version }}.tar.gz'
-relay_runner_root: '{{ relay_install_root }}/runner'
-relay_runner_exec_start: '{{ relay_runner_root }}/run.sh'
-relay_runner_work_root: '{{ relay_state_root }}/runner/work'
-relay_runner_home: '{{ relay_state_root }}/runner/home'
-relay_runner_registration_marker: '{{ relay_runner_root }}/.runner'
-relay_runner_credentials_marker: '{{ relay_runner_root }}/.credentials'
-relay_runner_registration_helper_path: '{{ relay_install_root }}/relay-runner-registration'
-relay_runner_registration_scope: '{{ ''organization'' if relay_deployment_profile == ''production'' else ''repository''
-  }}'
 relay_owner_lifecycle_stage_root: '{{ relay_state_root }}/production-apply'
-relay_runner_name: '{{ relay_production_runner_name if relay_deployment_profile == ''production'' else ''relay-general''
-  }}'
-relay_runner_labels:
-- codex-relay
-relay_runner_repository: example/relay-consumer
-relay_runner_registration_enabled: false
-relay_runner_registration_authorized: false
-relay_runner_registration_completed: false
-relay_runner_service_enabled: false
-relay_runner_start_via_operation_helper: false
-relay_runner_service_state_management: enforce
-relay_dispatch_user: '{{ relay_general_runner_user if relay_deployment_profile == ''production'' else relay_runner_user
-  }}'
-relay_dispatch_group: '{{ relay_general_runner_user if relay_deployment_profile == ''production'' else relay_runner_group
-  }}'
+relay_dispatch_user: '{{ relay_general_runner_user }}'
+relay_dispatch_group: '{{ relay_general_runner_user }}'
 relay_base_packages:
 - build-essential
 - ca-certificates
@@ -117,9 +89,6 @@ relay_base_packages:
 relay_namespace: codex-relay
 relay_general_runner_user: relay-general-runner
 relay_general_runner_name: relay-general
-relay_production_runner_user: relay-runner
-relay_production_runner_registration_group: relay-production
-relay_runner_registration_group: relay-production
 relay_consumer_deployment_config_relative: deploy/relay.json
 relay_local_apply_source: checkout
 relay_installed_deployment_config: ''
