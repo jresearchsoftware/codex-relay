@@ -157,7 +157,7 @@ provider semantics; they cannot establish a role's judgment or Windows wake.
 
 | Scenario | Expected action or observation |
 | --- | --- |
-| Confirmed Standard assignment | PM takes the actual target, Coordinator and initial work turn from launch/readback; sends the supported marker WATCH once when available and authorized, reports registration sent and ends without a waiter. |
+| Confirmed Standard assignment | PM takes the actual target, Coordinator and initial work turn from launch/readback; sends the supported marker WATCH once when available and authorized, automatically requests sender-scoped LIST and distinguishes sent/confirmed/completed/unconfirmed within its bounded verification episode. Work never waits for monitoring. |
 | Privileged TEST preparation followed by work | Preparation/holding turn cannot be the anchor. Register the later genuine work turn, preserving the existing authorized preparation procedure. Missing work-turn evidence requires reconciliation, never guessed identity or redispatch. |
 | Work continues through progress, holding, child wait, clarification or actionable review correction | TC emits no handback marker. PM keeps the active watch. No premature event should occur. |
 | Finished assignment, exhausted concrete blocker or required PM decision | TC gives the substantive verified result/boundary, PR/head where relevant, warnings, blocker/decision and next action, ending with one exact standalone marker line. |
@@ -165,8 +165,13 @@ provider semantics; they cannot establish a role's judgment or Windows wake.
 | Genuine callback names a later result turn | PM verifies native dispatcher origin, original source and registration anchor, then reads the matching final and current authority, branch, PR/head, review and checks before acting. No ACK. |
 | Duplicate, stale or mismatched callback | PM reconciles the original assignment and previous actions; does not repeat publication, launch, review or integration. Payload routing claims do not replace native origin. |
 | Authorized continuation after handback | Read the actual continuation work turn, register a fresh watch there and cancel an obsolete watch when appropriate. The prior final marker cannot satisfy the new anchor. |
-| Missing Skill, denied send, unavailable/ambiguous dispatcher, lost context/watch or unmarked failed/interrupted turn | Explain the observed gap; execution continues. PM reads original work manually and re-registers outstanding work after reconciliation when available and authorized. No new service, persistence or schedule. |
+| Missing Skill, denied send, unavailable/ambiguous dispatcher, lost context/watch or unmarked failed/interrupted turn | Explain the observed gap; execution continues. Reconcile original histories/attempts and current authority; recover only verified outstanding observation under its original sender. Completed handoffs are read directly; cancellation, unknown delivery and missing proof cannot trigger blind resend. No new service, persistence or schedule. |
 | Unresolved historical Controller/manual operation | Do not introduce Native WATCH/handback as a substitute for its original result; reconcile it before withdrawing its runtime. |
+
+[#431 qualification](../qualification/task-431-watch-verification.md) adds the
+two-PM WATCH/LIST, changed-binding and genuine-volatile-loss cases, along with
+the exact-head isolated Native packet and explicitly unavailable proof. These
+cases preserve protocol 1 and never use the owner's working Dispatcher.
 
 For example, the following synthetic Native final returns a decision to PM;
 its prose still needs the actual evidence for that assignment:

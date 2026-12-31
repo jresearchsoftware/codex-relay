@@ -10,7 +10,7 @@ background process or new registry is required.
 ## Project
 
 Before public distribution, use the reviewed source export as a local-directory
-registry at `REGISTRY/org.jresearch.ai/notification-dispatcher/v1.2.0/`. Obtain
+registry at `REGISTRY/org.jresearch.ai/notification-dispatcher/v2.0.0/`. Obtain
 the export from the exact accepted Git source using the existing Shared
 Publisher's tree-v1 exporter. Do not copy an ambient personal Skill as an export.
 For isolated candidate tests, use a disposable consumer and settings/home.
@@ -21,7 +21,7 @@ path. Preserve unrelated requirements, registries and project overlays.
 
 ```toml
 [requires.packages]
-"org.jresearch.ai/notification-dispatcher" = "=1.2.0"
+"org.jresearch.ai/notification-dispatcher" = "=2.0.0"
 
 [[registry]]
 name = "reviewed-notification-dispatcher"
@@ -157,9 +157,18 @@ with source/inbox checks about every five seconds during backoff. An already-run
 inactive deadline may return first without losing retry state. Denied/invalid or
 cancelled requests, unavailable tools, malformed results, failed reads and
 unverifiable history retain their manual reconciliation paths. Observation retries
-never replay unknown callback/LIST delivery or the original work. Lost state needs
-manual PM reconciliation before fresh registration. Do not initialize empty state
-merely because code was reloaded or a cell returned.
+never replay unknown callback/LIST delivery or the original work. Lost state uses
+the Skill Client procedure: verify original PM/Coordinator histories, cancellation,
+delivery evidence and current authority before recovery from the original sender.
+A completed handoff is read directly, never registered or notified again. Do not
+initialize empty state merely because code was reloaded or a cell returned.
+Version 2.0.0 adds Native PM automatic bounded LIST verification and explicit
+stopped-turn inbox reconciliation, retaining all PMs and protocol 1. Follow the
+Skill `reconcile`/`bind` transition before delivery; unknown attempts remain
+blocked. Ready LIST snapshots retain their original causal identity and recipient.
+Adopt this changed rebind procedure deliberately; generic clients retain WATCH-only
+wire use and may opt into the enhanced Client verification procedure.
+
 A projection update does not restart the dispatcher or grant
 send permission. Choose the new reviewed package version, intentionally update
 the consumer's requirement and native lock with `vibe update`, inspect selected

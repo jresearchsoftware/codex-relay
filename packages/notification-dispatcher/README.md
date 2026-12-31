@@ -1,4 +1,4 @@
-# Notification Dispatcher 1.2.0
+# Notification Dispatcher 2.0.0
 
 `org.jresearch.ai/notification-dispatcher` is an independently versioned VibeVM
 flow containing the `notification-dispatcher` Codex Skill. One owner-designated
@@ -14,7 +14,24 @@ permission to send, launch work, accept a result, merge or close a Task.
 
 ## Compatibility
 
-Version **1.2.0** adds C2/ND8-E operation and the owner-authorized Windows
+Version **2.0.0** adds Native PM automatic bounded sender-scoped LIST after WATCH and
+reconciliation of a stopped Dispatcher turn before binding its current turn.
+It preserves all PMs' senders, anchors, one-shot events and known unattempted
+LIST snapshots. Unknown delivery still needs positive native reconciliation.
+Genuine volatile loss uses verified original PM/Coordinator histories and current
+notification authority: only outstanding observation may be re-registered by its
+original sender; an already completed handoff is read directly without replay.
+Client verification and recovery use existing protocol **1** commands; existing
+client wire messages and callback payloads remain compatible. This is a **major
+package change** because a stopped-turn rebind now requires the explicit
+`reconcile()` operation before `bind()`. Relay Native PMs adopt mandatory automatic
+LIST/causal verification under #431; other authorized clients retain WATCH-only
+use or may opt into that procedure. Existing 1.2.0 Dispatcher operators must
+deliberately adopt the new rebind procedure; unchanged wire protocol does not
+imply workflow compatibility. This authored version is prepared separately from
+publication or installation/adoption.
+
+Version **1.2.0** introduced C2/ND8-E operation and the owner-authorized Windows
 corrections in [#417](https://github.com/jresearchsoftware/codex-relay/issues/417)
 to 1.1.0, retaining protocol **1**, its unversioned WATCH/UNWATCH/LIST messages
 and #409 transient wait recovery. The Windows findings were observed at source
@@ -38,8 +55,15 @@ WATCH and UNWATCH are silent. LIST is sender-scoped. Events are one-shot and
 clients send no ACK. Unknown send effects stay paused until reconciled against
 native evidence. Native sender metadata supplies the return route; message
 content never supplies an executable or arbitrary return address. Registrations
-are volatile: loss is acceptable, and PMs check original assignments and register
-again on request. Volatility does not impose a time limit: normal timeouts,
+are volatile: Native PMs automatically verify WATCH with LIST (at most two LISTs and
+60 seconds active verification per episode, excluding native completion delays).
+LIST has no request ID; matching origin/rows alone cannot confirm a stale snapshot.
+Use a reconciled single-outstanding cycle or native handled-request/reply evidence.
+An early/empty/missing reply leaves monitoring unconfirmed, without duplicating
+WATCH or delaying work. Recovery permits one fresh WATCH only after original
+attempts, current permission and absence of matching handoff/cancellation are
+verified. Missing evidence, revocation and unknown sends remain explicit gaps.
+Volatility does not impose a time limit: normal timeouts,
 budget yields, idle/no-change reads and nonmatching intermediate finals retain
 the watch. Code-owned `next(rows)` decisions and bounded backoff keep observation
 continuing without hot loops. Transient wait failures retain watches and verified
@@ -158,7 +182,7 @@ accept/integrate the frozen source, and use the accepted Shared Publisher under
 its source/CI/rights/immutable-tag contract. A public lookup finding no repository
 does not prove a name is unreserved. Publication authority, credentials and any
 workflow hookup remain separate. Frozen 1.0.0 remains historical; do not edit
-frozen 1.2.0 after its first accepted
+frozen 2.0.0 after its first accepted
 main integration; later payload changes require a new appropriate version.
 The codex-relay product version, Controller, Apply and consumer role adoption are
 independent.
