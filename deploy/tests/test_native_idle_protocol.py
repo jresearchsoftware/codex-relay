@@ -9,6 +9,7 @@ import base64
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import socket
 import struct
 import subprocess
@@ -271,7 +272,8 @@ def test_adoption_wrapper_executes_the_shared_probe_before_disruption(peer, monk
         executed.append(argv)
         # Model only the unavailable mount-namespace transport. The actual probe,
         # connection, socket and child process still run with the ordinary UID.
-        return subprocess.run(argv[5:], **kwargs)
+        # setup-node may install the qualified binary outside /usr/bin.
+        return subprocess.run([shutil.which('node'), *argv[6:]], **kwargs)
 
     monkeypatch.setattr(adoption, 'subprocess', SimpleNamespace(run=isolated_run))
     if busy:
@@ -291,6 +293,17 @@ def test_upgrade_preflight_and_maintenance_execute_actual_shared_protocol(peer, 
     revision = 'a' * 40
     context = {'revision': revision, 'manifest': {'runtime': 'native'}, 'source': tmp_path, 'install': tmp_path}
     monkeypatch.setattr(maintenance, 'native_targets', lambda _: [peer.payload])
+    executed = []
+
+    def isolated_node(argv, **kwargs):
+        assert argv[:3] == ['/usr/bin/node', '--input-type=module', '--eval']
+        assert argv[-1] == adoption.IDLE_PROBE
+        executed.append(argv)
+        # Preserve the production command and protocol; only locate CI's actual
+        # setup-node binary. No shared binary or filesystem path is changed.
+        return subprocess.run([shutil.which('node'), *argv[1:]], **kwargs)
+
+    monkeypatch.setattr(maintenance, 'subprocess', SimpleNamespace(run=isolated_node))
     # Protected installation/Broker evidence is modeled; this test claims the
     # actual Preflight -> maintenance -> probe -> real connection path only.
     monkeypatch.setattr(config, 'compile_inputs', lambda _: {'relay_install_root': str(tmp_path),
@@ -316,3 +329,4 @@ def test_upgrade_preflight_and_maintenance_execute_actual_shared_protocol(peer, 
         assert observed['status'] == 'NATIVE_PREFLIGHT_VERIFIED'
         assert reconciled == [{'check': True}]
     assert ('thread/read', {'threadId': EPHEMERAL}) in peer.calls
+    assert len(executed) == 1
