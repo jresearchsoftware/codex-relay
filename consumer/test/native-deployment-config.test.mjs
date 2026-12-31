@@ -24,15 +24,15 @@ assert compiled['relay_production_operation_lock_path']=='/run/codex-relay/produ
 for namespace in ['codex-relay','native-disposable']:
  candidate=copy.deepcopy(current);candidate['environment']['namespace']=namespace
  values=config.compile_inputs(candidate)
- assert values['relay_production_local_apply_helper_path']=='/opt/'+namespace+'/relay-production-local-apply'
- assert values['relay_production_local_apply_sudoers_file']=='/etc/sudoers.d/'+namespace+'-production-apply'
- assert values['relay_production_local_apply_checkout_root']=='/var/lib/'+namespace+'/runner/work/sample-project/sample-project'
- assert values['relay_production_local_apply_stage_root']=='/var/lib/'+namespace+'/production-apply'
+ assert 'relay_production_local_apply_helper_path' not in values
+ assert 'relay_production_local_apply_sudoers_file' not in values
+ assert 'relay_runner_name' not in values
+ assert values['relay_owner_lifecycle_stage_root']=='/var/lib/'+namespace+'/production-apply'
  assert values['relay_owner_lifecycle_helper_path']=='/usr/local/sbin/'+namespace+'-owner-lifecycle'
  assert values['relay_owner_lifecycle_sudoers_file']=='/etc/sudoers.d/'+namespace+'-owner-lifecycle'
  assert values['relay_production_operation_lock_path']=='/run/'+namespace+'/production-operation.lock'
  expected_runner='relay-runner.service' if namespace=='codex-relay' else namespace+'-runner.service'
- assert values['relay_runner_service_name']==values['relay_production_runner_service_name']==expected_runner
+ assert values['relay_legacy_production_runner_service_name']==expected_runner
 
 assert not any(key in compiled for key in ['relay_task_branch_prefix','relay_default_model','relay_controller_service_name','relay_writer_claim_root'])
 print('NATIVE_DEPLOYMENT_CONFIG_PASS')
