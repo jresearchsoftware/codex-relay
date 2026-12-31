@@ -198,6 +198,28 @@ class Installation:
             protected(path)
             require(hashlib.sha256(path.read_bytes()).hexdigest() == digest, 'LEGACY_RUNTIME_CONFLICT')
 
+    def legacy_adoption_ready(self):
+        """Read dynamic adoption evidence before preview success or effects."""
+        old_state = self.state if self.rolled_back else self.path('/var/lib/codex-relay-native-github')
+        safe_parents(old_state)
+        protected(old_state, directory=True)
+        # Path.glob suppresses some enumeration errors. Missing/unreadable
+        # required evidence must not look like an empty retirement store.
+        with os.scandir(old_state) as records:
+            require(not any('.lease' in entry.name for entry in records),
+                    'LEGACY_COMMANDS_OR_RETIREMENT_PENDING')
+        if not self.rolled_back:
+            old_group = grp.getgrnam('codex-relay-native-github')
+            accounts = pwd.getpwall()
+            # NSS may return an empty enumeration instead of raising when its
+            # account source is unreadable. A running installation has accounts;
+            # an unknown primary-membership set cannot establish safe adoption.
+            require(bool(accounts), 'LEGACY_MEMBERSHIP_UNPROVEN')
+            members = set(old_group.gr_mem) | {user.pw_name for user in accounts
+                                               if user.pw_gid == old_group.gr_gid}
+            require(members <= set(self.p.get('users', [])),
+                    'LEGACY_MEMBERSHIP_SELECTION_REQUIRED')
+
     def units(self, legacy_runtime=False):
         runtime = self.legacy_runtime() if legacy_runtime else self.runtime
         revision = 'legacy-runtime-content-verified' if legacy_runtime else self.p['revision']
@@ -312,6 +334,10 @@ WantedBy=sockets.target
             for path, (content, mode) in desired.items())
         public_changed = self.public_metadata_changed()
         changed = adopting or self.default_changed() or not self.launcher.exists() or files_changed or public_changed
+        if adopting:
+            # Execution calls this again under the lifecycle lock; a successful
+            # earlier preview grants no lease or group-membership exemption.
+            self.legacy_adoption_ready()
         if check:
             # A preview can plan unmaterialized/changed files. When they match,
             # use the same live verifier as Apply, without repairing drift.
@@ -326,14 +352,6 @@ WantedBy=sockets.target
         # Old brokers cannot drain safely: adoption waits for all old commands
         # and cleanup obligations before touching their socket or process.
         if adopting:
-            old_state = self.state if self.rolled_back else self.path('/var/lib/codex-relay-native-github')
-            require(not list(old_state.glob('*.lease*')), 'LEGACY_COMMANDS_OR_RETIREMENT_PENDING')
-            if not self.rolled_back:
-                old_group = grp.getgrnam('codex-relay-native-github')
-                members = set(old_group.gr_mem) | {user.pw_name for user in pwd.getpwall()
-                                                   if user.pw_gid == old_group.gr_gid}
-                require(members <= set(self.p.get('users', [])),
-                        'LEGACY_MEMBERSHIP_SELECTION_REQUIRED')
             if not self.descriptor.exists():
                 # Persist the owner before effects; a failed adoption can only
                 # be resumed by this namespace, even before dispatcher install.

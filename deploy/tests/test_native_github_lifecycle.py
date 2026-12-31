@@ -337,6 +337,7 @@ def test_legacy_rollback_uses_same_owned_units_state_and_socket(materialized_che
         (backup / path.name).write_bytes(path.read_bytes());original[path] = path.read_bytes()
     assert owner.rollback_legacy()['legacyRollback']
     rolled = Installation(payload, root=instance.root)
+    rolled.state.mkdir(parents=True, exist_ok=True)
     assert (rolled.unit, rolled.socket, rolled.state, rolled.group) == (instance.unit, instance.socket, instance.state, instance.group)
     assert observed == [(owner.legacy_runtime(), 'legacy-runtime-content-verified')]
     assert ('enable', '--now', owner.unit + '.socket') in calls
