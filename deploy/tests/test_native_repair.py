@@ -19,6 +19,20 @@ from config import loads
 from test_native_transition_helper import helper_contour
 
 
+@pytest.fixture
+def repair_contour(helper_contour):
+    """A current failed operation owns no dedicated Production service."""
+    case = helper_contour
+    case.pending['previousActive'] = {}
+    operation.atomic(case.record_path, case.pending)
+    before = case.record_path.read_bytes(), operation.inputs_path(case.record_path).read_bytes()
+    def unchanged():
+        assert operation.read(case.record_path) == case.pending
+        assert (case.record_path.read_bytes(), operation.inputs_path(case.record_path).read_bytes()) == before
+    case.unchanged = unchanged
+    return case
+
+
 def arguments(case, raw):
     path = case.root / 'corrected.json'
     path.write_bytes(raw);path.chmod(0o600)
@@ -51,8 +65,8 @@ def bind(case, args=None, raw=None, accepted=True):
         filesystem_root=case.root, api=model_main(case, accepted))
 
 
-def test_root_correction_keeps_original_pair_until_explicit_atomic_activation(helper_contour):
-    case = helper_contour
+def test_root_correction_keeps_original_pair_until_explicit_atomic_activation(repair_contour):
+    case = repair_contour
     binding = bind(case)
     case.unchanged()
     data = {**case.inputs, 'receipt':binding.receipt}
@@ -67,8 +81,8 @@ def test_root_correction_keeps_original_pair_until_explicit_atomic_activation(he
 
 
 @pytest.mark.parametrize('fault',['authority','target','raw-digest','failed-uuid','ssh','inside-workflow','unaccepted'])
-def test_no_unauthorized_substitution_or_source_acceptance_inference(helper_contour,fault):
-    case=helper_contour
+def test_no_unauthorized_substitution_or_source_acceptance_inference(repair_contour,fault):
+    case=repair_contour
     args=arguments(case,case.inputs['configRaw'].encode())
     if fault=='authority':args.authorize_repair=False
     elif fault=='target':args.repair_target='e'*40
@@ -81,8 +95,8 @@ def test_no_unauthorized_substitution_or_source_acceptance_inference(helper_cont
 
 
 @pytest.mark.parametrize('fault',['namespace','owner','pool','credential','endpoint'])
-def test_correction_cannot_silently_change_existing_authority_or_resources(helper_contour,fault):
-    case=helper_contour
+def test_correction_cannot_silently_change_existing_authority_or_resources(repair_contour,fault):
+    case=repair_contour
     data=json.loads(case.inputs['configRaw'])
     if fault=='namespace':data['environment']['namespace']='other'
     elif fault=='owner':data['consumer']['owner']='another-owner'
@@ -94,8 +108,8 @@ def test_correction_cannot_silently_change_existing_authority_or_resources(helpe
     case.unchanged()
 
 
-def test_interrupted_repair_input_drift_is_refused_without_new_uuid(helper_contour):
-    case=helper_contour
+def test_interrupted_repair_input_drift_is_refused_without_new_uuid(repair_contour):
+    case=repair_contour
     binding=bind(case)
     corrected=binding.activate({**case.inputs,'receipt':binding.receipt})
     before=case.record_path.read_bytes(),operation.inputs_path(case.record_path).read_bytes()
@@ -105,8 +119,8 @@ def test_interrupted_repair_input_drift_is_refused_without_new_uuid(helper_conto
     assert operation.read(case.record_path)==corrected
 
 
-def test_internally_consistent_but_unrelated_installed_configuration_holds_repair(helper_contour):
-    case=helper_contour
+def test_internally_consistent_but_unrelated_installed_configuration_holds_repair(repair_contour):
+    case=repair_contour
     foreign=json.loads(case.inputs['configRaw'])
     foreign['consumer']['validationWorkflow']='.github/workflows/unrelated-change.yml'
     raw=(json.dumps(foreign)+'\n').encode()
@@ -119,8 +133,8 @@ def test_internally_consistent_but_unrelated_installed_configuration_holds_repai
     case.unchanged()
 
 
-def test_archive_readback_requires_exact_child_uuid_and_no_competing_pending(helper_contour):
-    case=helper_contour
+def test_archive_readback_requires_exact_child_uuid_and_no_competing_pending(repair_contour):
+    case=repair_contour
     binding=bind(case)
     corrected=binding.activate({**case.inputs,'receipt':binding.receipt})
     # This unit case tests archival identity only. Full installed verification
@@ -134,8 +148,8 @@ def test_archive_readback_requires_exact_child_uuid_and_no_competing_pending(hel
     with pytest.raises(ValueError):bind(case,args)
 
 
-def test_retained_first_pool_disposition_must_match_exact_configured_contract(helper_contour):
-    case=helper_contour
+def test_retained_first_pool_disposition_must_match_exact_configured_contract(repair_contour):
+    case=repair_contour
     binding=bind(case)
     binding.pool_provision=repair.pool_provision(binding.config)
     value=binding.activate({**case.inputs,'receipt':binding.receipt})
@@ -144,3 +158,10 @@ def test_retained_first_pool_disposition_must_match_exact_configured_contract(he
     changed['repair']['poolProvision']['desiredCapacity']+=1
     operation.atomic(case.record_path,changed)
     with pytest.raises(ValueError,match='REPAIR_POOL_PROVISION_CHANGED'):bind(case)
+
+
+def test_legacy_owned_operation_refuses_new_no_dedicated_correction_before_mutation(helper_contour):
+    case = helper_contour
+    with pytest.raises(ValueError, match='REPAIR_LEGACY_PRODUCTION_REQUIRES_FROZEN_INSTALLER'):
+        bind(case)
+    case.unchanged()

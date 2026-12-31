@@ -327,6 +327,10 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                 'relay_compatibility_links': [],
                 'relay_native_target': revision})
             values['relay_native_services'] = native_services
+            # Existing manifest evidence retains an old physical name after
+            # current moves. This audit identity grants no service management.
+            values['relay_legacy_production_runner_identity'] = (
+                observed['productionService'] if observed['revision'] is not None else None)
             # Stage already protects this complete exact Native source. Both
             # Git and owner-file recovery must survive failure before current
             # moves, retaining their separate original installed-source binding.

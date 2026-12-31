@@ -164,7 +164,7 @@ def inventory(namespace, pool, production_service, *, root=Path('/'), recovery_o
                     and historical_log.st_uid==service_uid and historical_log.st_gid==reviewer_gid
                     and stat.S_IMODE(historical_log.st_mode)==0o770,'HISTORICAL_LOG_UNSAFE')
         if manifest.get('runtime')=='native':
-            selected=manifest.get('nativeServices',{}).get('productionRunner')
+            selected=manifest.get('nativeServices',{}).get('productionRunner') or manifest.get('legacyProductionRunner')
         else:
             selected=namespace+'-runner.service' if 'instance' in original['environment'] else 'relay-runner.service'
         require(selected is None or selected in ['relay-runner.service',namespace+'-runner.service'],'ORIGINAL_SERVICE_INVALID')

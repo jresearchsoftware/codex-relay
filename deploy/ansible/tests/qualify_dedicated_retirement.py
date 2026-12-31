@@ -106,6 +106,11 @@ def upgrade(source):
     refusal = fixture.installer(source, path, 'unrelated-cutover-refused', '--phase', 'install', success=False)
     assert refusal.returncode and fixture.PENDING.read_bytes() == pending_raw
     assert inputs_path.read_bytes() == inputs_raw and fixture.selected() == BASELINE
+    correction_refused = fixture.installer(source, path, 'cross-version-repair-refused',
+        *fixture.repair_arguments(json.loads(pending_raw)['operationId'], source, path), success=False)
+    assert correction_refused.returncode and 'REPAIR_LEGACY_PRODUCTION_REQUIRES_FROZEN_INSTALLER' in (
+        correction_refused.stdout + correction_refused.stderr)
+    assert fixture.PENDING.read_bytes() == pending_raw and inputs_path.read_bytes() == inputs_raw
     # This intentionally unfinishable target needs an explicit linked correction,
     # using the accepted #119 root interface rather than a new recovery route.
     pending = json.loads(pending_raw)
@@ -156,7 +161,8 @@ def upgrade(source):
     fixture.run(['systemctl', 'daemon-reload'])
     assert legacy_production_status(fixture.NAMESPACE, unit)['state'] == 'retained-inactive'
     report = {'source': fixture.identity(source), 'baseline': BASELINE,
-        'oldPendingCutoverRefused': True, 'oldRecordSha256': fixture.digest(pending_raw),
+        'oldPendingCutoverRefused': True, 'crossVersionRepairRefusedBeforeMutation': True,
+        'oldRecordSha256': fixture.digest(pending_raw),
         'oldInputsSha256': fixture.digest(inputs_raw), 'oldRepair': fixture.receipt(fixed),
         'activeUpgradePidPreserved': before['MainPID'], 'registrationPreserved': True,
         'interruptedStopRestored': True, 'interruptedPartialWithdrawalRestored': True,

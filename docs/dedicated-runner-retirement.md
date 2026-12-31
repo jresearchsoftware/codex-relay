@@ -19,6 +19,12 @@ or managing a dedicated service. The distribution supplies no dedicated account,
 package, registration/activation phase, unit, local-Apply helper or exclusive
 sudoers/drop-in. Existing host copies remain untouched until the separate staged
 transition below; their presence is not current product ownership.
+The same artifact manifest retains an optional `legacyProductionRunner` audit
+identity inherited from the verified old manifest, including the instance-qualified
+default name. It grants no service ownership and remains readable after `current`
+moves; fresh installations record null. Repair of an original record that owns
+a dedicated service refuses with `REPAIR_LEGACY_PRODUCTION_REQUIRES_FROZEN_INSTALLER`
+before staging: settle it through the exact original compatible source first.
 
 ## Published baseline and facts still needed
 

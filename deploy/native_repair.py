@@ -104,6 +104,9 @@ class Binding:
         self.acceptance = accepted_product(config, identity['revision'], api=api)
         failed = (operation.lineage(self.original)[1] if self.value is not None
                   else self.original)
+        legacy_units = {'relay-runner.service', self.install.name + '-runner.service'}
+        operation.require(not legacy_units.intersection(failed['previousActive']),
+                          'REPAIR_LEGACY_PRODUCTION_REQUIRES_FROZEN_INSTALLER')
         old_inputs = (failed['repair']['desiredInputs'] if failed['schemaVersion'] == '3'
             else json.loads(self.original['repair']['failedInputsRaw'])['data']
                 if self.original['schemaVersion'] == '3'

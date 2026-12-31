@@ -49,12 +49,16 @@ def test_current_activation_never_restarts_a_former_active_dedicated_listener(mo
 
 
 def test_current_service_readback_has_no_dedicated_registration_requirement(record, monkeypatch):
-    context, retained, states = contour(record, monkeypatch, standard=False)
-    context['manifest']['nativeServices'] = {}
-    # Old snapshot information is evidence, not permission to manage that unit.
-    states.pop('example-runner.service')
+    context, retained, states = contour(record, monkeypatch, standard=False, legacy_managed=False)
     assert native_maintenance.verify_preserved_services(context, retained) == {
         'production': 'not-managed', 'serviceIntent': 'verified'}
+
+
+def test_empty_manifest_cannot_erase_an_original_legacy_service_obligation(record, monkeypatch):
+    context, retained, _ = contour(record, monkeypatch, production=True)
+    context['manifest']['nativeServices'] = {}
+    with pytest.raises(ValueError, match='RETIRED_PRODUCTION_INTENT_REQUIRES_ORIGINAL_ROUTE'):
+        native_maintenance.verify_preserved_services(context, retained)
 
 
 @pytest.mark.parametrize('shape,expected', [

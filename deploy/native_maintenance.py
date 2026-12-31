@@ -434,6 +434,8 @@ def _verify_service_intent(context, retained, *, remote_runners, prefix='REPAIR'
     namespace = context['install'].name
     values = compile_inputs(context['config'])
     production = context['manifest'].get('nativeServices', {}).get('productionRunner')
+    require(production is not None or not {'relay-runner.service', namespace + '-runner.service'}.intersection(
+        retained['previousActive']), 'RETIRED_PRODUCTION_INTENT_REQUIRES_ORIGINAL_ROUTE')
     require(production is None or production in ['relay-runner.service', namespace + '-runner.service']
             and production in retained['previousActive'], 'PRODUCTION_SERVICE_INTENT_UNPROVEN')
     relevant = {production, namespace + '-app-server.service', namespace + '-app-server-control.socket',

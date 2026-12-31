@@ -20,10 +20,11 @@ import native_operation as operation
 from test_native_operation import OWNER_UID, record, desired
 
 
-def contour(record,monkeypatch,*,production=False,standard=True,proxy=None,proxy_configured=True):
-    units={'example-runner.service':{'active':production,'enabled':False},
-        'example-app-server.service':{'active':standard,'enabled':False},
+def contour(record,monkeypatch,*,production=False,standard=True,proxy=None,proxy_configured=True,legacy_managed=True):
+    units={'example-app-server.service':{'active':standard,'enabled':False},
         'example-app-server-control.socket':{'active':standard,'enabled':False}}
+    if legacy_managed:
+        units['example-runner.service']={'active':production,'enabled':False}
     if proxy is not None:
         units['example-owner-app-server-proxy.socket']=dict(proxy)
     original=desired()
@@ -50,7 +51,7 @@ def contour(record,monkeypatch,*,production=False,standard=True,proxy=None,proxy
              'config':{'environment':{'namespace':'example','ownerAppServerProxy':proxy is not None,
                 'runner':{'user':'production-user','group':'production-group',
                           'name':'production-runner','labels':['production-label']}}},
-             'manifest':{'nativeServices':{'productionRunner':'example-runner.service'}}}
+             'manifest':{'nativeServices':{'productionRunner':'example-runner.service'} if legacy_managed else {}}}
     return context,archived,states
 
 
