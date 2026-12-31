@@ -393,6 +393,15 @@ conflicting ownership or outstanding legacy lease refuses adoption. Existing
 manually activated state is never silently treated as a fresh disabled install.
 Resolve the diagnostic and retry normal Apply; do not overwrite unknown files.
 
+Native upgrade Preflight uses the same read-only adoption predicates as execution.
+Any `*.lease*` command or retirement record refuses with
+`NATIVE_GITHUB_LEGACY_COMMANDS_OR_RETIREMENT_PENDING`; an unselected legacy primary
+or supplementary group member refuses with
+`NATIVE_GITHUB_LEGACY_MEMBERSHIP_SELECTION_REQUIRED`. Unreadable required evidence
+fails closed. Preview leaves the existing installation unchanged. Execution
+checks these dynamic facts again before Broker mutation, so a clean preview does
+not reserve a later adoption or permit work to resume during maintenance.
+
 Initial adoption requires the old broker's credential/retirement store to drain
 before it disables the old units. It then uses this installation's managed
 socket, access group and private state directory, retaining every explicitly
