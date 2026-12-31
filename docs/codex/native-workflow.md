@@ -58,6 +58,15 @@ the supported Codex App launch/resume to Coordinator. For repository work select
 Standard is ordinary; PM may select Privileged TEST when needed within delegated
 scope and explicit limits. Profile/target supplies no extra authority.
 
+For Relay, the owner's direct instruction in the original Relay project
+conversation to perform an assignment is an explicit standing request to open
+one new Task Coordinator thread through the supported App path when that
+assignment needs a new thread. PM opens it without a second confirmation.
+Continue ongoing assignments through their existing launch/resume route and
+preserve applicable authority, holds, manual-handoff and protected-operation
+requirements. Reports from another PM and routine status requests or discussion
+do not authorize a launch.
+
 Apply the portable assignment and workspace checks. Developer owns source,
 validation, CI and publication; Coordinator owns execution/corrections; a fresh
 independent Reviewer owns assessment. [Role cards](role-cards.md) add local routes.
