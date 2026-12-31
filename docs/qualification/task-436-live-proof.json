@@ -1,0 +1,68 @@
+{
+  "baseline": "81e6ee228a86603f86f05d199592f1c7b8faf22b",
+  "candidate": "6cdc38993e29d6ecf29cb92bf48146e43fb6fbc5",
+  "officialCli": {
+    "version": "codex-cli 0.180.0",
+    "binarySha256": "046cfe6da4cb02263537141873d63f8a7b457062aabc4a47d99a08c37ccec51b"
+  },
+  "actualUid": 983,
+  "baselineVerifier": {
+    "ok": false,
+    "diagnostic": "NATIVE_OPERATION_PAIRED_APP_SERVER_UNPROVEN"
+  },
+  "baselineProbe": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "APP_SERVER_PROFILE_MISMATCH;expected=:danger-full-access;observed=unknown\n"
+  },
+  "candidateVerifier": {
+    "ok": true,
+    "result": {
+      "codexHome": "$SCRATCH/official/home",
+      "sandboxPolicy": {
+        "type": "dangerFullAccess"
+      }
+    }
+  },
+  "strictStandardRefusal": {
+    "ok": false,
+    "diagnostic": "NATIVE_OPERATION_PAIRED_APP_SERVER_UNPROVEN"
+  },
+  "wrongHomeRefusal": {
+    "ok": false,
+    "diagnostic": "NATIVE_OPERATION_PAIRED_APP_SERVER_UNPROVEN"
+  },
+  "wrongUidRefusal": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "APP_SERVER_IDENTITY_UNPROVEN\n"
+  },
+  "liveProtocol": {
+    "requirements": {
+      "supportsIndependentSpeedModes": true,
+      "requirements": null
+    },
+    "defaultPermissions": null,
+    "permissions": {
+      "sandboxPolicy": {
+        "type": "dangerFullAccess"
+      }
+    },
+    "command": {
+      "exitCode": 0,
+      "stdout": "983\n",
+      "stderr": ""
+    }
+  },
+  "limits": [
+    "ordinary UID",
+    "no systemd or installed service qualification",
+    "no Apply, linked administrative Repair, runner or pool restoration",
+    "no GitHub/Broker credentials, model calls or production effects"
+  ],
+  "daemonReaped": true,
+  "daemonWarnings": [],
+  "acquisitionWarnings": [],
+  "driverSha256": "9405099949317f1b9613bd7b74c5b17ae7ce3dd670ab2fb35be83b00d290e49e",
+  "scratchRemoved": true
+}

@@ -196,7 +196,8 @@ import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 let text = ''; for await (const chunk of process.stdin) text += chunk;
 const p = JSON.parse(text);
-const { connectAppServer, MANAGED_PERMISSION_PROFILE, PREDECESSOR_PERMISSION_PROFILE, verifyManagedTarget } = await import(pathToFileURL(p.clientModule).href);
+const { connectAppServer, MANAGED_PERMISSION_PROFILE, PREDECESSOR_PERMISSION_PROFILE,
+  verifyManagedTarget, selectAppServerPermissionProfile, appServerCommandPermissions } = await import(pathToFileURL(p.clientModule).href);
 let connection;
 try {
   connection = await connectAppServer(p.direct ? await realpath(p.nativeSocket) : p.controlSocket,
@@ -210,17 +211,24 @@ try {
   const home = p.home ?? (p.discoverHome ? connection.codexHome : undefined);
   const owner = p.uid ?? (p.discoverHome ? (await stat(connection.codexHome)).uid : undefined);
   if (home === undefined || owner === undefined) throw new Error('APP_SERVER_IDENTITY_UNPROVEN');
-  const requirements = await verifyManagedTarget(connection);
-  const config = await connection.request('config/read', { includeLayers: false });
-  const defaultPermissions = config?.config?.default_permissions;
-  if (defaultPermissions !== MANAGED_PERMISSION_PROFILE) {
-    throw Object.assign(new Error('APP_SERVER_CONFIG_UNPROVEN'),
-      { code: 'APP_SERVER_TARGET_UNQUALIFIED', observedProfile: defaultPermissions });
+  const privileged = p.environment === 'privileged';
+  let requirements, defaultPermissions;
+  if (privileged) {
+    defaultPermissions = await selectAppServerPermissionProfile(connection, p);
+  } else {
+    requirements = await verifyManagedTarget(connection);
+    const config = await connection.request('config/read', { includeLayers: false });
+    defaultPermissions = config?.config?.default_permissions;
+    if (defaultPermissions !== MANAGED_PERMISSION_PROFILE) {
+      throw Object.assign(new Error('APP_SERVER_CONFIG_UNPROVEN'),
+        { code: 'APP_SERVER_TARGET_UNQUALIFIED', observedProfile: defaultPermissions });
+    }
+    if (config.config.sandbox_mode != null && config.config.sandbox_mode !== 'danger-full-access')
+      throw new Error('APP_SERVER_CONFIG_UNPROVEN');
   }
-  if (config.config.sandbox_mode != null && config.config.sandbox_mode !== 'danger-full-access')
-    throw new Error('APP_SERVER_CONFIG_UNPROVEN');
+  const permissions = appServerCommandPermissions(defaultPermissions);
   const identity = await connection.request('command/exec', {
-    cwd: home, permissionProfile: defaultPermissions, timeoutMs: 5000,
+    cwd: home, ...permissions, timeoutMs: 5000,
     outputBytesCap: 128, command: ['/usr/bin/id', '-u']
   });
   if (identity.exitCode !== 0 || identity.stdout !== `${owner}\n` || identity.stderr !== '') {
@@ -229,8 +237,9 @@ try {
   const canonical = value => Array.isArray(value) ? value.map(canonical) :
     value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
   const hash = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
-  process.stdout.write(JSON.stringify({ codexHome: connection.codexHome,
-    requirements: hash(requirements), defaultPermissions }));
+  process.stdout.write(JSON.stringify(privileged
+    ? { codexHome: connection.codexHome, ...permissions }
+    : { codexHome: connection.codexHome, requirements: hash(requirements), defaultPermissions }));
 } catch (error) {
   const identityCodes = ['APP_SERVER_HOME_MISMATCH', 'APP_SERVER_IDENTITY_UNPROVEN', 'APP_SERVER_CONFIG_UNPROVEN'];
   let code = identityCodes.includes(error.message) ? error.message : 'APP_SERVER_PROBE_CONNECTIVITY_UNVERIFIED';
@@ -251,7 +260,8 @@ def probe(payload, pid, direct):
     command = [payload.get('node', '/usr/bin/node'), '--input-type=module', '--eval', PROBE]
     if direct:
         command = ['/usr/bin/nsenter', '--target', str(pid), '--mount', '--', *command]
-    result = subprocess.run(command, input=canonical({**payload, 'direct': direct, 'uid': pwd.getpwnam(payload['user']).pw_uid}),
+    result = subprocess.run(command, input=canonical({**payload, 'environment': 'standard',
+                            'direct': direct, 'uid': pwd.getpwnam(payload['user']).pw_uid}),
                             capture_output=True,
                             timeout=max(0.01, min(20, payload.get('_probeDeadline', time.monotonic() + 20) - time.monotonic())))
     if result.returncode:
