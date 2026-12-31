@@ -19,7 +19,7 @@ def test_general_capacity_maps_to_distinct_actual_runner_instances(capacity):
     members=pool['members'][:capacity]
     for key in ('id','root','state','service','name'):
         assert len({m[key] for m in members})==capacity
-    production=compiled['relay_production_runner_service_name']
+    production=compiled['relay_legacy_production_runner_service_name']
     for member in members:
         assert member['service']!=production
         rendered=Environment(undefined=StrictUndefined).from_string((ANSIBLE/'roles/relay_runner/templates/relay-managed-pool.service.j2').read_text()).render(relay_general_runner_pool=pool,relay_pool_member=member)

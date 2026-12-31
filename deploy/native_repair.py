@@ -25,7 +25,7 @@ def boundary(config):
     return {'namespace': environment['namespace'], 'target': config['target'],
         'owner': consumer['owner'].casefold(), 'productRepository': source_repository(config),
         'deploymentRepository': deployment_repository(config), 'localApply': environment['localApply'],
-        'pool': pool, 'productionRunner': environment['runner'],
+        'pool': pool, 'productionRunner': environment.get('runner'),
         'runtimeUser': consumer['runtimeUser'], 'reviewerUser': environment.get('reviewerUser'),
         'codexWorkGroup': environment.get('codexWorkGroup'),
         'nativeGithub': environment.get('nativeGithub', {}),

@@ -47,7 +47,9 @@ def contour(record,monkeypatch,*,production=False,standard=True,proxy=None,proxy
         'ControlGroup':'/system.slice/'+unit} for unit,intent in units.items()}
     monkeypatch.setattr(maintenance,'service',lambda unit:copy.deepcopy(states[unit]))
     context={'install':Path('/opt/example'),'revision':'c'*40,
-             'config':{'environment':{'namespace':'example','ownerAppServerProxy':proxy is not None}},
+             'config':{'environment':{'namespace':'example','ownerAppServerProxy':proxy is not None,
+                'runner':{'user':'production-user','group':'production-group',
+                          'name':'production-runner','labels':['production-label']}}},
              'manifest':{'nativeServices':{'productionRunner':'example-runner.service'}}}
     return context,archived,states
 

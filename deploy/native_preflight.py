@@ -229,7 +229,7 @@ def inspect(config, revision, source, defaults, *, acquire=True, token_supplied=
                      native_operation.settlement_operation(record)), 'PREFLIGHT_LEGACY_WORK_UNSETTLED')
             manual_publication_processes_stopped(original)
             preserve_stop_boundary(original)
-    for name in ['relay-native-maintenance', 'relay-codex-smoke', 'relay-production-local-apply']:
+    for name in ['relay-native-maintenance', 'relay-codex-smoke']:
         path = install / name
         if os.path.lexists(path):protected(path)
     for role in ['writer', 'reviewer']:

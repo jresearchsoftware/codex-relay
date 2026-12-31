@@ -32,83 +32,6 @@ def converged_preview(output):
     return len(rows) == 1 and all(value == '0' for value in rows[0])
 
 
-def _checkout_config(args, root, original, digest, consumer):
-    """Verify the fixed helper's root-owned export; never use runner Git state."""
-    import configparser
-    import stat
-    from installed_config import read_protected, check_public_main, verify
-    from intent_install import source_repository
-    head = args.consumer_revision
-    require(isinstance(head, str) and re.fullmatch('[a-f0-9]{40}', head)
-            and args.workflow_consumer_revision == head, 'LOCAL_CHECKOUT_REVISION_INVALID')
-    compiled = compile_inputs(original)
-    relative = compiled['relay_consumer_deployment_config_relative']
-    require(relative and not Path(relative).is_absolute()
-            and all(part not in ['', '.', '..'] for part in relative.split('/')),
-            'LOCAL_CHECKOUT_CONFIG_PATH_INVALID')
-    path = Path(args.config)
-    stage = path
-    for _ in relative.split('/'):
-        stage = stage.parent
-    require(path == stage / relative
-            and stage.parent == Path(compiled['relay_production_local_apply_stage_root'])
-            and re.fullmatch(head + r'\.[A-Za-z0-9]{8}', stage.name),
-            'LOCAL_CHECKOUT_STAGE_INVALID')
-    info = stage.lstat()
-    require(stat.S_ISDIR(info.st_mode) and info.st_uid == info.st_gid == 0
-            and stat.S_IMODE(info.st_mode) == 0o700, 'LOCAL_CHECKOUT_STAGE_UNSAFE')
-    marker = stage / '.production-local-apply-head'
-    marked, marker_stamp = read_protected(marker, {0o400}, group=0)
-    require(marked == (head + '\n').encode(), 'LOCAL_CHECKOUT_REVISION_INVALID')
-    raw, config_stamp = read_protected(path, {0o600}, group=0)
-    git_root = stage / '.git'
-    metadata = git_root.lstat()
-    require(stat.S_ISDIR(metadata.st_mode) and metadata.st_uid == metadata.st_gid == 0
-            and not metadata.st_mode & 0o022, 'LOCAL_CHECKOUT_GIT_UNSAFE')
-    for entry in git_root.rglob('*'):
-        metadata = entry.lstat()
-        require(metadata.st_uid == metadata.st_gid == 0 and not metadata.st_mode & 0o022
-                and (stat.S_ISDIR(metadata.st_mode) or stat.S_ISREG(metadata.st_mode) and metadata.st_nlink == 1),
-                'LOCAL_CHECKOUT_GIT_UNSAFE')
-    git_config, _ = read_protected(git_root / 'config', {0o600, 0o644}, group=0)
-    parsed = configparser.ConfigParser(interpolation=None, strict=True)
-    parsed.read_string(git_config.decode())
-    allowed = {'repositoryformatversion': ['0'], 'bare': ['false'], 'filemode': ['true', 'false'],
-               'logallrefupdates': ['true']}
-    require(parsed.sections() == ['core'] and not parsed.defaults()
-            and set(parsed['core']) <= set(allowed)
-            and all(value in allowed[key] for key, value in parsed['core'].items()),
-            'LOCAL_CHECKOUT_GIT_UNSAFE')
-    require(not os.path.lexists(git_root / 'commondir')
-            and not os.path.lexists(git_root / 'objects/info/alternates'),
-            'LOCAL_CHECKOUT_GIT_UNSAFE')
-    environment = {'HOME': '/nonexistent', 'PATH': '/usr/bin:/bin', 'GIT_CONFIG_NOSYSTEM': '1',
-                   'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_OPTIONAL_LOCKS': '0'}
-    def git(*arguments):
-        return subprocess.run(['/usr/bin/git', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null',
-            '-c', 'core.attributesfile=/dev/null', '-C', str(stage), *arguments], env=environment,
-            capture_output=True, check=True, timeout=120).stdout
-    require(git('rev-parse', 'HEAD^{commit}').strip().decode() == head
-            and git('cat-file', 'blob', head + ':' + relative) == raw, 'LOCAL_CHECKOUT_CONFIG_UNPROVEN')
-    desired = loads(raw.decode(), root)
-    require(desired['environment']['namespace'] == original['environment']['namespace']
-            and desired['environment']['localApply'] == original['environment']['localApply']
-            and desired['target'] == original['target']
-            and deployment_repository(desired) == deployment_repository(original)
-            and desired['consumer']['owner'].casefold() == original['consumer']['owner'].casefold()
-            and source_repository(desired) == source_repository(original)
-            and desired['source'].get('revision', 'main') in ['main', args.expected_installed_head],
-            'LOCAL_CHECKOUT_BINDING_INVALID')
-    check_public_main(deployment_repository(original), head)
-    _, checked_digest, checked_consumer = verify(root, args.expected_installed_head,
-        expected_digest=digest, require_local_apply=False)
-    require(checked_digest == digest and checked_consumer == consumer
-            and read_protected(marker, {0o400}, group=0) == (marked, marker_stamp)
-            and read_protected(path, {0o600}, group=0) == (raw, config_stamp),
-            'LOCAL_CHECKOUT_INPUT_CHANGED')
-    return raw, desired
-
-
 def run(args, root, *, source_identity, apply_guard, release_guard, run_backend):
     timing_operation = str(uuid.uuid4())
     ordinary = getattr(args, 'ordinary_apply', False)
@@ -138,41 +61,12 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         root = retained_context['source']
     original_consumer = retained_context['recoveryInputs']['consumerRevision'] if reservation_preparation else None
     original_receipt = retained_receipt if reservation_preparation else None
-    if args.local_reconcile:
-        require(os.geteuid() == 0, 'LOCAL_RECONCILE_ROOT_REQUIRED')
-        from native_maintenance import installed
-        from installed_config import read_protected
-        from installed_config import verify as verify_snapshot
-        context = installed(root)
-        require(args.expected_installed_head == context['revision']
-                and getattr(args, 'connection', None) in [None, 'local']
-                and getattr(args, 'consumer_root', None) is None
-                and re.fullmatch('[a-f0-9]{40}', args.workflow_consumer_revision or ''),
-                'LOCAL_RECONCILE_BINDING_INVALID')
-        original, digest, consumer = verify_snapshot(root, args.expected_installed_head, require_local_apply=False)
-        policy = original['environment']['localApply'].get('source', 'checkout')
-        if policy == 'installed':
-            require(args.config == root.parent / 'deployment-config.json' and args.consumer_revision is None,
-                    'LOCAL_RECONCILE_BINDING_INVALID')
-            verified, digest, original_consumer = verify_snapshot(
-                root, args.expected_installed_head, check_main=True,
-                workflow_consumer_revision=args.workflow_consumer_revision)
-            raw = read_protected(args.config, {0o600}, group=0)[0]
-            config = loads(raw.decode(), root)
-            require(hashlib.sha256(raw).hexdigest() == digest and config == verified,
-                    'LOCAL_RECONCILE_SNAPSHOT_CHANGED')
-            original_receipt = context['manifest'].get('gitConfigReceipt')
-        else:
-            require(policy == 'checkout', 'LOCAL_RECONCILE_POLICY_INVALID')
-            raw, config = _checkout_config(args, root, original, digest, consumer)
-            original_consumer = args.consumer_revision
-        identity = json.loads(read_protected(root / '.relay-source.json', {0o644, 0o640, 0o600})[0])
-    else:
-        raw = (retained_context['recoveryInputs']['configRaw'].encode()
-               if reservation_preparation else args.config.read_bytes())
-        config = loads(raw.decode(), root)
-        identity = (json.loads((root / '.relay-source.json').read_text())
-                    if reservation_preparation else source_identity(root))
+    require(not args.local_reconcile, 'RETIRED_LOCAL_APPLY_USE_OWNER_LIFECYCLE')
+    raw = (retained_context['recoveryInputs']['configRaw'].encode()
+           if reservation_preparation else args.config.read_bytes())
+    config = loads(raw.decode(), root)
+    identity = (json.loads((root / '.relay-source.json').read_text())
+                if reservation_preparation else source_identity(root))
     values = compile_inputs(config)
     revision = identity['revision']
     observe_failure_state(requested=revision)
@@ -224,7 +118,7 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
         from owner_lifecycle_bootstrap import bootstrap
         print('RELAY_OWNER_LIFECYCLE_BOOTSTRAPPED=' + bootstrap(config, revision))
         return
-    require(phase in ['install', 'bootstrap', 'apply', 'upgrade', 'check', 'post-check', 'inventory', 'diagnose', 'runner-enable', 'runner-register', 'repair'],
+    require(phase in ['install', 'bootstrap', 'apply', 'upgrade', 'check', 'post-check', 'inventory', 'diagnose', 'repair'],
             'RETIRED_OR_UNSUPPORTED_PHASE')
     require(phase != 'upgrade' or args.authorize_upgrade, 'UPGRADE_AUTHORITY_REQUIRED')
     require(phase != 'bootstrap' or args.authorize_bootstrap, 'BOOTSTRAP_AUTHORITY_REQUIRED')
@@ -268,16 +162,16 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
             # rejecting the one known partial publication before repair starts.
             from native_inventory import inventory as observe_inventory
             result = observe_inventory(namespace, config['environment']['generalRunner']['name'],
-                values['relay_production_runner_service_name'],
+                values['relay_legacy_production_runner_service_name'],
                 root=retained_context['install'].parent.parent if reservation_preparation else Path('/'),
                 recovery_operation=recover)
         else:
             result = target_command(['/usr/bin/python3', '-I', '-c', INVENTORY],
                                   {'namespace': namespace, 'pool': config['environment']['generalRunner']['name'],
-                                   'productionService': values['relay_production_runner_service_name']})
-        production = result.get('productionService', values['relay_production_runner_service_name'])
-        require(production in ['relay-runner.service', namespace+'-runner.service'], 'PRODUCTION_IDENTITY_UNPROVEN')
-        values.update(relay_runner_service_name=production, relay_production_runner_service_name=production)
+                                   'productionService': values['relay_legacy_production_runner_service_name']})
+        production = result.get('productionService')
+        require(production is None or production in ['relay-runner.service', namespace+'-runner.service'],
+                'PRODUCTION_IDENTITY_UNPROVEN')
         return result
 
     if phase in ['inventory', 'diagnose']:
@@ -295,27 +189,6 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
     if repairing:
         from native_repair import Binding
         repair_binding = Binding(args, root, identity, raw, config, receipt)
-    if phase in ['runner-enable', 'runner-register']:
-        require(getattr(args, 'authorize_' + phase.replace('-', '_')), 'RUNNER_AUTHORITY_REQUIRED')
-        guard = apply_guard(target, key, namespace)
-        try:
-            observed = inventory()
-            require(observed['revision'] == revision and not observed['operationPending'], 'RUNNER_INSTALLED_STATE_UNPROVEN')
-            require(target_command(['/opt/' + namespace + '/relay-native-maintenance', 'verify']) ==
-                    {'status': 'NATIVE_RUNTIME_VERIFIED', 'revision': revision}, 'FINAL_PROOF_UNPROVEN')
-            if phase == 'runner-register':
-                import getpass
-                from runner_registration import register_runner
-                token = getpass.getpass('Temporary Production Runner registration token: ') if sys.stdin.isatty() else sys.stdin.readline(4098).rstrip('\r\n')
-                print(register_runner(target, key, values, revision, token or None, guard))
-                token = None
-            else:
-                result = run_target(target, key, ['/opt/' + namespace + '/relay-runner-enable-start'], timeout=90)
-                require(result.returncode == 0 and result.stdout.endswith('RELAY_PRODUCTION_RUNNER_ACTIVE\n'), 'RUNNER_ACTIVATION_UNPROVEN')
-            print('RELAY_DEPLOYMENT_RESULT=PASS;phase=' + phase + ';runtime=native')
-        finally:
-            release_guard(guard)
-        return
     # Keep one original operation for an explicitly authorized interrupted Apply.
     recover = args.install_recovery_operation if args.authorize_install_recovery else (
         args.lifecycle_recovery_operation if args.authorize_lifecycle_recovery else None)
@@ -350,7 +223,10 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
               + str(round((time.monotonic() - lock_started) * 1000)), flush=True)
         observed = inventory()
         observe_failure_state(installed=observed['revision'], active_effect='not-entered')
-        native_services = {'productionRunner': values['relay_production_runner_service_name']}
+        # Dedicated Production Runners are no longer a desired Native service.
+        # Existing resources and original-operation evidence remain untouched;
+        # their separately authorized retirement is an operator transition.
+        native_services = {}
         if args.expected_installed_head:
             require(observed['revision'] == args.expected_installed_head, 'STARTING_INSTALLATION_CHANGED')
         require(phase != 'apply' or observed['revision'] in [None, revision], 'REVISION_CHANGE_REQUIRES_UPGRADE_OR_INSTALL')
@@ -443,8 +319,6 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
                     if reservation_preparation else args.requested_revision or revision),
                 'relay_consumer_revision': original_consumer if args.local_reconcile or reservation_preparation else args.consumer_revision or receipt.get('config_sha'),
                 'relay_deployment_profile': 'production', 'relay_upgrade_lifecycle_managed': True,
-                'relay_runner_service_state_management': 'preserve', 'relay_runner_service_enabled': False,
-                'relay_runner_registration_enabled': False, 'relay_runner_registration_authorized': False,
                 'relay_installed_deployment_config': raw.decode(), 'relay_installed_deployment_config_sha256': config_sha,
                 'relay_git_config_receipt': receipt,
                 'relay_deployment_contract': json.loads((root / 'deploy/installation-contract.json').read_text()),

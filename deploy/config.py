@@ -152,8 +152,8 @@ def validate(c, product_root):
         'try{validateConsumer(JSON.parse(s))}catch{process.exit(1)}'], input=json.dumps(native), text=True, cwd=product_root, capture_output=True)
     require(validation.returncode == 0, 'consumer')
     e = c['environment']
-    require(object_keys(e, ['namespace', 'reviewerUser', 'codexWorkGroup', 'runner', 'generalRunner', 'localApply', 'codexTokenRequired'],
-        ['repository', 'ingress', 'reviewerRepositories', 'tls', 'reviewerCredential', 'writerCredential', 'codexCredential', 'appServer', 'ownerAppServerProxy', 'nativeGithub']), 'environment')
+    require(object_keys(e, ['namespace', 'reviewerUser', 'codexWorkGroup', 'generalRunner', 'localApply', 'codexTokenRequired'],
+        ['runner', 'repository', 'ingress', 'reviewerRepositories', 'tls', 'reviewerCredential', 'writerCredential', 'codexCredential', 'appServer', 'ownerAppServerProxy', 'nativeGithub']), 'environment')
     for key in ['namespace', 'reviewerUser', 'codexWorkGroup']:
         require(text(e[key], r'[a-z][a-z0-9-]{0,30}') and e[key] != 'root', key)
     require(consumer['paths'] == {'credentialEnv': '/etc/' + e['namespace'] + '/writer-credentials/github-app.env',
@@ -172,22 +172,24 @@ def validate(c, product_root):
     targets = consumer.get('repositoryAppServerTargets', {}).values()
     require(all(pair['socketPath'] != proxy for pair in targets), 'ownerAppServerProxy.privileged-only')
     require(e.get('ownerAppServerProxy', False) == any(pair.get('privileged', {}).get('socketPath') == proxy for pair in targets), 'ownerAppServerProxy.binding')
-    r, g = e['runner'], e['generalRunner']
-    require(object_keys(r, ['user', 'name', 'scope', 'group', 'labels']), 'runner')
+    # A legacy dedicated identity is accepted as migration/recovery data. It
+    # never requests provisioning, registration or activation in this product.
+    r, g = e.get('runner'), e['generalRunner']
+    require(r is None or object_keys(r, ['user', 'name', 'scope', 'group', 'labels']), 'runner')
     require(object_keys(g, ['user', 'name', 'scope', 'group', 'poolApp']), 'generalRunner')
-    for runner in [r, g]:
+    for runner in ([r] if r is not None else []) + [g]:
         require(text(runner['user'], r'[a-z][a-z0-9-]{0,30}') and runner['user'] != 'root', 'runner.user')
         require(text(runner['name'], r'[A-Za-z0-9][A-Za-z0-9_.-]{0,99}'), 'runner.name')
         require(runner['scope'] == 'organization' and text(runner['group'], r'[A-Za-z0-9][A-Za-z0-9_.-]{0,99}'), 'runner.group')
-    require(r['group'].lower() != g['group'].lower() and r['name'] != g['name'], 'isolated-runner-groups')
+    require(r is None or r['group'].lower() != g['group'].lower() and r['name'] != g['name'], 'isolated-runner-groups')
     require(text(g['name'], r'[a-z][a-z0-9-]{0,54}'), 'generalRunnerPool.name')
     app = g['poolApp']
     require(object_keys(app, ['appId', 'installationId', 'privateKeyFile'])
         and all(text(app[key], r'[1-9][0-9]{0,19}') for key in ['appId', 'installationId'])
         and absolute(app['privateKeyFile']), 'generalRunner.poolApp')
-    require(isinstance(r['labels'], list) and len(r['labels']) == 1
+    require(r is None or isinstance(r['labels'], list) and len(r['labels']) == 1
         and all(text(label, r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}') for label in r['labels']), 'runner.labels')
-    users = [e['reviewerUser'], r['user'], g['user'], consumer['runtimeUser']]
+    users = [e['reviewerUser'], g['user'], consumer['runtimeUser']] + ([r['user']] if r else [])
     if e.get('appServer'):
         users.append(app_server_identity(e['namespace']))
     require(len(set(users)) == len(users) and e['codexWorkGroup'] not in users, 'isolated-users')
@@ -268,7 +270,7 @@ def compile_inputs(c):
     e, consumer, target = c['environment'], c['consumer'], c['target']
     ns, repository = e['namespace'], deployment_repository(c)
     install, config, state = '/opt/' + ns, '/etc/' + ns, '/var/lib/' + ns
-    runner, general = e['runner'], e['generalRunner']
+    runner, general = e.get('runner'), e['generalRunner']
     production_service = 'relay-runner.service' if ns == 'codex-relay' else ns + '-runner.service'
     ingress = e.get('ingress', {})
     app_user = app_server_identity(ns)
@@ -285,12 +287,8 @@ def compile_inputs(c):
         'relay_owner_actor': consumer['owner'], 'relay_github_base_branch': consumer['baseBranch'],
         'relay_writer_repositories': configured_repositories(c),
         'relay_reviewer_repositories': sorted(set(e.get('reviewerRepositories', configured_repositories(c)))),
-        'relay_production_runner_name': runner['name'], 'relay_production_runner_user': runner['user'],
-        'relay_production_runner_registration_group': runner['group'],
-        'relay_runner_name': runner['name'], 'relay_runner_user': runner['user'], 'relay_runner_group': runner['user'],
-        'relay_runner_registration_scope': runner['scope'], 'relay_runner_registration_group': runner['group'],
-        'relay_runner_labels': runner['labels'], 'relay_runner_package_cache_root': '/var/cache/' + ns,
-        'relay_runner_service_name': production_service, 'relay_production_runner_service_name': production_service,
+        'relay_runner_package_cache_root': '/var/cache/' + ns,
+        'relay_legacy_production_runner_service_name': production_service,
         'relay_general_runner_name': general['name'], 'relay_general_runner_user': general['user'],
         'relay_general_runner_registration_scope': general['scope'], 'relay_general_runner_registration_group': general['group'],
         'relay_dispatch_user': general['user'], 'relay_dispatch_group': general['user'],
@@ -307,10 +305,8 @@ def compile_inputs(c):
         'relay_owner_app_server_proxy_configured': 'ownerAppServerProxy' in e,
         'relay_owner_app_server_proxy_manage': e.get('ownerAppServerProxy', False),
         'relay_owner_app_server_proxy_socket': owner_app_server_proxy_socket(ns),
-        'relay_production_local_apply_helper_path': install + '/relay-production-local-apply',
-        'relay_production_local_apply_sudoers_file': '/etc/sudoers.d/' + ns + '-production-apply',
-        'relay_production_local_apply_checkout_root': state + '/runner/work/' + '/'.join([repository.split('/')[1]] * 2),
-        'relay_production_local_apply_stage_root': state + '/production-apply',
+        # Keep the protected staging path stable across old owner helpers.
+        'relay_owner_lifecycle_stage_root': state + '/production-apply',
         'relay_owner_lifecycle_helper_path': '/usr/local/sbin/' + ns + '-owner-lifecycle',
         'relay_owner_lifecycle_sudoers_file': '/etc/sudoers.d/' + ns + '-owner-lifecycle',
         'relay_local_apply_source': e['localApply'].get('source', 'checkout'),
@@ -344,5 +340,7 @@ def compile_inputs(c):
     from managed_pool import pool_contract
     result['relay_general_runner_pool'] = pool_contract(c)
     result['relay_general_runner_service_name'] = result['relay_general_runner_pool']['members'][0]['service']
-    result['relay_general_runner_labels'] = runner['labels'] + [execution_slot_label(c, consumer['executionSlots'][0])]
+    result['relay_general_runner_labels'] = [general_pool_label(c), execution_slot_label(c, consumer['executionSlots'][0])]
+    if runner is not None:
+        result['relay_legacy_production_runner'] = copy.deepcopy(runner)
     return result

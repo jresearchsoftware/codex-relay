@@ -42,15 +42,6 @@
     "namespace": "codex-relay",
     "reviewerUser": "relay-reviewer",
     "codexWorkGroup": "relay-codex-work",
-    "runner": {
-      "user": "relay-runner",
-      "name": "relay-production",
-      "scope": "organization",
-      "group": "relay-production",
-      "labels": [
-        "relay"
-      ]
-    },
     "generalRunner": {
       "user": "relay-general-runner",
       "name": "relay-general",

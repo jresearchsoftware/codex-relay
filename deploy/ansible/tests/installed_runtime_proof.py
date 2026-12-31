@@ -68,7 +68,6 @@ def proof(stage):
     value['environment'].update(namespace=ns,reviewerUser='rproof-reviewer',codexWorkGroup='rproof-work',
         appServer=False,codexTokenRequired=True,localApply={'configPath':'deploy/relay.json'})
     value['environment'].pop('ingress',None)
-    value['environment']['runner'].update(user='rproof-production',name='rproof-production')
     value['environment']['generalRunner'].update(user='rproof-general',name='rproof-general')
     value['consumer']['runtimeUser']='rproof-cli'
     value['consumer']['paths']={key:path.replace('/etc/codex-relay','/etc/'+ns)
@@ -79,7 +78,7 @@ def proof(stage):
     value['environment']['codexCredential']={'sourceTokenFile':'/run/owner-fixture/cli-token'}
     write(Path('/run/owner-fixture/cli-token'),'synthetic-cli-access\n',0o600)
     value=config.loads(json.dumps(value),source);values=config.compile_inputs(value)
-    for name in ['rproof-production','rproof-general']:
+    for name in ['rproof-general']:
         run(['groupadd','--system',name]);run(['useradd','--system','--no-create-home','--gid',name,'--shell','/usr/sbin/nologin',name])
     # Supply only the external distribution. Preserve official package topology;
     # the real package guard qualifies and normalizes its Unix boundaries.

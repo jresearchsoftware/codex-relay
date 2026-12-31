@@ -87,11 +87,7 @@ relay_runner_credentials_marker: '{{ relay_runner_root }}/.credentials'
 relay_runner_registration_helper_path: '{{ relay_install_root }}/relay-runner-registration'
 relay_runner_registration_scope: '{{ ''organization'' if relay_deployment_profile == ''production'' else ''repository''
   }}'
-relay_production_local_apply_helper_path: '{{ relay_install_root }}/relay-production-local-apply'
-relay_production_local_apply_sudoers_file: /etc/sudoers.d/codex-relay-production-apply
-relay_production_local_apply_checkout_root: '{{ relay_runner_work_root }}/{{ relay_github_repository.split(''/'')[-1]
-  }}/{{ relay_github_repository.split(''/'')[-1] }}'
-relay_production_local_apply_stage_root: '{{ relay_state_root }}/production-apply'
+relay_owner_lifecycle_stage_root: '{{ relay_state_root }}/production-apply'
 relay_runner_name: '{{ relay_production_runner_name if relay_deployment_profile == ''production'' else ''relay-general''
   }}'
 relay_runner_labels:

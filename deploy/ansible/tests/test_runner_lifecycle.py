@@ -152,32 +152,3 @@ class RunnerLifecycleTests(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
-# Executing the actual fixed owner activation wrapper substitutes only its
-# service/registration I/O. It never invokes a real service manager or API.
-import tempfile
-import pytest
-@pytest.mark.skipif(os.name!='posix' or os.geteuid()!=0,reason='native protected owner fixture required')
-@pytest.mark.parametrize('failed',['none','maintenance','registration','systemctl'])
-def test_fixed_native_runner_activation_stops_at_first_failed_owner_boundary(failed):
-    with tempfile.TemporaryDirectory(prefix='relay-native-runner-enable-',dir='/run') as tmp:
-        root=Path(tmp)
-        trace=root/'trace'
-        for name in ('relay-native-maintenance','relay-runner-registration','systemctl'):
-            path=root/name
-            stage={'relay-native-maintenance':'maintenance','relay-runner-registration':'registration','systemctl':'systemctl'}[name]
-            path.write_text('#!/bin/bash\nset -eu\nprintf "%s\\n" "'+stage+':$*" >> '+str(trace)+'\n'+
-                ('exit 7\n' if failed==stage else 'if [[ "${1:-}" == is-active ]]; then printf "active\\n"; fi\n'))
-            path.chmod(0o750)
-        source=(ROOT/'roles/relay_runtime/templates/relay-runner-enable-start.j2').read_text()
-        helper=root/'enable'
-        helper.write_text(Environment(undefined=StrictUndefined).from_string(source).render(
-            relay_install_root=str(root),relay_production_operation_state_path=str(root/'operation'),
-            relay_production_runner_service_name='fixture-runner.service').replace('/usr/bin/systemctl',str(root/'systemctl')))
-        helper.chmod(0o750)
-        result=subprocess.run([str(helper)],capture_output=True,text=True)
-        calls=trace.read_text().splitlines()
-        all_calls=['maintenance:verify','registration:','systemctl:enable --now fixture-runner.service','systemctl:is-active fixture-runner.service']
-        expected={'maintenance':1,'registration':2,'systemctl':3,'none':4}[failed]
-        assert calls==all_calls[:expected]
-        assert (result.returncode==0)==(failed=='none'),result.stdout+result.stderr
-        assert ('RELAY_PRODUCTION_RUNNER_ACTIVE' in result.stdout)==(failed=='none')

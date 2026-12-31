@@ -422,7 +422,7 @@ def test_site_stages_source_before_native_accounts_and_selects_current_after_ful
     post = apply['post_tasks']
     pool = next(i for i, task in enumerate(post) if task.get('ansible.builtin.include_tasks') == 'tasks/managed-pool.yml')
     selected = next(i for i, task in enumerate(post) if task.get('ansible.builtin.file', {}).get('dest') == '{{ relay_install_root }}/current')
-    owner = next(i for i, task in enumerate(post) if task.get('ansible.builtin.include_role', {}).get('tasks_from') == 'production-local-apply.yml')
+    owner = next(i for i, task in enumerate(post) if task.get('ansible.builtin.include_role', {}).get('tasks_from') == 'owner-lifecycle.yml')
     assert pool < owner < selected
     assert all(task['when'] == "relay_native_phase == 'apply'" or "relay_native_phase == 'apply'" in task['when'] for task in post)
     # Actual engine ordering and refusal are exercised in test_pool_preflight;

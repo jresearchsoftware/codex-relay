@@ -105,9 +105,8 @@ def render(config, revision, source_root, repository=None, *, deployment=False):
         repository = environment['localApply']['repository']
     else:
         repository = deployment_repository(config, repository)
-    general, production = environment['generalRunner'], environment['runner']
+    general = environment['generalRunner']
     slots = consumer['executionSlots']
-    labels = ['self-hosted', 'Linux', 'X64', *production['labels']]
     general_labels = ['self-hosted', 'Linux', 'X64', general_pool_label(config)]
     general_runs_on = {'group': general['group'], 'labels': general_labels}
     values = {
@@ -121,11 +120,8 @@ def render(config, revision, source_root, repository=None, *, deployment=False):
         'GENERAL_RUNS_ON_YAML': json.dumps(general_runs_on),
         'OWNER_RECOVERY_GUARD': '',
         'OWNER_RESERVATION_RUNTIME_CHECK': '',
-        'PRODUCTION_RUNS_ON_YAML': json.dumps({'group': production['group'], 'labels': labels}),
         'GENERAL_RUNNER_NAME': shlex.quote(general['name']),
         'GENERAL_RUNNER_USER': shlex.quote(general['user']),
-        'PRODUCTION_RUNNER_NAME': shlex.quote(production['name']),
-        'PRODUCTION_RUNNER_USER': shlex.quote(production['user']),
     }
     lines = ['case "$RUNNER_NAME:$(/usr/bin/id -un)" in']
     lines.extend('            ' + shlex.quote(slot['runnerName'] + ':' + slot['runnerUser'])
