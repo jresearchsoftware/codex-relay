@@ -441,35 +441,41 @@ try {
     const page = await c.request('thread/loaded/list', { limit: 100, ...(cursor ? { cursor } : {}) });
     if (!Array.isArray(page?.data) || !('nextCursor' in page)) throw Error();
     for (const id of page.data) {
-      if (typeof id !== 'string' || seen.has(id)) throw Error();
+      if (typeof id !== 'string' || !id || seen.has(id)) throw Error();
       seen.add(id);
       const { thread } = await c.request('thread/read', { threadId: id });
-      if (thread?.id !== id || typeof thread.status?.type !== 'string') throw Error();
-      if (thread.status.type !== 'idle' || thread.status.activeFlags?.length) busy();
+      if (thread?.id !== id || typeof thread.ephemeral !== 'boolean' || typeof thread.status?.type !== 'string') throw Error();
+      if (thread.status.type !== 'idle') busy();
+      if (thread.status.activeFlags !== undefined) {
+        if (!Array.isArray(thread.status.activeFlags)) throw Error();
+        if (thread.status.activeFlags.length) busy();
+      }
+      // The pinned App Server cannot queue submissions or persist goals for an
+      // ephemeral thread. Only authoritative typed, loaded/idle thread evidence
+      // permits omitting those APIs; protocol errors never establish its type.
+      if (thread.ephemeral) continue;
       const queue = await c.request('thread/queue/list', { threadId: id, limit: 1 });
       if (!Array.isArray(queue?.data) || !('nextCursor' in queue)) throw Error();
       if (queue.data.length || queue.nextCursor !== null) busy();
-      if (!thread.ephemeral) {
-        try {
-          const { goal } = await c.request('thread/goal/get', { threadId: id });
-          if (goal !== null && (!goal || typeof goal.status !== 'string')) throw Error();
-          if (goal !== null && !['complete', 'paused', 'blocked', 'usageLimited', 'budgetLimited'].includes(goal.status)) busy();
-        } catch (error) {
-          if (error.code !== 'APP_SERVER_GOALS_DISABLED') throw error;
-          let found = false, featureCursor;
-          do {
-            const features = await c.request('experimentalFeature/list',
-              { threadId: id, limit: 100, ...(featureCursor ? { cursor: featureCursor } : {}) });
-            if (!Array.isArray(features?.data) || !('nextCursor' in features)) throw Error();
-            for (const feature of features.data) if (feature.name === 'goals') {
-              if (found || feature.enabled !== false) throw Error();
-              found = true;
-            }
-            if (features.nextCursor !== null && (typeof features.nextCursor !== 'string' || features.nextCursor === featureCursor)) throw Error();
-            featureCursor = features.nextCursor;
-          } while (featureCursor !== null);
-          if (!found) throw Error();
-        }
+      try {
+        const { goal } = await c.request('thread/goal/get', { threadId: id });
+        if (goal !== null && (!goal || typeof goal.status !== 'string')) throw Error();
+        if (goal !== null && !['complete', 'paused', 'blocked', 'usageLimited', 'budgetLimited'].includes(goal.status)) busy();
+      } catch (error) {
+        if (error.code !== 'APP_SERVER_GOALS_DISABLED') throw error;
+        let found = false, featureCursor;
+        do {
+          const features = await c.request('experimentalFeature/list',
+            { threadId: id, limit: 100, ...(featureCursor ? { cursor: featureCursor } : {}) });
+          if (!Array.isArray(features?.data) || !('nextCursor' in features)) throw Error();
+          for (const feature of features.data) if (feature.name === 'goals') {
+            if (found || feature.enabled !== false) throw Error();
+            found = true;
+          }
+          if (features.nextCursor !== null && (typeof features.nextCursor !== 'string' || features.nextCursor === featureCursor)) throw Error();
+          featureCursor = features.nextCursor;
+        } while (featureCursor !== null);
+        if (!found) throw Error();
       }
     }
     if (page.nextCursor !== null && (typeof page.nextCursor !== 'string' || page.nextCursor === cursor)) throw Error();
