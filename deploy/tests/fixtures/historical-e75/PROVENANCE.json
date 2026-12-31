@@ -8,6 +8,14 @@
     "relay-manual-outcome@.service.j2": {
       "sourcePath": "deploy/ansible/roles/relay_controller/templates/relay-manual-outcome@.service.j2",
       "sha256": "5bc1917d9c585fc78ee0ac683d46e5a967afea4e6f31c382be583fa5d62b4388"
+    },
+    "codex-relay-docker.conf.j2": {
+      "sourcePath": "deploy/ansible/roles/relay_docker_nginx/templates/codex-relay-docker.conf.j2",
+      "sha256": "09a55bef8d2b5cf5db951e1c19772f116c86e343ae16ec75e0d9b406a6d3937d"
+    },
+    "codex-relay.conf.j2": {
+      "sourcePath": "deploy/ansible/roles/relay_nginx/templates/codex-relay.conf.j2",
+      "sha256": "ad974a2af7ce36c8e355d92495a7ca243f6bf29ea523674b9bcb3d1b62202544"
     }
   }
 }

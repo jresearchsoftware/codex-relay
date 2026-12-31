@@ -395,6 +395,15 @@ LEGACY_HELPERS = ['relay-admission', 'relay-writer-controller', 'relay-writer-ap
     'relay-credential-provision', 'relay-app-qualification.py']
 
 
+def ingress_template_matches(original, text):
+    pattern, offset = '', 0
+    for expression in re.finditer(r'{{.*?}}', original):
+        pattern += re.escape(original[offset:expression.start()]) + r'[^\r\n;{}]+'
+        offset = expression.end()
+    pattern += re.escape(original[offset:])
+    return re.fullmatch(pattern, text) is not None
+
+
 def retire_ingress(context):
     """Remove only the source-shaped namespace fragment; retain shared TLS/nginx."""
     namespace = context['install'].name
@@ -414,13 +423,15 @@ def retire_ingress(context):
         text = raw.decode()
         operation.require(re.search(r'(?m)^\s*server_name\s+' + re.escape(ingress['serverName']) + r';\s*$', text),
                           'INGRESS_NAMESPACE_UNPROVEN')
-        original = template.read_text()
-        pattern, offset = '', 0
-        for expression in re.finditer(r'{{.*?}}', original):
-            pattern += re.escape(original[offset:expression.start()]) + r'[^\r\n;{}]+'
-            offset = expression.end()
-        pattern += re.escape(original[offset:])
-        operation.require(re.fullmatch(pattern, text), 'INGRESS_SOURCE_SHAPE_CHANGED')
+        originals = [template.read_text()]
+        if docker:
+            # Some direct upgrades retain the earlier reviewed Docker fragment
+            # even though their original release ships the later template.
+            # Accept only this frozen full shape, never arbitrary host history.
+            originals.append((Path(__file__).parent / 'legacy-templates' /
+                'codex-relay-docker-c0e0b5c.conf.j2').read_text())
+        operation.require(any(ingress_template_matches(original, text) for original in originals),
+                          'INGRESS_SOURCE_SHAPE_CHANGED')
         info = path.stat()
         path.unlink()
         check = (['/usr/bin/docker', 'exec', environment['reviewerBind']['container'], 'nginx', '-t'] if docker else

@@ -265,3 +265,123 @@ def test_failed_ingress_withdrawal_restores_original_metadata_under_owner_umask(
     assert fragment.read_bytes()==raw and (after.st_uid,after.st_gid,after.st_mode)==(before.st_uid,before.st_gid,before.st_mode)
     assert foreign.read_bytes()==b'foreign shared service configuration\n'
     assert calls==[['/usr/sbin/nginx','-t'],['/usr/sbin/nginx','-t'],['/usr/bin/systemctl','reload','nginx.service']]
+
+
+@pytest.fixture
+def ingress_completion(monkeypatch, tmp_path):
+    import hashlib,json
+    from types import SimpleNamespace
+    fixture=Path(__file__).parent/'fixtures/historical-e75'
+    metadata=json.loads((fixture/'PROVENANCE.json').read_text())
+    source=tmp_path/'original-source'
+    templates={}
+    for role,name in [('relay_docker_nginx','codex-relay-docker.conf.j2'),('relay_nginx','codex-relay.conf.j2')]:
+        raw=(fixture/name).read_bytes()
+        assert metadata['revision']==BASELINE
+        assert metadata['files'][name]=={'sourcePath':f'deploy/ansible/roles/{role}/templates/{name}',
+                                        'sha256':hashlib.sha256(raw).hexdigest()}
+        path=source/metadata['files'][name]['sourcePath'];path.parent.mkdir(parents=True);path.write_bytes(raw)
+        templates[role]=raw.decode()
+    historical=Path(transition.__file__).parent/'legacy-templates/codex-relay-docker-c0e0b5c.conf.j2'
+    assert hashlib.sha256(historical.read_bytes()).hexdigest()=='2d2fd7096c561630d29421a3f885b5b3ca38d7662b04a8c621ad800712c0f030'
+    templates['historical-docker']=historical.read_text()
+    install=tmp_path/'opt/fixture';install.mkdir(parents=True)
+    docker=tmp_path/'shared/nginx-conf/fixture.conf';docker.parent.mkdir(parents=True)
+    system=tmp_path/'etc/nginx/conf.d/fixture.conf';system.parent.mkdir(parents=True)
+    foreign=docker.with_name('foreign.conf');foreign.write_bytes(b'foreign shared ingress\n')
+    record=tmp_path/'var/lib/fixture-production-operation.json';record.parent.mkdir(parents=True)
+    payload={'config':{'environment':{'namespace':'fixture'}},'revision':'a'*40,'operationId':'fixture-operation'}
+    pending={'operationId':payload['operationId'],'target_head':payload['revision']}
+    record.write_text(json.dumps(pending)+'\n')
+    context={'install':install,'source':source,'revision':BASELINE,'manifest':{'runtime':'legacy'},
+             'config':{'environment':{'ingress':{'ownershipRoot':str(tmp_path/'shared'),
+                 'serverName':'fixture.example.invalid'},'reviewerBind':{'container':'fixture-nginx'}}}}
+    routes={name:tmp_path/name.lstrip('/') for name in [
+        '/opt','/var/lib','/etc','/etc/systemd/system','/etc/sudoers.d','/etc/nginx/conf.d']}
+    real_path=Path
+    monkeypatch.setattr(transition,'Path',lambda *args:routes[args[0]] if len(args)==1 and args[0] in routes else real_path(*args))
+    events=[]
+    def read(path):
+        assert path==record
+        return json.loads(path.read_text())
+    def complete(path,value):
+        assert path==record and value==pending
+        events.append('complete');path.unlink()
+    def original(path,value):
+        assert path==install and value==pending
+        return context
+    monkeypatch.setattr(transition.operation,'read',read)
+    monkeypatch.setattr(transition.operation,'complete',complete)
+    # Protected host ownership and installed/runtime verification have separate
+    # real-filesystem suites. This fixture confines completion to private files.
+    monkeypatch.setattr(transition.operation,'protected',lambda path:events.append(('protected',path)))
+    monkeypatch.setattr(transition.maintenance,'installed',lambda path:context)
+    monkeypatch.setattr(transition.maintenance,'verify',lambda value:events.append('verify'))
+    monkeypatch.setattr(transition,'original_context',original)
+    monkeypatch.setattr(transition,'preserve_stop_boundary',lambda value:events.append('stop-boundary'))
+    monkeypatch.setattr(transition,'old_units',lambda value:[])
+    monkeypatch.setattr(transition.maintenance,'command',lambda argv,**options:events.append(argv))
+    def render(template):
+        values={'relay_nginx_server_name':'fixture.example.invalid','relay_nginx_public_port':'443',
+                'relay_nginx_client_verify_depth':'2'}
+        import re
+        return re.sub(r'{{(.*?)}}',lambda match:values.get(match[1].strip(),'fixture-value'),template)
+    return SimpleNamespace(payload=payload,templates=templates,render=render,docker=docker,system=system,
+                           foreign=foreign,record=record,events=events)
+
+
+@pytest.mark.parametrize('shape',['historical-docker','relay_docker_nginx','relay_nginx'])
+def test_completion_withdraws_only_known_ingress_shapes(ingress_completion,shape):
+    case=ingress_completion
+    docker=shape!='relay_nginx'
+    fragment=case.docker if docker else case.system
+    fragment.write_text(case.render(case.templates[shape]))
+    assert transition.complete(case.payload)=={'status':'NATIVE_INSTALLATION_VERIFIED','revision':'a'*40}
+    assert not fragment.exists() and not case.record.exists()
+    assert case.foreign.read_bytes()==b'foreign shared ingress\n'
+    check=(['/usr/bin/docker','exec','fixture-nginx','nginx','-t'] if docker else ['/usr/sbin/nginx','-t'])
+    reload=(['/usr/bin/docker','exec','fixture-nginx','nginx','-s','reload'] if docker else
+            ['/usr/bin/systemctl','reload','nginx.service'])
+    assert case.events==['verify','stop-boundary',('protected',fragment),check,reload,
+                         ['/usr/bin/systemctl','daemon-reload'],'verify','complete']
+
+
+@pytest.mark.parametrize('fault',['extra-directive','changed-literal','unsafe-placeholder','server-name','system-location','protected-file'])
+def test_completion_refuses_unproven_historical_ingress_without_removing_anything(monkeypatch,ingress_completion,fault):
+    case=ingress_completion
+    fragment=case.system if fault=='system-location' else case.docker
+    raw=case.render(case.templates['historical-docker'])
+    if fault=='extra-directive':raw+='include /foreign.conf;\n'
+    elif fault=='changed-literal':raw=raw.replace('proxy_read_timeout 3600s;','proxy_read_timeout 3601s;')
+    elif fault=='unsafe-placeholder':raw=raw.replace('listen 443 ssl;','listen 443; include /foreign.conf; # ssl;')
+    elif fault=='server-name':raw=raw.replace('fixture.example.invalid','foreign.example.invalid')
+    fragment.write_text(raw);before=fragment.stat();pending=case.record.read_bytes()
+    if fault=='protected-file':
+        def refuse(path):raise ValueError('NATIVE_OPERATION_PATH_UNSAFE')
+        monkeypatch.setattr(transition.operation,'protected',refuse)
+    diagnostic=('PATH_UNSAFE' if fault=='protected-file' else
+                'INGRESS_NAMESPACE_UNPROVEN' if fault=='server-name' else 'INGRESS_SOURCE_SHAPE_CHANGED')
+    with pytest.raises(ValueError,match=diagnostic):transition.complete(case.payload)
+    assert fragment.read_text()==raw and transition.operation.stamp(fragment.stat())==transition.operation.stamp(before)
+    assert case.record.read_bytes()==pending and case.foreign.read_bytes()==b'foreign shared ingress\n'
+    assert not any(isinstance(event,list) or event=='complete' for event in case.events)
+
+
+@pytest.mark.parametrize('failure',['check','reload'])
+def test_completion_restores_historical_docker_ingress_after_nginx_failure(monkeypatch,ingress_completion,failure):
+    case=ingress_completion
+    raw=case.render(case.templates['historical-docker']).encode();case.docker.write_bytes(raw);case.docker.chmod(0o640)
+    before=case.docker.stat();pending=case.record.read_bytes();commands=[]
+    def command(argv,**options):
+        assert not case.docker.exists() if len(commands)<(1 if failure=='check' else 2) else case.docker.read_bytes()==raw
+        commands.append(argv)
+        if len(commands)==(1 if failure=='check' else 2):raise ValueError('fixture-nginx-failure')
+    monkeypatch.setattr(transition.maintenance,'command',command)
+    with pytest.raises(ValueError,match='fixture-nginx-failure'):transition.complete(case.payload)
+    after=case.docker.stat()
+    assert case.docker.read_bytes()==raw and (after.st_uid,after.st_gid,after.st_mode)==(before.st_uid,before.st_gid,before.st_mode)
+    assert case.record.read_bytes()==pending and case.foreign.read_bytes()==b'foreign shared ingress\n'
+    check=['/usr/bin/docker','exec','fixture-nginx','nginx','-t']
+    reload=['/usr/bin/docker','exec','fixture-nginx','nginx','-s','reload']
+    assert commands==([check] if failure=='check' else [check,reload])+[check,reload]
+    assert 'complete' not in case.events
