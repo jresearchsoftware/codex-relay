@@ -652,6 +652,13 @@ or mismatched reports and cleanup failures return nonzero with partial evidence.
 Cancellation first stops owned containers and reaps their clients, then exports
 available diagnostics and removes those exact containers. Lost create responses
 are reconciled using the unique name and run label; uncertainty is retained in
-the result rather than treated as absence. Keep the TEST claim if cleanup is
+the result rather than treated as absence. Diagnostic export includes the fixed
+drivers' nested installer/owner logs, checkpoints, pending operation/raw inputs
+and upgrade archive/Broker metadata, even before a final report exists. Missing
+optional paths are recorded as absent. A copy error gets one bounded retry; if
+it persists, the affected owned container is retained for evidence recovery and
+the result fails. Fixture keys, distributions and source clones are not exported.
+The child keeps ordinary command creation permissions while evidence directories
+are explicitly private. Keep the TEST claim if cleanup is
 unconfirmed, and release only after verifying owned-resource cleanup and the
 usability of the shared contour. The supervisor does not claim or release TEST.

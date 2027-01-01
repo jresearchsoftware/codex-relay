@@ -31,6 +31,32 @@ REQUIRED = {
     },
     'upgrade': {'historical-upgrade': ('/qualification-f21/interruptions/historical-upgrade-report.json', 'candidate')},
 }
+FIXTURE = '/qualification-repair119/'
+DIAGNOSTICS = [
+    '/qualification-f21', FIXTURE + 'installer-private-logs',
+    '/var/lib/relay414-repair119/owner-lifecycle-logs',
+    *[FIXTURE + name for name in ('external-api.log', 'state.json', 'baseline-ready.json',
+                                  'legacy-baseline.json', 'baseline.json')],
+    '/var/lib/relay414-repair119-production-operation.json',
+    '/var/lib/relay414-repair119-production-operation.json.inputs.json',
+]
+SCOPE_LOGS = {
+    'single': ['single-fresh-install', 'f21-config-original-recover', 'f21-component-original-recover',
+               'f21-unfinishable-apply', 'f21-unfinishable-recover', 'f21-linked-repair-resume',
+               'f21-maintenance-ordinary-refusal', 'f21-maintenance-original-recover'],
+    'upgrade': ['f21-direct-historical-upgrade', 'f21-direct-upgrade-post-check'],
+}
+UPGRADE_DIAGNOSTICS = [
+    '/var/lib/relay414-repair119/retired-runtime',
+    '/etc/codex-relay-native-github.d/instances/codex-relay-native-github.json',
+    '/etc/codex-relay-native-github/native-github/config.json',
+]
+
+
+class DockerError(RuntimeError):
+    def __init__(self, operation, stderr):
+        super().__init__('Docker operation failed: ' + operation)
+        self.stderr = stderr
 
 
 def now():
@@ -77,7 +103,9 @@ def commands(scope, root, output, base):
 def child(scope, output, base, run_id):
     if os.geteuid() != 0 or not Path('/.dockerenv').exists():
         raise ValueError('child scopes require an owned disposable root container')
-    os.umask(0o077)
+    # Keep ordinary fixture creation semantics, including public Runner archives.
+    # Evidence is protected by its explicit private directory instead.
+    os.umask(0o022)
     output.mkdir(mode=0o700, parents=True)
     started = time.monotonic()
     result = {'scope': scope, 'run_id': run_id, 'started_at': now(), 'commands': [], 'artifacts': {}}
@@ -115,20 +143,6 @@ def child(scope, output, base, run_id):
                 shutil.copyfile(path, destination)
             result['artifacts'][name] = {'file': destination.name, 'sha256': digest(destination)}
         if scope != 'source':
-            primary = output / 'primary'
-            primary.mkdir()
-            for path in [Path('/qualification-f21'), Path('/var/lib/relay414-repair119/retired-runtime')]:
-                if path.exists():
-                    shutil.copytree(path, primary / path.name, symlinks=True)
-            fixture = Path('/qualification-repair119')
-            for path in [*fixture.glob('*.log'), *(fixture / name for name in
-                          ('state.json', 'baseline-ready.json', 'legacy-baseline.json'))]:
-                if path.is_file():
-                    shutil.copyfile(path, primary / path.name)
-            if scope == 'upgrade':
-                report = json.loads((output / 'historical-upgrade.json').read_text())
-                for index, path in enumerate(report['separateBroker']['files']):
-                    shutil.copyfile(path, primary / ('separate-broker-' + str(index) + '.json'))
             binary = Path('/opt/relay414-repair119/codex-runtime/bin/codex')
             result['official_cli'] = {'version': subprocess.check_output([str(binary), '--version'], text=True).strip(),
                                       'sha256': digest(binary.resolve(strict=True))}
@@ -173,7 +187,7 @@ class Docker:
             with (self.output / 'docker.jsonl').open('a') as log:
                 log.write(json.dumps(row) + '\n')
         if result.returncode:
-            raise RuntimeError('Docker operation failed: ' + args[0])
+            raise DockerError(args[0], result.stderr)
         return result.stdout.strip()
 
     def inspect(self, value):
@@ -258,18 +272,39 @@ class Docker:
                 raise ValueError('qualification primary artifact mismatch')
         return result
 
-    def partial(self, scope):
-        # docker cp also works after stop; retain interrupted installed checkpoints.
-        destination = self.output / (scope + '-partial')
+    def partial(self, scope, include_child=True):
+        # Fixed owning-driver paths, available even when no happy report was written.
+        destination = self.output / (scope + '-diagnostics')
         destination.mkdir(mode=0o700)
-        locations = [str(CHILD_OUTPUT)]
+        locations = [str(CHILD_OUTPUT)] if include_child else []
         if scope != 'source':
-            locations.append('/qualification-f21')
+            locations += DIAGNOSTICS + [FIXTURE + name + '.log' for name in SCOPE_LOGS[scope]]
+            if scope == 'upgrade':
+                locations += UPGRADE_DIAGNOSTICS
+        result = {'locations': {}, 'errors': []}
         for location in locations:
-            try:
-                self.call(['cp', self.owned[scope]['id'] + ':' + location, str(destination)])
-            except Exception as error:
-                self.warnings.append('partial export ' + scope + ': ' + str(error))
+            target = destination / location.lstrip('/')
+            target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            for attempt in range(2):
+                try:
+                    # A failed directory copy may have left a partial destination.
+                    if target.is_dir():
+                        shutil.rmtree(target)
+                    elif target.exists() or target.is_symlink():
+                        target.unlink()
+                    self.call(['cp', self.owned[scope]['id'] + ':' + location, str(target)])
+                    result['locations'][location] = 'copied'
+                    break
+                except Exception as error:
+                    if isinstance(error, DockerError) and 'Could not find the file ' in error.stderr:
+                        result['locations'][location] = 'absent'
+                        break
+                    if attempt:
+                        result['locations'][location] = 'error'
+                        result['errors'].append(location + ': ' + str(error))
+        result['files'] = {str(path.relative_to(destination)): digest(path)
+                           for path in destination.rglob('*') if path.is_file() and not path.is_symlink()}
+        return result
 
     def stop(self):
         errors = []
@@ -292,13 +327,17 @@ class Docker:
                     self.call(['kill', row['id']], timeout=15)
                 if self.inspect(row['id'])['State']['Running']:
                     raise RuntimeError('owned container stop unconfirmed')
+                row['stopped'] = True
             except Exception as error:
                 errors.append('stop ' + row['name'] + ': ' + str(error))
         return errors
 
-    def remove(self):
+    def remove(self, retain=()):
         errors = []
-        for row in self.owned.values():
+        for scope, row in self.owned.items():
+            if scope in retain:
+                errors.append('evidence export incomplete; owned container retained: ' + row['id'])
+                continue
             try:
                 self.call(['rm', '--force', '--volumes', row['id']], timeout=30)
                 if self.inspect(row['id']) is not None:
@@ -401,30 +440,40 @@ def execute(source, output, image, base, mode, cpus=None, memory=None):
                                 pass
                     process.wait(timeout=5)
                     row['exit'] = process.returncode
-                    if row['state'] == 'running' or was_running:
+                    if row['state'] not in {'passed', 'failed'} or was_running:
                         row['state'] = 'cancelled'
                 except Exception as error:
                     cleanup_errors.append('reap ' + scope + ': ' + str(error))
             cleanup_seconds = time.monotonic() - begin
             begin = time.monotonic()
+            retain = []
             for scope in engine.owned:
+                collected = False
                 try:
                     report['scopes'][scope]['result'] = engine.collect(scope, report['source']['revision'])
+                    collected = True
                 except Exception as error:
                     report['errors'].append('export ' + scope + ': ' + str(error))
                     report['status'] = 'failed'
-                    try:
-                        engine.partial(scope)
-                    except Exception as partial_error:
-                        report['errors'].append('partial export ' + scope + ': ' + str(partial_error))
+                try:
+                    diagnostics = engine.partial(scope, include_child=not collected)
+                    report['scopes'][scope]['diagnostics'] = diagnostics
+                    report['errors'].extend('diagnostic export ' + scope + ': ' + error
+                                            for error in diagnostics['errors'])
+                    if diagnostics['errors']:
+                        retain.append(scope)
+                except Exception as error:
+                    report['errors'].append('diagnostic export ' + scope + ': ' + str(error))
+                    retain.append(scope)
             report['phases_seconds']['export'] = time.monotonic() - begin
             begin = time.monotonic()
             try:
-                cleanup_errors.extend(engine.remove())
+                cleanup_errors.extend(engine.remove(retain=retain))
             except Exception as error:
                 cleanup_errors.append('remove: ' + str(error))
             report.update(containers=engine.owned, cleanup_errors=cleanup_errors, warnings=engine.warnings,
-                          uncertain_containers=getattr(engine, 'uncertain', {}))
+                          uncertain_containers=getattr(engine, 'uncertain', {}),
+                          retained_containers={scope: engine.owned[scope] for scope in retain})
             if cleanup_errors or report['errors'] or any(row['state'] != 'passed' for row in report['scopes'].values()):
                 report['status'] = 'failed'
             for log in engine.logs:

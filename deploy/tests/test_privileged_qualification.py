@@ -107,8 +107,9 @@ stop()
 
     collect = qualification.Docker.collect
 
-    def partial(self, scope):
+    def partial(self, scope, include_child=True):
         self.event('partial', scope)
+        return {'errors': ['private log copy failed'] if self.fault == 'diagnostic' and scope == 'single' else []}
 
     def stop(self):
         self.event('stop')
@@ -119,10 +120,11 @@ stop()
                 os.killpg(process.pid, signal.SIGTERM)
         return []
 
-    def remove(self):
+    def remove(self, retain=()):
         for scope in self.owned:
-            self.event('remove', 'owned-' + scope)
-        return ['unconfirmed removal'] if self.fault == 'cleanup' else []
+            if scope not in retain:
+                self.event('remove', 'owned-' + scope)
+        return ['unconfirmed removal'] if self.fault == 'cleanup' or retain else []
 
 
 @pytest.fixture
@@ -171,7 +173,7 @@ def test_complete_scopes_fixed_schedule_and_own_cleanup(monkeypatch, source, tmp
 
 
 @pytest.mark.parametrize('fault', ['nonzero', 'create', 'launch', 'interrupt', 'missing', 'malformed',
-                                 'stale', 'commands', 'argv', 'artifact', 'export', 'cleanup', 'cleanup-signal'])
+                                 'stale', 'commands', 'argv', 'artifact', 'export', 'cleanup', 'cleanup-signal', 'diagnostic'])
 def test_failure_never_becomes_pass_and_reaps_all_clients(monkeypatch, source, tmp_path, fault):
     output = tmp_path / 'proof'
     code, report = run_model(monkeypatch, source, output, fault=fault)
@@ -181,10 +183,14 @@ def test_failure_never_becomes_pass_and_reaps_all_clients(monkeypatch, source, t
     assert_reaped(output)
     removed = [json.loads(row)[1] for row in (output / 'events.jsonl').read_text().splitlines()
                if json.loads(row)[0] == 'remove']
-    assert set(removed) == {'owned-' + scope for scope in report['containers']}
+    assert set(removed) == {'owned-' + scope for scope in report['containers']
+                            if scope not in report['retained_containers']}
+    assert set(report['retained_containers']) == ({'single'} if fault == 'diagnostic' else set())
     if fault in {'nonzero', 'launch', 'interrupt'}:
         assert report['scopes']['upgrade']['state'] == 'not-started'
         assert report['scopes']['single']['state'] == 'cancelled'
+    if fault in {'launch', 'interrupt'}:
+        assert report['scopes']['source']['state'] == 'cancelled'
 
 
 def test_outer_sigterm_stops_descendants_and_retains_partial_report(source, tmp_path):
@@ -250,3 +256,87 @@ def test_host_uses_docker_capability_and_child_requires_root(monkeypatch, tmp_pa
     assert qualification.main() == 0
     with pytest.raises(ValueError, match='disposable root container'):
         qualification.child('source', tmp_path / 'child', '1' * 40, 'run')
+
+
+def test_child_preserves_ordinary_command_umask_and_private_evidence(monkeypatch, tmp_path):
+    root, output = tmp_path / 'fixture', tmp_path / 'evidence'
+    root.mkdir()
+    monkeypatch.setattr(qualification, 'ROOT', root)
+    monkeypatch.setattr(qualification.os, 'geteuid', lambda: 0)
+    exists = Path.exists
+    monkeypatch.setattr(Path, 'exists', lambda path: str(path) == '/.dockerenv' or exists(path))
+    monkeypatch.setattr(qualification, 'identity', lambda source: {'revision': '1' * 40})
+    monkeypatch.setattr(qualification.subprocess, 'check_output', lambda *args, **kwargs: 'modeled tool')
+    monkeypatch.setattr(qualification.runpy, 'run_path', lambda path: {
+        'summarize': lambda reports: {'cases': 1, 'outcomes': {'passed': 1}}})
+    program = "from pathlib import Path; Path('public').mkdir(mode=0o755); Path('public/archive').write_bytes(b'archive'); Path(%r).write_text('{}')" % str(output / 'cases.json')
+    monkeypatch.setattr(qualification, 'commands', lambda *args: [('fixture', [sys.executable, '-c', program])])
+    previous = os.umask(0o077)
+    try:
+        assert qualification.child('source', output, '1' * 40, 'model') == 0
+        assert (root / 'public').stat().st_mode & 0o777 == 0o755
+        assert (root / 'public/archive').stat().st_mode & 0o777 == 0o644
+        assert output.stat().st_mode & 0o777 == 0o700
+        assert json.loads((output / 'result.json').read_text())['commands'][0]['exit'] == 0
+    finally:
+        os.umask(previous)
+
+
+@pytest.mark.parametrize('scope', ['single', 'upgrade'])
+@pytest.mark.parametrize('copy_fault', ['', 'retry', 'persistent'])
+def test_stopped_export_preserves_failure_and_cancellation_bytes(tmp_path, scope, copy_fault):
+    import shutil
+    virtual, output = tmp_path / 'stopped-container', tmp_path / 'evidence'
+    output.mkdir(mode=0o700)
+    paths = {
+        '/qualification-repair119/' + ('single-fresh-install.log' if scope == 'single'
+                                       else 'f21-direct-historical-upgrade.log'): b'original installer failure',
+        '/qualification-repair119/installer-private-logs/backend.log': b'original Ansible fatal',
+        '/var/lib/relay414-repair119/owner-lifecycle-logs/helper.log': b'interrupted owner command',
+        '/var/lib/relay414-repair119-production-operation.json': b'{"original":"operation"}',
+        '/var/lib/relay414-repair119-production-operation.json.inputs.json': b'{"raw":"input"}',
+        '/var/lib/relay414-repair119/retired-runtime/original-unit': b'archived legacy bytes',
+        '/etc/codex-relay-native-github.d/instances/codex-relay-native-github.json': b'{"broker":"descriptor"}',
+        '/etc/codex-relay-native-github/native-github/config.json': b'{"broker":"config"}',
+        '/qualification-repair119/keys/do-not-export': b'private key model',
+        '/qualification-repair119/official-owner-cli/do-not-export': b'distribution model',
+        '/qualification-repair119/source-clone/do-not-export': b'source model',
+    }
+    for location, raw in paths.items():
+        path = virtual / location.lstrip('/')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+    engine = object.__new__(qualification.Docker)
+    engine.output, engine.owned = output, {scope: {'id': 'owned-id', 'stopped': True}}
+    attempts = []
+    def copy(args):
+        assert args[0] == 'cp' and args[1].startswith('owned-id:')
+        location = args[1].split(':', 1)[1]
+        attempts.append(location)
+        if location.endswith('/installer-private-logs') and (
+                copy_fault == 'persistent' or copy_fault == 'retry' and attempts.count(location) == 1):
+            raise qualification.DockerError('cp', 'read error')
+        source = virtual / location.lstrip('/')
+        if not source.exists():
+            raise qualification.DockerError('cp', 'Could not find the file ' + location)
+        if source.is_dir():
+            shutil.copytree(source, args[2])
+        else:
+            shutil.copyfile(source, args[2])
+    engine.call = copy
+    result = engine.partial(scope)
+    shutil.rmtree(virtual)
+    target = output / (scope + '-diagnostics')
+    expected = [location for location in paths if 'do-not-export' not in location
+                and (scope == 'upgrade' or 'retired-runtime' not in location and '/etc/' not in location)]
+    for location in expected:
+        if copy_fault == 'persistent' and '/installer-private-logs/' in location:
+            continue
+        path = target / location.lstrip('/')
+        assert path.read_bytes() == paths[location]
+        assert result['files'][location.lstrip('/')] == qualification.digest(path)
+    assert len(result['errors']) == (1 if copy_fault == 'persistent' else 0)
+    assert not list(target.rglob('do-not-export'))
+    if copy_fault:
+        assert attempts.count('/qualification-repair119/installer-private-logs') == 2
+    assert result['locations']['/var/tmp/relay-qualification'] == 'absent'
