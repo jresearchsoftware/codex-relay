@@ -10,7 +10,7 @@ background process or new registry is required.
 ## Project
 
 Before public distribution, use the reviewed source export as a local-directory
-registry at `REGISTRY/org.jresearch.ai/notification-dispatcher/v2.0.0/`. Obtain
+registry at `REGISTRY/org.jresearch.ai/notification-dispatcher/v2.0.1/`. Obtain
 the export from the exact accepted Git source using the existing Shared
 Publisher's tree-v1 exporter. Do not copy an ambient personal Skill as an export.
 For isolated candidate tests, use a disposable consumer and settings/home.
@@ -21,7 +21,7 @@ path. Preserve unrelated requirements, registries and project overlays.
 
 ```toml
 [requires.packages]
-"org.jresearch.ai/notification-dispatcher" = "=2.0.0"
+"org.jresearch.ai/notification-dispatcher" = "=2.0.1"
 
 [[registry]]
 name = "reviewed-notification-dispatcher"
@@ -168,6 +168,14 @@ Skill `reconcile`/`bind` transition before delivery; unknown attempts remain
 blocked. Ready LIST snapshots retain their original causal identity and recipient.
 Adopt this changed rebind procedure deliberately; generic clients retain WATCH-only
 wire use and may opt into the enhanced Client verification procedure.
+
+Version 2.0.1 repairs permission refresh at the model-owned command decision.
+A direct owner instruction in the originating PM conversation for an identifiable
+assignment covers ordinary WATCH, sender-scoped LIST and its return callback.
+Before a scope refusal, verify the latest relevant instructions there; check later
+restrictions and withdrawal before delivery. No second Dispatcher-chat grant or
+new wire field is required. Earlier refusals do not permanently exclude a sender.
+An unverifiable operation remains unconfirmed with its actual evidence gap.
 
 A projection update does not restart the dispatcher or grant
 send permission. Choose the new reviewed package version, intentionally update

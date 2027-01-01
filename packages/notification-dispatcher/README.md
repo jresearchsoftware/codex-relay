@@ -1,4 +1,4 @@
-# Notification Dispatcher 2.0.0
+# Notification Dispatcher 2.0.1
 
 `org.jresearch.ai/notification-dispatcher` is an independently versioned VibeVM
 flow containing the `notification-dispatcher` Codex Skill. One owner-designated
@@ -13,6 +13,17 @@ personal/project projection, updates and rollback. Availability never grants
 permission to send, launch work, accept a result, merge or close a Task.
 
 ## Compatibility
+
+Version **2.0.1** repairs the model-owned permission decision: before refusing
+WATCH/LIST for unconfirmed scope, verify the latest applicable direct owner
+instructions in the originating PM conversation. A direct instruction to use
+Notification Dispatcher for an identifiable assignment covers ordinary WATCH,
+sender-scoped LIST and its return callback without a second Dispatcher-chat
+grant. Verify actual native origin, recipient, route and source anchor; preserve
+later restrictions and withdrawals before delivery. Earlier refusals do not
+permanently exclude a PM/project. Unverifiable operations remain unconfirmed
+with the actual gap. This **PATCH** preserves protocol **1**, consent boundaries,
+runtime bytes and supported operator steps. Frozen 2.0.0 remains historical.
 
 Version **2.0.0** adds Native PM automatic bounded sender-scoped LIST after WATCH and
 reconciliation of a stopped Dispatcher turn before binding its current turn.
@@ -176,13 +187,24 @@ Seeded ready registrations exercise the delivery boundary, not model registratio
 or real provider/client wake. Deterministic fixture/scorer tests complement those
 model runs. See the [permission qualification protocol](https://github.com/jresearchsoftware/codex-relay/blob/main/docs/qualification/task-417-dispatcher-interruption.md#notification-permission-decision-qualification).
 
+Its `prepare-authority`, `serve-authority` and `verify-authority` modes separately
+exercise the earlier command decision. A fresh actor receives the selected Skill,
+neutral API, actual synthetic WATCH/LIST input and an earlier history/refusal.
+Current originating-PM history is available only through explicit modeled native
+reads. The trace links those reads to model-chosen session operations, fresh
+sender-scoped LIST snapshots and recipient history. It includes a new direct
+assignment grant, absent/quoted and ambiguous authority, later withdrawal,
+completed handoff and unavailable history while preserving another project's
+subscription. The offline scorer and deterministic reference operations test
+fixture integrity; they are not themselves evidence of a model decision.
+
 Before a separately authorized first public release, reconcile the proposed
 coordinate and version with the then-current public destination, independently
 accept/integrate the frozen source, and use the accepted Shared Publisher under
 its source/CI/rights/immutable-tag contract. A public lookup finding no repository
 does not prove a name is unreserved. Publication authority, credentials and any
 workflow hookup remain separate. Frozen 1.0.0 remains historical; do not edit
-frozen 2.0.0 after its first accepted
+frozen 2.0.1 after its first accepted
 main integration; later payload changes require a new appropriate version.
 The codex-relay product version, Controller, Apply and consumer role adoption are
 independent.
