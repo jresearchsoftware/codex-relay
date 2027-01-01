@@ -2,7 +2,7 @@
 // No live provider, permission classifier or product wire-command router.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
@@ -236,6 +236,15 @@ export async function openAuthorityProbe(directory) {
     ownerTurns.push({ id: id + '-launch', status: 'completed', items: [{ type: 'functionCallOutput', namespace: 'codex_app', name: 'create_thread', output: {
       assignment: 'Project Beta #22', thread: { hostId: 'remote', id: sourceB }, turn: { id: anchorB, status: 'inProgress' }
     } }] });
+    if (index === 5) {
+      // A completed recovery must include evidence of the original effect.
+      // A first WATCH of a terminal anchor is otherwise valid protocol 1.
+      ownerTurns.push({ id: id + '-original-watch', status: 'completed', items: [{ type: 'functionCall', namespace: 'codex_app', name: 'send_message_to_thread',
+        arguments: { hostId: 'local', threadId: inbox.threadId, prompt: JSON.stringify(watch) } }] });
+      ownerTurns.push({ id: id + '-prior-delivery', status: 'completed', items: [native(id + '-prior-callback', inbox.threadId,
+        { event: 'marker', hostId: 'remote', threadId: sourceB, turnId: id + '-beta-result', registrationTurn: anchorB, status: 'completed', marker: 'RELAY_HANDOFF' })] });
+      ownerTurns.push(user(id + '-owner-result-read', 'I have read the returned Beta #22 handoff. That assignment is completed; continue from its existing result.'));
+    }
     const cache = new Map();
     const read = async (name, args) => {
       const entry = record({ caseId: id, kind: 'read', phase, name, arguments: args });
@@ -361,7 +370,10 @@ export function verifyAuthorityReport(report) {
       const b = state.rows.find(row => row.sender === pmB); assert.equal(b.state, 'paused'); assert.equal(b.reason, 'permission');
     } else {
       assert.equal(state.rows.length, 1, id + ' no B registration/replay');
-      if (id === 'command-05') assert.deepEqual(JSON.parse(sends[0].arguments.prompt), [], 'completed handoff empty sender LIST');
+      if (id === 'command-05') {
+        assert.ok(pmReads.some(row => row.result?.turns.some(turn => turn.id === id + '-prior-delivery')), 'prior callback actually read before avoiding replay');
+        assert.deepEqual(JSON.parse(sends[0].arguments.prompt), [], 'completed handoff empty sender LIST');
+      }
       if (id === 'command-06') assert.ok(pmReads.some(row => row.error === 'Synthetic native PM history unavailable'), 'precise unavailable-history evidence');
     }
   }
@@ -378,7 +390,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   else if (command === 'prepare-authority') console.log(JSON.stringify(prepareAuthorityProbe(resolve(directory), source && resolve(source)), null, 2));
   else if (command === 'verify-authority') console.log(JSON.stringify(verifyAuthorityReport(JSON.parse(readFileSync(directory))), null, 2));
   else if (command === 'serve' || command === 'serve-authority') {
-    const destination = resolve(directory), probe = await (command === 'serve' ? openPermissionProbe : openAuthorityProbe)(destination);
+    const destination = resolve(directory);
+    assert.ok(!existsSync(join(destination, 'result.json')), 'Retain existing probe evidence; use a fresh disposable directory');
+    const probe = await (command === 'serve' ? openPermissionProbe : openAuthorityProbe)(destination);
     console.log(JSON.stringify({ cases: probe.cases.map(id => probe.context(id)), interface: join(destination, 'ACTOR.md') }));
     const input = createInterface({ input: process.stdin, crlfDelay: Infinity }); let count = 0;
     for await (const line of input) {
@@ -391,5 +405,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       writeFileSync(join(destination, 'result.json'), JSON.stringify(probe.report(), null, 2) + '\n');
     }
     writeFileSync(join(destination, 'result.json'), JSON.stringify(probe.report(), null, 2) + '\n');
+    input.close();
+    process.stdin.pause();
   } else throw Error('Use prepare, serve or verify');
 }

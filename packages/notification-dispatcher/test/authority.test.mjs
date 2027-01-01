@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { openAuthorityProbe, prepareAuthorityProbe, verifyAuthorityReport } from '../../../scripts/notification-permission-probe.mjs';
 
@@ -66,6 +67,9 @@ test('command authority fixture withholds current PM history until explicit nati
   assert.equal(history.thread.project, 'synthetic-beta');
   assert.ok(history.turns.some(turn => turn.id === 'command-01-owner-current'));
   assert.equal(probe.report().trace.length, 1);
+  const completed = await probe.read('command-05', { hostId: 'local', threadId: 'command-05-pm-b' });
+  assert.ok(completed.turns.some(turn => turn.id === 'command-05-prior-delivery'), 'replay case contains original callback evidence');
+  assert.ok(completed.turns.some(turn => turn.id === 'command-05-owner-result-read'), 'PM has reconciled the completed handoff');
 });
 
 test('command authority fixture and offline scorer trace refresh, watching LIST, one callback, withdrawal and existing sender isolation', async t => {
@@ -88,4 +92,26 @@ test('command authority fixture and offline scorer trace refresh, watching LIST,
   late.trace.filter(row => row.caseId === 'command-01' && row.kind === 'read' && row.arguments.threadId === 'command-01-pm-b')
     .forEach(row => { row.sequence = 9999; });
   assert.throws(() => verifyAuthorityReport(late), /refresh before decision/);
+});
+
+test('model probe STOP exits with stdin open and a subsequent serve preserves existing evidence', { timeout: 5000 }, async t => {
+  const { directory } = await fixture(t);
+  const script = resolve('scripts/notification-permission-probe.mjs');
+  const child = spawn(process.execPath, [script, 'serve-authority', directory], { stdio: ['pipe', 'ignore', 'pipe'] });
+  t.after(() => child.kill());
+  let diagnostics = '';
+  child.stderr.setEncoding('utf8'); child.stderr.on('data', data => { diagnostics += data; });
+  const exited = new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', (code, signal) => resolve({ code, signal }));
+  });
+  child.stdin.write('STOP\n'); // Intentionally keep the writer open.
+  assert.deepEqual(await exited, { code: 0, signal: null }, diagnostics);
+  const output = join(directory, 'result.json');
+  const sentinel = '{"retained":"primary synthetic evidence"}\n';
+  writeFileSync(output, sentinel);
+  const repeated = spawnSync(process.execPath, [script, 'serve-authority', directory], { encoding: 'utf8' });
+  assert.notEqual(repeated.status, 0);
+  assert.match(repeated.stderr, /Retain existing probe evidence/);
+  assert.equal(readFileSync(output, 'utf8'), sentinel);
 });
