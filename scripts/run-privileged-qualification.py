@@ -250,8 +250,13 @@ class Docker:
                 '--output', str(CHILD_OUTPUT), '--base', self.base, '--run-id', self.run_id]
         log = (self.output / (scope + '-console.log')).open('wb')
         self.logs.append(log)
-        process = subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-        self.processes[scope] = process
+        # A cancellation exception must not discard a just-created client handle.
+        self.launching = True
+        try:
+            process = subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            self.processes[scope] = process
+        finally:
+            self.launching = False
         return process
 
     def collect(self, scope, head):
@@ -361,6 +366,8 @@ def schedule(engine, mode, scopes):
                 scopes[scope].update(process=process, started_at=now(), state='running', started=started)
                 active[scope] = process
                 pending.remove(scope)
+                if getattr(engine, 'cancelled', False):
+                    raise KeyboardInterrupt
         for scope, process in list(active.items()):
             code = process.poll()
             if code is not None:
@@ -386,7 +393,9 @@ def execute(source, output, image, base, mode, cpus=None, memory=None):
     def interrupt(signum, _frame):
         report['status'] = 'failed'
         report['errors'].append('cancelled by ' + signal.Signals(signum).name)
-        if not cleaning:
+        if engine is not None:
+            engine.cancelled = True
+        if not cleaning and not getattr(engine, 'launching', False):
             raise KeyboardInterrupt
     for kind in (signal.SIGINT, signal.SIGTERM):
         old_handlers[kind] = signal.signal(kind, interrupt)

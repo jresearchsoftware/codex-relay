@@ -282,6 +282,35 @@ def test_child_preserves_ordinary_command_umask_and_private_evidence(monkeypatch
         os.umask(previous)
 
 
+def test_sigterm_during_real_client_creation_registers_and_reaps_handle(monkeypatch, source, tmp_path):
+    original, created = subprocess.Popen, []
+    def spawn(argv, **kwargs):
+        if argv[:2] != ['docker', 'exec']:
+            return original(argv, **kwargs)
+        process = original([sys.executable, '-c', 'import time; time.sleep(30)'], **kwargs)
+        created.append(process)
+        # Reproduce delivery inside the constructor, before launch can record its return.
+        os.kill(os.getpid(), signal.SIGTERM)
+        return process
+    monkeypatch.setattr(ModelDocker, 'launch', qualification.Docker.launch)
+    monkeypatch.setattr(qualification.subprocess, 'Popen', spawn)
+    try:
+        code, report = run_model(monkeypatch, source, tmp_path / 'proof')
+        assert code == 1 and len(created) == 1
+        assert report['scopes']['single']['pid'] == created[0].pid
+        assert report['scopes']['single']['state'] == 'cancelled'
+        assert report['scopes']['source']['state'] == 'not-started'
+        assert created[0].returncode is not None
+        with pytest.raises(ProcessLookupError):
+            os.kill(created[0].pid, 0)
+        assert not report['cleanup_errors']
+    finally:
+        for process in created:
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+
+
 @pytest.mark.parametrize('scope', ['single', 'upgrade'])
 @pytest.mark.parametrize('copy_fault', ['', 'retry', 'persistent'])
 def test_stopped_export_preserves_failure_and_cancellation_bytes(tmp_path, scope, copy_fault):
