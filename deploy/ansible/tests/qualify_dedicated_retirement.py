@@ -37,6 +37,10 @@ def single(source):
     def configured(selected):
         value = original(selected)
         value['consumer']['generalRunnerPool']['desiredCapacity'] = 1
+        value['consumer']['projectRootRefreshRepositories'] = [fixture.REPOSITORY]
+        value['environment']['projectRootRefreshRunner'] = {
+            'user': 'relay-test-refresh', 'name': 'relay-test-refresh', 'group': 'isolated-refresh',
+            'label': 'relay-test-refresh', 'workflowRestriction': 'repositories'}
         value['environment']['localApply'] = {'source': 'git',
             'repository': 'example-org/f22-config', 'configPath': 'prod/relay.json',
             'poolReservation': 'same-run-v1'}

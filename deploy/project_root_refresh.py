@@ -2,11 +2,13 @@
 
 import base64
 import fcntl
+import http.client
 import json
 import os
 from pathlib import Path
 import pwd
 import re
+import ssl
 import stat
 import subprocess
 import sys
@@ -21,6 +23,46 @@ class RefreshError(ValueError):
 def check(condition, code):
     if not condition:
         raise RefreshError(code)
+
+
+def authorize_repository(repository, token):
+    """Bind the workflow's installation token to its sole repository.
+
+    This proves repository authority, not an event, branch or workflow identity.
+    The separate runner group's optional exact-workflow ACL owns that policy.
+    """
+    check(re.fullmatch(rb'[!-~]{1,4096}', token), 'PROJECT_ROOT_REFRESH_TOKEN_INVALID')
+    connection = http.client.HTTPSConnection('api.github.com', timeout=20,
+                                              context=ssl.create_default_context())
+    try:
+        connection.request('GET', '/installation/repositories?per_page=2', headers={
+            'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
+            'User-Agent': 'codex-relay-project-root-refresh',
+            'Authorization': 'Bearer ' + token.decode('ascii'), 'Cache-Control': 'no-cache'})
+        response = connection.getresponse()
+        check(response.status == 200 and not response.getheader('Link'),
+              'PROJECT_ROOT_CALLER_REPOSITORY_UNPROVEN')
+        raw = response.read(262145)
+        check(len(raw) <= 262144, 'PROJECT_ROOT_CALLER_REPOSITORY_UNPROVEN')
+        value = json.loads(raw)
+        check(isinstance(value, dict) and type(value.get('total_count')) is int
+              and value['total_count'] == 1 and isinstance(value.get('repositories'), list)
+              and len(value['repositories']) == 1 and isinstance(value['repositories'][0], dict)
+              and value['repositories'][0].get('full_name') == repository,
+              'PROJECT_ROOT_CALLER_REPOSITORY_UNPROVEN')
+    except (OSError, http.client.HTTPException, UnicodeError, ValueError):
+        raise RefreshError('PROJECT_ROOT_CALLER_REPOSITORY_UNPROVEN') from None
+    finally:
+        connection.close()
+
+
+def refresh_authorized_roots(config, repository, token, *, managed_ancestor=None):
+    check(repository in config.get('projectRootRefreshRepositories', []),
+          'PROJECT_ROOT_REFRESH_NOT_ENABLED')
+    check(repository in config.get('repositories', [config.get('repository')]),
+          'PROJECT_ROOT_REPOSITORY_NOT_CONFIGURED')
+    authorize_repository(repository, token)
+    return refresh_registered_roots(config, repository, token, managed_ancestor=managed_ancestor)
 
 
 def refresh_project_root(root, branch, remote, *, privileged, token, managed_ancestor=None):
@@ -137,16 +179,19 @@ def installed_managed_ancestor(consumer_path, release):
 
 
 def main():
-    if os.geteuid() != 0 or len(sys.argv) != 3 or not re.fullmatch(
-            r'[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+', sys.argv[2]):
+    isolated = len(sys.argv) == 4 and sys.argv[1] == '--isolated'
+    arguments = sys.argv[2:] if isolated else sys.argv[1:]
+    if os.geteuid() != 0 or len(arguments) != 2 or not re.fullmatch(
+            r'[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+', arguments[1]):
         raise SystemExit('PROJECT_ROOT_REFRESH_ARGUMENTS_INVALID')
     try:
-        consumer_path = Path(sys.argv[1])
+        consumer_path = Path(arguments[0])
         config = json.loads(read_protected(consumer_path, {0o644, 0o640, 0o600}, group=0)[0])
-        token = sys.stdin.buffer.readline(4098)
+        token = sys.stdin.buffer.read(4098) if isolated else sys.stdin.buffer.readline(4098)
         check(token.endswith(b'\n'), 'PROJECT_ROOT_REFRESH_TOKEN_INVALID')
         managed_ancestor = installed_managed_ancestor(consumer_path, Path(__file__).resolve().parents[2])
-        results = refresh_registered_roots(config, sys.argv[2], token[:-1], managed_ancestor=managed_ancestor)
+        refresh = refresh_authorized_roots if isolated else refresh_registered_roots
+        results = refresh(config, arguments[1], token[:-1], managed_ancestor=managed_ancestor)
     except RefreshError as error:
         raise SystemExit(str(error)) from None
     except (ValueError, OSError):

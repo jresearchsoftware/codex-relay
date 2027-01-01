@@ -38,7 +38,7 @@ def test_actual_archive_export_and_retained_repair_preserve_bytes_modes_and_syml
                'deploy/native_maintenance.py': ('native maintenance fixture\n', 0o644),
                'bin/executable': ('#!/bin/sh\nexit 0\n', 0o755)}
     for name in ['owner_lifecycle.py', 'lifecycle.py', 'lifecycle_process.py', 'timing.py', 'config.py', 'installed_config.py',
-                 'deployment_lock.py', 'git_intent.py', 'repository_source.py']:
+                 'deployment_lock.py', 'git_intent.py', 'repository_source.py', 'project_root_refresh.py']:
         payload['deploy/' + name] = ('# dependency fixture\n', 0o644)
     for name, (body, mode) in payload.items():
         path = repository / name

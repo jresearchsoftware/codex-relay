@@ -24,11 +24,12 @@ PROJECT_ROOT_REFRESH_WORKFLOW = '.github/workflows/codex-relay-project-root-refr
 
 
 def project_root_refresh_repositories(consumer):
-    """The existing paired-main eligibility, shared by projection and pool ACLs."""
+    """Explicit automatic refresh opt-in, independent of privileged pool ACLs."""
     if consumer.get('baseBranch') != 'main':
         return []
-    return [repository for repository, target in consumer.get('repositoryAppServerTargets', {}).items()
-            if isinstance(target, dict) and target.get('privileged')]
+    return [repository for repository in consumer.get('projectRootRefreshRepositories', [])
+            if isinstance(consumer.get('repositoryAppServerTargets', {}).get(repository), dict)
+            and consumer['repositoryAppServerTargets'][repository].get('privileged')]
 
 
 class PoolError(RuntimeError):
@@ -51,9 +52,6 @@ def pool_contract(config):
     repository = deployment_repository(config)
     repositories = configured_repositories(config)
     workflows = {target: [] for target in repositories}
-    refresh_repositories = project_root_refresh_repositories(consumer)
-    for target in refresh_repositories:
-        workflows[target].append(target + '/' + PROJECT_ROOT_REFRESH_WORKFLOW + '@refs/heads/main')
     # The opt-in installed owner lifecycle runs on General so it can restart
     # Production. Only its protected installation anchor owns this workflow.
     if environment['localApply'].get('source') == 'installed':
@@ -73,7 +71,6 @@ def pool_contract(config):
             'maintenance': '/opt/' + environment['namespace'] + '/relay-native-maintenance',
             'workflowRefs': workflows[repository],
             'workflowRefsByRepository': workflows,
-            **({'projectRootRefreshRepositories': refresh_repositories} if refresh_repositories else {}),
             **({'deploymentRepository': deployment} if deployment is not None else {}),
             'label': general_pool_label(config),
             'members': [{'id': slot['id'], 'name': slot['runnerName'],
@@ -250,9 +247,12 @@ class GitHub:
         require(all(isinstance(repository, str) and repository in eligible for repository in selected),
                 'GROUP_ELIGIBLE_REPOSITORIES_UNPROVEN')
         workflows = group.get('selected_workflows')
-        require(isinstance(workflows, list) and workflows and all(isinstance(value, str) for value in workflows),
-                'GROUP_WORKFLOWS_UNPROVEN')
         trusted = {ref for repository in selected for ref in eligible[repository]}
+        # Owner-file mode can retain an idle pool with no lifecycle workflow.
+        # A restricted empty allowlist authorizes no jobs; never require a
+        # consumer refresh workflow merely to populate that closed group.
+        require(isinstance(workflows, list) and (workflows or not trusted)
+                and all(isinstance(value, str) for value in workflows), 'GROUP_WORKFLOWS_UNPROVEN')
         active = set(workflows)
         require(active <= trusted, 'GROUP_UNTRUSTED_WORKFLOW_REF')
         return group['id']

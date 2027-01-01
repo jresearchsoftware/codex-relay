@@ -251,8 +251,9 @@ def test_one_to_six_shared_capacity_is_independent_of_active_allowlist_subset(ac
     repositories = [anchor, 'example-org/second', 'example-org/inactive']
     value['consumer']['repositories'] = repositories
     value['environment']['repository'] = anchor
+    value['environment']['localApply'] = {'source': 'installed'}
     value['consumer']['repositoryAppServerTargets'] = {repo: {'privileged': {}} for repo in repositories}
-    # Truthy paired targets carry the surviving refresh transport.
+    # Paired roots do not grant consumer workflows privileged General access.
     for target in value['consumer']['repositoryAppServerTargets'].values():
         target['privileged'] = {'projectRoot': '/synthetic/owner-project'}
     contract = pool.pool_contract(value)

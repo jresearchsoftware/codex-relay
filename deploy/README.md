@@ -486,7 +486,11 @@ python3 deploy/relay-deploy.py --config /owner/relay.json --phase workflow-deplo
 The JSON receipt binds repository, product SHA, raw configuration SHA256 and,
 for consumers, their starting Git head. Existing managed bytes must match their
 manifest before projection. Native workflows expose Apply, recover and diagnose;
-paired refresh has its dedicated push workflow. Retired routing/recovery files
+explicitly opted-in paired refresh has its dedicated push workflow on a separate
+refresh-only identity/group. See [isolated refresh installation and ACL modes](project-root-refresh.md).
+Lifecycle Preflight/Apply require no consumer refresh file or integration PR;
+the privileged group can stay restricted to the Deployment lifecycle ref alone.
+Retired routing/recovery files
 are removed only after verifying their previously managed bytes. Publish and
 review that migration and reconcile selected-workflow ACLs before withdrawing
 shared legacy services. Preserve other consumers until their own transition.
@@ -508,8 +512,10 @@ lock and the existing pool mutex through mutable readback, activation and final
 verification. It proves unchanged package/unit/registration/capacity resources,
 remote group/labels and live listeners, and refuses an outstanding maintenance
 fence. The primary job is bound to the actual run/attempt and local transport;
-unrelated peer jobs remain eligible and running. Compatible refresh jobs use
-that same primary, and direct pool writers retain their existing pool mutex.
+unrelated peer jobs remain eligible and running. New automatic refresh jobs use
+their separately provisioned refresh-only runner; legacy General refresh access
+remains only for its original recovery obligations. Direct pool writers retain
+their existing pool mutex.
 
 Accepted Preflight compares verified installed and selected source/configuration
 and checks current health. It selects affected roles; unknown shared inputs

@@ -211,14 +211,19 @@ For the accepted candidate demonstrate or explicitly bound:
    namespace/physical-pool locks and pool mutex. A job that cannot safely overlap
    is serialized or refused through the established boundary.
 2. The real workflow/concurrency arrangement admits paired Project Root refresh
-   after Apply. Record what queues while the sole member is occupied and what
+   after Apply. For the new [isolated refresh route](../deploy/project-root-refresh.md),
+   qualify the separate refresh-only runner's queue and identity independently
+   of the General member. For retained legacy General refresh, record what queues
+   while the sole General member is occupied and what
    happens to multiple push events, concurrency replacement/cancellation, failure
    and retry. Verify both configured roots reach the intended commit. A queued
    refresh is not already applied, and a merge must not be replayed to repair it.
 3. There is no spare execution capacity while that Runner is busy or stopped.
    Record queue time/utilization and any scheduling conflict actually observed;
    do not promise a latency bound from a single modeled observation. Long or
-   indefinitely blocked jobs can delay all eligible workflows, including refresh.
+   indefinitely blocked jobs can delay that pool's eligible workflows. They delay
+   refresh only on the retained legacy shared route; migrated refresh has its
+   own runner/queue and does not add spare General lifecycle capacity.
 4. A stopped/offline sole Runner can be serviced and the original operation
    recovered from the independent administrator session. Routine Runner
    maintenance uses the accepted installer path outside every affected Runner,

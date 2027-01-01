@@ -75,6 +75,11 @@ def run(args, root, *, source_identity, apply_guard, release_guard, run_backend)
     if phase == 'validate':
         print('RELAY_DEPLOYMENT_CONFIG=PASS;runtime=native')
         return
+    if phase == 'refresh-check':
+        require(args.connection == 'local' and os.geteuid() == 0, 'REFRESH_CHECK_OWNER_LOCAL_REQUIRED')
+        from project_root_refresh_policy import owner_check
+        print('RELAY_PROJECT_ROOT_REFRESH=' + json.dumps(owner_check(config), sort_keys=True))
+        return
     if phase in ['workflow-project', 'workflow-verify', 'workflow-deployment-project']:
         import workflow_projection as workflows
         def consumer_head():

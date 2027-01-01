@@ -19,7 +19,9 @@ assert consumer['writerApp']==before['consumer']['writerApp'] and consumer['revi
 assert consumer['paths']['credentialKeyFile']==before['consumer']['paths']['credentialKeyFile']
 assert consumer['generalRunnerPool']==before['consumer']['generalRunnerPool']
 assert len(consumer['executionSlots'])==32 and set(consumer['executionSlots'][0])=={'id','runnerName','runnerUser'}
-assert compiled['relay_native_consumer']=={key:consumer[key] for key in ['version','repository','owner','baseBranch']}
+assert consumer['projectRootRefreshRepositories']==[]
+assert compiled['relay_native_consumer']=={key:consumer[key] for key in ['version','repository','owner','baseBranch','projectRootRefreshRepositories']}
+assert compiled['relay_project_root_refresh_enabled'] is False
 assert compiled['relay_production_operation_lock_path']=='/run/codex-relay/production-operation.lock'
 for namespace in ['codex-relay','native-disposable']:
  candidate=copy.deepcopy(current);candidate['environment']['namespace']=namespace

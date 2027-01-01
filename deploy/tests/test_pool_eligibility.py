@@ -127,19 +127,33 @@ def refresh_ref(repository):
     return repository + '/' + eligibility.PROJECT_ROOT_REFRESH_WORKFLOW + '@refs/heads/main'
 
 
-def test_dedicated_refresh_eligibility_follows_only_configured_main_pairs():
+def test_current_general_group_is_independent_of_pairs_and_refresh_opt_in():
     fixture = json.loads((ROOT / 'deploy/tests/fixtures/project-root-refresh-before.json').read_text())
     value = fixture['config']
     repository = value['consumer']['repository']
     deployment_config.validate(value, ROOT)
     current = pool_contract(value)
-    assert current['projectRootRefreshRepositories'] == [repository]
-    assert current['workflowRefs'][-1] == refresh_ref(repository)
+    assert 'projectRootRefreshRepositories' not in current
+    assert current['workflowRefs'] == []
+    assert value['consumer']['projectRootRefreshRepositories'] == []
+    value['consumer']['projectRootRefreshRepositories'] = [repository]
+    assert pool_contract(value) == current
     value['consumer']['baseBranch'] = 'release/stable'
     assert refresh_ref(repository) not in pool_contract(value)['workflowRefs']
     value['consumer']['baseBranch'] = 'main'
     del value['consumer']['repositoryAppServerTargets'][repository]['privileged']
     assert refresh_ref(repository) not in pool_contract(value)['workflowRefs']
+
+
+def test_explicit_new_peer_snapshot_never_adds_refresh_to_general(tmp_path, contract):
+    fixture = peer(tmp_path, contract, 'new-relay')
+    repository = fixture.config['consumer']['repository']
+    installed_lifecycle(fixture.config, repository)
+    fixture.config['consumer']['projectRootRefreshRepositories'] = [repository]
+    fixture.config['consumer']['repositoryAppServerTargets'] = {
+        repository: {'projectRoot': '/srv/standard', 'privileged': {'projectRoot': '/srv/privileged'}}}
+    save(fixture)
+    assert observe(tmp_path, contract)[repository] == refs(fixture.config) + [lifecycle_ref(repository)]
 
 
 def test_peer_refresh_and_lifecycle_are_optional_independent_of_the_ordinary_pair(tmp_path, contract):
@@ -616,7 +630,7 @@ def test_fresh_namespace_needs_no_original_policy_reader(monkeypatch, contract):
     assert eligibility.transition_workflows(contract) == {}
 
 
-def native_owner_file_peer(root, contract, namespace='native-peer', repository='example-org/native-peer'):
+def native_owner_file_peer(root, contract, namespace='native-peer', repository='example-org/native-peer', *, isolated_refresh=False):
     """Schema-valid Native snapshot; actual independent Git tree, no peer exec."""
     import subprocess
     fixture = peer(root, contract, namespace, repository)
@@ -646,6 +660,8 @@ def native_owner_file_peer(root, contract, namespace='native-peer', repository='
     original.mkdir()
     payload = {'README.md': b'Native source fixture\n',
                'deploy/native-probe.py': b'raise AssertionError("peer source must never execute")\n'}
+    if isolated_refresh:
+        payload['deploy/installation-contract.json'] = (ROOT / 'deploy/installation-contract.json').read_bytes()
     for name, raw in payload.items():
         for directory in [original, fixture.source]:
             file = directory / name
@@ -663,6 +679,17 @@ def native_owner_file_peer(root, contract, namespace='native-peer', repository='
     write_json(fixture.manifest, manifest, 0o600)
     save(fixture)
     return fixture
+
+
+def test_new_source_capability_excludes_refresh_even_when_exact_raw_snapshot_omits_opt_in(tmp_path, contract, monkeypatch):
+    fixture = native_owner_file_peer(tmp_path, contract, isolated_refresh=True)
+    assert 'projectRootRefreshRepositories' not in json.loads(fixture.snapshot.read_bytes())['consumer']
+    monkeypatch.setattr(eligibility.subprocess, 'run', lambda *_a, **_k: pytest.fail('must not execute peer code'))
+    repository = fixture.config['consumer']['repository']
+    deployment = fixture.config['environment']['localApply']['repository']
+    result = observe(tmp_path, contract)
+    assert result[repository] == []
+    assert result[deployment] == [lifecycle_ref(deployment)]
 
 
 def test_two_protected_native_owner_file_namespaces_share_pool_without_consumer_git_revision(tmp_path, contract, monkeypatch):

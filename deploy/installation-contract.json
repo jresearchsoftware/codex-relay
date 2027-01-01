@@ -11,6 +11,7 @@
     "native-available-apply-v1",
     "native-no-dedicated-runner-v1",
     "native-owner-repair-v1",
-    "native-installation-result-v1"
+    "native-installation-result-v1",
+    "native-isolated-project-root-refresh-v1"
   ]
 }

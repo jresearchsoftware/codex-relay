@@ -104,7 +104,7 @@ def _branch(value):
                     for part in value.split('/')))
 
 
-def _peer_refs(config, namespace, contract):
+def _peer_refs(config, namespace, contract, *, isolated_refresh=False):
     """None denotes another pool; matching claims must prove their profile."""
     environment, consumer = config.get('environment'), config.get('consumer')
     if not isinstance(environment, dict) or not isinstance(consumer, dict):
@@ -150,7 +150,10 @@ def _peer_refs(config, namespace, contract):
     targets = consumer.get('repositoryAppServerTargets', {})
     require(isinstance(targets, dict) and set(targets) <= set(repositories),
             'ELIGIBILITY_WORKFLOWS_UNPROVEN')
-    if branch == 'main':
+    # Pre-isolation snapshots implicitly coupled pairs to General. Preserve
+    # that historical evidence during recovery, never create it from a new
+    # explicit opt-in/opt-out snapshot (its runner has a separate group).
+    if branch == 'main' and not isolated_refresh and 'projectRootRefreshRepositories' not in consumer:
         for repository, target in targets.items():
             require(isinstance(target, dict), 'ELIGIBILITY_WORKFLOWS_UNPROVEN')
             privileged = target.get('privileged')
@@ -194,6 +197,7 @@ def _peer(opt, namespace, contract, owner_uid, *, root=Path('/')):
     """Unproven paths provide no eligibility, without reading unsafe objects."""
     with ExitStack() as stack:
         checks = []
+        additional_files = []
         try:
             install = _open_directory(opt, namespace, owner_uid, stack, checks)
             current = os.stat('current', dir_fd=install, follow_symlinks=False)
@@ -244,11 +248,30 @@ def _peer(opt, namespace, contract, owner_uid, *, root=Path('/')):
                 except (OSError, PoolError) as error:
                     raise PoolError('MANAGED_POOL_ELIGIBILITY_SOURCE_UNPROVEN') from error
                 require(tree == manifest['gitTree'], 'ELIGIBILITY_SOURCE_TREE_UNPROVEN')
+                # Deployment snapshots deliberately retain exact raw bytes.
+                # A new owner config can omit the opt-in key, so identify the
+                # owning behavior from verified source data, never absence of
+                # that key or execution of the peer's Python validators.
+                try:
+                    deploy = _open_directory(source, 'deploy', owner_uid, stack, checks)
+                    capability_raw, capability_stamp = _read(
+                        deploy, 'installation-contract.json', {0o644, 0o640, 0o600}, owner_uid)
+                except FileNotFoundError:
+                    pass  # Frozen sources predating the capability keep their original refs.
+                else:
+                    from intent_install import contract as installation_contract
+                    try:
+                        capabilities = installation_contract(_json(capability_raw))['capabilities']
+                    except ValueError:
+                        raise PoolError('MANAGED_POOL_ELIGIBILITY_SOURCE_UNPROVEN') from None
+                    additional_files.append((deploy, 'installation-contract.json', capability_stamp))
+                    if 'native-isolated-project-root-refresh-v1' in capabilities:
+                        result = _peer_refs(config, namespace, contract, isolated_refresh=True)
             require(_stamp(os.stat('current', dir_fd=install, follow_symlinks=False)) == _stamp(current)
                     and os.readlink('current', dir_fd=install) == link, 'ELIGIBILITY_CURRENT_CHANGED')
             for parent, name, expected in [(release, 'deployment-config.json', config_stamp),
                                            (source, '.relay-source.json', source_stamp),
-                                           (release, 'artifact-manifest.json', manifest_stamp)]:
+                                           (release, 'artifact-manifest.json', manifest_stamp), *additional_files]:
                 require(_stamp(os.stat(name, dir_fd=parent, follow_symlinks=False)) == expected,
                         'ELIGIBILITY_FILE_CHANGED')
             for parent, name, descriptor, expected in checks:

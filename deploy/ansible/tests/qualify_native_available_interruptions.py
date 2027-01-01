@@ -232,6 +232,12 @@ def historical_upgrade(source):
     config, config_path = fixture.prepare(source, legacy=True)
     ROOT.mkdir(mode=0o700, parents=True)
     values = compile_inputs(loads(config_path.read_text(), source))
+    original = json.loads((fixture.INSTALL / 'current/deployment-config.json').read_bytes())['consumer']
+    original_refs = sorted(fixture.REPOSITORY + '/' + original[key] + '@refs/heads/' + original['baseBranch']
+                           for key in ['routingWorkflow', 'recoveryWorkflow'])
+    assert len(set(original_refs)) == 2
+    acl = fixture.EXTERNAL / 'selected-workflows.json'
+    fixture.write(acl, json.dumps(original_refs))
     namespace = 'codex-relay-native-github'
     fixture.write(Path('/etc/systemd/system') / (namespace + '-native-github-broker.service.d/fixture-ca.conf'),
         '[Service]\nEnvironment=NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/relay-native-qualification.crt\n', 0o644)
@@ -259,6 +265,12 @@ def historical_upgrade(source):
     assert before_pid == fixture.run(['systemctl', 'show', unit, '--property=MainPID', '--value']).stdout.strip()
     assert before_files == {str(path): measurement.sha(path.read_bytes())
                             for path in [separate.descriptor, separate.config]}
+    assert json.loads(acl.read_bytes()) == original_refs, 'Upgrade must not withdraw the original ACL'
+    # This separate owner action is modeled only after the original operation
+    # settles. No installer step changes a real or modeled GitHub group ACL.
+    settled_refs = sorted({ref for refs in values['relay_general_runner_pool']['workflowRefsByRepository'].values()
+                           for ref in refs})
+    fixture.write(acl, json.dumps(settled_refs))
     fixture.run(['systemctl', 'start', fixture.NAMESPACE + '-app-server.service',
                  fixture.NAMESPACE + '-app-server-control.socket'])
     fixture.installer(source, config_path, 'f21-direct-upgrade-post-check', '--phase', 'post-check')
@@ -266,6 +278,8 @@ def historical_upgrade(source):
     report = {'candidate': candidate, 'baseline': json.loads(fixture.STATE.read_bytes())['baseline'],
         'operationId': operations[0], 'retiredManifestSha256': measurement.sha((retired / 'manifest.json').read_bytes()),
         'archivedFiles': len(archived['files']), 'apps': apps, 'final': fixture.observe(),
+        'generalWorkflowAcl': {'heldThroughOriginalUpgrade': original_refs,
+            'afterSeparateModeledOwnerWithdrawal': settled_refs, 'liveMutation': False},
         'separateBroker': {'pid': before_pid, 'files': before_files, 'preserved': True},
         'distributions': fixture.distributions(source),
         'limits': ['legacy state reconstructed from exact accepted e75 source, not a rerun of historical Rust installation',

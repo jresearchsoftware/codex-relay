@@ -186,7 +186,8 @@ def arguments():
     parser.add_argument('--connection', choices=['ssh', 'local'])
     parser.add_argument('--phase', required=True, choices=['validate', 'install', 'bootstrap', 'apply', 'upgrade',
         'check', 'post-check', 'inventory', 'diagnose', 'workflow-project', 'workflow-verify',
-        'workflow-deployment-project', 'owner-lifecycle-bootstrap', 'prepare-reservation-recovery', 'repair'])
+        'workflow-deployment-project', 'owner-lifecycle-bootstrap', 'prepare-reservation-recovery', 'repair',
+        'refresh-check'])
     parser.add_argument('--requested-revision')
     parser.add_argument('--resolved-revision')
     parser.add_argument('--consumer-root', type=Path)

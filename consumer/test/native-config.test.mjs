@@ -21,6 +21,18 @@ test('plural repository selection is explicit and retains only its target map',(
  rejected({...value,repositories:[value.repositories[0],value.repositories[0].toUpperCase()]});
 });
 const target=prefix=>({socketPath:'/run/'+prefix+'/control.sock',workspaceRoot:'/srv/'+prefix+'/work',codexHome:'/srv/'+prefix+'/home',projectRoot:'/srv/'+prefix+'/project'});
+test('refresh opt-in is limited to complete registered main pairs and repository selection',()=>{
+ const value=fresh();delete value.repository;value.repositories=['example-org/first','example-org/second'];
+ value.repositoryAppServerTargets=Object.fromEntries(value.repositories.map((repo,index)=>[repo,{...target('standard'+index),privileged:target('owner'+index)}]));
+ value.projectRootRefreshRepositories=[value.repositories[0]];
+ const config=validateConsumer(value);
+ assert.deepEqual(selectRepositoryConsumer(config,value.repositories[0]).projectRootRefreshRepositories,[value.repositories[0]]);
+ assert.deepEqual(selectRepositoryConsumer(config,value.repositories[1]).projectRootRefreshRepositories,[]);
+ rejected({...value,projectRootRefreshRepositories:['example-org/foreign']});
+ rejected({...value,projectRootRefreshRepositories:[value.repositories[0],value.repositories[0]]});
+ rejected({...value,baseBranch:'other'});
+ const incomplete=structuredClone(value);delete incomplete.repositoryAppServerTargets[value.repositories[0]].privileged;rejected(incomplete);
+});
 test('paired Native homes sockets roots and worktree parents stay distinct',()=>{
  const value=fresh(),standard=target('standard');standard.privileged=target('owner');
  value.repositoryAppServerTargets={[value.repository]:standard};const config=validateConsumer(value);

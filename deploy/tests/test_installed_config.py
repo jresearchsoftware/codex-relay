@@ -99,7 +99,12 @@ def test_valid_snapshot_preserves_exact_consumer_revision_and_bytes(installed, c
     before = installed_config.stamp(installed['snapshot'].stat())
     with patch.object(installed_config, 'check_public_main') as remote:
         config, digest, consumer_revision = installed_config.verify(installed['source'], HEAD)
-    assert config == installed['config']
+    # Verification returns normalized consumer defaults while the protected
+    # snapshot and its digest retain the exact original input bytes.
+    expected = json.loads(original)
+    expected['consumer']['projectRootRefreshRepositories'] = []
+    assert config == expected
+    assert 'projectRootRefreshRepositories' not in installed['config']['consumer']
     assert digest == hashlib.sha256(original).hexdigest()
     assert consumer_revision == CONSUMER_HEAD and consumer_revision != HEAD
     assert installed['snapshot'].read_bytes() == original

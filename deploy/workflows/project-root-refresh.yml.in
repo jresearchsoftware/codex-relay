@@ -27,8 +27,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          @@GENERAL_RUNNER_GUARD@@
-          test "$RELAY_EXECUTION_SLOT" = primary
+          @@PROJECT_ROOT_REFRESH_GUARD@@
           refresh_token=${GITHUB_TOKEN:?}
           unset GITHUB_TOKEN
-          printf "%s\n" "$refresh_token" | /usr/bin/sudo -n /usr/local/sbin/@@NAMESPACE@@-owner-lifecycle refresh-project-roots:@@REPOSITORY@@
+          printf "%s\n" "$refresh_token" | /usr/bin/sudo -n /usr/local/sbin/@@NAMESPACE@@-project-root-refresh @@REPOSITORY@@

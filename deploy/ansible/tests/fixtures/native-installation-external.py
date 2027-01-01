@@ -498,14 +498,21 @@ class Handler(BaseHTTPRequestHandler):
         if self.command=='GET' and path==base+'runner-groups':
             return self.reply({'total_count':1,'runner_groups':[{'id':1,'name':contract['group']}]})
         if self.command=='GET' and path==base+'runner-groups/1':
-            workflows={ref for refs in contract['workflowRefsByRepository'].values() for ref in refs}
-            # Original historical refs remain until actual legacy withdrawal;
-            # the real product verifies this union against installed evidence.
-            ns=raw['environment']['namespace'];current=Path('/opt')/ns/'current/deployment-config.json'
-            if current.exists():
-                saved=json.loads(current.read_bytes());c=saved['consumer']
-                for key in ['routingWorkflow','recoveryWorkflow']:
-                    if key in c:workflows.add(c.get('repository',contract['repository'])+'/'+c[key]+'@refs/heads/'+c['baseBranch'])
+            selected=ROOT/'selected-workflows.json'
+            if selected.exists():
+                # The historical driver models an independently owned ACL;
+                # selecting a new installed source cannot withdraw its refs.
+                workflows=json.loads(selected.read_bytes())
+                assert isinstance(workflows,list) and all(isinstance(ref,str) for ref in workflows)
+            else:
+                workflows={ref for refs in contract['workflowRefsByRepository'].values() for ref in refs}
+                # Original historical refs remain until actual legacy withdrawal;
+                # the real product verifies this union against installed evidence.
+                ns=raw['environment']['namespace'];current=Path('/opt')/ns/'current/deployment-config.json'
+                if current.exists():
+                    saved=json.loads(current.read_bytes());c=saved['consumer']
+                    for key in ['routingWorkflow','recoveryWorkflow']:
+                        if key in c:workflows.add(c.get('repository',contract['repository'])+'/'+c[key]+'@refs/heads/'+c['baseBranch'])
             return self.reply({'id':1,'name':contract['group'],'visibility':'selected','restricted_to_workflows':True,
                               'selected_workflows':sorted(workflows)})
         if self.command=='GET' and path==base+'runner-groups/1/repositories':

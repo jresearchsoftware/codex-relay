@@ -1,0 +1,3 @@
+# managed-by: codex-relay; this identity has only the refresh entrypoint.
+Defaults:{{ relay_project_root_refresh_runner.user }} !setenv
+{{ relay_project_root_refresh_runner.user }} ALL=(root) NOPASSWD: /usr/local/sbin/{{ relay_namespace }}-project-root-refresh

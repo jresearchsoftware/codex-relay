@@ -33,6 +33,12 @@
         tasks_from: owner-lifecycle.yml
       when: relay_native_phase == 'apply' and ('owner' in relay_native_components or 'runner' in relay_native_components)
 
+    - name: Converge only explicitly enabled isolated Project Root refresh access
+      ansible.builtin.include_role:
+        name: relay_runner
+        tasks_from: project-root-refresh.yml
+      when: relay_native_phase == 'apply' and ('owner' in relay_native_components or 'runner' in relay_native_components or 'consumer' in relay_native_components)
+
     - name: Publish only a changed Native consumer setting through its owning interface
       ansible.builtin.copy:
         content: '{{ relay_native_consumer | to_nice_json }}'

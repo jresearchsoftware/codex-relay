@@ -85,6 +85,10 @@ def fixture(tmp_path, product):
         standard = target('example-standard-' + str(index))
         standard['privileged'] = target('example-owner-' + str(index))
         value['consumer']['repositoryAppServerTargets'][repository] = standard
+    value['consumer']['projectRootRefreshRepositories'] = REPOSITORIES[:]
+    value['environment']['projectRootRefreshRunner'] = {
+        'user': 'relay-refresh', 'name': 'relay-refresh', 'group': 'isolated-refresh',
+        'label': 'relay-refresh', 'workflowRestriction': 'repositories'}
     value['environment']['localApply'] = {
         'source': 'git', 'repository': REPOSITORIES[-1], 'configPath': 'prod/relay.json'}
     config_path = tmp_path / 'frozen-desired-config.json'

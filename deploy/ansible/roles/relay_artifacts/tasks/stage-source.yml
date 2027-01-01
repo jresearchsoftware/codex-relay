@@ -65,6 +65,7 @@
     - timing.py
     - config.py
     - installed_config.py
+    - project_root_refresh.py
     - deployment_lock.py
     - git_intent.py
     - repository_source.py

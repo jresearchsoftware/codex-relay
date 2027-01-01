@@ -29,7 +29,10 @@ Native maintenance must account for active assignments on both targets and
 preserve unrelated worktrees. A managed Standard idle observation does not
 establish owner Privileged inactivity.
 
-General runners remain for trusted refresh/maintenance transport. Production
+General runners retain owner-maintenance transport. Automatic paired-root
+refresh is a [separate per-repository opt-in](../deploy/project-root-refresh.md)
+using a refresh-only identity/group/helper; missing opt-in or consumer workflow
+affects only automatic refresh, independently of lifecycle Preflight/Apply. Production
 Runner activation must prove the real surviving runner boundary independently
 of retired Rust health. Capacity and performance work are deferred; removal of
 execution routing alone does not resize registrations or desired pool capacity.
