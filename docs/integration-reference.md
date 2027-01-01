@@ -15,8 +15,9 @@ authority to access an installed host.
 | Native GitHub operations | Installed `relay-native-github writer <owner/repo> ...` or `reviewer`; explicit App/repository selection through Broker |
 | Installation and maintenance | `python3 deploy/relay-deploy.py`; exact accepted product/config pair, protected locks and bounded receipts |
 | Owner lifecycle | `deploy/owner_lifecycle.py` through the configured trusted owner interface; no candidate-controlled protected code |
-| Paired Project Root refresh | `deploy/project_root_refresh.py` through protected helper, Standard then Privileged, per-root locks |
-| General/Production runners | Existing registered runner identities and trusted maintenance/refresh workflow restrictions |
+| Paired Project Root refresh | Explicit enabled repository through the separate refresh-only UID/group and protected helper; Standard then Privileged, per-root locks; [installation and ACL modes](../deploy/project-root-refresh.md) |
+| General runners | Protected Deployment lifecycle workflow/ref and existing pool identity; consumer refresh is independent |
+| Retained Production runners | Original frozen installation/recovery obligations until separately authorized withdrawal |
 
 No routing Controller, worker import, legacy Writer helper, manual Outcome
 socket, machine authority publisher or Rust Reviewer MCP listener remains in
