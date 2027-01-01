@@ -7,11 +7,12 @@ const skill = readFileSync(new URL('../skill/SKILL.md', import.meta.url), 'utf8'
 const helperCode = readFileSync(new URL('../skill/scripts/dispatcher.js', import.meta.url), 'utf8');
 const sessionCode = readFileSync(new URL('../skill/scripts/session.js', import.meta.url), 'utf8');
 const blocks = [...skill.matchAll(/^```js\n([\s\S]*?)^```/gm)].map(match => match[1]);
-const loader = blocks.find(block => block.startsWith("store('nd.open',null)"));
+const loader = blocks.find(block => block.includes("store('nd.open',null)"));
 const observation = blocks.find(block => block.includes('text(await s.observe())'));
 const delivery = blocks.find(block => block.includes('text(await s.deliver('));
 const settlement = blocks.find(block => block.includes("s.settle({kind:'event'"));
 const client = blocks.find(block => block.includes("const watch={action:'WATCH'"));
+const freshBinding = blocks.find(block => block.includes("s.bind({hostId:'local',threadId:'CURRENT_DISPATCHER_THREAD'"));
 const binding = { hostId: 'local', threadId: 'dispatcher', turnId: 'current', processedIds: [] };
 const final = text => ({ type: 'agentMessage', phase: 'final_answer', text });
 const turn = (id, status, text = '') => ({ id, status, items: [final(text)] });
@@ -22,9 +23,12 @@ const native = (id, sender = 'sender', input = '{"action":"LIST"}') => ({ type: 
 // Every cell gets a fresh VM and store/load clone both directions. The loader,
 // observe, delivery and settlement cells come from the actual shipped Skill.
 async function fixture({ read, send, clock = { now: 0 }, wrap = value => value, alias = 'codex_app__', initialSender = 'sender' } = {}) {
-  const cache = new Map(), output = [], loads = [];
+  const cache = new Map(), output = [], loads = [], codeReads = [];
   const items = [native('watch',initialSender)];
-  const tools = { exec_command: async () => ({ exit_code: 0, output: JSON.stringify({ 'dispatcher.js': helperCode, 'session.js': sessionCode }) }) };
+  const tools = { exec_command: async args => {
+    codeReads.push(args);
+    return { exit_code: 0, output: JSON.stringify({ 'dispatcher.js': helperCode, 'session.js': sessionCode }) };
+  } };
   const calls = [];
   for (const name of ['list_threads', 'read_thread', 'wait_threads']) tools[alias + name] = async args => {
     calls.push({ name, args, at: clock.now });
@@ -45,8 +49,104 @@ async function fixture({ read, send, clock = { now: 0 }, wrap = value => value, 
   await cell(`const s=(0,eval)(load('nd.open'));s.bind(${JSON.stringify(binding)});await s.inbox()`);
   const register = async (id = 'watch', sender = 'sender', spec = {}) => cell(`const s=(0,eval)(load('nd.open'));
 s.subscribe(${JSON.stringify(id)},${JSON.stringify(sender)},${JSON.stringify({ hostId: 'local', threadId: 'source', turnId: 'anchor', mode: 'marker', markers: ['READY'], ...spec })})`);
-  return { cell, cache, output, loads, items, calls, clock, register };
+  return { cell, cache, output, loads, items, calls, clock, register, codeReads, tools };
 }
+
+const bootCurrent = (turnId = 'current') => freshBinding.replace('CURRENT_DISPATCHER_THREAD', 'dispatcher')
+  .replace('CURRENT_DISPATCHER_TURN', turnId);
+const replyCell = id => `const s=(0,eval)(load('nd.open'));text(await s.deliver({kind:'reply',id:'${id}'},tools.codex_app__send_message_to_thread));s.settle({kind:'reply',id:'${id}'},'sent')`;
+
+test('canonical cold startup loads missing code and state, consumes only fresh native input, observes both modes and settles idle once', async () => {
+  for (const mode of ['marker', 'turn-completed']) {
+    let cold = false, completed = false;
+    const sent = [], currentItems = [];
+    const historicalItems = [native('old-watch', 'old-pm', '{"action":"WATCH"}'), native('old-list', 'old-pm'),
+      native('old-cancel', 'cancelled-pm', '{"action":"UNWATCH"}'),
+      { type: 'agentMessage', phase: 'final_answer', text: 'Old callback outcome unknown; notification permission withdrawn.' }];
+    const f = await fixture({ read: async (name, args, items) => {
+      if (name === 'wait_threads') {
+        assert.equal(completed, false); completed = true;
+        return { timedOut: false, wake: { reason: 'turnCompleted' } };
+      }
+      if (args.threadId === 'dispatcher') return { thread: { id: 'dispatcher', hostId: 'local' }, turns: cold
+        ? [{ id: 'fresh', status: 'inProgress', items: currentItems, nextItemCursor: null },
+          { id: 'old', status: 'completed', items: historicalItems, nextItemCursor: null }]
+        : [{ id: 'current', status: 'inProgress', items, nextItemCursor: null }] };
+      assert.equal(args.threadId, 'fresh-source', 'historical source is never observed again');
+      return { thread: { id: args.threadId, hostId: args.hostId }, turns: [turn('fresh-anchor', completed ? 'completed' : 'inProgress', completed ? 'READY' : '')] };
+    }, send: async args => { sent.push({ recipient: args.threadId, payload: JSON.parse(args.prompt) }); return 'Confirmed synthetic send'; } });
+    // Simulate complete cache loss between turns. No bespoke reload instruction
+    // or seeded subscription is involved: execute the loader and bind cells
+    // extracted from the canonical Skill, then explicit model translations.
+    for (const key of ['nd.open', 'nd.code', 'nd.session', 'nd.state']) f.cache.delete(key);
+    cold = true;
+    const spec = { hostId: 'local', threadId: 'fresh-source', turnId: 'fresh-anchor', mode,
+      markers: mode === 'marker' ? ['READY'] : undefined };
+    currentItems.push({ type: 'agentMessage', phase: 'commentary', text: JSON.stringify({ action: 'WATCH', ...spec }) },
+      native('fresh-watch', 'fresh-pm', JSON.stringify({ action: 'WATCH', ...spec })),
+      native('fresh-list', 'fresh-pm'), native('other-list', 'other-pm'));
+    await f.cell(loader); await f.cell(bootCurrent('fresh'));
+    assert.equal(f.codeReads.length, 2);
+    assert.deepEqual(f.output.at(-1).map(item => item.id), ['fresh-watch', 'fresh-list', 'other-list']);
+    await f.register('fresh-watch', 'fresh-pm', spec);
+    await f.cell("const s=(0,eval)(load('nd.open'));s.snapshot('fresh-list','fresh-pm');s.snapshot('other-list','other-pm')");
+    await f.cell(replyCell('fresh-list')); await f.cell(replyCell('other-list'));
+    assert.equal(sent[0].recipient, 'fresh-pm'); assert.equal(sent[0].payload[0].state, 'watching');
+    assert.equal(sent[0].payload[0].turnId, 'fresh-anchor');
+    assert.deepEqual(sent[1], { recipient: 'other-pm', payload: [] });
+    await f.cell(observation);
+    assert.equal(f.calls.filter(call => call.name === 'wait_threads').length, 1, 'real selected helper invokes the native wait boundary');
+    assert.equal(f.output.at(-1).reason, 'deliver');
+    await f.cell(delivery.replace('VERIFIED_EVENT_KEY', 'event-1'));
+    await f.cell(settlement.replace('VERIFIED_EVENT_KEY', 'event-1'));
+    await f.cell(observation);
+    assert.equal(f.output.at(-1).reason, 'idle');
+    assert.equal(f.cache.get('nd.pumpRunning'), false);
+    assert.equal(sent.length, 3, 'two fresh scoped LIST replies and exactly one callback, no historical send');
+    assert.equal(sent[2].recipient, 'fresh-pm');
+    assert.equal(sent[2].payload.event, mode); assert.equal(sent[2].payload.turnId, 'fresh-anchor');
+    assert.equal(sent[2].payload.registrationTurn, 'fresh-anchor');
+    assert.equal(f.cache.get('nd.state').rows.length, 0);
+    await f.cell(loader);
+    assert.equal(f.codeReads.length, 2, 'warm startup reuses all cached code');
+    assert.equal(sent.length, 3);
+  }
+});
+
+test('code-only loss preserves rows, LIST snapshots and unknown attempts; existing stopped-turn reconciliation still owns rebind', async () => {
+  let actualTurn = 'current', sends = 0;
+  const f = await fixture({ read: async (name, args, items) => args.threadId === 'dispatcher'
+    ? { thread: { id: 'dispatcher', hostId: 'local' }, turns: [{ id: actualTurn, status: 'inProgress', items: actualTurn === 'current' ? items : [], nextItemCursor: null },
+      ...(actualTurn === 'current' ? [] : [{ id: 'current', status: 'interrupted', items, nextItemCursor: null }])] }
+    : { thread: { id: args.threadId, hostId: args.hostId }, turns: [turn('anchor', 'completed', 'READY')] },
+    send: async () => { sends++; throw Error('Old send uncertain'); } });
+  await f.register(); await f.cell(observation); f.items.push(native('unattempted-list'));
+  await f.cell("const s=(0,eval)(load('nd.open'));await s.inbox();s.snapshot('unattempted-list','sender')");
+  await assert.rejects(f.cell(delivery.replace('VERIFIED_EVENT_KEY', 'event-1')), /Old send uncertain/);
+  const before = structuredClone(f.cache.get('nd.state'));
+  for (const key of ['nd.open', 'nd.code', 'nd.session']) f.cache.delete(key);
+  await f.cell(loader);
+  assert.deepEqual(f.cache.get('nd.state'), before, 'loader never resets surviving subscription/delivery state');
+  actualTurn = 'next';
+  await f.cell("const s=(0,eval)(load('nd.open'));await s.reconcile()");
+  await assert.rejects(f.cell(bootCurrent('next')), /uncertain deliveries/);
+  assert.equal(f.cache.get('nd.state').rows[0].reason, 'delivery-unknown');
+  assert.equal(f.cache.get('nd.state').inbox.handled.find(row => row.id === 'unattempted-list').replyState, 'ready');
+  assert.equal(sends, 1, 'cold code reload never retries an uncertain send');
+});
+
+test('canonical loader refuses another pump and fails closed on selected runtime read failure without erasing state', async () => {
+  const f = await fixture(); await f.register();
+  const before = structuredClone(f.cache.get('nd.state'));
+  f.cache.set('nd.pumpRunning', true); f.cache.delete('nd.code');
+  await assert.rejects(f.cell(loader), /existing native cell/);
+  assert.equal(f.codeReads.length, 1); assert.deepEqual(f.cache.get('nd.state'), before);
+  f.cache.set('nd.pumpRunning', false);
+  f.tools.exec_command = async () => ({ exit_code: 1, output: 'Selected digest mismatch' });
+  await assert.rejects(f.cell(loader), /Cannot load selected Dispatcher runtime/);
+  assert.deepEqual(f.cache.get('nd.state'), before);
+  assert.equal(f.cache.get('nd.open'), null);
+});
 
 test('exact shipped event invocation and separate settlement work with deep-copy state and bind the selected recipient', async () => {
   let sends = 0;

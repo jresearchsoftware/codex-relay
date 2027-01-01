@@ -1,4 +1,4 @@
-# Notification Dispatcher 2.0.1
+# Notification Dispatcher 2.0.2
 
 `org.jresearch.ai/notification-dispatcher` is an independently versioned VibeVM
 flow containing the `notification-dispatcher` Codex Skill. One owner-designated
@@ -13,6 +13,19 @@ personal/project projection, updates and rollback. Availability never grants
 permission to send, launch work, accept a result, merge or close a Task.
 
 ## Compatibility
+
+Version **2.0.2** repairs fresh-command cold startup. After a fresh native WATCH
+or LIST wakes the designated Dispatcher, inspect the actual pump and volatile
+cache, load missing code only from this selected Skill's digest-verified siblings,
+and bind the verified current native inbox when state is genuinely absent.
+Retained state follows the existing stopped-turn reconciliation without losing
+rows or unknown attempts. A fresh authorized watch can proceed independently of
+an unrelated lost historical watch; historical sends and subscriptions are never
+replayed. LIST describes only the sender's verified current rows, not lost-watch
+completion/cancellation. This **PATCH** preserves protocol **1**, both modes,
+permission refresh from 2.0.1 and the one-pump design, without an operator reload,
+persistent recovery or a promise to wake without new input. The JavaScript
+runtime files are unchanged; the canonical Skill owns this startup decision.
 
 Version **2.0.1** repairs the model-owned permission decision: before refusing
 WATCH/LIST for unconfirmed scope, verify the latest applicable direct owner
@@ -204,7 +217,7 @@ accept/integrate the frozen source, and use the accepted Shared Publisher under
 its source/CI/rights/immutable-tag contract. A public lookup finding no repository
 does not prove a name is unreserved. Publication authority, credentials and any
 workflow hookup remain separate. Frozen 1.0.0 remains historical; do not edit
-frozen 2.0.1 after its first accepted
+frozen 2.0.2 after its first accepted
 main integration; later payload changes require a new appropriate version.
 The codex-relay product version, Controller, Apply and consumer role adoption are
 independent.

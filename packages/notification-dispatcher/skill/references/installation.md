@@ -10,7 +10,7 @@ background process or new registry is required.
 ## Project
 
 Before public distribution, use the reviewed source export as a local-directory
-registry at `REGISTRY/org.jresearch.ai/notification-dispatcher/v2.0.1/`. Obtain
+registry at `REGISTRY/org.jresearch.ai/notification-dispatcher/v2.0.2/`. Obtain
 the export from the exact accepted Git source using the existing Shared
 Publisher's tree-v1 exporter. Do not copy an ambient personal Skill as an export.
 For isolated candidate tests, use a disposable consumer and settings/home.
@@ -21,7 +21,7 @@ path. Preserve unrelated requirements, registries and project overlays.
 
 ```toml
 [requires.packages]
-"org.jresearch.ai/notification-dispatcher" = "=2.0.1"
+"org.jresearch.ai/notification-dispatcher" = "=2.0.2"
 
 [[registry]]
 name = "reviewed-notification-dispatcher"
@@ -176,6 +176,15 @@ Before a scope refusal, verify the latest relevant instructions there; check lat
 restrictions and withdrawal before delivery. No second Dispatcher-chat grant or
 new wire field is required. Earlier refusals do not permanently exclude a sender.
 An unverifiable operation remains unconfirmed with its actual evidence gap.
+
+Version 2.0.2 makes fresh WATCH/LIST the normal cold-start trigger. With no
+actual live pump, load missing selected runtime code through its digest-checked
+loader, retaining `nd.state`. If state is genuinely absent, bind only the freshly
+verified current native turn and read its actual inbox. Do not reconstruct a
+blank inbox from old history or replay historical notifications. An original PM
+reconciles its own lost watch separately; unrelated fresh authorized work can
+proceed. Fresh LIST snapshots attest only verified current sender rows. No extra
+reload instruction, persistent store or automatic wake is introduced.
 
 A projection update does not restart the dispatcher or grant
 send permission. Choose the new reviewed package version, intentionally update
