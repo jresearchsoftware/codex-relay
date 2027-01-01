@@ -210,7 +210,7 @@ def test_fixed_recover_reaches_actual_cli_with_original_operation_and_provenance
     assert proof['receipt']==case['selected']['manifest']['gitConfigReceipt']
     assert proof['source']==proof['target']==case['selected']['revision'] and proof['recovery']==UUID
     assert proof['starting']==case['original']['revision'] and proof['phase']=='stage'
-    assert proof['services']=={'productionRunner':'relay-runner.service'}
+    assert proof['services']=={}
     assert proof['recoveryRoot']=='/opt/'+case['namespace']+'/releases/'+case['selected']['revision']+'/reviewed-source'
     assert case['sourceRead']=={'head':case['selected']['revision'],'mainReads':[
         'example/product' if policy=='installed' else 'example/consumer']}
