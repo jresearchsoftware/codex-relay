@@ -23,7 +23,8 @@ Relay-only authority and validation; package installation adopts no local policy
 | Native Broker | Explicit per-App/per-repository short-lived GitHub access, revocation and protected key handling | Authentication does not grant Task, publication, verdict or integration authority |
 | Standard App Server | Pinned Codex daemon, own account/home, private socket and managed permissions | Separate from owner-operated Privileged home/socket and policy |
 | Privileged App Server proxy | Access to the approved existing owner daemon | Proxy maintenance does not own or replace the external daemon |
-| General runners | Required trusted refresh and owner-maintenance transport | Never execute untrusted PR/fork source on persistent privileged infrastructure |
+| General runners | Protected Deployment owner-maintenance transport | Exact workflow/ref restriction; consumer refresh is independent |
+| Refresh-only runner/helper | Explicit per-repository paired-main refresh | Separate Unix identity/group; repository token and protected configuration bound operation only |
 | Deployment and refresh | Exact source/config installation, maintenance/recovery and both Project Roots | No merge-triggered Apply or cross-project credential authority |
 
 The [Native GitHub client](../deploy/native-github/README.md) explicitly selects
@@ -61,7 +62,11 @@ source integration alone deploys neither. Keep configuration and credentials
 outside model-writable workspaces. Reconcile interrupted operation evidence
 before another cutover; do not claim readiness with an invented legacy response.
 
-General runners provide refresh and owner lifecycle transport. New installation
+General runners provide owner lifecycle transport. Explicitly enabled consumer
+refresh uses a separate owner-provisioned refresh-only runner, Unix identity and
+narrow installed helper; see [configuration and ACL modes](../deploy/project-root-refresh.md).
+Lifecycle Preflight/Apply do not depend on consumer workflow publication or
+refresh readiness. New installation
 and activation require no dedicated Production Runner. Legacy runner input and
 manifests remain readable as migration/recovery evidence; source integration does
 not retire an existing host runner or reduce a shared pool. The
@@ -70,8 +75,8 @@ migration, original-operation settlement, reversible stop and later removal.
 Independent host administration remains available when no runner accepts work.
 
 One [paired Project Root refresh](../deploy/app-server.md#project-root-refresh)
-job updates Standard then Privileged through the existing protected helper and
-ephemeral repository read token. It uses per-root locks, primary transport and
+job updates Standard then Privileged through the separate protected helper and
+ephemeral repository read token bound to the configured enabled repository. It uses per-root locks, isolated transport and
 ordinary workflow recovery; it calls no Controller or Rust service. Verify both
 roots and failed-job recovery. Updating consumer workflow/event permissions is a
 separate owner-controlled transition; preserve shared services and other users.

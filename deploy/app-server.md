@@ -245,21 +245,19 @@ this transport access.
 
 ### Project Root refresh
 
-For a repository with a configured Standard/Privileged pair on shared `main`,
-the dedicated `.github/workflows/codex-relay-project-root-refresh.yml` refreshes
-both roots when `main` advances, including merges by any actor. Its canonical
-source is [`project-root-refresh.yml.in`](workflows/project-root-refresh.yml.in).
-The primary General Runner serializes refresh; one job reports both roots.
-
-The workflow requires `push` on that exact file and its fixed ref in the existing
-restricted runner group. The [Actions policy proposal](actions_policy.py) is
-read-only; projection and Apply change no remote permissions. If a push has
-`startup_failure` with no jobs, inspect its annotations and correct the existing
-event policy through the owner administration route before retrying.
+Automatic paired-root refresh is an explicit per-repository opt-in through a
+separate refresh-only runner identity and protected helper. See the complete
+[configuration, installation, ACL modes and migration procedure](project-root-refresh.md).
+Registering Standard/Privileged roots alone grants no automatic refresh access.
+The privileged General group can retain exactly the Deployment lifecycle
+workflow on `refs/heads/main`; lifecycle Preflight and Apply require no consumer
+refresh workflow, integration PR, enabled workflow or successful refresh run.
 
 Each configured root must be a separate checkout with clean `main` tracking its
 canonical repository. The job passes its ephemeral `GITHUB_TOKEN` over stdin
-with only `contents: read`. The fixed helper fetches HTTPS as the Standard
+with only `contents: read`. The isolated helper binds its sole repository scope
+to the protected registered/enabled repository, derives the canonical remote,
+`main` and both paths on the trusted side, then fetches HTTPS as the Standard
 checkout's non-root owner or the Privileged root owner, validates protected
 parents and the installed deployment binding, then fast-forwards and reports
 both results. Existing worktrees retain their own revisions. Up-to-date roots
@@ -269,7 +267,8 @@ The public workflow projection uses `relay-workflows-v5`. Publish its complete
 reviewed set and manifest together, including removal of obsolete routing and
 recovery projections. An installed runtime does not publish workflows or mutate
 runner/event ACLs. [Withdrawal obligations](../docs/legacy-retirement.md) retain
-old workflow access only while their original obligations require it. A queued
+old workflow access only while their original obligations require it. Older
+General refresh entrypoints remain recovery compatibility, not the new route. A queued
 legacy job must be identified and resolved through that original binding before
 withdrawal. For a failed Native refresh, resolve the root conflict and rerun the
 job with a fresh workflow token.

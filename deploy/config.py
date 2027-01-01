@@ -92,6 +92,10 @@ def migrate_input(config):
     """Read old deployment intent explicitly, without retaining its execution ABI."""
     consumer, environment = config.get('consumer'), config.get('environment')
     require(isinstance(consumer, dict) and isinstance(environment, dict), 'configuration')
+    # Persist the new explicit opt-out in installed snapshots. Older protected
+    # snapshots lacking this field keep their frozen General refresh eligibility
+    # only while the owner settles the legacy ACL transition.
+    consumer.setdefault('projectRootRefreshRepositories', [])
     for key in ['taskBranchPrefix', 'routingWorkflow', 'recoveryWorkflow', 'writerIdentity',
                 'remediationIdentity', 'defaultProfile', 'validationNames', 'workGroup', 'repositoryRuntimeUsers']:
         consumer.pop(key, None)
@@ -153,7 +157,7 @@ def validate(c, product_root):
     require(validation.returncode == 0, 'consumer')
     e = c['environment']
     require(object_keys(e, ['namespace', 'reviewerUser', 'codexWorkGroup', 'generalRunner', 'localApply', 'codexTokenRequired'],
-        ['runner', 'repository', 'ingress', 'reviewerRepositories', 'tls', 'reviewerCredential', 'writerCredential', 'codexCredential', 'appServer', 'ownerAppServerProxy', 'nativeGithub']), 'environment')
+        ['runner', 'repository', 'ingress', 'reviewerRepositories', 'tls', 'reviewerCredential', 'writerCredential', 'codexCredential', 'appServer', 'ownerAppServerProxy', 'nativeGithub', 'projectRootRefreshRunner']), 'environment')
     for key in ['namespace', 'reviewerUser', 'codexWorkGroup']:
         require(text(e[key], r'[a-z][a-z0-9-]{0,30}') and e[key] != 'root', key)
     require(consumer['paths'] == {'credentialEnv': '/etc/' + e['namespace'] + '/writer-credentials/github-app.env',
@@ -190,6 +194,22 @@ def validate(c, product_root):
     require(r is None or isinstance(r['labels'], list) and len(r['labels']) == 1
         and all(text(label, r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}') for label in r['labels']), 'runner.labels')
     users = [e['reviewerUser'], g['user'], consumer['runtimeUser']] + ([r['user']] if r else [])
+    refresh = e.get('projectRootRefreshRunner')
+    require(not consumer.get('projectRootRefreshRepositories') or refresh is not None,
+            'projectRootRefreshRunner.required')
+    if refresh is not None:
+        require(object_keys(refresh, ['user', 'name', 'group', 'label', 'workflowRestriction'])
+            and text(refresh['user'], r'[a-z][a-z0-9-]{0,30}') and refresh['user'] != 'root'
+            and text(refresh['name'], r'[A-Za-z0-9][A-Za-z0-9_.-]{0,99}')
+            and text(refresh['group'], r'[A-Za-z0-9][A-Za-z0-9_.-]{0,99}')
+            and text(refresh['label'], r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}')
+            and refresh['workflowRestriction'] in ['repositories', 'selected-workflows']
+            and refresh['group'].lower() != g['group'].lower()
+            and (r is None or refresh['group'].lower() != r['group'].lower()
+                 and refresh['name'].lower() != r['name'].lower())
+            and refresh['name'] not in [slot['runnerName'] for slot in consumer['executionSlots']]
+            and refresh['user'] not in broker.get('users', []), 'projectRootRefreshRunner')
+        users.append(refresh['user'])
     if e.get('appServer'):
         users.append(app_server_identity(e['namespace']))
     require(len(set(users)) == len(users) and e['codexWorkGroup'] not in users, 'isolated-users')
@@ -324,10 +344,13 @@ def compile_inputs(c):
         'relay_writer_credential_source_file': e.get('writerCredential', {}).get('sourceKeyFile', ''),
         'relay_codex_credential_source_file': e.get('codexCredential', {}).get('sourceTokenFile', ''),
         'relay_repository_app_server_targets': consumer.get('repositoryAppServerTargets', {}),
+        'relay_project_root_refresh_runner': copy.deepcopy(e.get('projectRootRefreshRunner', {})),
+        'relay_project_root_refresh_enabled': bool(consumer.get('projectRootRefreshRepositories')),
         'relay_nexus_protected_paths': ingress.get('protectedPaths', []),
         'relay_nexus_protected_services': ingress.get('protectedServices', []),
         'relay_native_consumer': {key: copy.deepcopy(consumer[key]) for key in
-            ['version', 'repository', 'repositories', 'owner', 'baseBranch', 'repositoryAppServerTargets'] if key in consumer},
+            ['version', 'repository', 'repositories', 'owner', 'baseBranch', 'repositoryAppServerTargets',
+             'projectRootRefreshRepositories'] if key in consumer},
     }
     if consumer.get('validationWorkflow'):
         result['relay_validation_workflow'] = consumer['validationWorkflow']

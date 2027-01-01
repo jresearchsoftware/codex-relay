@@ -150,7 +150,10 @@ def _peer_refs(config, namespace, contract):
     targets = consumer.get('repositoryAppServerTargets', {})
     require(isinstance(targets, dict) and set(targets) <= set(repositories),
             'ELIGIBILITY_WORKFLOWS_UNPROVEN')
-    if branch == 'main':
+    # Pre-isolation snapshots implicitly coupled pairs to General. Preserve
+    # that historical evidence during recovery, never create it from a new
+    # explicit opt-in/opt-out snapshot (its runner has a separate group).
+    if branch == 'main' and 'projectRootRefreshRepositories' not in consumer:
         for repository, target in targets.items():
             require(isinstance(target, dict), 'ELIGIBILITY_WORKFLOWS_UNPROVEN')
             privileged = target.get('privileged')

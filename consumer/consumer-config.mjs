@@ -58,7 +58,7 @@ function target(value, field) {
 export function validateConsumer(c) {
   const multiple = object(c) && Object.hasOwn(c, 'repositories');
   requireConfig(keys(c, ['version', ...(multiple ? ['repositories'] : ['repository']), 'owner', 'baseBranch'],
-    ['writerApp', 'reviewerApp', 'runtimeUser', 'generalRunnerPool', 'repositoryAppServerTargets', 'validationWorkflow', 'paths']),
+    ['writerApp', 'reviewerApp', 'runtimeUser', 'generalRunnerPool', 'repositoryAppServerTargets', 'projectRootRefreshRepositories', 'validationWorkflow', 'paths']),
     'configuration', 'exact-native-fields', 'declared Native infrastructure fields', c);
   requireConfig(c.version === 1, 'version', 'supported-version', '1', c.version);
   const repositories = configuredRepositories(c);
@@ -106,6 +106,13 @@ export function validateConsumer(c) {
       }
     }
   }
+  if (c.projectRootRefreshRepositories !== undefined) requireConfig(
+    Array.isArray(c.projectRootRefreshRepositories)
+    && new Set(c.projectRootRefreshRepositories).size === c.projectRootRefreshRepositories.length
+    && c.projectRootRefreshRepositories.every(repository => repositories.includes(repository)
+      && c.baseBranch === 'main' && c.repositoryAppServerTargets?.[repository]?.projectRoot
+      && c.repositoryAppServerTargets[repository].privileged?.projectRoot),
+    'projectRootRefreshRepositories', 'enabled-main-pairs', 'unique configured repositories with paired main roots', true);
   return freeze(structuredClone(c));
 }
 
@@ -153,9 +160,11 @@ export function selectRepositoryConsumer(c, repository) {
     return c;
   }
   requireConfig(c.repositories.includes(repository), 'repositorySelection', 'configured-repository', 'explicit configured repository', repository);
-  const { repositories, repositoryAppServerTargets, ...shared } = c;
+  const { repositories, repositoryAppServerTargets, projectRootRefreshRepositories, ...shared } = c;
   return freeze({ ...shared, repository, ...(repositoryAppServerTargets?.[repository]
-    ? { repositoryAppServerTargets: { [repository]: repositoryAppServerTargets[repository] } } : {}) });
+    ? { repositoryAppServerTargets: { [repository]: repositoryAppServerTargets[repository] } } : {}),
+    ...(projectRootRefreshRepositories ? { projectRootRefreshRepositories:
+      projectRootRefreshRepositories.filter(value => value === repository) } : {}) });
 }
 
 export function resolveAppServerTarget(c, repository = c.repository, environment = 'standard') {

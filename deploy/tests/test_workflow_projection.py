@@ -36,7 +36,14 @@ class ProjectionTests(unittest.TestCase):
         standard = target('example-standard')
         standard['privileged'] = target('example-owner')
         self.config['consumer']['repositoryAppServerTargets'] = {repository: standard}
+        self.enable_refresh()
         self.rendered = projection.render(self.config, HEAD, ROOT)
+
+    def enable_refresh(self):
+        self.config['consumer']['projectRootRefreshRepositories'] = [self.config['consumer']['repository']]
+        self.config['environment']['projectRootRefreshRunner'] = {
+            'user': 'relay-refresh', 'name': 'relay-refresh', 'group': 'isolated-refresh',
+            'label': 'relay-refresh', 'workflowRestriction': 'repositories'}
 
     def project(self, revision=HEAD, **kwargs):
         return projection.project(self.config, revision, ROOT, self.root, **kwargs)
@@ -47,7 +54,7 @@ class ProjectionTests(unittest.TestCase):
 
 
 
-    def test_project_root_refresh_uses_existing_primary_runner_and_fixed_protected_operation(self):
+    def test_project_root_refresh_uses_isolated_runner_and_fixed_protected_operation(self):
         consumer = self.config['consumer']
         repository = consumer['repository']
         consumer['repositoryAppServerTargets'] = {repository: {
@@ -79,15 +86,25 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(refresh['permissions'], {'contents': 'read'})
         step, = refresh['steps']
         self.assertEqual(step['env'], {'GITHUB_TOKEN': '${{ github.token }}'})
-        self.assertIn('test "$RELAY_EXECUTION_SLOT" = primary', step['run'])
+        self.assertEqual(refresh['runs-on'], {'group': 'isolated-refresh',
+            'labels': ['self-hosted', 'Linux', 'X64', 'relay-refresh']})
+        self.assertIn('test "$RUNNER_NAME:$(/usr/bin/id -un)" = relay-refresh:relay-refresh', step['run'])
+        self.assertNotIn('RELAY_EXECUTION_SLOT', step['run'])
         self.assertIn('unset GITHUB_TOKEN', step['run'])
         self.assertIn('printf "%s\\n" "$refresh_token" | /usr/bin/sudo -n', step['run'])
-        self.assertIn(f'-owner-lifecycle refresh-project-roots:{repository}', step['run'])
+        self.assertIn(f'-project-root-refresh {repository}', step['run'])
+        self.assertNotIn('owner-lifecycle', step['run'])
+
+    def test_missing_opt_in_projects_no_automatic_refresh(self):
+        self.config['consumer'].pop('projectRootRefreshRepositories')
+        self.config['environment'].pop('projectRootRefreshRunner')
+        self.assertNotIn(projection.PROJECT_ROOT_REFRESH_WORKFLOW, projection.render(self.config, HEAD, ROOT))
 
     def previous_refresh(self):
         fixture = json.loads((ROOT / 'deploy/tests/fixtures/project-root-refresh-before.json').read_text())
         self.assertEqual(fixture['sourceRevision'], 'aab3981e762ee5188041f4cc836076df5c1ed5cb')
         self.config = fixture['config']
+        self.enable_refresh()
         for path, content in fixture['files'].items():
             target = self.root / path
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -401,6 +418,7 @@ class ProjectionTests(unittest.TestCase):
     def test_edit_between_individual_writes_is_retained_and_reported(self):
         self.project()
         self.config['environment']['generalRunner']['name'] = 'changed-runner'
+        self.config['environment']['projectRootRefreshRunner']['name'] = 'changed-refresh'
         write = projection._write
         paths = list(self.rendered)
         edited = self.root / paths[1]

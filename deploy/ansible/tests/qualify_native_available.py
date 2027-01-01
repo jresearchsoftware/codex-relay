@@ -49,6 +49,9 @@ def serve(source):
 
         def checked_dispatch(self):
             path = urlsplit(self.path).path
+            if self.command == 'GET' and path == '/installation/repositories' and self.headers.get(
+                    'Authorization') == 'Bearer synthetic-refresh-token':
+                return self.reply({'total_count': 1, 'repositories': [{'full_name': fixture.REPOSITORY}]})
             data = ROOT / 'workflow-jobs.json'
             if self.command == 'GET' and data.exists():
                 jobs = json.loads(data.read_bytes())
@@ -188,8 +191,9 @@ os.execv('/usr/bin/git-f21-real',['git','-c','protocol.file.allow=always',
     # reader, root safety checks, UID changes and fast-forward are unchanged.
     fixture.write(wrapper, model, 0o755)
     try:
-        result = fixture.run(['/usr/local/sbin/' + fixture.NAMESPACE + '-owner-lifecycle',
-                              'refresh-project-roots:' + fixture.REPOSITORY],
+        result = fixture.run(['/usr/sbin/runuser', '-u', 'relay-test-refresh', '--',
+                              '/usr/bin/sudo', '-n', '/usr/local/sbin/' + fixture.NAMESPACE + '-project-root-refresh',
+                              fixture.REPOSITORY],
             input='synthetic-refresh-token\n')
     finally:fixture.write(wrapper, original, 0o755)
     return json.loads(result.stdout)

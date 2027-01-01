@@ -132,9 +132,11 @@ def render(config, revision, source_root, repository=None, *, deployment=False):
     if not deployment and repository in project_root_refresh_repositories(consumer):
         require(PROJECT_ROOT_REFRESH_WORKFLOW not in [*templates, consumer['validationWorkflow'], PRODUCTION],
                 'workflow-refresh-path-conflict')
-        primary = next(slot for slot in slots if slot['id'] == 'primary')
-        values['PROJECT_ROOT_REFRESH_RUNS_ON_YAML'] = json.dumps({'group': general['group'], 'labels': [
-            *general_labels, execution_slot_label(config, primary)]})
+        refresh = environment['projectRootRefreshRunner']
+        values['PROJECT_ROOT_REFRESH_RUNS_ON_YAML'] = json.dumps({'group': refresh['group'], 'labels': [
+            'self-hosted', 'Linux', 'X64', refresh['label']]})
+        values['PROJECT_ROOT_REFRESH_GUARD'] = ('test "$RUNNER_NAME:$(/usr/bin/id -un)" = '
+                                               + shlex.quote(refresh['name'] + ':' + refresh['user']))
         values['PROJECT_ROOT_REFRESH_GROUP_YAML'] = json.dumps(
             environment['namespace'] + '-project-root-refresh-' + repository.replace('/', '-'))
         templates[PROJECT_ROOT_REFRESH_WORKFLOW] = 'project-root-refresh'
@@ -379,7 +381,8 @@ def _path_transition(previous, rendered, config, repository=None):
     """Retire only the exact old managed routing/recovery paths after drift checks."""
     old, new = set(previous['files']), set(rendered)
     retired = {config['consumer'].get('routingWorkflow', '.github/workflows/codex-relay-routing.yml'),
-               config['consumer'].get('recoveryWorkflow', '.github/workflows/manual-writer-publication-recovery.yml')}
+               config['consumer'].get('recoveryWorkflow', '.github/workflows/manual-writer-publication-recovery.yml'),
+               PROJECT_ROOT_REFRESH_WORKFLOW}
     additions = new - old
     require(old - new <= retired
             and (not additions or additions == {PROJECT_ROOT_REFRESH_WORKFLOW}

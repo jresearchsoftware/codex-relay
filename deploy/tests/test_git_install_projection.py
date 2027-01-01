@@ -27,6 +27,10 @@ def git_config():
     standard = target('standard')
     standard['privileged'] = target('owner')
     config['consumer']['repositoryAppServerTargets'] = {config['consumer']['repository']: standard}
+    config['consumer']['projectRootRefreshRepositories'] = [config['consumer']['repository']]
+    config['environment']['projectRootRefreshRunner'] = {
+        'user': 'relay-refresh', 'name': 'relay-refresh', 'group': 'isolated-refresh',
+        'label': 'relay-refresh', 'workflowRestriction': 'repositories'}
     return loads(json.dumps(config), ROOT)
 
 

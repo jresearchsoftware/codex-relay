@@ -78,6 +78,18 @@ def test_bounded_consumer_project_setting_has_its_actual_owner(pair):
         configuration.compile_inputs(new['config'])['relay_native_consumer'])
 
 
+def test_refresh_opt_in_installs_its_own_boundary_without_general_runner_maintenance(pair):
+    from test_isolated_project_root_refresh import configured
+    old, new = pair
+    new['config'] = configured()
+    old['config'] = copy.deepcopy(new['config'])
+    old['config']['consumer'].pop('projectRootRefreshRepositories')
+    old['config']['environment'].pop('projectRootRefreshRunner')
+    plan = planning.select(old, new)
+    assert plan['components'] == ['owner', 'consumer']
+    assert not plan['idleRequired'] and plan['kind'] == 'configuration'
+
+
 @pytest.mark.parametrize('path', [
     'deploy/ansible/roles/relay_runner/templates/relay-managed-pool.service.j2',
     'deploy/ansible/tasks/managed-pool-member.yml', 'deploy/managed_pool.py'])

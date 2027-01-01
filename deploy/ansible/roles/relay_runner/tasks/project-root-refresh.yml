@@ -1,0 +1,75 @@
+---
+# Runner registration/service is owner-provisioned separately. No refresh
+# workflow or runner-group API is a prerequisite of lifecycle Preflight/Apply.
+- name: Install an explicitly enabled isolated refresh boundary
+  when: relay_project_root_refresh_enabled | default(false) | bool
+  block:
+    - name: Create the separate refresh-only group
+      ansible.builtin.group:
+        name: '{{ relay_project_root_refresh_runner.user }}'
+        system: true
+
+    - name: Create the separate non-login refresh-only identity
+      ansible.builtin.user:
+        name: '{{ relay_project_root_refresh_runner.user }}'
+        group: '{{ relay_project_root_refresh_runner.user }}'
+        system: true
+        create_home: false
+        home: '{{ relay_state_root }}/refresh-runner/home'
+        shell: /usr/sbin/nologin
+
+    - name: Verify the refresh identity has no supplementary access
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -I
+          - -c
+          - |
+            import grp, os, pwd, sys
+            user = pwd.getpwnam(sys.argv[1])
+            group = grp.getgrnam(user.pw_name)
+            aliases = {row.pw_name for row in pwd.getpwall() if row.pw_uid == user.pw_uid}
+            members = {row.pw_name for row in pwd.getpwall() if row.pw_gid == group.gr_gid} | set(group.gr_mem)
+            if (not user.pw_uid or not group.gr_gid or user.pw_gid != group.gr_gid
+                    or aliases != {user.pw_name} or members != {user.pw_name}
+                    or set(os.getgrouplist(user.pw_name, user.pw_gid)) != {user.pw_gid}):
+                raise SystemExit('PROJECT_ROOT_REFRESH_IDENTITY_NOT_ISOLATED')
+          - '{{ relay_project_root_refresh_runner.user }}'
+      changed_when: false
+      check_mode: false
+      when: not ansible_check_mode | bool
+
+    - name: Create the private owner-provisioned refresh runner workspace
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: directory
+        owner: '{{ relay_project_root_refresh_runner.user }}'
+        group: '{{ relay_project_root_refresh_runner.user }}'
+        mode: '0700'
+        follow: false
+      loop:
+        - '{{ relay_state_root }}/refresh-runner'
+        - '{{ relay_state_root }}/refresh-runner/home'
+
+    - name: Install the protected refresh-only entrypoint
+      ansible.builtin.template:
+        src: relay-project-root-refresh.j2
+        dest: '/usr/local/sbin/{{ relay_namespace }}-project-root-refresh'
+        owner: root
+        group: root
+        mode: '0750'
+
+    - name: Authorize only the separate refresh-only entrypoint
+      ansible.builtin.template:
+        src: relay-project-root-refresh.sudoers.j2
+        dest: '/etc/sudoers.d/{{ relay_namespace }}-project-root-refresh'
+        owner: root
+        group: root
+        mode: '0440'
+        validate: '/usr/sbin/visudo -cf %s'
+
+- name: Revoke automatic refresh authorization on explicit opt-out
+  ansible.builtin.file:
+    path: '/etc/sudoers.d/{{ relay_namespace }}-project-root-refresh'
+    state: absent
+  when: not relay_project_root_refresh_enabled | default(false) | bool

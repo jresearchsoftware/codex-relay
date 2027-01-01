@@ -55,7 +55,9 @@ def select(original, selected):
             components.add('broker')
         elif path.startswith('deploy/ansible/roles/relay_runner/'):
             components.add('owner' if path.endswith(('relay-owner-lifecycle.j2', 'relay-owner-lifecycle.sudoers.j2',
-                                                     '/tasks/owner-lifecycle.yml'))
+                                                     '/tasks/owner-lifecycle.yml', 'relay-project-root-refresh.j2',
+                                                     'relay-project-root-refresh.sudoers.j2',
+                                                     '/tasks/project-root-refresh.yml'))
                            else 'runner')
         elif path in ['deploy/managed_pool.py', 'deploy/runner_self_update.py',
                       'deploy/ansible/tasks/managed-pool.yml']:
@@ -70,8 +72,11 @@ def select(original, selected):
               if old_values.get(key) != new_values.get(key)}
     # One supported bounded config owner: the Native consumer configuration is
     # read afresh by each refresh/helper request, not loaded by either App Server.
-    if values and values <= {'relay_native_consumer', 'relay_repository_app_server_targets'}:
+    refresh_values = {'relay_project_root_refresh_enabled', 'relay_project_root_refresh_runner'}
+    if values and values <= {'relay_native_consumer', 'relay_repository_app_server_targets', *refresh_values}:
         components.add('consumer')
+        if values & refresh_values:
+            components.add('owner')
     elif values:
         components.update(COMPONENTS)
     old_config, new_config = copy.deepcopy(original['config']), copy.deepcopy(selected['config'])
