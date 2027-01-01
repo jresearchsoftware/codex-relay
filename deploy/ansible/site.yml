@@ -13,8 +13,6 @@
       when: relay_native_phase == 'apply' and 'cli' in relay_native_components
     - role: relay_native_github
       when: relay_native_phase == 'apply' and 'broker' in relay_native_components
-    - role: relay_runner
-      when: relay_native_phase == 'apply' and 'runner' in relay_native_components
   post_tasks:
     - name: Converge the selected owner App Server transport
       ansible.builtin.include_role:
@@ -29,10 +27,10 @@
       ansible.builtin.include_tasks: tasks/managed-pool.yml
       when: relay_native_phase == 'apply' and 'runner' in relay_native_components
 
-    - name: Preserve the fixed owner lifecycle and local Apply interfaces
+    - name: Preserve the independent protected owner lifecycle interface
       ansible.builtin.include_role:
         name: relay_runner
-        tasks_from: production-local-apply.yml
+        tasks_from: owner-lifecycle.yml
       when: relay_native_phase == 'apply' and ('owner' in relay_native_components or 'runner' in relay_native_components)
 
     - name: Publish only a changed Native consumer setting through its owning interface

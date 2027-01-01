@@ -332,9 +332,13 @@ def verify(context):
         require(stat.S_IMODE(consumer_path.stat().st_mode) == 0o600
                 and json.loads(consumer_path.read_bytes()) == values['relay_native_consumer'],
                 'NATIVE_CONSUMER_EFFECTIVE_STATE_UNPROVEN')
-        replacements = {**values, 'relay_production_runner_service_name': context['manifest']['nativeServices']['productionRunner'],
+        production = context['manifest'].get('nativeServices', {}).get('productionRunner')
+        replacements = {**values, 'relay_production_runner_service_name': production,
                         'relay_production_operation_state_path': str(install / 'relay-production-operation-state')}
-        for name in ['relay-native-maintenance', 'relay-codex-smoke', 'relay-runner-enable-start']:
+        helpers = ['relay-native-maintenance', 'relay-codex-smoke']
+        if production is not None:
+            helpers.append('relay-runner-enable-start')
+        for name in helpers:
             path = install / name
             protected(path)
             expected = (context['source'] / 'deploy/ansible/roles/relay_runtime/templates' / (name + '.j2')).read_text()
@@ -430,7 +434,9 @@ def _verify_service_intent(context, retained, *, remote_runners, prefix='REPAIR'
     namespace = context['install'].name
     values = compile_inputs(context['config'])
     production = context['manifest'].get('nativeServices', {}).get('productionRunner')
-    require(production in ['relay-runner.service', namespace + '-runner.service']
+    require(production is not None or not {'relay-runner.service', namespace + '-runner.service'}.intersection(
+        retained['previousActive']), 'RETIRED_PRODUCTION_INTENT_REQUIRES_ORIGINAL_ROUTE')
+    require(production is None or production in ['relay-runner.service', namespace + '-runner.service']
             and production in retained['previousActive'], 'PRODUCTION_SERVICE_INTENT_UNPROVEN')
     relevant = {production, namespace + '-app-server.service', namespace + '-app-server-control.socket',
                 namespace + '-owner-app-server-proxy.socket'}
@@ -448,16 +454,19 @@ def _verify_service_intent(context, retained, *, remote_runners, prefix='REPAIR'
                 prefix + '_PRESERVED_INACTIVE_SERVICE_CHANGED')
         require((observed.get('UnitFileState') in ['enabled', 'enabled-runtime']) is intent['enabled'],
                 prefix + '_PRESERVED_ENABLEMENT_CHANGED')
+    if production is None:
+        return {'production': 'not-managed', 'serviceIntent': 'verified'}
     if not retained['previousActive'][production]['active']:
         return {'production': 'preserved-inactive', 'serviceIntent': 'verified'}
     observed = service(production)
-    user = values['relay_production_runner_user']
+    legacy = context['config']['environment']['runner']
+    user = legacy['user']
     require(observed.get('User') == observed.get('Group') == user
             and observed.get('ControlGroup') == '/system.slice/' + production,
             'PRODUCTION_PROCESS_IDENTITY_UNPROVEN')
     contract = {'runnerUser': user, 'organization': values['relay_github_repository'].split('/')[0],
-                'group': values['relay_production_runner_registration_group']}
-    member = {'root': str(context['install'] / 'runner'), 'name': values['relay_production_runner_name'],
+                'group': legacy['group']}
+    member = {'root': str(context['install'] / 'runner'), 'name': legacy['name'],
               'state': values['relay_state_root'] + '/runner', 'service': production}
     registration = Host(contract).registration(member)
     require(type(registration) is int and registration > 0 and isinstance(remote_runners, list),
@@ -466,7 +475,7 @@ def _verify_service_intent(context, retained, *, remote_runners, prefix='REPAIR'
     require(len(matches) == 1 and matches[0].get('id') == registration
         and matches[0].get('name') == member['name']
         and isinstance(matches[0].get('labels'), list)
-        and set(values['relay_runner_labels']) <= {row.get('name') for row in matches[0]['labels'] if isinstance(row, dict)},
+        and set(legacy['labels']) <= {row.get('name') for row in matches[0]['labels'] if isinstance(row, dict)},
         'PRODUCTION_REGISTRATION_OR_REMOTE_READINESS_UNPROVEN')
     require(matches[0].get('status') == 'online',
         'PRODUCTION_RUNNER_READINESS_UNPROVEN')

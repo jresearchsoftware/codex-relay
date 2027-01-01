@@ -39,7 +39,7 @@ def original_consumer_view(source, canonical, argv):
 def services(config, identities):
     from config import compile_inputs
     values = compile_inputs(config)
-    names = [identities['productionRunner']]
+    names = [identities['productionRunner']] if identities.get('productionRunner') else []
     names += [member['service'] for member in values['relay_general_runner_pool']['members']]
     namespace = config['environment']['namespace']
     if config['environment'].get('appServer'):
@@ -308,7 +308,7 @@ def prepare(payload):
     previous = original['revision'] if original else 'none'
     states = {}
     identities = payload['nativeServices']
-    operation.require(set(identities)=={'productionRunner'} and identities['productionRunner'] in [
+    operation.require(identities == {} or set(identities)=={'productionRunner'} and identities['productionRunner'] in [
         'relay-runner.service',namespace+'-runner.service'], 'SERVICE_IDENTITY_INVALID')
     for unit in services(config, identities):
         observed = maintenance.service(unit)
@@ -383,10 +383,8 @@ def activate(payload):
             'operation': record['operationId'], 'target': revision,
             'wasActive': record['previousActive'][unit]['active'], 'socketWasActive': record['previousActive'][socket]['active']})
         operation.require(adopted['eligible'], 'APP_SERVER_ACTIVATION_UNPROVEN')
-    production = payload['nativeServices']['productionRunner']
-    before = record['previousActive'][production]
-    if before['active'] and 'runner' in components:
-        maintenance.command(['/usr/bin/systemctl', 'restart', production])
+    # This candidate never registers or restarts a dedicated runner. A frozen
+    # original installer still owns any operation that requires that service.
     if config['environment'].get('ownerAppServerProxy') and 'cli' in components:
         socket = namespace + '-owner-app-server-proxy.socket'
         if record['previousActive'][socket]['active']:

@@ -61,6 +61,7 @@ def helper_contour(request):
     config['source'] = {'repository':'https://github.com/example/product.git', 'revision':'main'}
     config['environment']['namespace'] = namespace
     config['environment']['generalRunner']['name'] = namespace+'-gp'
+    config['environment']['runner'] = {'user':'legacy-production','name':'legacy-production','scope':'organization','group':'legacy-production','labels':['legacy']}
     config['environment']['runner']['name'] = namespace+'-prod'
     for key in ['appServer', 'ownerAppServerProxy', 'nativeGithub']:
         config['environment'].pop(key, None)

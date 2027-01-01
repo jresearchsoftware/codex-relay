@@ -27,6 +27,10 @@ def commit(root):
     return git(root, 'rev-parse', 'HEAD')
 
 
+def legacy_runner(value):
+    return value['environment'].setdefault('runner', {'user':'legacy-production','name':'legacy-production','scope':'organization','group':'legacy-production','labels':['legacy']})
+
+
 class ConfigurationTests(unittest.TestCase):
     def test_host_apply_lock_cannot_overlap_foreign_protected_paths(self):
         c = json.loads((ROOT / 'deploy/example.json').read_text())
@@ -63,18 +67,18 @@ class ConfigurationTests(unittest.TestCase):
 
     def test_managed_general_runner_group_is_independent_of_production(self):
         c = config.load(ROOT / 'deploy/example.json', ROOT)
-        c['environment']['runner']['group'] = 'consumer-production'
+        legacy_runner(c)['group'] = 'consumer-production'
         c['environment']['generalRunner']['group'] = 'consumer-general'
         config.validate(c, ROOT)
         values = config.compile_inputs(c)
-        self.assertEqual(values['relay_runner_registration_group'], 'consumer-production')
+        self.assertEqual(values['relay_legacy_production_runner']['group'], 'consumer-production')
         self.assertEqual(values['relay_general_runner_registration_group'], 'consumer-general')
         self.assertEqual(values['relay_general_runner_pool']['group'], 'consumer-general')
         self.assertEqual(len(values['relay_general_runner_pool']['members']), 32)
 
     def test_general_runner_scope_and_group_reject_ambiguous_or_shared_inputs(self):
         c = json.loads((ROOT / 'deploy/example.json').read_text())
-        production_group = c['environment']['runner']['group']
+        production_group = legacy_runner(c)['group']
         for extra in [
             {'scope': 'enterprise'}, {'scope': 'repository'},
             {'scope': 'repository', 'group': ''}, {'scope': 'repository', 'group': 'unused'},
@@ -134,7 +138,7 @@ class ConfigurationTests(unittest.TestCase):
         c = json.loads((ROOT / 'deploy/example.json').read_text())
         c['environment'].update(namespace='canary-relay', serviceUser='canary-service',
             reviewerUser='canary-reviewer', codexWorkGroup='canary-work')
-        c['environment']['runner']['user'] = 'canary-runner'
+        legacy_runner(c)['user'] = 'canary-runner'
         c['environment']['generalRunner']['user'] = 'canary-general'
         c['consumer']['runtimeUser'] = 'canary-codex'
         c['consumer']['paths'] = {k: v.replace('codex-relay', 'canary-relay') for k, v in c['consumer']['paths'].items()}
@@ -156,14 +160,15 @@ class ConfigurationTests(unittest.TestCase):
         c = config.load(ROOT / 'deploy/example.json', ROOT)
         result = config.compile_inputs(c)
         self.assertEqual(result['relay_github_repository'], c['consumer']['repository'])
-        self.assertEqual(result['relay_production_runner_user'], c['environment']['runner']['user'])
-        self.assertNotEqual(result['relay_production_runner_user'], result['relay_general_runner_user'])
+        self.assertNotIn('runner', c['environment'])
+        self.assertNotIn('relay_production_runner_user', result)
+        self.assertNotIn('relay_runner_name', result)
         self.assertNotIn('relay_docker_nginx_manage', result)
 
     def test_rejects_unknown_backend_inputs_credential_material_and_shared_identities(self):
         c = json.loads((ROOT / 'deploy/example.json').read_text())
         for mutate in [lambda v: v.update(ansible_playbook='caller.yml'),
-                       lambda v: v['environment']['runner'].update(user=v['environment']['reviewerUser']),
+                       lambda v: legacy_runner(v).update(user=v['environment']['reviewerUser']),
                        lambda v: v['environment']['ingress'].update(ownershipRoot='/opt'),
                        lambda v: v['target'].update(host='host; command'),
                        lambda v: v['source'].update(revision='--upload-pack=command')]:

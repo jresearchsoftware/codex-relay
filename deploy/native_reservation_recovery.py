@@ -72,6 +72,13 @@ def bind(args, helper_root, *, filesystem_root=Path('/')):
             'RESERVATION_RECOVERY_PAIR_CHANGED')
     target = installed(install / 'releases' / operation['target_head'] / 'reviewed-source',
                        current_required=False, recovery_operation=operation['operationId'])
+    # This is the one in-process helper/target composition. Imports and the
+    # installer remain helper-owned even after selecting the retained source;
+    # the retired dedicated compiler/service contract cannot be mixed into it.
+    legacy_units = {'relay-runner.service', install.name + '-runner.service'}
+    require(not target['manifest'].get('nativeServices', {}).get('productionRunner')
+            and not legacy_units.intersection(operation['previousActive']),
+            'RESERVATION_RECOVERY_LEGACY_PRODUCTION_REQUIRES_FROZEN_HELPER')
     current = installed(install / 'current/reviewed-source', recovery_operation=operation['operationId'])
     desired = desired_pair(path, operation, target)
     raw = desired['configRaw'].encode()

@@ -2,20 +2,6 @@
 - name: Reuse the owning relay prerequisite installation
   ansible.builtin.include_tasks: prerequisites.yml
 
-- name: Create runner group
-  ansible.builtin.group:
-    name: '{{ relay_runner_group }}'
-    system: true
-
-- name: Create runner service user
-  ansible.builtin.user:
-    name: '{{ relay_runner_user }}'
-    group: '{{ relay_runner_group }}'
-    system: true
-    create_home: false
-    shell: /usr/sbin/nologin
-  register: relay_base_runner_user_reconciliation
-
 - name: Create the separate generic dispatch group on production
   ansible.builtin.group:
     name: '{{ relay_dispatch_group }}'

@@ -2,7 +2,7 @@
 
 Relay installs Codex CLI, the independent Writer and Reviewer GitHub Apps through
 the Native Broker, optional Standard App Server and owner App Server proxy,
-Production Runner, and the configured shared General Runner pool. New work uses
+and the configured shared General Runner pool. No dedicated Production Runner is required. New work uses
 Native conversations, independent source review and Git worktrees. This major
 version withdraws Controller execution and the Rust Reviewer MCP service.
 [Withdrawal and rollout obligations](../docs/legacy-retirement.md) apply before
@@ -45,13 +45,20 @@ restoring runner eligibility. No synthetic admission or Task execution record is
 created. An inactive prepared Standard service stays inactive until its owner's
 independent authentication and activation.
 
-Fresh default installations use `relay-runner.service`; additional Native
-namespaces use `<namespace>-runner.service`. An upgrade selects the original
-Production unit from the protected installed configuration or Native manifest,
-including the historical instance-qualified default. It preserves that identity.
-Pool membership remains independent
-of the consumer namespace. Required runner sizing and performance changes are
-outside this withdrawal.
+New installations create no dedicated Production Runner account, package,
+registration, unit, local-Apply helper or exclusive sudoers rule. New Native
+manifests contain `nativeServices: {}`. Optional legacy `environment.runner`
+input and old `nativeServices.productionRunner` manifests remain readable;
+they do not request new runner creation or activation. Inventory reports legacy
+resources as absent, retained-active, retained-inactive, partially-retired or
+unproven. It never completes retirement or repairs them.
+
+Existing resources and frozen original recovery evidence are left in place.
+They require the [staged operator transition](../docs/dedicated-runner-retirement.md)
+before removing rights, registrations or reducing real capacity. General
+capacity 1–32 remains supported; a single member has the explicit limits in
+that runbook. The independent owner lifecycle installs its own protected
+acquisition/staging and narrow General authorization without a Production unit.
 
 ## Recovery and original operations
 
@@ -102,6 +109,17 @@ installation state. This avoids other namespaces' log roots. The historical serv
 the original runtime is contained; its existing log files are preserved.
 
 ### Recovering a same-run General pool in a fresh workflow
+
+Select a qualified compatible helper/target pair for root preparation. The
+current no-dedicated helper supports current no-dedicated retained targets;
+legacy-owned Production targets/records refuse before pool/backend effects with
+`RESERVATION_RECOVERY_LEGACY_PRODUCTION_REQUIRES_FROZEN_HELPER`. Use the exact
+qualified frozen helper and original target for that operation. A Native label
+or a newer helper SHA is not cross-version compatibility, and an old helper is
+not promised to understand a new target. Original UUID/raw inputs/fence remain
+unchanged by the refusal. Git and non-Git owner-lifecycle Recover acquire and
+execute the original target in a separate process; that distinct safe route is
+not the in-process preparation adapter.
 
 Before pool maintenance starts, a fresh authorized `recover` workflow reserves
 its primary and every configured peer in that new run/attempt. It continues the
@@ -292,13 +310,11 @@ clients perform read-only access for their configured repositories, including
 Broker token issuance, permission checks and successful retirement. A deliberately
 disabled Broker makes no functional App-access claim. Final exact installed/raw
 configuration, App Server and runner proof precedes terminal success.
-Previously-active Production also needs its actual service identity/process,
-matching existing registration and online configured runner readback using the
-existing organization-runner read authority. A restarted Production listener has
-a bounded 30-second readiness observation without another restart. An intentionally inactive or
-unregistered Production Runner stays inactive; Repair acquires no registration
-authority. Archive-only readback verifies the same retained Standard, proxy,
-Production and pool service intent even after the canonical pending file is gone.
+For an original old manifest that owns Production, its original service/registration
+intent and readiness remain part of that frozen operation. Current manifests
+own no Production service: Repair neither registers nor restarts a dedicated
+runner and cannot migrate ownership, identities, access or topology. Archive-only
+readback still verifies the owning Standard, proxy and General pool intent.
 An already configured owner proxy preserves its observed active/enabled intent;
 first provision retains the normal enabled/active setup behavior. When that
 managed proxy was deliberately stopped, root maintenance observes its exact
@@ -443,27 +459,14 @@ Server activity. These are maintenance observations, not work admission.
 existing protected access token. It accepts a successful CLI turn containing
 only the fixed expected message, retaining no Task/Outcome transport.
 
-Production Runner registration and activation remain explicit owner actions:
-
-```sh
-python3 deploy/relay-deploy.py --config /owner/relay.json --phase runner-register \
-  --authorize-runner-register
-python3 deploy/relay-deploy.py --config /owner/relay.json --phase runner-enable \
-  --authorize-runner-enable
-```
-
-For Git-selected input, invoke these commands from its reviewed private Git
-checkout or supply its already attested `--git-config-receipt`. The owner
-workflow supplies that receipt automatically.
-
-Supply the temporary registration token through hidden terminal input or stdin.
-The fixed helper verifies existing registration as the Runner identity before
-requesting a fresh token. Activation verifies the actual registration and Native
-runtime, then starts the real Production Runner unit. General members use the
+The dedicated `runner-register`/`runner-enable` phases and
+`relay-production-local-apply` distribution are retired. General members use the
 existing physical pool reconciler, group policy and independent registration
 credentials. Paired Project Root refresh retains the owning Standard and
 Privileged servers' separate paths and recovery through the protected owner
 helper. App Server connection code lives in [app-server-connection.mjs](app-server-connection.mjs).
+The [retirement runbook](../docs/dedicated-runner-retirement.md) explains old
+caller compatibility and the independently available administrative path.
 
 ## Workflow projection and pinned runtime
 
@@ -511,8 +514,7 @@ that same primary, and direct pool writers retain their existing pool mutex.
 Accepted Preflight compares verified installed and selected source/configuration
 and checks current health. It selects affected roles; unknown shared inputs
 retain the complete installation path, including Runner maintenance through the
-administrator route. They cannot silently skip a Production Runner default or
-an indirect member-template dependency. A changed Native consumer project setting is
+administrator route. They cannot silently skip an indirect General member-template dependency. A changed Native consumer project setting is
 published by that configuration's own task. An identical or provenance-only
 change republishes the exact raw snapshot, locator and current operation's
 receipt without reconfiguring unrelated services. Matching PIDs or earlier
@@ -538,8 +540,9 @@ the original pause/drain/reconcile/restart/resume primitives and service intent.
 It remains available while the servicing runner cannot accept a job. This is
 routine Runner maintenance; an unfinishable target still needs separately
 authorized linked Repair. Capacity/topology changes remain their own owner
-decision; this optimization neither removes Production Runner nor qualifies a
-single-General-Runner topology.
+decision; source acceptance alone neither reduces an installed pool nor proves actual
+GitHub queue/dispatch behavior for a single-member topology. See the
+[single-member limits](../docs/dedicated-runner-retirement.md#single-general-runner-limits).
 
 For an authorized local administrator, `--ordinary-apply` selects the same
 unchanged-pool proof from the public installer. The workflow token and hidden

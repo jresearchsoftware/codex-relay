@@ -1,0 +1,42 @@
+---
+# This interface belongs to the General transport and independent host admin.
+# It must install successfully without any dedicated runner identity or unit.
+- name: Validate the independent owner lifecycle boundary
+  ansible.builtin.assert:
+    that:
+      - relay_owner_lifecycle_helper_path == ('/usr/local/sbin/' ~ relay_namespace ~ '-owner-lifecycle')
+      - relay_owner_lifecycle_sudoers_file == ('/etc/sudoers.d/' ~ relay_namespace ~ '-owner-lifecycle')
+      - relay_owner_lifecycle_stage_root == (relay_state_root ~ '/production-apply')
+    fail_msg: OWNER_LIFECYCLE_BOUNDARY_INPUT_INVALID
+
+- name: Create the protected installation parent for owner maintenance
+  ansible.builtin.file:
+    path: '{{ relay_install_root }}'
+    state: directory
+    owner: root
+    mode: '0755'
+
+- name: Preserve the root-owned owner lifecycle acquisition namespace
+  ansible.builtin.file:
+    path: '{{ relay_owner_lifecycle_stage_root }}'
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Install the fixed protected owner lifecycle entrypoint
+  ansible.builtin.template:
+    src: relay-owner-lifecycle.j2
+    dest: '{{ relay_owner_lifecycle_helper_path }}'
+    owner: root
+    group: root
+    mode: '0750'
+
+- name: Install the narrow General Runner owner lifecycle sudoers rule
+  ansible.builtin.template:
+    src: relay-owner-lifecycle.sudoers.j2
+    dest: '{{ relay_owner_lifecycle_sudoers_file }}'
+    owner: root
+    group: root
+    mode: '0440'
+    validate: '/usr/sbin/visudo -cf %s'

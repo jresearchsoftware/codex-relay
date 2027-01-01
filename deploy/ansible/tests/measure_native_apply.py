@@ -42,7 +42,7 @@ def pids(config):
     from config import compile_inputs
     values = compile_inputs(config)
     units = [fixture.NAMESPACE + suffix for suffix in ['-app-server.service',
-        '-owner-app-server-proxy.service', '-native-github-broker.service', '-runner.service']]
+        '-owner-app-server-proxy.service', '-native-github-broker.service']]
     units += [member['service'] for member in values['relay_general_runner_pool']['members']
               [:config['consumer']['generalRunnerPool']['desiredCapacity']]]
     return {unit: fixture.run(['systemctl', 'show', unit, '--property=MainPID', '--value']).stdout.strip()
@@ -76,7 +76,6 @@ def install(source, config_path, name, number, *, ordinary=False, success=True, 
     proof, evidence = receipt(source, config_path, number)
     args = ['--phase', phase, '--git-config-receipt', str(proof)]
     if ordinary:args.append('--ordinary-apply')
-    if phase.startswith('runner-'):args.append('--authorize-' + phase)
     before = pids(json.loads(config_path.read_bytes()))
     started = time.monotonic()
     result = fixture.installer(source, config_path, name, *args, success=False, input_data=input_data)
@@ -120,9 +119,7 @@ def profile(source, optimized, wait_ready=False):
     install(source, config_path, 'setup-install', 700)
     fixture.run(['systemctl', 'start', fixture.NAMESPACE + '-app-server.service',
                  fixture.NAMESPACE + '-app-server-control.socket'])
-    install(source, config_path, 'setup-production-register', 701, phase='runner-register',
-            input_data='synthetic-registration-token\n')
-    install(source, config_path, 'setup-production-enable', 702, phase='runner-enable')
+    fixture.dedicated_absent()
     initial_apps = fixture.broker_clients(config)
     fixture.write(REPORT_ROOT / 'setup-ready.json', json.dumps({'source': fixture.identity(source),
         'capacity': 2, 'driverSha256': sha(Path(__file__).read_bytes())}))

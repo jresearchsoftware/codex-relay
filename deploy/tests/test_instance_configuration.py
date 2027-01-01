@@ -44,11 +44,14 @@ def test_native_writer_paths_keep_the_configured_namespace_without_instance(fiel
     ('native-test', 'native-test-runner.service'),
     ('another-relay', 'another-relay-runner.service'),
 ])
-def test_surviving_production_runner_keeps_original_physical_service_identity(namespace, service):
+def test_legacy_production_identity_is_only_migration_data(namespace, service):
     value = inputs(namespace)
+    value['environment']['runner'] = {'user':'legacy-production','name':'legacy-production','scope':'organization','group':'legacy-production','labels':['legacy']}
     config.validate(value, ROOT)
     compiled = config.compile_inputs(value)
-    assert compiled['relay_runner_service_name'] == compiled['relay_production_runner_service_name'] == service
+    assert compiled['relay_legacy_production_runner_service_name'] == service
+    assert 'relay_runner_service_name' not in compiled
+    assert compiled['relay_legacy_production_runner'] == value['environment']['runner']
     assert compiled['relay_install_root'] == '/opt/' + namespace
     assert compiled['relay_config_root'] == '/etc/' + namespace
     assert compiled['relay_state_root'] == '/var/lib/' + namespace

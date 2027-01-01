@@ -23,7 +23,9 @@ def inspect(root):return inventory('fixture','general','fixture-runner.service',
 
 def test_fresh_namespace_is_read_only_and_has_no_synthetic_runtime(contour):
     before=set(contour.rglob('*'))
-    assert inspect(contour)=={'namespace':'fixture','revision':None,'pool':False,'operationPending':False,'operation':None,'productionService':'fixture-runner.service'}
+    result=inspect(contour)
+    assert result.pop('legacyProduction')['state']=='absent'
+    assert result=={'namespace':'fixture','revision':None,'pool':False,'operationPending':False,'operation':None,'productionService':'fixture-runner.service'}
     assert set(contour.rglob('*'))==before
 
 
@@ -68,6 +70,48 @@ def test_original_physical_production_identity_survives_retired_instance_field(c
     (release/'artifact-manifest.json').write_text(json.dumps(manifest));(release/'artifact-manifest.json').chmod(0o640)
     (contour/'opt/fixture/current').symlink_to(release)
     assert inspect(contour)['productionService']==expected
+    # Current service ownership is empty after cutover, but the same existing
+    # manifest retains the exact inherited physical identity as audit evidence.
+    manifest.update(runtime='native',nativeServices={},legacyProductionRunner=expected)
+    (release/'artifact-manifest.json').write_text(json.dumps(manifest))
+    assert inspect(contour)['productionService']==expected
+
+
+@pytest.mark.parametrize('unit',['relay-runner.service','codex-relay-runner.service'])
+@pytest.mark.parametrize('active',[True,False])
+def test_default_namespace_retains_original_identity_and_state_after_empty_manifest_cutover(contour,monkeypatch,unit,active):
+    import hashlib
+    import native_inventory
+    release=contour/'opt/codex-relay/releases'/('a'*40)
+    release.mkdir(parents=True)
+    raw=json.dumps({'environment':{'namespace':'codex-relay'}})
+    (release/'deployment-config.json').write_text(raw)
+    (release/'deployment-config.json').chmod(0o600)
+    manifest={'runtime':'native','commit':'a'*40,'installedRevision':'a'*40,'resolvedRevision':'a'*40,
+        'deploymentConfigSha256':hashlib.sha256(raw.encode()).hexdigest(),
+        'nativeServices':{'productionRunner':unit}}
+    path=release/'artifact-manifest.json'
+    path.write_text(json.dumps(manifest));path.chmod(0o640)
+    (contour/'opt/codex-relay/current').symlink_to(release)
+    definition=contour/'etc/systemd/system'/unit
+    definition.write_text('[Service]\nExecStart=/opt/codex-relay/runner/run.sh\n')
+    observed={'LoadState':'loaded','ActiveState':'active' if active else 'inactive','MainPID':'123' if active else '0'}
+    classify=native_inventory.legacy_production_status
+    monkeypatch.setattr(native_inventory,'legacy_production_status',
+        lambda namespace,selected,**kwargs:classify(namespace,selected,observed=observed,**kwargs))
+    for cutover in [False,True,True]:
+        if cutover:
+            manifest.update(nativeServices={},legacyProductionRunner=unit)
+            path.write_text(json.dumps(manifest))
+        before=definition.read_bytes()
+        result=native_inventory.inventory('codex-relay','pool','relay-runner.service',root=contour)
+        assert result['productionService']==result['legacyProduction']['service']==unit
+        assert result['legacyProduction']['state']==('retained-active' if active else 'retained-inactive')
+        assert definition.read_bytes()==before
+    manifest['legacyProductionRunner']='foreign.service'
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError,match='ORIGINAL_SERVICE_INVALID'):
+        native_inventory.inventory('codex-relay','pool','relay-runner.service',root=contour)
 
 
 @pytest.fixture
@@ -120,6 +164,7 @@ def test_original_e75_log_leaf_is_inspectable_without_chown_migration_or_log_rea
     alias=fixture['logs']/'original.link';alias.symlink_to(fixture['root']/'missing')
     before={path:stamp(path.lstat()) for path in fixture['root'].rglob('*')}
     result=inspect(fixture['root'])
+    assert result.pop('legacyProduction')['state']=='absent'
     assert result=={'namespace':'fixture','revision':'a'*40,'pool':False,'operationPending':False,
                     'operation':None,'productionService':'relay-runner.service'}
     assert {path:stamp(path.lstat()) for path in fixture['root'].rglob('*')}==before

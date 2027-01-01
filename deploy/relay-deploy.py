@@ -186,7 +186,7 @@ def arguments():
     parser.add_argument('--connection', choices=['ssh', 'local'])
     parser.add_argument('--phase', required=True, choices=['validate', 'install', 'bootstrap', 'apply', 'upgrade',
         'check', 'post-check', 'inventory', 'diagnose', 'workflow-project', 'workflow-verify',
-        'workflow-deployment-project', 'owner-lifecycle-bootstrap', 'runner-enable', 'runner-register', 'prepare-reservation-recovery', 'repair'])
+        'workflow-deployment-project', 'owner-lifecycle-bootstrap', 'prepare-reservation-recovery', 'repair'])
     parser.add_argument('--requested-revision')
     parser.add_argument('--resolved-revision')
     parser.add_argument('--consumer-root', type=Path)
@@ -198,7 +198,7 @@ def arguments():
     parser.add_argument('--expected-installed-head')
     parser.add_argument('--git-config-receipt', type=Path)
     parser.add_argument('--log-root', type=Path, default=Path('/tmp/relay-deployment'))
-    for flag in ['upgrade', 'workflow-projection', 'bootstrap', 'owner-lifecycle-bootstrap', 'runner-enable', 'runner-register',
+    for flag in ['upgrade', 'workflow-projection', 'bootstrap', 'owner-lifecycle-bootstrap',
                  'install-recovery', 'lifecycle-recovery']:
         parser.add_argument('--authorize-' + flag, action='store_true')
     parser.add_argument('--install-recovery-operation')

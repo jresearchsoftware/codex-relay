@@ -112,7 +112,10 @@ def test_app_server_uses_a_distinct_bounded_namespaced_system_identity():
             alias = copy.deepcopy(value)
             if surface == 'runtimeUser': alias['consumer']['runtimeUser'] = user
             elif surface == 'reviewerUser': alias['environment']['reviewerUser'] = user
-            else: alias['environment']['runner' if surface == 'production' else 'generalRunner']['user'] = user
+            elif surface == 'production':
+                alias['environment']['runner'] = {'user':user,'name':'legacy-production',
+                    'group':'legacy-production','scope':'organization','labels':['legacy']}
+            else: alias['environment']['generalRunner']['user'] = user
             with pytest.raises(config.InvalidConfig, match='isolated-users'):
                 config.validate(alias, ROOT)
 

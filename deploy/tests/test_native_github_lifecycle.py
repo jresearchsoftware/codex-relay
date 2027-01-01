@@ -412,17 +412,17 @@ def test_site_stages_source_before_native_accounts_and_selects_current_after_ful
     apply, = plays
     roles = [role['role'] for role in apply['roles']]
     assert roles == ['relay_artifacts', 'relay_base', 'relay_runtime', 'relay_codex_runtime',
-                     'relay_native_github', 'relay_runner']
+                     'relay_native_github']
     assert 'when' not in apply['roles'][0]
-    components = ['base', 'runtime', 'cli', 'broker', 'runner']
+    components = ['base', 'runtime', 'cli', 'broker']
     assert all(role['when'] == "relay_native_phase == 'apply' and '" + component + "' in relay_native_components"
                for role, component in zip(apply['roles'][1:], components))
     defaults = yaml.safe_load((ROOT / 'deploy/ansible/group_vars/all.yml').read_text())
-    assert set(defaults['relay_native_components']) == {*components, 'owner'}
+    assert set(defaults['relay_native_components']) == {*components, 'runner', 'owner'}
     post = apply['post_tasks']
     pool = next(i for i, task in enumerate(post) if task.get('ansible.builtin.include_tasks') == 'tasks/managed-pool.yml')
     selected = next(i for i, task in enumerate(post) if task.get('ansible.builtin.file', {}).get('dest') == '{{ relay_install_root }}/current')
-    owner = next(i for i, task in enumerate(post) if task.get('ansible.builtin.include_role', {}).get('tasks_from') == 'production-local-apply.yml')
+    owner = next(i for i, task in enumerate(post) if task.get('ansible.builtin.include_role', {}).get('tasks_from') == 'owner-lifecycle.yml')
     assert pool < owner < selected
     assert all(task['when'] == "relay_native_phase == 'apply'" or "relay_native_phase == 'apply'" in task['when'] for task in post)
     # Actual engine ordering and refusal are exercised in test_pool_preflight;

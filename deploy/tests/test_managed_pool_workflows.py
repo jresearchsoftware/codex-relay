@@ -343,7 +343,7 @@ def test_fresh_reservation_rejects_foreign_runner_or_user_before_transport(insta
         'schemaVersion': 1, 'capabilities': ['managed-pool-reservation-v1']}))
     primary = value['consumer']['executionSlots'][0]
     for runner, user in [('foreign-runner', primary['runnerUser']), (primary['runnerName'], 'foreign-user'),
-                         (value['environment']['runner']['name'], value['environment']['runner']['user'])]:
+                         ('legacy-production', 'legacy-production')]:
         result = execute(selected, runner, user, GITHUB_RUN_ID='731', GITHUB_RUN_ATTEMPT='2',
                          RELAY_LIFECYCLE_ACTION=action)
         assert result.returncode != 0 and calls(result) == []
@@ -400,7 +400,7 @@ def test_pool_guards_reject_foreign_runner_and_wrong_user_before_transport(insta
     execute, _ = installed_runtime
     value = pool_configuration(repositories=['example-org/relay', 'example-org/second'], installed=True)
     general = value['environment']['generalRunner']
-    production = value['environment']['runner']
+    production = {'name':'legacy-production','user':'legacy-production'}
     for workflow in workflows(value).values():
         selected = step(workflow)
         for runner, user in [('foreign-runner', general['user']),

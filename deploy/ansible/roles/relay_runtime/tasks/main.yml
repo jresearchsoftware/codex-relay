@@ -75,14 +75,6 @@
     group: root
     mode: '0700'
 
-- name: Install fixed owner Production Runner activation
-  ansible.builtin.template:
-    src: relay-runner-enable-start.j2
-    dest: '{{ relay_install_root }}/relay-runner-enable-start'
-    owner: root
-    group: root
-    mode: '0700'
-
 - name: Preserve the existing deployment transition mutex inode
   ansible.builtin.file:
     path: '{{ relay_production_operation_lock_path }}'

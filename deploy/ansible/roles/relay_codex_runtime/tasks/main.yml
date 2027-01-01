@@ -42,10 +42,10 @@
   register: relay_codex_user_reconciliation
   when:
   - not ansible_check_mode | bool or not relay_codex_group_reconciliation.changed | bool
-- name: Inspect the relay runner identity without mutating the host
+- name: Inspect the General dispatch identity without mutating the host
   ansible.builtin.getent:
     database: passwd
-    key: '{{ relay_runner_user }}'
+    key: '{{ relay_dispatch_user }}'
     fail_key: false
   register: relay_codex_runner_user_state
   changed_when: false
@@ -59,7 +59,7 @@
     relay_codex_user_materialized: "{{ not ((relay_codex_group_reconciliation.changed | default(false) | bool)\n\
       \        or (relay_codex_user_reconciliation.changed | default(false) | bool)\n        or (relay_codex_user_reconciliation.skipped\
       \ | default(false) | bool)) }}"
-    relay_codex_runner_user_materialized: '{{ (((relay_codex_runner_user_state.ansible_facts.getent_passwd | default({})).get(relay_runner_user)
+    relay_codex_runner_user_materialized: '{{ (((relay_codex_runner_user_state.ansible_facts.getent_passwd | default({})).get(relay_dispatch_user)
       | default([], true)) | length) > 0 }}'
 - name: Record the dependency-aware Codex runtime plan in check-mode
   ansible.builtin.debug:
@@ -80,27 +80,6 @@
   when:
   - not ansible_check_mode | bool or not relay_codex_work_group_planned | bool
   - not ansible_check_mode | bool or not relay_codex_user_planned | bool
-- name: Inspect Production Runner supplementary groups before preserving CLI isolation
-  ansible.builtin.command:
-    argv:
-    - /usr/bin/id
-    - -Gn
-    - '{{ relay_runner_user }}'
-  register: relay_production_slot_groups
-  changed_when: false
-  check_mode: false
-  when:
-  - relay_codex_runner_user_materialized | bool
-- name: Remove only CLI work access from the separate Production Runner
-  ansible.builtin.user:
-    name: '{{ relay_runner_user }}'
-    groups: '{{ relay_production_slot_groups.stdout.split() | reject("equalto", relay_codex_work_group) | reject("equalto",
-      relay_runner_group) | list }}'
-    append: false
-  register: relay_runner_slot_group_membership
-  when:
-  - relay_codex_runner_user_materialized | bool
-  - relay_codex_work_group in relay_production_slot_groups.stdout.split()
 - name: Create the fixed Codex runtime and credential namespaces
   ansible.builtin.file:
     path: '{{ item.path }}'
@@ -339,7 +318,7 @@
     argv:
     - /usr/sbin/runuser
     - -u
-    - '{{ relay_runner_user }}'
+    - '{{ relay_dispatch_user }}'
     - --
     - /usr/bin/test
     - -r

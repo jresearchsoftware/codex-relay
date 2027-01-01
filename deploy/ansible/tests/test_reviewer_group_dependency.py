@@ -4,11 +4,20 @@ from pathlib import Path
 import shutil
 import stat
 import tempfile
+import subprocess
 import pytest
 import yaml
-from test_production_install_current_main import run_play
 ROOT=Path(__file__).resolve().parents[1]
 TASKS=yaml.safe_load((ROOT/'roles/relay_runtime/tasks/main.yml').read_text())
+
+def run_play(directory, tasks, values, check=False):
+    play = directory / 'test.yml'
+    defaults = yaml.safe_load((ROOT / 'group_vars/all.yml').read_text())
+    play.write_text(yaml.safe_dump([{'hosts':'localhost', 'connection':'local',
+        'gather_facts':False, 'vars':{**defaults, **values}, 'tasks':tasks}]))
+    return subprocess.run(['ansible-playbook','-i','localhost,',str(play), *(['--check'] if check else [])],
+        env={**os.environ,'ANSIBLE_NOCOLOR':'1','ANSIBLE_CONFIG':str(ROOT/'ansible.cfg')},
+        capture_output=True,text=True,timeout=120)
 
 def test_reviewer_group_is_created_before_key_ownership_without_rust_service():
     names=[t['name'] for t in TASKS]

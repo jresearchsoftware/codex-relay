@@ -8,6 +8,48 @@ import stat
 import sys
 import grp
 import pwd
+import subprocess
+
+
+def legacy_production_status(namespace, unit, *, root=Path('/'), observed=None):
+    """Report retirement progress without stopping, deleting or registering.
+
+    A new manifest deliberately does not own this service. Existing resources
+    can still support a frozen operation or an external caller; their removal
+    belongs to the separately authorized staged operator transition.
+    """
+    install = root / 'opt' / namespace
+    paths = {
+        'unit': root / 'etc/systemd/system' / unit,
+        'dropIn': root / 'etc/systemd/system' / (unit + '.d/production-local-apply.conf'),
+        'helper': install / 'relay-production-local-apply',
+        'sudoers': root / 'etc/sudoers.d' / (namespace + '-production-apply'),
+        'package': install / 'runner',
+    }
+    present = {key: os.path.lexists(path) for key, path in paths.items()}
+    unavailable = False
+    if observed is None and root == Path('/'):
+        result = subprocess.run(['/usr/bin/systemctl', 'show', unit,
+            '--property=LoadState,ActiveState,MainPID,ControlPID,UnitFileState'],
+            capture_output=True, text=True, timeout=30)
+        if result.returncode in [0, 4]:
+            observed = dict(row.split('=', 1) for row in result.stdout.splitlines() if '=' in row)
+        unavailable = not observed or 'LoadState' not in observed
+    if unavailable:
+        state = 'unproven'
+    elif observed and (observed.get('ActiveState') == 'active' or observed.get('MainPID', '0') != '0'
+                     or observed.get('ControlPID', '0') != '0'):
+        state = 'retained-active'
+    elif not any(present.values()) and (not observed or observed.get('LoadState') == 'not-found'):
+        state = 'absent'
+    elif not present['unit']:
+        state = 'partially-retired'
+    elif observed and observed.get('ActiveState') in ['inactive', 'failed']:
+        state = 'retained-inactive'
+    else:
+        state = 'unproven'
+    return {'state': state, 'service': unit, 'resources': present,
+            'managed': False, 'retirement': 'separate-owner-operation'}
 
 
 def require(value, code):
@@ -24,6 +66,7 @@ def inventory(namespace, pool, production_service, *, root=Path('/'), recovery_o
     require(isinstance(namespace,str) and re.fullmatch('[a-z][a-z0-9-]{0,30}',namespace), 'NAMESPACE_INVALID')
     require(isinstance(pool,str) and re.fullmatch('[a-z][a-z0-9-]{0,30}',pool), 'POOL_INVALID')
     require(production_service in ['relay-runner.service',namespace+'-runner.service'], 'PRODUCTION_UNIT_INVALID')
+    legacy_service = production_service
     install=root/'opt'/namespace;current=install/'current'
     log_root=root/'var/log'/namespace
     historical_log=None
@@ -121,17 +164,18 @@ def inventory(namespace, pool, production_service, *, root=Path('/'), recovery_o
                     and historical_log.st_uid==service_uid and historical_log.st_gid==reviewer_gid
                     and stat.S_IMODE(historical_log.st_mode)==0o770,'HISTORICAL_LOG_UNSAFE')
         if manifest.get('runtime')=='native':
-            selected=manifest.get('nativeServices',{}).get('productionRunner',production_service)
+            selected=manifest.get('nativeServices',{}).get('productionRunner') or manifest.get('legacyProductionRunner')
         else:
             selected=namespace+'-runner.service' if 'instance' in original['environment'] else 'relay-runner.service'
-        require(selected in ['relay-runner.service',namespace+'-runner.service'],'ORIGINAL_SERVICE_INVALID')
+        require(selected is None or selected in ['relay-runner.service',namespace+'-runner.service'],'ORIGINAL_SERVICE_INVALID')
         production_service=selected
+        legacy_service=selected or legacy_service
         result['productionService']=selected
     elif install.exists():
         require(not any(install.iterdir()) or result['operationPending']
                 or {path.name for path in install.iterdir()}=={'releases'},'UNOWNED_PARTIAL_INSTALLATION')
     require(historical_log is None or result['revision'] is not None,'HISTORICAL_LOG_IDENTITY_UNPROVEN')
-    units=[production_service,*[namespace+suffix for suffix in [
+    units=[legacy_service,*[namespace+suffix for suffix in [
         '-app-server.service','-app-server-control.service','-app-server-control.socket',
         '-owner-app-server-proxy.service','-owner-app-server-proxy.socket',
         '-native-github-broker.service','-native-github-broker.socket']]]
@@ -159,6 +203,7 @@ def inventory(namespace, pool, production_service, *, root=Path('/'), recovery_o
         require(stamp(log_root.lstat())==stamp(historical_log),'HISTORICAL_LOG_CHANGED')
     if current_stamp is not None:
         require(stamp(current.lstat())==current_stamp,'CURRENT_CHANGED')
+    result['legacyProduction'] = legacy_production_status(namespace, legacy_service, root=root)
     return result
 
 

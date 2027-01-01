@@ -27,8 +27,9 @@ def self_config():
     config['source']['repository'] = 'https://github.com/jresearchsoftware/codex-relay.git'
     config['consumer']['repository'] = 'jresearchsoftware/codex-relay'
     config['consumer']['owner'] = 'foal'
-    config['environment']['runner'].update(user='codex-relay-runner', name='codex-relay-runner',
-                                            group='codex-relay-runner', labels=['codex-relay'])
+    # Legacy input is intentionally retained to exercise migration readers.
+    config['environment']['runner'] = {'user':'codex-relay-runner', 'name':'codex-relay-runner',
+        'scope':'organization', 'group':'codex-relay-runner', 'labels':['codex-relay']}
     config['environment']['generalRunner'].update(user='codex-relay-general-runner', name='codex-relay-general-runner')
     config['environment']['localApply'] = {'source': 'installed'}
     return config

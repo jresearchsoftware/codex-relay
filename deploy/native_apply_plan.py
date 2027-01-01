@@ -54,14 +54,15 @@ def select(original, selected):
         elif path.startswith(('deploy/native-github/', 'deploy/ansible/roles/relay_native_github/')):
             components.add('broker')
         elif path.startswith('deploy/ansible/roles/relay_runner/'):
-            components.add('owner' if path.endswith(('relay-owner-lifecycle.j2', 'relay-owner-lifecycle.sudoers.j2'))
+            components.add('owner' if path.endswith(('relay-owner-lifecycle.j2', 'relay-owner-lifecycle.sudoers.j2',
+                                                     '/tasks/owner-lifecycle.yml'))
                            else 'runner')
         elif path in ['deploy/managed_pool.py', 'deploy/runner_self_update.py',
                       'deploy/ansible/tasks/managed-pool.yml']:
             components.add('runner')
         else:
-            # A shared defaults/playbook/helper input can change Production or
-            # General Runner rendering outside the physical pool unit template.
+            # A shared defaults/playbook/helper input can change General Runner
+            # rendering outside the physical pool unit template.
             # Its absence from a component allowlist is no unchanged proof.
             components.update(COMPONENTS)
     old_values, new_values = compile_inputs(original['config']), compile_inputs(selected['config'])

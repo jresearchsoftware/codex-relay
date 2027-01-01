@@ -113,7 +113,9 @@ def configuration(source):
         codexWorkGroup='r119-work', appServer=True, codexTokenRequired=False,
         ownerAppServerProxy=True,
         nativeGithub={'enabled': True, 'default': False, 'users': ['root']})
-    environment['runner'].update(user='r119-production', name='r119-production')
+    # Legacy identity is retained only for direct historical upgrade/Repair data.
+    environment['runner'] = {'user':'r119-production','name':'r119-production',
+        'scope':'organization','group':'repair119-production','labels':['legacy-production']}
     environment['generalRunner'].update(user='r119-general', name=POOL)
     environment['generalRunner']['poolApp']['privateKeyFile'] = str(ROOT / 'keys/pool.pem')
     for role in ['writer', 'reviewer']:
@@ -417,7 +419,11 @@ def distributions(source):
         official['sha256'] = digest(prepared_runner.read_bytes())
         assert official['sha256'] == defaults['relay_runner_package_sha256']
     model = json.loads((EXTERNAL / 'external-inputs.json').read_bytes())
-    listener = INSTALL / 'runner/bin/Runner.Listener'
+    sys.path.insert(0, str(source / 'deploy'))
+    from config import compile_inputs
+    selected_config = json.loads((INSTALL / 'current/deployment-config.json').read_bytes())
+    member = compile_inputs(selected_config)['relay_general_runner_pool']['members'][0]
+    listener = Path(member['root']) / 'bin/Runner.Listener'
     model_listener = digest((EXTERNAL / 'Runner.Listener').read_bytes())
     assert digest(listener.read_bytes()) == model_listener
     return {'codex': {'provider': 'official distribution',
@@ -551,6 +557,9 @@ def prepare(source, *, legacy=True, owner_binary=None):
     ROOT.mkdir(mode=0o700)
     (ROOT / 'keys').mkdir(mode=0o700)
     config = configuration(source)
+    capabilities = json.loads((source / 'deploy/installation-contract.json').read_bytes())['capabilities']
+    if not legacy and 'native-no-dedicated-runner-v1' in capabilities:
+        config['environment'].pop('runner', None)
     path = ROOT / 'baseline.json'
     write(path, json.dumps(config, indent=2) + '\n')
     accepted(source)
@@ -620,7 +629,8 @@ def fresh(source, *, owner_binary=None, expect_yaml_absent=False, expect_curl_ab
     report = {'candidate': expected, 'initialDependencies': initial,
         'actualAutomaticCurlInstallation': target_curl is None and Path('/usr/bin/curl').exists(),
         'distributions': distributions(source),
-        'apps': apps, 'final': observe(), 'sourceMode': 'fresh public installer',
+        'apps': apps, 'dedicatedProduction': dedicated_absent(),
+        'final': observe(), 'sourceMode': 'fresh public installer',
         'models': json.loads(STATE.read_text())['models'],
         'limits': json.loads(STATE.read_text())['limits']}
     write(ROOT / 'fresh-report.json', json.dumps(report, indent=2, sort_keys=True) + '\n')
@@ -648,16 +658,16 @@ def receipt(result):
     return value
 
 
-def activate_production(source, config):
-    installer(source, config, 'owner-register-production', '--phase', 'runner-register',
-        '--authorize-runner-register', input_data='synthetic-runner-registration\n')
-    installer(source, config, 'owner-enable-production', '--phase', 'runner-enable',
-        '--authorize-runner-enable')
+def dedicated_absent():
     unit = NAMESPACE + '-runner.service'
-    observed = run(['systemctl', 'show', unit, '--property=ActiveState,MainPID,ControlGroup']).stdout
-    assert 'ActiveState=active\n' in observed and 'MainPID=0\n' not in observed
-    return {'unit': unit, 'source': 'supported owner runner-register/runner-enable',
-            'systemd': observed.splitlines()}
+    assert run(['systemctl', 'is-active', unit], success=False).returncode != 0
+    assert not (INSTALL / 'runner').exists()
+    assert not (INSTALL / 'relay-production-local-apply').exists()
+    assert not (Path('/etc/sudoers.d') / (NAMESPACE + '-production-apply')).exists()
+    assert not (Path('/etc/systemd/system') / unit).exists()
+    manifest = json.loads((INSTALL / 'current/artifact-manifest.json').read_bytes())
+    assert manifest['nativeServices'] == {}
+    return {'state': 'absent', 'managedServices': {}, 'registrationOrActivation': False}
 
 
 def legacy_readback(failed, correction):
@@ -715,8 +725,8 @@ def exercise(source):
     failed = json.loads(failed_raw)
     assert failed['schemaVersion'] == '2' and failed['target_head'] == identity(product)['revision']
     assert failed['configSha256'] == digest(raw_path.read_bytes())
-    assert digest((INSTALL / 'runner/bin/Runner.Listener').read_bytes()) == digest((EXTERNAL / 'Runner.Listener').read_bytes()), \
-        'The declared external runner distribution model must actually be selected'
+    assert distributions(source)['runnerBackend']['installedListenerSha256'] == digest((EXTERNAL / 'Runner.Listener').read_bytes()), \
+        'The General Runner must use the declared external distribution model'
     before = observe()
     accepted(corrected, candidate['revision'], failed['target_head'])
     substitution = installer(source, raw_path, 'unauthorized-product-substitution', '--phase', 'install', success=False)
@@ -797,7 +807,7 @@ def exercise(source):
     run(['systemctl', 'start', NAMESPACE + '-app-server.service', NAMESPACE + '-app-server-control.socket'])
     installer(corrected, raw_path, 'paired-native-post-check', '--phase', 'post-check')
     paired_apps = broker_clients(config)
-    production = activate_production(corrected, raw_path)
+    production = dedicated_absent()
     proxy_units = [NAMESPACE + '-owner-app-server-proxy.socket', NAMESPACE + '-owner-app-server-proxy.service']
     run(['systemctl', 'stop', *proxy_units])
     assert all(run(['systemctl', 'is-active', unit], success=False).returncode for unit in proxy_units)
@@ -905,8 +915,8 @@ def exercise(source):
             'archive before pending cleanup', 'completed-operation readback', 'competing-operation refusal',
             'same-product exact configuration correction', 'unsupported old repair interface refuses without mutation',
             'previous working Native pair restored through complete verified Repair',
-            'genuinely inactive Standard and Production preserved',
-            'active registered Production retained after later Repair',
+            'genuinely inactive Standard preserved',
+            'dedicated Production absent throughout Apply/Recover/Repair',
             'offline registered General pool repaired under original fence',
             'configured stopped owner proxy preserved through configuration Repair and replay',
             'preexisting intentionally inactive registered General listeners preserved',
