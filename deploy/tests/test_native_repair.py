@@ -25,6 +25,10 @@ def repair_contour(helper_contour):
     case = helper_contour
     case.pending['previousActive'] = {}
     operation.atomic(case.record_path, case.pending)
+    case.selected['manifest']['nativeServices'] = {}
+    case.selected['manifestPath'].write_text(json.dumps(case.selected['manifest']))
+    from native_maintenance import installed
+    case.before = installed(case.selected['source'], recovery_operation=case.pending['operationId'])
     before = case.record_path.read_bytes(), operation.inputs_path(case.record_path).read_bytes()
     def unchanged():
         assert operation.read(case.record_path) == case.pending

@@ -22,7 +22,8 @@ class InstallationInterrupted(RuntimeError):
     """An explicit fixture crash after a real durable boundary."""
 
 
-@pytest.mark.parametrize('fault', [None, 'operation', 'target', 'raw', 'current', 'snapshot', 'intent'])
+@pytest.mark.parametrize('fault', [None, 'operation', 'target', 'raw', 'current', 'snapshot', 'intent',
+                                 'legacy-active', 'legacy-inactive'])
 def test_root_preparation_binds_helper_current_and_original_target_separately(request, fault):
     if os.geteuid() != 0:
         pytest.skip('protected root original-pair fixture')
@@ -30,6 +31,9 @@ def test_root_preparation_binds_helper_current_and_original_target_separately(re
     request.addfinalizer(temporary.cleanup)
     root = Path(temporary.name)
     config = json.loads((REPO / 'deploy/example.json').read_text())
+    if fault in ['legacy-active','legacy-inactive']:
+        config['environment']['runner']={'user':'legacy-production','name':'legacy-production',
+            'group':'legacy-production','scope':'organization','labels':['legacy']}
     config['source'] = {'repository':'https://github.com/example/product.git','revision':'main'}
     from config import loads
     config = loads(json.dumps(config), REPO)
@@ -65,6 +69,13 @@ def test_root_preparation_binds_helper_current_and_original_target_separately(re
     if fault == 'current': args.expected_installed_head='a'*40
     if fault == 'snapshot': args.config=original['snapshot']
     if fault == 'intent':state['maintenance']['operation']='different';state_path.write_text(json.dumps(state))
+    if fault in ['legacy-active','legacy-inactive']:
+        unit=namespace+'-runner.service'
+        record['previousActive']={unit:{'active':fault=='legacy-active','enabled':False}}
+        path.write_text(json.dumps(record))
+        selected['manifest']['nativeServices']={'productionRunner':unit}
+        selected['manifestPath'].write_text(json.dumps(selected['manifest']))
+    protected_before = {p:p.read_bytes() for p in [path,selected['manifestPath'],selected['snapshot'],state_path]}
     before = path.read_bytes()
     if fault:
         with pytest.raises(ValueError):recovery.bind(args, root / 'helper', filesystem_root=root)
@@ -78,6 +89,7 @@ def test_root_preparation_binds_helper_current_and_original_target_separately(re
         with pytest.raises(ValueError,match='ORIGINAL_CHANGED'):unchanged()
         path.write_bytes(before)
     assert path.read_bytes() == before
+    assert {p:p.read_bytes() for p in protected_before}==protected_before
 
 
 @pytest.mark.parametrize('window', ['before-pause', 'after-pause'])
@@ -206,7 +218,7 @@ def coupled_installer(request, monkeypatch):
     retained={'schemaVersion':'2','state':'RECOVERY_REQUIRED','phase':'apply','operationId':UUID,
         'target_head':selected['revision'],'configSha256':hashlib.sha256(raw).hexdigest(),
         'previousRevision':original['revision'],'previousConfig':raw.decode(),
-        'previousActive':{'relay-runner.service':{'active':True,'enabled':False}}}
+        'previousActive':{namespace+'-app-server.service':{'active':True,'enabled':False}}}
     if same_sha:
         retained=record_bytes=None
     else:
@@ -344,7 +356,7 @@ def coupled_installer(request, monkeypatch):
             assert payload['recover']==(None if context['initial'] else original_record['value']['operationId'])
             assert payload['revision']==selected['revision']
             assert payload['desiredInputs']['configRaw'].encode()==raw
-            services={'relay-runner.service':{'active':True,'enabled':False}} if context['initial'] else {}
+            services={namespace+'-app-server.service':{'active':True,'enabled':False}} if context['initial'] else {}
             result=native_operation.begin(record,selected['revision'],original['revision'],services,
                 config_digest=payload['configSha256'],previous_config=previous_raw.decode(),
                 recover=payload['recover'],desired_inputs=payload['desiredInputs'])
@@ -500,7 +512,7 @@ def coupled_installer(request, monkeypatch):
             assert parsed.install_recovery_operation is None and parsed.install_recovery_target is None
             assert not parsed.authorize_lifecycle_recovery and not record.exists()
         cli.run(parsed)
-    case=SimpleNamespace(root=root,execute=execute,pause_old=pause_old,oldproof=oldproof,record=record,
+    case=SimpleNamespace(root=root,config=config,execute=execute,pause_old=pause_old,oldproof=oldproof,record=record,
         record_bytes=record_bytes,retained=retained,helper_sha=helper_sha,selected=selected,original=original,
         context=context,host=host,store=store,github=github,labels=original_labels,ids=original_ids,
         events=events,proofs=proofs,unchanged=unchanged,old_process=old_process,release_old=release_old,
@@ -607,7 +619,7 @@ def test_same_product_config_only_public_install_recovers_its_original_desired_i
     assert pending['previousRevision']==pending['target_head']==case.selected['revision']
     assert pending['previousConfig'].encode()==case.previous_raw
     assert pending['configSha256']==hashlib.sha256(case.raw).hexdigest()
-    assert pending['previousActive']=={'relay-runner.service':{'active':True,'enabled':False}}
+    assert pending['previousActive']=={case.config['environment']['namespace']+'-app-server.service':{'active':True,'enabled':False}}
     inputs=native_operation.read_inputs(case.record,pending)
     assert inputs=={'configRaw':case.raw.decode(),'receipt':case.receipt,
         'consumerRevision':'c'*40,'requestedRevision':case.selected['revision']}

@@ -185,7 +185,7 @@ def test_owner_pool_verification_preserves_all_snapshot_boundaries(external_pool
 
 
 @pytest.mark.parametrize('fault', [None, 'head', 'snapshot', 'consumer', 'workflow', 'connection', 'consumer-root'])
-def test_local_native_interface_binds_original_snapshot_and_separate_workflow(installed, monkeypatch, capsys, fault):
+def test_retired_local_native_interface_refuses_before_backend_or_remote_read(installed, monkeypatch, capsys, fault):
     import native_installation
     import native_maintenance
     from types import SimpleNamespace
@@ -212,15 +212,9 @@ def test_local_native_interface_binds_original_snapshot_and_separate_workflow(in
     options = dict(source_identity=lambda *_: pytest.fail('must use installed source identity'),
         apply_guard=lambda *_: pytest.fail('validation must not enter mutation'),
         release_guard=lambda *_: None, run_backend=lambda *_: pytest.fail('must not start backend'))
-    if fault:
-        with pytest.raises(ValueError, match='LOCAL_RECONCILE_BINDING_INVALID'):
-            native_installation.run(args, installed['source'], **options)
-        assert observed == []
-    else:
+    with pytest.raises(ValueError, match='RETIRED_LOCAL_APPLY_USE_OWNER_LIFECYCLE'):
         native_installation.run(args, installed['source'], **options)
-        assert observed == [('example/codex-relay', WORKFLOW_HEAD)]
-        assert installed['manifest']['consumerRevision'] == CONSUMER_HEAD != WORKFLOW_HEAD
-        assert 'CONFIG=PASS' in capsys.readouterr().out
+    assert observed == []
     assert installed['snapshot'].read_bytes() == original
 
 

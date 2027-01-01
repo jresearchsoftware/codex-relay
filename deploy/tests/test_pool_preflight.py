@@ -35,7 +35,7 @@ def engine(tmp_path, monkeypatch):
     def target(_target, key, argv, **kwargs):
         data = json.loads(kwargs['input']) if kwargs.get('input') else {}
         if 'namespace' in data:
-            value = {'revision': Fixture.revision, 'operationPending': False, 'operation': None, 'pool': selection['pool']}
+            value = {'revision': Fixture.revision, 'operationPending': False, 'operation': None, 'pool': selection['pool'], 'productionService':None}
             events.append('inventory')
         elif 'packages' in data:
             value = {'status': 'PASS'}

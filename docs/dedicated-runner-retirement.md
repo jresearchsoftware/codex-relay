@@ -113,7 +113,13 @@ Settle an affected pending operation before unrelated source/topology cutover.
 The original pending-operation guard is a boundary, not a record to clear. Use
 its exact frozen installer/helper, UUID, product and raw desired configuration,
 or the independently authorized supported administrative correction when the
-original target cannot finish. Preserve its logs, payloads, inputs and receipts.
+original target cannot finish.
+For `prepare-reservation-recovery`, select a qualified frozen helper/target pair
+for a legacy-owned Production operation, or current helper/current target for
+the no-dedicated contract. The current helper refuses the legacy-owned pair
+before pool/backend effects with
+`RESERVATION_RECOVERY_LEGACY_PRODUCTION_REQUIRES_FROZEN_HELPER`. Neither a Native
+label nor newer/older helper ordering proves cross-version compatibility. Preserve its logs, payloads, inputs and receipts.
 If settlement or an actually working frozen route cannot be established, stop
 the dependent withdrawal and keep the current transport supported. Other safe
 preparation can continue.
@@ -408,3 +414,26 @@ responsible continuation. It supplies no operational permission or new gate.
 Use the #426 qualification report for actual revisions, commands, complete
 zero-skip inventories, installed effects, modeled boundaries and cleanup. An old
 suite count or collection-only case is not substitute evidence.
+
+## Frozen preparation evidence and its limits
+
+The accepted [Deployment #77 recovery record](https://github.com/jresearchsoftware/codex-relay-deployment/issues/77#issuecomment-8215456506)
+and [independent corroboration](https://github.com/jresearchsoftware/codex-relay-deployment/issues/77#issuecomment-8215634927)
+identify the tested root preparation helper
+`c9f82e46b6cd73491cec1e9f6a7eb62066c57419` with retained target
+`9961e2dbb10c261c3bc43e34ccded9f54bb53609`. B's retained configuration commit was
+`5f6fcc6d36021b7845d3114e10e9262b31ef7009`, raw SHA256
+`aa5f869dd0e9f4bd8269018c47cefd2fa95b680210fd61bc26b1806b3b13dae4`, with
+accepted-ancestor source policy. That exact frozen preparation returned
+`RUNTIME_PREPARED`, restored six labels and preserved pending record/inputs
+byte-for-byte. The subsequent original-target Recover completed, but its fixed
+terminal Git-helper SHA is UNAVAILABLE in the published evidence. Do not infer
+that it equals the preparation helper or target.
+
+This unchanged-source evidence applies to that frozen preparation contract and
+its original inputs. It does not prove a current helper can compose an old
+compiler/backend, a single-member topology, actual new queue behavior or a new
+consumer migration. The current legacy-owned refusal and current no-dedicated
+continuation have their separate #426 proof. Keep the old source/distributions,
+original inputs and qualified helper selection usable until the operation is
+settled; source preservation alone is not a terminal success observation.

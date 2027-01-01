@@ -110,6 +110,17 @@ the original runtime is contained; its existing log files are preserved.
 
 ### Recovering a same-run General pool in a fresh workflow
 
+Select a qualified compatible helper/target pair for root preparation. The
+current no-dedicated helper supports current no-dedicated retained targets;
+legacy-owned Production targets/records refuse before pool/backend effects with
+`RESERVATION_RECOVERY_LEGACY_PRODUCTION_REQUIRES_FROZEN_HELPER`. Use the exact
+qualified frozen helper and original target for that operation. A Native label
+or a newer helper SHA is not cross-version compatibility, and an old helper is
+not promised to understand a new target. Original UUID/raw inputs/fence remain
+unchanged by the refusal. Git and non-Git owner-lifecycle Recover acquire and
+execute the original target in a separate process; that distinct safe route is
+not the in-process preparation adapter.
+
 Before pool maintenance starts, a fresh authorized `recover` workflow reserves
 its primary and every configured peer in that new run/attempt. It continues the
 existing deployment UUID, target and raw configuration, using fresh job/process

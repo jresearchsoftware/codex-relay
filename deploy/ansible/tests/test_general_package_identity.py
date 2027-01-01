@@ -1,5 +1,4 @@
 """Exercise surviving General package extraction and version probes as its UID."""
-import grp
 import json
 import os
 from pathlib import Path

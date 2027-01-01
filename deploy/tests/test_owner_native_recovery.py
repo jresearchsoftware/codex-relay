@@ -47,7 +47,7 @@ def seal(source, install, config_raw, *, native, consumer=None, receipt=False):
     manifest={'schemaVersion':'1.0','commit':revision,'resolvedRevision':revision,'installedRevision':revision,
         'gitTree':tree,'deploymentConfigSha256':config_sha,'consumerRevision':consumer}
     if native:
-        manifest.update(runtime='native',nativeServices={'productionRunner':'relay-runner.service'})
+        manifest.update(runtime='native',nativeServices={},legacyProductionRunner=None)
         provenance={'source':'owner-file','config_sha256':config_sha,
                     'product_repository':'example/product','product_sha':revision}
         if receipt:

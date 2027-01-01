@@ -83,7 +83,11 @@ os.execv('/usr/bin/git-f21-real',['git','-c','protocol.file.allow=always',*args]
         return
     shutil.copy2('/usr/bin/git', real)
     # This is the disposable fixture's system tool, never a shared host Git.
-    fixture.write(Path('/usr/bin/git'), wrapper, 0o755)
+    # The real App Server may concurrently run a read-only Git child. Replace
+    # only this disposable provider model's path; never truncate its live ELF.
+    staged = Path('/usr/bin/git-f21-model-stage')
+    fixture.write(staged, wrapper, 0o755)
+    os.replace(staged, Path('/usr/bin/git'))
 
 
 def configure(source, config_path, run_id):
