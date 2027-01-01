@@ -437,3 +437,6 @@ consumer migration. The current legacy-owned refusal and current no-dedicated
 continuation have their separate #426 proof. Keep the old source/distributions,
 original inputs and qualified helper selection usable until the operation is
 settled; source preservation alone is not a terminal success observation.
+
+The [#426 qualification report](qualification/task-426-single-general.md) records
+the exact source, complete suites, installed effects, explicit models and cleanup.

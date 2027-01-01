@@ -1,0 +1,225 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-and-disposable-test-qualification",
+  "task": "https://github.com/jresearchsoftware/codex-relay/issues/426",
+  "acceptedSource": "d1c8a997a0aafcf7c3aca5d91959cee744356be5",
+  "runtimeAndCollectedTestSource": {
+    "revision": "170ab114f580ca8dbb85de25a48dfb7032c1d84b",
+    "tree": "fcb4f82ac1555a5a5b2a8bbbb67c730f888b5f3f"
+  },
+  "correctedInstalledQualifierSource": {
+    "revision": "c0d78c4898d84c568d7eab4c130f41aec5b0d91a",
+    "tree": "a6e758e6f8a37a6f03905f501d8dc445aea0f8a5"
+  },
+  "fullSuites": {
+    "npm": {
+      "passed": 127,
+      "skipped": 0,
+      "failed": 0,
+      "todo": 0,
+      "cancelled": 0
+    },
+    "deploymentNode": {
+      "passed": 27,
+      "skipped": 0,
+      "failed": 0,
+      "todo": 0,
+      "cancelled": 0
+    },
+    "pytest": {
+      "command": "python3 scripts/test-deployment.py --disposable --case-report /var/tmp/full-cases.json",
+      "selected": 1753,
+      "passed": 1753,
+      "passedPhases": 5259,
+      "missingPhases": 0,
+      "deselected": 0,
+      "collectionIssues": 0,
+      "skipped": 0,
+      "xfail": 0,
+      "exit": 0,
+      "seconds": 266.31201086193323,
+      "reportSha256": "1889dfdf63a4db8b94d7a94ed3931c287240e6f700a8616e521a10f2c6c8cf6c"
+    }
+  },
+  "inventory": {
+    "baselineCases": 1903,
+    "candidateCases": 1753,
+    "retainedCases": 1724,
+    "removedCases": 179,
+    "addedCases": 29,
+    "removedByFile": {
+      "deploy/ansible/tests/test_installed_local_apply.py": 67,
+      "deploy/ansible/tests/test_post_check_convergence.py": 4,
+      "deploy/ansible/tests/test_production_boundary.py": 5,
+      "deploy/ansible/tests/test_production_install_current_main.py": 7,
+      "deploy/ansible/tests/test_runner_lifecycle.py": 13,
+      "deploy/ansible/tests/test_runner_native_software.py": 34,
+      "deploy/ansible/tests/test_runner_probe_identity.py": 4,
+      "deploy/ansible/tests/test_runner_registration.py": 23,
+      "deploy/tests/test_installed_config.py": 7,
+      "deploy/tests/test_instance_configuration.py": 3,
+      "deploy/tests/test_native_apply_plan.py": 1,
+      "deploy/tests/test_runner_registration_transport.py": 11
+    },
+    "addedByFile": {
+      "deploy/ansible/tests/test_general_package_identity.py": 2,
+      "deploy/tests/test_dedicated_runner_retirement.py": 8,
+      "deploy/tests/test_installed_config.py": 7,
+      "deploy/tests/test_instance_configuration.py": 3,
+      "deploy/tests/test_native_apply_plan.py": 2,
+      "deploy/tests/test_native_inventory.py": 4,
+      "deploy/tests/test_native_repair.py": 1,
+      "deploy/tests/test_native_reserved_recovery.py": 2
+    }
+  },
+  "singleGeneral": {
+    "capacity": 1,
+    "dedicated": {
+      "managedServices": {},
+      "registrationOrActivation": false,
+      "state": "absent"
+    },
+    "ordinaryReceipts": 3,
+    "receiptFields": [
+      17
+    ],
+    "applySeconds": [
+      34.085367,
+      34.660328,
+      49.698911
+    ],
+    "pairedRefresh": {
+      "originalRevision": "517a1bc92984c1c7c0dd39d9bc6480a5a2b80a84",
+      "previousStandardRootUnchanged": true,
+      "privilegedUid": 0,
+      "results": {
+        "privileged": {
+          "revision": "9bef3e865d99fea841c4f961ab56a153abf88ba1",
+          "status": "updated"
+        },
+        "standard": {
+          "revision": "9bef3e865d99fea841c4f961ab56a153abf88ba1",
+          "status": "updated"
+        }
+      },
+      "standardUid": 994,
+      "transportModel": "only exact synthetic repository HTTPS fetch maps to local bare Git",
+      "updatedRevision": "9bef3e865d99fea841c4f961ab56a153abf88ba1"
+    },
+    "busyPeer": null,
+    "physicalPoolMutexHeldAtInterruption": true,
+    "recoverServiceIntentPreserved": true,
+    "repairKind": "native-administrative-repair-result",
+    "pending": null,
+    "modeled": [
+      "GitHub App/config/source/job responses",
+      "Runner SDK and assignment into cgroup"
+    ],
+    "limits": [
+      "no actual GitHub dispatch/queue/fairness/utilization proof",
+      "paired refresh executes after Apply through actual owning interface; queue is not measured",
+      "no consumer migration or live pool reduction"
+    ]
+  },
+  "nativeTopologyUpgrade": {
+    "baseline": "d1c8a997a0aafcf7c3aca5d91959cee744356be5",
+    "oldPendingCutoverRefused": true,
+    "crossVersionRepairRefusedBeforeMutation": true,
+    "crossVersionPreparationRefusedBeforeMutation": true,
+    "registrationPreserved": true,
+    "interruptedStopRestored": true,
+    "interruptedPartialWithdrawalRestored": true,
+    "final": {
+      "managed": false,
+      "resources": {
+        "dropIn": true,
+        "helper": true,
+        "package": true,
+        "sudoers": true,
+        "unit": true
+      },
+      "retirement": "separate-owner-operation",
+      "service": "relay414-repair119-runner.service",
+      "state": "retained-inactive"
+    },
+    "limits": [
+      "old callers must migrate before cutover; retained old helper follows current",
+      "no live unregister/ACL/capacity changes; TEST registration/API are modeled"
+    ]
+  },
+  "historicalUpgrade": {
+    "baseline": "e75fe9a1bee20cdac82d573949ad0d89afbb4c42",
+    "reconstructedBaseline": true,
+    "historicalRustInstallationRerun": false,
+    "archivedFiles": 3,
+    "separateBrokerPreserved": true,
+    "pending": null,
+    "limits": [
+      "legacy state reconstructed from exact accepted e75 source, not a rerun of historical Rust installation",
+      "original full historical installation proof reused from accepted #414",
+      "separate Broker is actual accepted Native component code with modeled GitHub App responses",
+      "GitHub authorization and Runner SDK/registration modeled; no live dispatch or PROD"
+    ]
+  },
+  "completeRepair": {
+    "cases": [
+      "early credential refusal preserves active config/helpers/units/current",
+      "irreparable product",
+      "unauthorized substitution refusal",
+      "exact original Recover failure",
+      "stopped General listeners",
+      "Repair interrupted after pointer switch",
+      "same correction resume",
+      "same correction interrupted after actual first pool registration and durable origin",
+      "actual installed Reviewer client denial retains pending without archive or terminal success",
+      "archive before pending cleanup",
+      "completed-operation readback",
+      "competing-operation refusal",
+      "same-product exact configuration correction",
+      "unsupported old repair interface refuses without mutation",
+      "previous working Native pair restored through complete verified Repair",
+      "genuinely inactive Standard preserved",
+      "dedicated Production absent throughout Apply/Recover/Repair",
+      "offline registered General pool repaired under original fence",
+      "configured stopped owner proxy preserved through configuration Repair and replay",
+      "preexisting intentionally inactive registered General listeners preserved",
+      "archive-only readback rejects stopped previously active Standard"
+    ],
+    "resultKinds": [
+      "native-administrative-repair-result",
+      "native-administrative-repair-result",
+      "native-administrative-repair-result"
+    ],
+    "pending": null,
+    "real": [
+      "public installer",
+      "Ansible",
+      "source verification",
+      "protected files",
+      "Unix users/groups/permissions",
+      "systemd",
+      "official Codex distribution",
+      "Native Broker",
+      "frozen e75 compiler and admission initialize/status/quiesce/drain",
+      "source-shaped old unit archive and withdrawal"
+    ],
+    "modeled": [
+      "GitHub App/API/accepted-source answers",
+      "Actions Runner distribution, registration and SDK availability"
+    ],
+    "limits": [
+      "legacy baseline is reconstructed TEST state; historical full installer/Rust proof is reused from accepted #414",
+      "no live organization permission, runner job acceptance, model call or production effect"
+    ]
+  },
+  "cleanup": {
+    "taskContainersRemoved": 13,
+    "remainingTaskContainers": 0,
+    "remainingOriginalProcesses": 0,
+    "taskImageAbsent": true,
+    "preexistingContainerBindingsPreserved": true,
+    "baseImagePreserved": true,
+    "dockerReadbackUsable": true,
+    "completedAt": "2027-01-01T00:33:37.101298+00:00"
+  }
+}
