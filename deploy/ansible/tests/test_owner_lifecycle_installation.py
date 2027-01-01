@@ -69,7 +69,9 @@ def test_installed_normalization_matches_the_fixed_bootstrap_import_closure():
     # The fixed bootstrap also protects the lazily imported deployment mutex.
     assert set(names) - imported <= {'deployment_lock.py'}
     targets = task(STAGE, CLOSURE)
-    assert set(targets['loop']) == set(names)
+    # The separate refresh-only bootstrap shares config/installed_config and
+    # additionally protects its own entrypoint; it grants no lifecycle access.
+    assert set(targets['loop']) == set(names) | {'project_root_refresh.py'}
     assert targets['ansible.builtin.file']['owner'] == 'root'
     assert targets['ansible.builtin.file']['group'] == 'root'
 

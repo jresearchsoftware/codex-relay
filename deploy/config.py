@@ -92,9 +92,9 @@ def migrate_input(config):
     """Read old deployment intent explicitly, without retaining its execution ABI."""
     consumer, environment = config.get('consumer'), config.get('environment')
     require(isinstance(consumer, dict) and isinstance(environment, dict), 'configuration')
-    # Persist the new explicit opt-out in installed snapshots. Older protected
-    # snapshots lacking this field keep their frozen General refresh eligibility
-    # only while the owner settles the legacy ACL transition.
+    # The runtime consumer copy records the explicit opt-out. The deployment
+    # snapshot preserves raw input bytes; peer eligibility identifies the new
+    # behavior through the protected product capability, not a missing raw key.
     consumer.setdefault('projectRootRefreshRepositories', [])
     for key in ['taskBranchPrefix', 'routingWorkflow', 'recoveryWorkflow', 'writerIdentity',
                 'remediationIdentity', 'defaultProfile', 'validationNames', 'workGroup', 'repositoryRuntimeUsers']:

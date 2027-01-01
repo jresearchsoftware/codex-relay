@@ -38,8 +38,11 @@ repository and complete Standard/Privileged target pair:
 }
 ```
 
-Omitting the repository list or using `[]` disables automatic refresh. New
-installed snapshots record that explicit opt-out. Every enabled repository must
+Omitting the repository list or using `[]` disables automatic refresh. The
+installed runtime consumer copy records that explicit opt-out; deployment
+snapshots retain their exact raw input bytes. Protected source capability
+`native-isolated-project-root-refresh-v1` identifies the new behavior even when
+those raw bytes omit the opt-in key. Every enabled repository must
 be registered with separate Standard and Privileged Project Roots on shared
 `main`. Configured paths remain owner-controlled installation inputs, never
 workflow/helper arguments.
@@ -135,20 +138,26 @@ and configuration must remain protected from the runner.
    through its exact frozen source and authority. Preserve the existing General
    ACL/identity and old entrypoints needed to settle it; an open historical PR
    alone proves no active operation.
-2. Install the explicitly enabled isolated boundary and separately provision its
+2. After those original obligations settle, the owner withdraws obsolete consumer
+   refs/repositories from the privileged General ACL, retaining its exact
+   Deployment lifecycle ref. The old qualifier already permits that restricted
+   subset. This ordering introduces a temporary gap in automatic consumer
+   refresh; lifecycle operation remains available. Do not remove required old
+   access before settlement or expect the new installer to accept old own-namespace
+   refresh refs as a transition grant.
+3. Install the explicitly enabled isolated boundary and separately provision its
    runner. Project/review the new consumer workflow and complete its owner-owned
    publication. The missing file affects automatic refresh only.
-3. Configure and read back the separate refresh group's chosen ACL mode. Run
+4. Configure and read back the separate refresh group's chosen ACL mode. Run
    `refresh-check` and observe both resulting root SHAs through the real workflow.
-4. After original obligations settle, the owner can withdraw obsolete consumer
-   refs/repositories from the privileged General ACL, retaining its exact
-   Deployment lifecycle ref. Reconcile retained legacy services separately under
+   Reconcile retained legacy services separately under
    the [withdrawal obligations](../docs/legacy-retirement.md). No source merge,
    projection or Apply performs this remote ACL transition.
 
 Historical protected snapshots retain only their original legacy refresh
-eligibility until the owner settles that transition. New snapshots never infer
-General refresh eligibility from paired roots. An unused General group in
+eligibility until the owner settles that transition. A verified source with the
+isolation capability never infers General refresh eligibility from paired roots,
+including when its raw deployment snapshot omits the opt-in key. An unused General group in
 owner-file mode may remain closed with workflow restriction enabled and an empty
 allowlist only when its fully resolved trusted eligible workflow set is empty.
 When a lifecycle or retained workflow is expected, its nonempty allowlist remains

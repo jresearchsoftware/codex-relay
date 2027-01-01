@@ -5,12 +5,15 @@ Coordinator/Developer/Reviewer work uses the Native agent/worktree interfaces
 under explicit assignment authority. Preserve separate branches and unrelated
 worktrees; coordinate overlapping file ownership and shared TEST use.
 
-General runners continue to carry trusted owner lifecycle and paired Project
-Root refresh jobs. Configured pool capacity, registrations and primary transport
+General runners carry protected owner lifecycle jobs. Explicitly enabled paired
+Project Root refresh uses a [separate refresh-only runner and identity](../deploy/project-root-refresh.md).
+Configured General pool capacity, registrations and primary transport
 are real installation state. Keep them unchanged by execution retirement;
 performance optimization and runner resizing are deferred to increment F.
-A single runner serializes maintenance and refresh and supplies no spare
-transport; source simplification alone does not authorize that trade-off.
+A single General runner serializes its lifecycle work and supplies no spare
+lifecycle transport; source simplification alone does not authorize resizing.
+Retain original General refresh access only for unresolved historical operations
+under their frozen source before the owner performs the documented ACL transition.
 
 Maintenance must account for active Standard and Privileged Native assignments,
 pending input and unresolved operations. Point-in-time Standard idle inspection

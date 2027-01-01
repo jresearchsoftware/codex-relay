@@ -630,7 +630,7 @@ def test_fresh_namespace_needs_no_original_policy_reader(monkeypatch, contract):
     assert eligibility.transition_workflows(contract) == {}
 
 
-def native_owner_file_peer(root, contract, namespace='native-peer', repository='example-org/native-peer'):
+def native_owner_file_peer(root, contract, namespace='native-peer', repository='example-org/native-peer', *, isolated_refresh=False):
     """Schema-valid Native snapshot; actual independent Git tree, no peer exec."""
     import subprocess
     fixture = peer(root, contract, namespace, repository)
@@ -660,6 +660,8 @@ def native_owner_file_peer(root, contract, namespace='native-peer', repository='
     original.mkdir()
     payload = {'README.md': b'Native source fixture\n',
                'deploy/native-probe.py': b'raise AssertionError("peer source must never execute")\n'}
+    if isolated_refresh:
+        payload['deploy/installation-contract.json'] = (ROOT / 'deploy/installation-contract.json').read_bytes()
     for name, raw in payload.items():
         for directory in [original, fixture.source]:
             file = directory / name
@@ -677,6 +679,17 @@ def native_owner_file_peer(root, contract, namespace='native-peer', repository='
     write_json(fixture.manifest, manifest, 0o600)
     save(fixture)
     return fixture
+
+
+def test_new_source_capability_excludes_refresh_even_when_exact_raw_snapshot_omits_opt_in(tmp_path, contract, monkeypatch):
+    fixture = native_owner_file_peer(tmp_path, contract, isolated_refresh=True)
+    assert 'projectRootRefreshRepositories' not in json.loads(fixture.snapshot.read_bytes())['consumer']
+    monkeypatch.setattr(eligibility.subprocess, 'run', lambda *_a, **_k: pytest.fail('must not execute peer code'))
+    repository = fixture.config['consumer']['repository']
+    deployment = fixture.config['environment']['localApply']['repository']
+    result = observe(tmp_path, contract)
+    assert result[repository] == []
+    assert result[deployment] == [lifecycle_ref(deployment)]
 
 
 def test_two_protected_native_owner_file_namespaces_share_pool_without_consumer_git_revision(tmp_path, contract, monkeypatch):

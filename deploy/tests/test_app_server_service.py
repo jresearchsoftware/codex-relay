@@ -48,7 +48,8 @@ def test_second_server_is_opt_in_and_keeps_existing_repository_bindings():
     assert compiled['relay_app_server_manage'] is True
     assert compiled['relay_repository_app_server_targets'] == {value['consumer']['repository']: target}
     assert {key: entry for key, entry in value['consumer'].items()
-            if key != 'repositoryAppServerTargets'} == before
+            if key not in ['repositoryAppServerTargets', 'projectRootRefreshRepositories']} == before
+    assert value['consumer']['projectRootRefreshRepositories'] == []
     for invalid in [{}, 'true', 1, None]:
         value['environment']['appServer'] = invalid
         with pytest.raises(config.InvalidConfig, match='appServer'):
