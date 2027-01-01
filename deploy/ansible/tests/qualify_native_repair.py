@@ -419,6 +419,7 @@ def distributions(source):
         official['sha256'] = digest(prepared_runner.read_bytes())
         assert official['sha256'] == defaults['relay_runner_package_sha256']
     model = json.loads((EXTERNAL / 'external-inputs.json').read_bytes())
+    sys.path.insert(0, str(source / 'deploy'))
     from config import compile_inputs
     selected_config = json.loads((INSTALL / 'current/deployment-config.json').read_bytes())
     member = compile_inputs(selected_config)['relay_general_runner_pool']['members'][0]
