@@ -590,3 +590,75 @@ live organization's App permissions or a production rollout. Compare the
 surviving test inventory and timing with the accepted CI baseline without an
 arbitrary performance target. Source approval, deployment, workflow/ACL rollout
 and old-obligation settlement remain separate obligations.
+
+### Optional complete Privileged qualification supervisor
+
+`scripts/run-privileged-qualification.py` runs three fixed, complete scopes in
+three fresh disposable systemd containers: the ordinary source command union
+from CONTRIBUTING (including one full `test-deployment.py --disposable`
+invocation), `qualify_dedicated_retirement.py --action single`, and
+`qualify_native_available_interruptions.py --action upgrade`. It preserves the
+installed drivers' fresh-install, repeated-Apply, interruption/recovery and
+historical-upgrade assertions. Official CLI/App Server execution and negative
+Unix access probes still need their separate applicable qualifiers, such as the
+exact-head Public CI CLI and installed-runtime jobs. This supervisor does not
+replace that proof or any ordinary CI command.
+
+The optional `overlap` mode runs installed-single alongside source, then starts
+historical-upgrade after source finishes. The two installed scopes always have
+different filesystems, processes, systemd managers and network namespaces; their
+fixed installation names cannot share a container. At most two scopes execute
+concurrently. `serial` uses the same containers, commands, import, export and
+cleanup in sequence. Neither mode changes pytest selection, worker settings,
+process deadlines or suite assertions.
+
+The caller must hold the existing [TEST claim](../docs/test-environment-lock.md)
+and supply a trusted, immutable prerequisite image with Debian/systemd, the
+[qualified source tools](../CONTRIBUTING.md#local-validation), PowerShell and the
+installed drivers' prerequisites. The image must have no `/qualified` checkout;
+the supervisor imports the clean committed source and its reachable history
+there from a private Git bundle. Image provisioning is separate from measurement.
+Run on an authorized Linux Docker host with sufficient spare CPU, RAM and
+disk. There are no host source/socket mounts, published ports or host PID/network
+namespaces. Source has no network; installed containers have private bridge
+networking for official downloads and their declared local models. Privileged
+containers execute trusted TEST code; they do not sandbox hostile root code.
+
+For a comparable measurement, freeze one full source head, image ID, base and
+resource settings, then run both modes into different new private directories:
+
+```sh
+python3 scripts/run-privileged-qualification.py --disposable-test \
+  --image "$QUALIFICATION_IMAGE" --base "$QUALIFICATION_BASE" \
+  --cpus 3 --memory 8g --mode serial --output /private/qualification-serial
+python3 scripts/run-privileged-qualification.py --disposable-test \
+  --image "$QUALIFICATION_IMAGE" --base "$QUALIFICATION_BASE" \
+  --cpus 3 --memory 8g --mode overlap --output /private/qualification-overlap
+```
+
+`QUALIFICATION_IMAGE` is the frozen image ID and `QUALIFICATION_BASE` the exact
+accepted comparison-base SHA. The example resource limits are optional; choose
+generous identical per-container bounds for both runs without changing host
+settings. Fresh containers isolate writable caches; shared image/kernel caches,
+external downloads and host load still vary and must be disclosed. The measured
+`elapsed_seconds` spans setup/import through primary-artifact export and verified
+container removal, using a monotonic clock. It is not the sum of overlapping
+scope durations. The result also records phase times, complete command exits,
+source/image/tool bindings, host load, per-container limits and cgroup metrics.
+
+Success requires all three complete scopes, fresh source-bound primary reports,
+successful export and confirmed cleanup. Nonzero children, cancellation, missing
+or mismatched reports and cleanup failures return nonzero with partial evidence.
+Cancellation first stops owned containers and reaps their clients, then exports
+available diagnostics and removes those exact containers. Lost create responses
+are reconciled using the unique name and run label; uncertainty is retained in
+the result rather than treated as absence. Diagnostic export includes the fixed
+drivers' nested installer/owner logs, checkpoints, pending operation/raw inputs
+and upgrade archive/Broker metadata, even before a final report exists. Missing
+optional paths are recorded as absent. A copy error gets one bounded retry; if
+it persists, the affected owned container is retained for evidence recovery and
+the result fails. Fixture keys, distributions and source clones are not exported.
+The child keeps ordinary command creation permissions while evidence directories
+are explicitly private. Keep the TEST claim if cleanup is
+unconfirmed, and release only after verifying owned-resource cleanup and the
+usability of the shared contour. The supervisor does not claim or release TEST.

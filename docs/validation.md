@@ -146,6 +146,14 @@ invocation required by [CONTRIBUTING](../CONTRIBUTING.md#local-validation) and
 [deployment qualification](../deploy/README.md#qualification); complementary partial
 runs cannot be combined into that claim. #119 retains its own full qualification.
 
+The optional [complete Privileged supervisor](../deploy/README.md#optional-complete-privileged-qualification-supervisor)
+overlaps independent complete source and installed scopes in separate disposable
+containers. It retains the full ordinary pytest invocation and installed-driver
+assertions. Compare its serial and overlap modes on the same immutable head and
+image, including their common setup/export/cleanup boundary; separate CLI and
+installed Unix-boundary proof remains applicable. Changes to this shared
+validation machinery retain full ordinary CI.
+
 Public CI uses disposable hosted effects, with its documented modeled externals.
 It does not prove shared installation, live credentials, paid-model access,
 production readiness or all obligations of full Privileged TEST. Standard work

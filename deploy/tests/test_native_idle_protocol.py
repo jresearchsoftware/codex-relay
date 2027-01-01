@@ -126,6 +126,8 @@ def peer():
                     except socket.timeout:
                         continue
                     with connection:
+                        if stopped.is_set():
+                            break
                         connection.settimeout(10)
                         try:
                             serve(connection)
@@ -145,7 +147,13 @@ def peer():
 
             yield SimpleNamespace(state=state, calls=calls, payload=payload, run=run)
             stopped.set()
-            worker.join(timeout=12)
+            # Wake accept immediately instead of paying its polling interval in
+            # every fixture teardown. Request and cleanup deadlines stay intact.
+            try:
+                with socket.socket(socket.AF_UNIX) as wake:
+                    wake.connect(str(endpoint))
+            finally:
+                worker.join(timeout=12)
             assert not worker.is_alive()
             assert not failures, failures
 
