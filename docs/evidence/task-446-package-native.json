@@ -1,0 +1,151 @@
+{
+  "archive_sha256": "f5242a01080c5f8b39368851f27eaad7c158d62f848bd5e7431f248df638bbea",
+  "calls": [
+    {
+      "args": [
+        "install",
+        "--no-default-registry",
+        "--assume-yes"
+      ],
+      "exit": 0
+    },
+    {
+      "args": [
+        "skill",
+        "list"
+      ],
+      "exit": 0
+    },
+    {
+      "args": [
+        "skill",
+        "install",
+        "--skill",
+        "notification-dispatcher",
+        "--agent",
+        "codex",
+        "--scope",
+        "project",
+        "--yes"
+      ],
+      "exit": 0
+    },
+    {
+      "args": [
+        "skill",
+        "install",
+        "--skill",
+        "notification-dispatcher",
+        "--agent",
+        "codex",
+        "--scope",
+        "user",
+        "--yes"
+      ],
+      "exit": 0
+    },
+    {
+      "args": [
+        "skill",
+        "install",
+        "--skill",
+        "notification-dispatcher",
+        "--agent",
+        "codex",
+        "--scope",
+        "both",
+        "--yes"
+      ],
+      "exit": 0
+    },
+    {
+      "args": [
+        "update",
+        "org.jresearch.ai/notification-dispatcher",
+        "--assume-yes"
+      ],
+      "exit": 0
+    },
+    {
+      "args": [
+        "skill",
+        "install",
+        "--skill",
+        "notification-dispatcher",
+        "--agent",
+        "codex",
+        "--scope",
+        "both",
+        "--yes"
+      ],
+      "exit": 0
+    },
+    {
+      "args": [
+        "skill",
+        "install",
+        "--skill",
+        "notification-dispatcher",
+        "--agent",
+        "codex",
+        "--scope",
+        "both",
+        "--yes"
+      ],
+      "exit": 0
+    },
+    {
+      "args": [
+        "skill",
+        "uninstall",
+        "--skill",
+        "notification-dispatcher",
+        "--agent",
+        "codex",
+        "--scope",
+        "both",
+        "--yes"
+      ],
+      "exit": 0
+    },
+    {
+      "args": [
+        "skill",
+        "install",
+        "--skill",
+        "notification-dispatcher",
+        "--agent",
+        "codex",
+        "--scope",
+        "project",
+        "--path",
+        "packages/notification-dispatcher",
+        "--yes"
+      ],
+      "exit": 0
+    }
+  ],
+  "export_payload_sha256": "be017b4e6c22cbf9fbd4545cf7165bbfe906438260b41a0c0e87290db736111a",
+  "helper_sha256": "d6f4249adc0fd9517de8ba1bb1dd93cc927347f8b2462cf93dbcec2eeb32b8f7",
+  "included_dependencies": [],
+  "limitations": [
+    "Synthetic future patch only; no release or live adoption.",
+    "Desktop discovery, selected Windows PowerShell load and native callback require separate exact-candidate evidence."
+  ],
+  "native": "PASS",
+  "native_content_hash": "sha256:a1fd06e134818b6da47915809c2e95dade1b5f7a71fdf82492521e90ff7352cf",
+  "package": "org.jresearch.ai/notification-dispatcher",
+  "project_destination": ".agents/skills/notification-dispatcher",
+  "protocol": 1,
+  "publisher_revision": "7c83caaf9157d4cecac145477177203871205128",
+  "session_sha256": "da1991ac243606da3265d4079713e043f44d6fcaa7c5278c6bf978a701705e43",
+  "skill_sha256": "f6b8df615f7cccb80711dfaee9dcc97d0c14075d1e251685f0d2bcba8c942118",
+  "source_revision": "4327c3c60d14c1b9d4e793416d0bc0daabe475a2",
+  "structural": "PASS",
+  "tool_sha256": "a58c03fc47609112544f214e77ef69a7af30d44ccf334c5b6146e2de85ce21a8",
+  "tool_version": "vibe 1.0.15",
+  "user_destination": "~/.agents/skills/notification-dispatcher",
+  "user_projection_archive_sha256": "995a4363bc681c1017c866c3508a52130c27de1c2c22586e01333b631b8ad1d7",
+  "user_projection_provenance_sha256": "af98f64461c84684b6ea2676dd7581bd90b1a1afe0a6d63ea324f8dc036786bf",
+  "version": "2.0.1"
+}

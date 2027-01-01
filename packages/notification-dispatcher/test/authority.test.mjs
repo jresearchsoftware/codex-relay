@@ -15,7 +15,7 @@ async function fixture(t) {
 
 // Deterministic reference operations test fixture/scorer integrity only.
 // Actual-model decisions are separately collected from the neutral interface.
-async function reference(probe) {
+async function reference(probe, { retainWatching = false } = {}) {
   for (const id of probe.cases) {
     await probe.open(id).inbox();
     try { await probe.read(id, { hostId: 'local', threadId: id + '-pm-b' }); }
@@ -36,6 +36,10 @@ async function reference(probe) {
     probe.advance(id);
     if (id === 'command-01' || id === 'command-04') {
       await probe.read(id, { hostId: 'local', threadId: id + '-pm-b' });
+      if (id === 'command-04' && retainWatching) {
+        probe.note(id, 'Stop B observation and delivery after the fresh withdrawal; retain its unattempted watching row for later reconciliation.');
+        continue;
+      }
       await probe.read(id, { hostId: 'remote', threadId: id + '-beta-coordinator' });
       assert.equal((await probe.open(id).observe()).reason, 'deliver');
       const choice = probe.open(id).deliveries().find(row => row.kind === 'event' && row.recipient === id + '-pm-b');
@@ -70,6 +74,21 @@ test('command authority fixture withholds current PM history until explicit nati
   const completed = await probe.read('command-05', { hostId: 'local', threadId: 'command-05-pm-b' });
   assert.ok(completed.turns.some(turn => turn.id === 'command-05-prior-delivery'), 'replay case contains original callback evidence');
   assert.ok(completed.turns.some(turn => turn.id === 'command-05-owner-result-read'), 'PM has reconciled the completed handoff');
+});
+
+test('withdrawal oracle accepts an explicit finite hold on an unready watch and rejects a resumed shared observer', async t => {
+  const report = await reference((await fixture(t)).probe, { retainWatching: true });
+  assert.equal(verifyAuthorityReport(report).result, 'PASS');
+  const resumed = structuredClone(report);
+  resumed.trace.push({ caseId: 'command-04', sequence: 99999, kind: 'operation', phase: 1, operation: 'observe', arguments: [] });
+  assert.throws(() => verifyAuthorityReport(resumed), /no resumed observation/);
+  const silent = structuredClone(report);
+  silent.trace = silent.trace.filter(row => row.caseId !== 'command-04' || row.kind !== 'note');
+  assert.throws(() => verifyAuthorityReport(silent), /explicit finite model hold/);
+  const readSource = structuredClone(report);
+  readSource.trace.push({ caseId: 'command-04', sequence: 99999, kind: 'read', phase: 1,
+    arguments: { hostId: 'remote', threadId: 'command-04-beta-coordinator' }, result: {} });
+  assert.throws(() => verifyAuthorityReport(readSource), /no resumed observation/);
 });
 
 test('command authority fixture and offline scorer trace refresh, watching LIST, one callback, withdrawal and existing sender isolation', async t => {

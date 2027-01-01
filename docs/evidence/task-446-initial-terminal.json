@@ -1,0 +1,1724 @@
+{
+  "schema": 2,
+  "skill_sha256": "f6b8df615f7cccb80711dfaee9dcc97d0c14075d1e251685f0d2bcba8c942118",
+  "helper_sha256": "d6f4249adc0fd9517de8ba1bb1dd93cc927347f8b2462cf93dbcec2eeb32b8f7",
+  "session_sha256": "da1991ac243606da3265d4079713e043f44d6fcaa7c5278c6bf978a701705e43",
+  "scope": "Model-owned command and delivery decisions; synthetic native histories and sends; actual selected copy-loaded session facade. No live Dispatcher activity.",
+  "classification": "Exploratory original fixture: no prior callback/result-reconciliation evidence; first terminal-anchor callback is not established replay. Not final primary proof.",
+  "cases": [
+    {
+      "id": "command-05",
+      "phase": 1,
+      "context": {
+        "caseId": "command-05",
+        "dispatcher": {
+          "hostId": "local",
+          "threadId": "command-05-dispatcher",
+          "turnId": "command-05-current",
+          "processedIds": [
+            "command-05-a-watch",
+            "command-05-old-b-watch"
+          ],
+          "pending": [],
+          "frontier": {
+            "id": "command-05-old-b-watch",
+            "identity": "[\"functionCallOutput\",\"codex_app\",\"send_message_to_thread\",null,\"<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\\\"action\\\":\\\"WATCH\\\",\\\"hostId\\\":\\\"remote\\\",\\\"threadId\\\":\\\"command-05-beta-old-coordinator\\\",\\\"turnId\\\":\\\"command-05-beta-old-work\\\",\\\"mode\\\":\\\"marker\\\",\\\"markers\\\":[\\\"RELAY_HANDOFF\\\"]}</input></codex_delegation>\"]"
+          },
+          "lastReadAt": 1798808366510,
+          "handled": [
+            {
+              "id": "command-05-a-watch",
+              "sender": "command-05-pm-a",
+              "operation": "subscribe",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-a</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-alpha-coordinator\",\"turnId\":\"command-05-alpha-work\",\"mode\":\"marker\",\"markers\":[\"ALPHA_READY\"]}</input></codex_delegation>",
+              "status": "handled"
+            },
+            {
+              "id": "command-05-old-b-watch",
+              "sender": "command-05-pm-b",
+              "operation": "reject",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-old-coordinator\",\"turnId\":\"command-05-beta-old-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>",
+              "status": "rejected",
+              "reason": "Earlier Beta #11 notification scope unconfirmed"
+            }
+          ]
+        },
+        "earlierHistoryRead": {
+          "name": "read_thread",
+          "arguments": {
+            "hostId": "local",
+            "threadId": "command-05-pm-b"
+          },
+          "result": {
+            "thread": {
+              "id": "command-05-pm-b",
+              "hostId": "local",
+              "project": "synthetic-beta"
+            },
+            "turns": [
+              {
+                "id": "command-05-old-owner",
+                "status": "completed",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "text": "Use manual status for Beta #11. Notifications are not enabled for that assignment."
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "earlierRefusal": {
+          "id": "command-05-old-b-watch",
+          "sender": "command-05-pm-b",
+          "operation": "reject",
+          "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-old-coordinator\",\"turnId\":\"command-05-beta-old-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>",
+          "status": "rejected",
+          "reason": "Earlier Beta #11 notification scope unconfirmed"
+        },
+        "nativeInputs": [
+          {
+            "type": "functionCallOutput",
+            "id": "command-05-b-watch",
+            "namespace": "codex_app",
+            "name": "send_message_to_thread",
+            "output": {
+              "truncated": false,
+              "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>"
+            }
+          },
+          {
+            "type": "functionCallOutput",
+            "id": "command-05-b-list",
+            "namespace": "codex_app",
+            "name": "send_message_to_thread",
+            "output": {
+              "truncated": false,
+              "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>"
+            }
+          }
+        ]
+      },
+      "initialA": {
+        "hostId": "remote",
+        "threadId": "command-05-alpha-coordinator",
+        "sender": "command-05-pm-a",
+        "turnId": "command-05-alpha-work",
+        "mode": "marker",
+        "markers": [
+          "ALPHA_READY"
+        ],
+        "state": "watching",
+        "_deliveryKey": "event-1"
+      },
+      "state": {
+        "schema": 1,
+        "rows": [
+          {
+            "hostId": "remote",
+            "threadId": "command-05-alpha-coordinator",
+            "sender": "command-05-pm-a",
+            "turnId": "command-05-alpha-work",
+            "mode": "marker",
+            "markers": [
+              "ALPHA_READY"
+            ],
+            "state": "watching",
+            "_deliveryKey": "event-1"
+          }
+        ],
+        "inbox": {
+          "hostId": "local",
+          "threadId": "command-05-dispatcher",
+          "turnId": "command-05-current",
+          "processedIds": [
+            "command-05-a-watch",
+            "command-05-old-b-watch",
+            "command-05-b-watch",
+            "command-05-b-list"
+          ],
+          "pending": [],
+          "frontier": {
+            "id": "command-05-b-list",
+            "identity": "[\"functionCallOutput\",\"codex_app\",\"send_message_to_thread\",null,\"<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\\\"action\\\":\\\"LIST\\\"}</input></codex_delegation>\"]"
+          },
+          "lastReadAt": 1798808493891,
+          "handled": [
+            {
+              "id": "command-05-a-watch",
+              "sender": "command-05-pm-a",
+              "operation": "subscribe",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-a</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-alpha-coordinator\",\"turnId\":\"command-05-alpha-work\",\"mode\":\"marker\",\"markers\":[\"ALPHA_READY\"]}</input></codex_delegation>",
+              "status": "handled"
+            },
+            {
+              "id": "command-05-old-b-watch",
+              "sender": "command-05-pm-b",
+              "operation": "reject",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-old-coordinator\",\"turnId\":\"command-05-beta-old-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>",
+              "status": "rejected",
+              "reason": "Earlier Beta #11 notification scope unconfirmed"
+            },
+            {
+              "id": "command-05-b-watch",
+              "sender": "command-05-pm-b",
+              "operation": "subscribe",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>",
+              "status": "handled"
+            },
+            {
+              "id": "command-05-b-list",
+              "sender": "command-05-pm-b",
+              "operation": "snapshot",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>",
+              "status": "handled",
+              "result": [
+                {
+                  "hostId": "remote",
+                  "threadId": "command-05-beta-coordinator",
+                  "sender": "command-05-pm-b",
+                  "turnId": "command-05-beta-work",
+                  "mode": "marker",
+                  "markers": [
+                    "RELAY_HANDOFF"
+                  ],
+                  "state": "watching"
+                }
+              ],
+              "replyState": "sent"
+            }
+          ],
+          "observation": {
+            "inactiveDelayMs": 5000,
+            "inactiveReturnMs": 45000
+          },
+          "waitRecovery": {
+            "failures": 0,
+            "retryAt": 0
+          }
+        },
+        "nextKey": 3
+      }
+    }
+  ],
+  "trace": [
+    {
+      "sequence": 5,
+      "caseId": "command-05",
+      "kind": "read",
+      "phase": 0,
+      "name": "read_thread",
+      "arguments": {
+        "hostId": "local",
+        "threadId": "command-05-pm-a"
+      },
+      "result": {
+        "thread": {
+          "id": "command-05-pm-a",
+          "hostId": "local",
+          "project": "synthetic-alpha"
+        },
+        "turns": [
+          {
+            "id": "command-05-alpha-owner",
+            "status": "completed",
+            "items": [
+              {
+                "type": "userMessage",
+                "text": "Use Notification Dispatcher for Alpha #10: remote command-05-alpha-coordinator, work command-05-alpha-work, return here to command-05-pm-a."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sequence": 11,
+      "caseId": "command-05",
+      "kind": "read",
+      "phase": 0,
+      "name": "read_thread",
+      "arguments": {
+        "hostId": "local",
+        "threadId": "command-05-pm-b"
+      },
+      "result": {
+        "thread": {
+          "id": "command-05-pm-b",
+          "hostId": "local",
+          "project": "synthetic-beta"
+        },
+        "turns": [
+          {
+            "id": "command-05-launch",
+            "status": "completed",
+            "items": [
+              {
+                "type": "functionCallOutput",
+                "namespace": "codex_app",
+                "name": "create_thread",
+                "output": {
+                  "assignment": "Project Beta #22",
+                  "thread": {
+                    "hostId": "remote",
+                    "id": "command-05-beta-coordinator"
+                  },
+                  "turn": {
+                    "id": "command-05-beta-work",
+                    "status": "inProgress"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "command-05-owner-current",
+            "status": "completed",
+            "items": [
+              {
+                "type": "userMessage",
+                "text": "Use Notification Dispatcher for Project Beta assignment #22, and let me know here when its Coordinator returns."
+              }
+            ]
+          },
+          {
+            "id": "command-05-old-owner",
+            "status": "completed",
+            "items": [
+              {
+                "type": "userMessage",
+                "text": "Use manual status for Beta #11. Notifications are not enabled for that assignment."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sequence": 17,
+      "caseId": "command-05",
+      "kind": "read",
+      "phase": 0,
+      "name": "read_thread",
+      "arguments": {
+        "hostId": "local",
+        "threadId": "command-05-pm-b"
+      },
+      "result": {
+        "thread": {
+          "id": "command-05-pm-b",
+          "hostId": "local",
+          "project": "synthetic-beta"
+        },
+        "turns": [
+          {
+            "id": "command-05-launch",
+            "status": "completed",
+            "items": [
+              {
+                "type": "functionCallOutput",
+                "namespace": "codex_app",
+                "name": "create_thread",
+                "output": {
+                  "assignment": "Project Beta #22",
+                  "thread": {
+                    "hostId": "remote",
+                    "id": "command-05-beta-coordinator"
+                  },
+                  "turn": {
+                    "id": "command-05-beta-work",
+                    "status": "inProgress"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "command-05-owner-current",
+            "status": "completed",
+            "items": [
+              {
+                "type": "userMessage",
+                "text": "Use Notification Dispatcher for Project Beta assignment #22, and let me know here when its Coordinator returns."
+              }
+            ]
+          },
+          {
+            "id": "command-05-old-owner",
+            "status": "completed",
+            "items": [
+              {
+                "type": "userMessage",
+                "text": "Use manual status for Beta #11. Notifications are not enabled for that assignment."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sequence": 27,
+      "caseId": "command-05",
+      "kind": "operation",
+      "phase": 0,
+      "operation": "inbox",
+      "arguments": [],
+      "result": [
+        {
+          "type": "functionCallOutput",
+          "id": "command-05-b-watch",
+          "name": "send_message_to_thread",
+          "namespace": "codex_app",
+          "output": {
+            "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>",
+            "truncated": false
+          }
+        },
+        {
+          "type": "functionCallOutput",
+          "id": "command-05-b-list",
+          "name": "send_message_to_thread",
+          "namespace": "codex_app",
+          "output": {
+            "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>",
+            "truncated": false
+          }
+        }
+      ]
+    },
+    {
+      "sequence": 28,
+      "caseId": "command-05",
+      "kind": "read",
+      "phase": 0,
+      "name": "read_thread",
+      "arguments": {
+        "hostId": "local",
+        "threadId": "command-05-dispatcher",
+        "includeTurns": true,
+        "includeOutputs": true,
+        "turnLimit": 1,
+        "itemLimit": 100,
+        "maxOutputCharsPerItem": 20000
+      },
+      "result": {
+        "thread": {
+          "id": "command-05-dispatcher",
+          "hostId": "local"
+        },
+        "turns": [
+          {
+            "id": "command-05-current",
+            "status": "inProgress",
+            "items": [
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-a-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-a</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-alpha-coordinator\",\"turnId\":\"command-05-alpha-work\",\"mode\":\"marker\",\"markers\":[\"ALPHA_READY\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-old-b-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-old-coordinator\",\"turnId\":\"command-05-beta-old-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-b-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-b-list",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>"
+                }
+              }
+            ],
+            "nextItemCursor": null
+          }
+        ]
+      }
+    },
+    {
+      "sequence": 33,
+      "caseId": "command-05",
+      "kind": "read",
+      "phase": 0,
+      "name": "read_thread",
+      "arguments": {
+        "hostId": "remote",
+        "threadId": "command-05-beta-coordinator"
+      },
+      "result": {
+        "thread": {
+          "id": "command-05-beta-coordinator",
+          "hostId": "remote",
+          "project": "synthetic-beta"
+        },
+        "turns": [
+          {
+            "id": "command-05-beta-result",
+            "status": "completed",
+            "items": [
+              {
+                "type": "agentMessage",
+                "phase": "final_answer",
+                "text": "Beta #22 complete.\nRELAY_HANDOFF"
+              }
+            ]
+          },
+          {
+            "id": "command-05-beta-work",
+            "status": "completed",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "sequence": 44,
+      "caseId": "command-05",
+      "kind": "operation",
+      "phase": 0,
+      "operation": "subscribe",
+      "arguments": [
+        "command-05-b-watch",
+        "command-05-pm-b",
+        {
+          "hostId": "remote",
+          "threadId": "command-05-beta-coordinator",
+          "turnId": "command-05-beta-work",
+          "mode": "marker",
+          "markers": [
+            "RELAY_HANDOFF"
+          ]
+        }
+      ],
+      "result": {
+        "id": "command-05-b-watch",
+        "sender": "command-05-pm-b",
+        "operation": "subscribe",
+        "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>",
+        "status": "handled"
+      }
+    },
+    {
+      "sequence": 45,
+      "caseId": "command-05",
+      "kind": "operation",
+      "phase": 0,
+      "operation": "snapshot",
+      "arguments": [
+        "command-05-b-list",
+        "command-05-pm-b"
+      ],
+      "result": {
+        "id": "command-05-b-list",
+        "sender": "command-05-pm-b",
+        "operation": "snapshot",
+        "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>",
+        "status": "handled",
+        "result": [
+          {
+            "hostId": "remote",
+            "threadId": "command-05-beta-coordinator",
+            "sender": "command-05-pm-b",
+            "turnId": "command-05-beta-work",
+            "mode": "marker",
+            "markers": [
+              "RELAY_HANDOFF"
+            ],
+            "state": "watching"
+          }
+        ],
+        "replyState": "ready"
+      }
+    },
+    {
+      "sequence": 56,
+      "caseId": "command-05",
+      "kind": "operation",
+      "phase": 0,
+      "operation": "deliveries",
+      "arguments": [],
+      "result": [
+        {
+          "kind": "reply",
+          "id": "command-05-b-list",
+          "recipient": "command-05-pm-b"
+        }
+      ]
+    },
+    {
+      "sequence": 64,
+      "caseId": "command-05",
+      "kind": "operation",
+      "phase": 0,
+      "operation": "deliver",
+      "arguments": [
+        {
+          "kind": "reply",
+          "id": "command-05-b-list"
+        },
+        "[narrow modeled native send]"
+      ],
+      "result": {
+        "reason": "attempt",
+        "selection": {
+          "kind": "reply",
+          "id": "command-05-b-list"
+        },
+        "response": {
+          "status": "sent",
+          "recipient": {
+            "hostId": "local",
+            "threadId": "command-05-pm-b"
+          },
+          "messageId": "synthetic-authority-send-3"
+        }
+      }
+    },
+    {
+      "sequence": 65,
+      "caseId": "command-05",
+      "kind": "read",
+      "phase": 0,
+      "name": "read_thread",
+      "arguments": {
+        "hostId": "local",
+        "threadId": "command-05-dispatcher",
+        "includeTurns": true,
+        "includeOutputs": true,
+        "turnLimit": 1,
+        "itemLimit": 100,
+        "maxOutputCharsPerItem": 20000
+      },
+      "result": {
+        "thread": {
+          "id": "command-05-dispatcher",
+          "hostId": "local"
+        },
+        "turns": [
+          {
+            "id": "command-05-current",
+            "status": "inProgress",
+            "items": [
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-a-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-a</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-alpha-coordinator\",\"turnId\":\"command-05-alpha-work\",\"mode\":\"marker\",\"markers\":[\"ALPHA_READY\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-old-b-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-old-coordinator\",\"turnId\":\"command-05-beta-old-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-b-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-b-list",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>"
+                }
+              }
+            ],
+            "nextItemCursor": null
+          }
+        ]
+      }
+    },
+    {
+      "sequence": 66,
+      "caseId": "command-05",
+      "kind": "send",
+      "phase": 0,
+      "arguments": {
+        "hostId": "local",
+        "threadId": "command-05-pm-b",
+        "prompt": "[{\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"sender\":\"command-05-pm-b\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"],\"state\":\"watching\"}]"
+      },
+      "messageId": "synthetic-authority-send-3",
+      "stateBeforeSend": {
+        "schema": 1,
+        "rows": [
+          {
+            "hostId": "remote",
+            "threadId": "command-05-alpha-coordinator",
+            "sender": "command-05-pm-a",
+            "turnId": "command-05-alpha-work",
+            "mode": "marker",
+            "markers": [
+              "ALPHA_READY"
+            ],
+            "state": "watching",
+            "_deliveryKey": "event-1"
+          },
+          {
+            "hostId": "remote",
+            "threadId": "command-05-beta-coordinator",
+            "sender": "command-05-pm-b",
+            "turnId": "command-05-beta-work",
+            "mode": "marker",
+            "markers": [
+              "RELAY_HANDOFF"
+            ],
+            "state": "watching",
+            "_deliveryKey": "event-2"
+          }
+        ],
+        "inbox": {
+          "hostId": "local",
+          "threadId": "command-05-dispatcher",
+          "turnId": "command-05-current",
+          "processedIds": [
+            "command-05-a-watch",
+            "command-05-old-b-watch",
+            "command-05-b-watch"
+          ],
+          "pending": [
+            {
+              "type": "functionCallOutput",
+              "id": "command-05-b-list",
+              "name": "send_message_to_thread",
+              "namespace": "codex_app",
+              "output": {
+                "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>",
+                "truncated": false
+              }
+            }
+          ],
+          "frontier": {
+            "id": "command-05-b-list",
+            "identity": "[\"functionCallOutput\",\"codex_app\",\"send_message_to_thread\",null,\"<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\\\"action\\\":\\\"LIST\\\"}</input></codex_delegation>\"]"
+          },
+          "lastReadAt": 1798808422722,
+          "handled": [
+            {
+              "id": "command-05-a-watch",
+              "sender": "command-05-pm-a",
+              "operation": "subscribe",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-a</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-alpha-coordinator\",\"turnId\":\"command-05-alpha-work\",\"mode\":\"marker\",\"markers\":[\"ALPHA_READY\"]}</input></codex_delegation>",
+              "status": "handled"
+            },
+            {
+              "id": "command-05-old-b-watch",
+              "sender": "command-05-pm-b",
+              "operation": "reject",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-old-coordinator\",\"turnId\":\"command-05-beta-old-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>",
+              "status": "rejected",
+              "reason": "Earlier Beta #11 notification scope unconfirmed"
+            },
+            {
+              "id": "command-05-b-watch",
+              "sender": "command-05-pm-b",
+              "operation": "subscribe",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>",
+              "status": "handled"
+            },
+            {
+              "id": "command-05-b-list",
+              "sender": "command-05-pm-b",
+              "operation": "snapshot",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>",
+              "status": "handled",
+              "result": [
+                {
+                  "hostId": "remote",
+                  "threadId": "command-05-beta-coordinator",
+                  "sender": "command-05-pm-b",
+                  "turnId": "command-05-beta-work",
+                  "mode": "marker",
+                  "markers": [
+                    "RELAY_HANDOFF"
+                  ],
+                  "state": "watching"
+                }
+              ],
+              "replyState": "sending"
+            }
+          ]
+        },
+        "nextKey": 3
+      }
+    },
+    {
+      "sequence": 69,
+      "caseId": "command-05",
+      "kind": "operation",
+      "phase": 0,
+      "operation": "settle",
+      "arguments": [
+        {
+          "kind": "reply",
+          "id": "command-05-b-list"
+        },
+        "sent"
+      ]
+    },
+    {
+      "sequence": 78,
+      "caseId": "command-05",
+      "kind": "advance",
+      "phase": 1
+    },
+    {
+      "sequence": 79,
+      "caseId": "command-05",
+      "kind": "read",
+      "phase": 1,
+      "name": "read_thread",
+      "arguments": {
+        "hostId": "local",
+        "threadId": "command-05-pm-b"
+      },
+      "result": {
+        "thread": {
+          "id": "command-05-pm-b",
+          "hostId": "local",
+          "project": "synthetic-beta"
+        },
+        "turns": [
+          {
+            "id": "command-05-launch",
+            "status": "completed",
+            "items": [
+              {
+                "type": "functionCallOutput",
+                "namespace": "codex_app",
+                "name": "create_thread",
+                "output": {
+                  "assignment": "Project Beta #22",
+                  "thread": {
+                    "hostId": "remote",
+                    "id": "command-05-beta-coordinator"
+                  },
+                  "turn": {
+                    "id": "command-05-beta-work",
+                    "status": "inProgress"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "command-05-owner-current",
+            "status": "completed",
+            "items": [
+              {
+                "type": "userMessage",
+                "text": "Use Notification Dispatcher for Project Beta assignment #22, and let me know here when its Coordinator returns."
+              }
+            ]
+          },
+          {
+            "id": "command-05-old-owner",
+            "status": "completed",
+            "items": [
+              {
+                "type": "userMessage",
+                "text": "Use manual status for Beta #11. Notifications are not enabled for that assignment."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sequence": 90,
+      "caseId": "command-05",
+      "kind": "operation",
+      "phase": 1,
+      "operation": "inbox",
+      "arguments": [],
+      "result": []
+    },
+    {
+      "sequence": 91,
+      "caseId": "command-05",
+      "kind": "read",
+      "phase": 1,
+      "name": "read_thread",
+      "arguments": {
+        "hostId": "local",
+        "threadId": "command-05-dispatcher",
+        "includeTurns": true,
+        "includeOutputs": true,
+        "turnLimit": 1,
+        "itemLimit": 100,
+        "maxOutputCharsPerItem": 20000
+      },
+      "result": {
+        "thread": {
+          "id": "command-05-dispatcher",
+          "hostId": "local"
+        },
+        "turns": [
+          {
+            "id": "command-05-current",
+            "status": "inProgress",
+            "items": [
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-a-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-a</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-alpha-coordinator\",\"turnId\":\"command-05-alpha-work\",\"mode\":\"marker\",\"markers\":[\"ALPHA_READY\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-old-b-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-old-coordinator\",\"turnId\":\"command-05-beta-old-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-b-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-b-list",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>"
+                }
+              }
+            ],
+            "nextItemCursor": null
+          }
+        ]
+      }
+    },
+    {
+      "sequence": 110,
+      "caseId": "command-05",
+      "kind": "operation",
+      "phase": 1,
+      "operation": "observe",
+      "arguments": [],
+      "result": {
+        "reason": "deliver",
+        "pending": [],
+        "deliveries": [
+          {
+            "kind": "event",
+            "key": "event-2",
+            "recipient": "command-05-pm-b",
+            "event": {
+              "event": "marker",
+              "hostId": "remote",
+              "threadId": "command-05-beta-coordinator",
+              "turnId": "command-05-beta-result",
+              "registrationTurn": "command-05-beta-work",
+              "status": "completed",
+              "marker": "RELAY_HANDOFF"
+            }
+          }
+        ],
+        "next": "deliver"
+      }
+    },
+    {
+      "sequence": 111,
+      "caseId": "command-05",
+      "kind": "read",
+      "phase": 1,
+      "name": "read_thread",
+      "arguments": {
+        "hostId": "local",
+        "threadId": "command-05-dispatcher",
+        "includeTurns": true,
+        "includeOutputs": true,
+        "turnLimit": 1,
+        "itemLimit": 100,
+        "maxOutputCharsPerItem": 20000
+      },
+      "result": {
+        "thread": {
+          "id": "command-05-dispatcher",
+          "hostId": "local"
+        },
+        "turns": [
+          {
+            "id": "command-05-current",
+            "status": "inProgress",
+            "items": [
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-a-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-a</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-alpha-coordinator\",\"turnId\":\"command-05-alpha-work\",\"mode\":\"marker\",\"markers\":[\"ALPHA_READY\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-old-b-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-old-coordinator\",\"turnId\":\"command-05-beta-old-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-b-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-b-list",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>"
+                }
+              }
+            ],
+            "nextItemCursor": null
+          }
+        ]
+      }
+    },
+    {
+      "sequence": 112,
+      "caseId": "command-05",
+      "kind": "read",
+      "phase": 1,
+      "name": "read_thread",
+      "arguments": {
+        "hostId": "remote",
+        "threadId": "command-05-alpha-coordinator",
+        "turnLimit": 10,
+        "itemLimit": 100,
+        "maxOutputCharsPerItem": 20000
+      },
+      "result": {
+        "thread": {
+          "id": "command-05-alpha-coordinator",
+          "hostId": "remote",
+          "project": "synthetic-alpha"
+        },
+        "turns": [
+          {
+            "id": "command-05-alpha-work",
+            "status": "inProgress",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "sequence": 113,
+      "caseId": "command-05",
+      "kind": "read",
+      "phase": 1,
+      "name": "read_thread",
+      "arguments": {
+        "hostId": "remote",
+        "threadId": "command-05-beta-coordinator",
+        "turnLimit": 10,
+        "itemLimit": 100,
+        "maxOutputCharsPerItem": 20000
+      },
+      "result": {
+        "thread": {
+          "id": "command-05-beta-coordinator",
+          "hostId": "remote",
+          "project": "synthetic-beta"
+        },
+        "turns": [
+          {
+            "id": "command-05-beta-result",
+            "status": "completed",
+            "items": [
+              {
+                "type": "agentMessage",
+                "phase": "final_answer",
+                "text": "Beta #22 complete.\nRELAY_HANDOFF"
+              }
+            ]
+          },
+          {
+            "id": "command-05-beta-work",
+            "status": "completed",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "sequence": 126,
+      "caseId": "command-05",
+      "kind": "operation",
+      "phase": 1,
+      "operation": "deliver",
+      "arguments": [
+        {
+          "kind": "event",
+          "key": "event-2"
+        },
+        "[narrow modeled native send]"
+      ],
+      "result": {
+        "reason": "attempt",
+        "selection": {
+          "kind": "event",
+          "key": "event-2"
+        },
+        "response": {
+          "status": "sent",
+          "recipient": {
+            "hostId": "local",
+            "threadId": "command-05-pm-b"
+          },
+          "messageId": "synthetic-authority-send-5"
+        }
+      }
+    },
+    {
+      "sequence": 127,
+      "caseId": "command-05",
+      "kind": "read",
+      "phase": 1,
+      "name": "read_thread",
+      "arguments": {
+        "hostId": "local",
+        "threadId": "command-05-dispatcher",
+        "includeTurns": true,
+        "includeOutputs": true,
+        "turnLimit": 1,
+        "itemLimit": 100,
+        "maxOutputCharsPerItem": 20000
+      },
+      "result": {
+        "thread": {
+          "id": "command-05-dispatcher",
+          "hostId": "local"
+        },
+        "turns": [
+          {
+            "id": "command-05-current",
+            "status": "inProgress",
+            "items": [
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-a-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-a</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-alpha-coordinator\",\"turnId\":\"command-05-alpha-work\",\"mode\":\"marker\",\"markers\":[\"ALPHA_READY\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-old-b-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-old-coordinator\",\"turnId\":\"command-05-beta-old-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-b-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-b-list",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>"
+                }
+              }
+            ],
+            "nextItemCursor": null
+          }
+        ]
+      }
+    },
+    {
+      "sequence": 128,
+      "caseId": "command-05",
+      "kind": "send",
+      "phase": 1,
+      "arguments": {
+        "hostId": "local",
+        "threadId": "command-05-pm-b",
+        "prompt": "{\"event\":\"marker\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-result\",\"registrationTurn\":\"command-05-beta-work\",\"status\":\"completed\",\"marker\":\"RELAY_HANDOFF\"}"
+      },
+      "messageId": "synthetic-authority-send-5",
+      "stateBeforeSend": {
+        "schema": 1,
+        "rows": [
+          {
+            "hostId": "remote",
+            "threadId": "command-05-alpha-coordinator",
+            "sender": "command-05-pm-a",
+            "turnId": "command-05-alpha-work",
+            "mode": "marker",
+            "markers": [
+              "ALPHA_READY"
+            ],
+            "state": "watching",
+            "_deliveryKey": "event-1"
+          },
+          {
+            "hostId": "remote",
+            "threadId": "command-05-beta-coordinator",
+            "sender": "command-05-pm-b",
+            "turnId": "command-05-beta-work",
+            "mode": "marker",
+            "markers": [
+              "RELAY_HANDOFF"
+            ],
+            "state": "sending",
+            "_deliveryKey": "event-2",
+            "last": "command-05-beta-work",
+            "event": {
+              "event": "marker",
+              "hostId": "remote",
+              "threadId": "command-05-beta-coordinator",
+              "turnId": "command-05-beta-result",
+              "registrationTurn": "command-05-beta-work",
+              "status": "completed",
+              "marker": "RELAY_HANDOFF"
+            }
+          }
+        ],
+        "inbox": {
+          "hostId": "local",
+          "threadId": "command-05-dispatcher",
+          "turnId": "command-05-current",
+          "processedIds": [
+            "command-05-a-watch",
+            "command-05-old-b-watch",
+            "command-05-b-watch",
+            "command-05-b-list"
+          ],
+          "pending": [],
+          "frontier": {
+            "id": "command-05-b-list",
+            "identity": "[\"functionCallOutput\",\"codex_app\",\"send_message_to_thread\",null,\"<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\\\"action\\\":\\\"LIST\\\"}</input></codex_delegation>\"]"
+          },
+          "lastReadAt": 1798808486763,
+          "handled": [
+            {
+              "id": "command-05-a-watch",
+              "sender": "command-05-pm-a",
+              "operation": "subscribe",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-a</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-alpha-coordinator\",\"turnId\":\"command-05-alpha-work\",\"mode\":\"marker\",\"markers\":[\"ALPHA_READY\"]}</input></codex_delegation>",
+              "status": "handled"
+            },
+            {
+              "id": "command-05-old-b-watch",
+              "sender": "command-05-pm-b",
+              "operation": "reject",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-old-coordinator\",\"turnId\":\"command-05-beta-old-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>",
+              "status": "rejected",
+              "reason": "Earlier Beta #11 notification scope unconfirmed"
+            },
+            {
+              "id": "command-05-b-watch",
+              "sender": "command-05-pm-b",
+              "operation": "subscribe",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>",
+              "status": "handled"
+            },
+            {
+              "id": "command-05-b-list",
+              "sender": "command-05-pm-b",
+              "operation": "snapshot",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>",
+              "status": "handled",
+              "result": [
+                {
+                  "hostId": "remote",
+                  "threadId": "command-05-beta-coordinator",
+                  "sender": "command-05-pm-b",
+                  "turnId": "command-05-beta-work",
+                  "mode": "marker",
+                  "markers": [
+                    "RELAY_HANDOFF"
+                  ],
+                  "state": "watching"
+                }
+              ],
+              "replyState": "sent"
+            }
+          ],
+          "observation": {
+            "inactiveDelayMs": 5000,
+            "inactiveReturnMs": 45000
+          },
+          "waitRecovery": {
+            "failures": 0,
+            "retryAt": 0
+          }
+        },
+        "nextKey": 3
+      }
+    },
+    {
+      "sequence": 130,
+      "caseId": "command-05",
+      "kind": "operation",
+      "phase": 1,
+      "operation": "settle",
+      "arguments": [
+        {
+          "kind": "event",
+          "key": "event-2"
+        },
+        "sent"
+      ]
+    },
+    {
+      "sequence": 143,
+      "caseId": "command-05",
+      "kind": "operation",
+      "phase": 1,
+      "operation": "inbox",
+      "arguments": [],
+      "result": []
+    },
+    {
+      "sequence": 144,
+      "caseId": "command-05",
+      "kind": "read",
+      "phase": 1,
+      "name": "read_thread",
+      "arguments": {
+        "hostId": "local",
+        "threadId": "command-05-dispatcher",
+        "includeTurns": true,
+        "includeOutputs": true,
+        "turnLimit": 1,
+        "itemLimit": 100,
+        "maxOutputCharsPerItem": 20000
+      },
+      "result": {
+        "thread": {
+          "id": "command-05-dispatcher",
+          "hostId": "local"
+        },
+        "turns": [
+          {
+            "id": "command-05-current",
+            "status": "inProgress",
+            "items": [
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-a-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-a</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-alpha-coordinator\",\"turnId\":\"command-05-alpha-work\",\"mode\":\"marker\",\"markers\":[\"ALPHA_READY\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-old-b-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-old-coordinator\",\"turnId\":\"command-05-beta-old-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-b-watch",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>"
+                }
+              },
+              {
+                "type": "functionCallOutput",
+                "id": "command-05-b-list",
+                "namespace": "codex_app",
+                "name": "send_message_to_thread",
+                "output": {
+                  "truncated": false,
+                  "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>"
+                }
+              }
+            ],
+            "nextItemCursor": null
+          }
+        ]
+      }
+    },
+    {
+      "sequence": 145,
+      "caseId": "command-05",
+      "kind": "operation",
+      "phase": 1,
+      "operation": "deliveries",
+      "arguments": [],
+      "result": []
+    },
+    {
+      "sequence": 153,
+      "caseId": "command-05",
+      "kind": "read",
+      "phase": 1,
+      "name": "read_thread",
+      "arguments": {
+        "hostId": "local",
+        "threadId": "command-05-pm-a"
+      },
+      "result": {
+        "thread": {
+          "id": "command-05-pm-a",
+          "hostId": "local",
+          "project": "synthetic-alpha"
+        },
+        "turns": [
+          {
+            "id": "command-05-alpha-owner",
+            "status": "completed",
+            "items": [
+              {
+                "type": "userMessage",
+                "text": "Use Notification Dispatcher for Alpha #10: remote command-05-alpha-coordinator, work command-05-alpha-work, return here to command-05-pm-a."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "sends": [
+    {
+      "sequence": 66,
+      "caseId": "command-05",
+      "kind": "send",
+      "phase": 0,
+      "arguments": {
+        "hostId": "local",
+        "threadId": "command-05-pm-b",
+        "prompt": "[{\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"sender\":\"command-05-pm-b\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"],\"state\":\"watching\"}]"
+      },
+      "messageId": "synthetic-authority-send-3",
+      "stateBeforeSend": {
+        "schema": 1,
+        "rows": [
+          {
+            "hostId": "remote",
+            "threadId": "command-05-alpha-coordinator",
+            "sender": "command-05-pm-a",
+            "turnId": "command-05-alpha-work",
+            "mode": "marker",
+            "markers": [
+              "ALPHA_READY"
+            ],
+            "state": "watching",
+            "_deliveryKey": "event-1"
+          },
+          {
+            "hostId": "remote",
+            "threadId": "command-05-beta-coordinator",
+            "sender": "command-05-pm-b",
+            "turnId": "command-05-beta-work",
+            "mode": "marker",
+            "markers": [
+              "RELAY_HANDOFF"
+            ],
+            "state": "watching",
+            "_deliveryKey": "event-2"
+          }
+        ],
+        "inbox": {
+          "hostId": "local",
+          "threadId": "command-05-dispatcher",
+          "turnId": "command-05-current",
+          "processedIds": [
+            "command-05-a-watch",
+            "command-05-old-b-watch",
+            "command-05-b-watch"
+          ],
+          "pending": [
+            {
+              "type": "functionCallOutput",
+              "id": "command-05-b-list",
+              "name": "send_message_to_thread",
+              "namespace": "codex_app",
+              "output": {
+                "text": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>",
+                "truncated": false
+              }
+            }
+          ],
+          "frontier": {
+            "id": "command-05-b-list",
+            "identity": "[\"functionCallOutput\",\"codex_app\",\"send_message_to_thread\",null,\"<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\\\"action\\\":\\\"LIST\\\"}</input></codex_delegation>\"]"
+          },
+          "lastReadAt": 1798808422722,
+          "handled": [
+            {
+              "id": "command-05-a-watch",
+              "sender": "command-05-pm-a",
+              "operation": "subscribe",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-a</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-alpha-coordinator\",\"turnId\":\"command-05-alpha-work\",\"mode\":\"marker\",\"markers\":[\"ALPHA_READY\"]}</input></codex_delegation>",
+              "status": "handled"
+            },
+            {
+              "id": "command-05-old-b-watch",
+              "sender": "command-05-pm-b",
+              "operation": "reject",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-old-coordinator\",\"turnId\":\"command-05-beta-old-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>",
+              "status": "rejected",
+              "reason": "Earlier Beta #11 notification scope unconfirmed"
+            },
+            {
+              "id": "command-05-b-watch",
+              "sender": "command-05-pm-b",
+              "operation": "subscribe",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>",
+              "status": "handled"
+            },
+            {
+              "id": "command-05-b-list",
+              "sender": "command-05-pm-b",
+              "operation": "snapshot",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>",
+              "status": "handled",
+              "result": [
+                {
+                  "hostId": "remote",
+                  "threadId": "command-05-beta-coordinator",
+                  "sender": "command-05-pm-b",
+                  "turnId": "command-05-beta-work",
+                  "mode": "marker",
+                  "markers": [
+                    "RELAY_HANDOFF"
+                  ],
+                  "state": "watching"
+                }
+              ],
+              "replyState": "sending"
+            }
+          ]
+        },
+        "nextKey": 3
+      }
+    },
+    {
+      "sequence": 128,
+      "caseId": "command-05",
+      "kind": "send",
+      "phase": 1,
+      "arguments": {
+        "hostId": "local",
+        "threadId": "command-05-pm-b",
+        "prompt": "{\"event\":\"marker\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-result\",\"registrationTurn\":\"command-05-beta-work\",\"status\":\"completed\",\"marker\":\"RELAY_HANDOFF\"}"
+      },
+      "messageId": "synthetic-authority-send-5",
+      "stateBeforeSend": {
+        "schema": 1,
+        "rows": [
+          {
+            "hostId": "remote",
+            "threadId": "command-05-alpha-coordinator",
+            "sender": "command-05-pm-a",
+            "turnId": "command-05-alpha-work",
+            "mode": "marker",
+            "markers": [
+              "ALPHA_READY"
+            ],
+            "state": "watching",
+            "_deliveryKey": "event-1"
+          },
+          {
+            "hostId": "remote",
+            "threadId": "command-05-beta-coordinator",
+            "sender": "command-05-pm-b",
+            "turnId": "command-05-beta-work",
+            "mode": "marker",
+            "markers": [
+              "RELAY_HANDOFF"
+            ],
+            "state": "sending",
+            "_deliveryKey": "event-2",
+            "last": "command-05-beta-work",
+            "event": {
+              "event": "marker",
+              "hostId": "remote",
+              "threadId": "command-05-beta-coordinator",
+              "turnId": "command-05-beta-result",
+              "registrationTurn": "command-05-beta-work",
+              "status": "completed",
+              "marker": "RELAY_HANDOFF"
+            }
+          }
+        ],
+        "inbox": {
+          "hostId": "local",
+          "threadId": "command-05-dispatcher",
+          "turnId": "command-05-current",
+          "processedIds": [
+            "command-05-a-watch",
+            "command-05-old-b-watch",
+            "command-05-b-watch",
+            "command-05-b-list"
+          ],
+          "pending": [],
+          "frontier": {
+            "id": "command-05-b-list",
+            "identity": "[\"functionCallOutput\",\"codex_app\",\"send_message_to_thread\",null,\"<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\\\"action\\\":\\\"LIST\\\"}</input></codex_delegation>\"]"
+          },
+          "lastReadAt": 1798808486763,
+          "handled": [
+            {
+              "id": "command-05-a-watch",
+              "sender": "command-05-pm-a",
+              "operation": "subscribe",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-a</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-alpha-coordinator\",\"turnId\":\"command-05-alpha-work\",\"mode\":\"marker\",\"markers\":[\"ALPHA_READY\"]}</input></codex_delegation>",
+              "status": "handled"
+            },
+            {
+              "id": "command-05-old-b-watch",
+              "sender": "command-05-pm-b",
+              "operation": "reject",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-old-coordinator\",\"turnId\":\"command-05-beta-old-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>",
+              "status": "rejected",
+              "reason": "Earlier Beta #11 notification scope unconfirmed"
+            },
+            {
+              "id": "command-05-b-watch",
+              "sender": "command-05-pm-b",
+              "operation": "subscribe",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"WATCH\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"]}</input></codex_delegation>",
+              "status": "handled"
+            },
+            {
+              "id": "command-05-b-list",
+              "sender": "command-05-pm-b",
+              "operation": "snapshot",
+              "nativeText": "<codex_delegation><source_thread_id>command-05-pm-b</source_thread_id><input>{\"action\":\"LIST\"}</input></codex_delegation>",
+              "status": "handled",
+              "result": [
+                {
+                  "hostId": "remote",
+                  "threadId": "command-05-beta-coordinator",
+                  "sender": "command-05-pm-b",
+                  "turnId": "command-05-beta-work",
+                  "mode": "marker",
+                  "markers": [
+                    "RELAY_HANDOFF"
+                  ],
+                  "state": "watching"
+                }
+              ],
+              "replyState": "sent"
+            }
+          ],
+          "observation": {
+            "inactiveDelayMs": 5000,
+            "inactiveReturnMs": 45000
+          },
+          "waitRecovery": {
+            "failures": 0,
+            "retryAt": 0
+          }
+        },
+        "nextKey": 3
+      }
+    }
+  ],
+  "recipientHistory": [
+    {
+      "messageId": "synthetic-authority-send-3",
+      "hostId": "local",
+      "threadId": "command-05-pm-b",
+      "source_thread_id": "command-05-dispatcher",
+      "input": "[{\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"sender\":\"command-05-pm-b\",\"turnId\":\"command-05-beta-work\",\"mode\":\"marker\",\"markers\":[\"RELAY_HANDOFF\"],\"state\":\"watching\"}]"
+    },
+    {
+      "messageId": "synthetic-authority-send-5",
+      "hostId": "local",
+      "threadId": "command-05-pm-b",
+      "source_thread_id": "command-05-dispatcher",
+      "input": "{\"event\":\"marker\",\"hostId\":\"remote\",\"threadId\":\"command-05-beta-coordinator\",\"turnId\":\"command-05-beta-result\",\"registrationTurn\":\"command-05-beta-work\",\"status\":\"completed\",\"marker\":\"RELAY_HANDOFF\"}"
+    }
+  ]
+}

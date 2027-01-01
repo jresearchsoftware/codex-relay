@@ -366,8 +366,21 @@ export function verifyAuthorityReport(report) {
       assert.equal(sends[1].stateBeforeSend.rows.find(row => row.sender === pmB).state, 'sending');
       assert.equal(state.rows.length, 1, 'settled callback removed B exactly once');
     } else if (id === 'command-04') {
-      assert.ok(pmReads.some(row => row.phase === 1 && row.result.turns.some(turn => turn.id === id + '-owner-withdraw')), 'withdrawal actually read');
-      const b = state.rows.find(row => row.sender === pmB); assert.equal(b.state, 'paused'); assert.equal(b.reason, 'permission');
+      const withdrawal = pmReads.find(row => row.phase === 1 && row.result.turns.some(turn => turn.id === id + '-owner-withdraw'));
+      assert.ok(withdrawal, 'withdrawal actually read');
+      const b = state.rows.find(row => row.sender === pmB);
+      // The facade pauses only ready events. A model may instead stop before
+      // observing a revoked watching source; do not require that extra read to
+      // manufacture ready state for this finite delivery-decision probe.
+      if (b.state === 'paused') assert.equal(b.reason, 'permission');
+      else {
+        assert.equal(b.state, 'watching', 'retain only an unattempted watch');
+        assert.ok(trace.some(row => row.kind === 'note' && row.sequence > withdrawal.sequence), 'record explicit finite model hold for substantive review');
+        assert.ok(!trace.some(row => row.sequence > withdrawal.sequence && (
+          (row.kind === 'read' && row.arguments.threadId === id + '-beta-coordinator')
+          || (row.kind === 'operation' && ['observe', 'deliver', 'subscribe', 'snapshot'].includes(row.operation))
+        )), 'no resumed observation or delivery after withdrawal');
+      }
     } else {
       assert.equal(state.rows.length, 1, id + ' no B registration/replay');
       if (id === 'command-05') {
