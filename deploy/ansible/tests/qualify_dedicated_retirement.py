@@ -111,6 +111,20 @@ def upgrade(source):
     assert correction_refused.returncode and 'REPAIR_LEGACY_PRODUCTION_REQUIRES_FROZEN_INSTALLER' in (
         correction_refused.stdout + correction_refused.stderr)
     assert fixture.PENDING.read_bytes() == pending_raw and inputs_path.read_bytes() == inputs_raw
+    target_release = fixture.INSTALL / 'releases' / json.loads(pending_raw)['target_head']
+    target_manifest = (target_release / 'artifact-manifest.json').read_bytes()
+    pool_file = Path('/var/lib/codex-relay-pools') / fixture.POOL / 'pool.json'
+    pool_before = pool_file.read_bytes()
+    preparation_refused = fixture.installer(source, target_release / 'deployment-config.json',
+        'cross-version-reservation-preparation-refused', '--phase', 'prepare-reservation-recovery',
+        '--authorize-install-recovery', '--install-recovery-operation', json.loads(pending_raw)['operationId'],
+        '--install-recovery-target', json.loads(pending_raw)['target_head'],
+        '--expected-installed-head', fixture.selected(), success=False)
+    assert preparation_refused.returncode and 'RESERVATION_RECOVERY_LEGACY_PRODUCTION_REQUIRES_FROZEN_HELPER' in (
+        preparation_refused.stdout + preparation_refused.stderr)
+    assert fixture.PENDING.read_bytes() == pending_raw and inputs_path.read_bytes() == inputs_raw
+    assert (target_release / 'artifact-manifest.json').read_bytes() == target_manifest
+    assert pool_file.read_bytes() == pool_before
     # This intentionally unfinishable target needs an explicit linked correction,
     # using the accepted #119 root interface rather than a new recovery route.
     pending = json.loads(pending_raw)
@@ -162,6 +176,7 @@ def upgrade(source):
     assert legacy_production_status(fixture.NAMESPACE, unit)['state'] == 'retained-inactive'
     report = {'source': fixture.identity(source), 'baseline': BASELINE,
         'oldPendingCutoverRefused': True, 'crossVersionRepairRefusedBeforeMutation': True,
+        'crossVersionPreparationRefusedBeforeMutation': True,
         'oldRecordSha256': fixture.digest(pending_raw),
         'oldInputsSha256': fixture.digest(inputs_raw), 'oldRepair': fixture.receipt(fixed),
         'activeUpgradePidPreserved': before['MainPID'], 'registrationPreserved': True,
